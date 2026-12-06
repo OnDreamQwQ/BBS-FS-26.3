@@ -90,4 +90,47 @@ public final class CemLoader
             }
         }
     }
+
+    /** 扫描目录下所有 .jem，按文件名（不含扩展名）建索引；坏文件跳过并记录在返回值里。 */
+    public static java.util.Map<String, JemModelParser.Result> scan(Path dir, MolangParser parser, java.util.List<String> errors)
+    {
+        java.util.Map<String, JemModelParser.Result> out = new java.util.LinkedHashMap<>();
+
+        if (dir == null || !Files.isDirectory(dir))
+        {
+            return out;
+        }
+
+        try (java.util.stream.Stream<Path> files = Files.list(dir))
+        {
+            files.filter((p) -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jem"))
+                 .sorted()
+                 .forEach((p) ->
+                 {
+                     String name = p.getFileName().toString();
+                     name = name.substring(0, name.length() - 4);
+
+                     try
+                     {
+                         out.put(name, load(p, parser));
+                     }
+                     catch (Exception e)
+                     {
+                         if (errors != null)
+                         {
+                             errors.add(name + ": " + e.getMessage());
+                         }
+                     }
+                 });
+        }
+        catch (Exception e)
+        {
+            if (errors != null)
+            {
+                errors.add(dir + ": " + e.getMessage());
+            }
+        }
+
+        return out;
+    }
 }
