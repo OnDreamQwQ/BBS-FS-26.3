@@ -81,19 +81,19 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
     static
     {
-        for (ResourceKey<Item> key : BuiltInRegistries.ITEM.getKeys())
+        for (net.minecraft.resources.Identifier key : BuiltInRegistries.ITEM.keySet())
         {
-            ITEM_IDS.add(key.getValue().toString());
+            ITEM_IDS.add(key.toString());
         }
 
-        for (ResourceKey<Block> key : BuiltInRegistries.BLOCK.getKeys())
+        for (net.minecraft.resources.Identifier key : BuiltInRegistries.BLOCK.keySet())
         {
-            BLOCK_IDS.add(key.getValue().toString());
+            BLOCK_IDS.add(key.toString());
         }
 
-        for (ResourceKey<EntityType<?>> key : BuiltInRegistries.ENTITY_TYPE.getKeys())
+        for (ResourceKey<EntityType<?>> key : BuiltInRegistries.ENTITY_TYPE.keySet())
         {
-            MOB_IDS.add(key.getValue().toString());
+            MOB_IDS.add(key.toString());
         }
 
         ITEM_IDS.sort(String::compareToIgnoreCase);
@@ -102,7 +102,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
     }
 
     /**
-     * Vanilla Minecraft UI language ({@code options.language}, e.g. {@code ru_ru}).
+     * Vanilla Minecraft UI language ({@code options.languageCode}, e.g. {@code ru_ru}).
      * Label caches are keyed with this so names update when the player changes language.
      */
     private static String minecraftLanguageKey()
@@ -114,7 +114,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             return "en_us";
         }
 
-        String lang = mc.options.language;
+        String lang = mc.options.languageCode;
 
         return lang == null || lang.isEmpty() ? "en_us" : lang;
     }
@@ -129,7 +129,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             {
                 Item item = BuiltInRegistries.ITEM.get(Identifier.parse(id));
 
-                return new ItemStack(item).getName().getString();
+                return new ItemStack(item).getHoverName().getString();
             }
             catch (Exception e)
             {
@@ -146,7 +146,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return BuiltInRegistries.BLOCK.get(Identifier.parse(id)).getName().getString();
+                return BuiltInRegistries.BLOCK.get(Identifier.parse(id)).getHoverName().getString();
             }
             catch (Exception e)
             {
@@ -164,7 +164,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return Registries.ENTITY_TYPE.get(Identifier.parse(id)).getName().getString();
+                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getHoverName().getString();
             }
             catch (Exception e)
             {
@@ -183,19 +183,19 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 if (mode == PickerMode.ITEM)
                 {
-                    return new ItemStack(Registries.ITEM.get(rid));
+                    return new ItemStack(BuiltInRegistries.ITEM.getValue(rid));
                 }
 
                 if (mode == PickerMode.MOB)
                 {
                     /* Only the spawnable ones have an egg; arrows, boats and the player fall back
                      * to the morph icon in the list (see RegistryIdList). */
-                    SpawnEggItem egg = SpawnEggItem.forEntity(Registries.ENTITY_TYPE.get(rid));
+                    SpawnEggItem egg = SpawnEggItem.forEntity(BuiltInRegistries.ENTITY_TYPE.getValue(rid));
 
                     return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
                 }
 
-                Block block = Registries.BLOCK.get(rid);
+                Block block = BuiltInRegistries.BLOCK.getValue(rid);
                 Item item = block.asItem();
 
                 return item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
@@ -352,7 +352,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 this.acceptItem(parsed);
 
-                String id = BuiltInRegistries.ITEM.getId(parsed.getItem()).toString();
+                String id = BuiltInRegistries.ITEM.getKey(parsed.getItem()).toString();
 
                 if (!id.equals(this.selectedId))
                 {
@@ -429,9 +429,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
         if (mode == PickerMode.ITEM)
         {
-            this.selectedId = BuiltInRegistries.ITEM.getId(this.itemStack.getItem()).toString();
-            this.itemCount.limit(1, this.itemStack.getMaxCount(), true).setValue(this.itemStack.getCount());
-            this.itemName.setText(this.itemStack.getName().getString());
+            this.selectedId = BuiltInRegistries.ITEM.getKey(this.itemStack.getItem()).toString();
+            this.itemCount.limit(1, this.itemStack.getMaxStackSize(), true).setValue(this.itemStack.getCount());
+            this.itemName.setText(this.itemStack.getHoverName().getString());
             this.updateItemNbt();
         }
         else if (mode == PickerMode.MOB)
@@ -441,7 +441,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         }
         else
         {
-            this.selectedId = BuiltInRegistries.BLOCK.getId(this.blockState.getBlock()).toString();
+            this.selectedId = BuiltInRegistries.BLOCK.getKey(this.blockState.getBlock()).toString();
             this.fillBlockProperties(this.blockState);
         }
 
@@ -489,15 +489,15 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 selected.setCount(Math.max(1, this.itemStack.getCount()));
 
-                if (this.itemStack.contains(DataComponents.CUSTOM_NAME))
+                if (this.itemStack.has(DataComponents.CUSTOM_NAME))
                 {
                     selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getName());
                 }
             }
 
             this.acceptItem(selected);
-            this.itemCount.limit(1, selected.getMaxCount(), true).setValue(selected.getCount());
-            this.itemName.setText(selected.getName().getString());
+            this.itemCount.limit(1, selected.getMaxStackSize(), true).setValue(selected.getCount());
+            this.itemName.setText(selected.getHoverName().getString());
             this.updateItemNbt();
         }
         else if (this.mode == PickerMode.MOB)
@@ -604,13 +604,13 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             }
         };
 
-        for (Object value : property.getValues())
+        for (Object value : property.getAllValues())
         {
             IKey key = IKey.constant(value.toString());
 
             menu.actions.add(new ContextAction(Icons.BLOCK, key, () ->
             {
-                BlockState nextState = this.blockState.with((Property) property, (Comparable) value);
+                BlockState nextState = this.blockState.setValue((Property) property, (Comparable) value);
 
                 this.acceptBlock(nextState);
                 this.fillBlockProperties(nextState);
@@ -622,7 +622,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
     private IKey propertyLabel(BlockState state, Property<?> property)
     {
-        return IKey.constant(property.getName() + ": " + state.get(property));
+        return IKey.constant(property.getName() + ": " + state.getValue(property));
     }
 
     private class UIItemHotbar extends UIElement
@@ -673,14 +673,14 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             if (UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM)
             {
                 UIUnifiedPickOverlayPanel.this.acceptItem(stack);
-                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getId(stack.getItem()).toString());
+                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             }
             else if (stack.getItem() instanceof BlockItem blockItem)
             {
                 BlockState state = blockItem.getBlock().defaultBlockState();
 
                 UIUnifiedPickOverlayPanel.this.acceptBlock(state);
-                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.BLOCK.getId(state.getBlock()).toString());
+                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
             }
 
             return true;

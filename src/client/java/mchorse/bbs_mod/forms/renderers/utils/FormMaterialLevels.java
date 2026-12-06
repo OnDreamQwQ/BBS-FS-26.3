@@ -110,7 +110,7 @@ public class FormMaterialLevels
     public static float pbrSlider(ModelForm form, String material, String property, float staticValue)
     {
         Map<String, Float> sliders = form.materialPbrOverrides.get(material == null ? "" : material);
-        Float override = sliders == null ? null : sliders.get(property);
+        Float override = sliders == null ? null : sliders.getValue(property);
 
         return override != null ? override : staticValue;
     }

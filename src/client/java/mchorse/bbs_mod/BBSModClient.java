@@ -1237,7 +1237,7 @@ public class BBSModClient implements ClientModInitializer
     {
         if (key.isEmpty())
         {
-            key = Minecraft.getInstance().options.language;
+            key = Minecraft.getInstance().options.languageCode;
         }
 
         return key;

@@ -374,7 +374,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
         try
         {
-            ParticleType<?> type = Registries.PARTICLE_TYPE.get(settings.particle);
+            ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.getValue(settings.particle);
             boolean bareId = !args.isEmpty() && args.charAt(0) != '{';
 
             if (bareId && type == ParticleTypes.BLOCK)

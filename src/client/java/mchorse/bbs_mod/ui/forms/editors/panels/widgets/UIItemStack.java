@@ -143,7 +143,7 @@ public class UIItemStack extends UIElement
         else
         {
             int color = hover ? Colors.HIGHLIGHT : Colors.WHITE;
-            String name = this.stack.getName().getString();
+            String name = this.stack.getHoverName().getString();
 
             if (this.stack.getCount() > 1)
             {
@@ -183,7 +183,7 @@ public class UIItemStack extends UIElement
             return;
         }
 
-        Identifier id = BuiltInRegistries.ITEM.getId(stack.getItem());
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         StringBuilder command = new StringBuilder("give @s ").append(id);
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
 

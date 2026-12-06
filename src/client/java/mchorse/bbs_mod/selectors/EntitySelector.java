@@ -33,7 +33,7 @@ public class EntitySelector implements IMapSerializable
             return false;
         }
 
-        Identifier id = BuiltInRegistries.ENTITY_TYPE.getId(mcEntity.getType());
+        Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(mcEntity.getType());
 
         if (!id.equals(this.entity))
         {
