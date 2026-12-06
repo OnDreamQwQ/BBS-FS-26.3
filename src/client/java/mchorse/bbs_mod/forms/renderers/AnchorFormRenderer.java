@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
+
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import mchorse.bbs_mod.forms.entities.IEntity;
