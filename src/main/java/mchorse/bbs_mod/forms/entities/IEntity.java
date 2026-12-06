@@ -299,4 +299,27 @@ public interface IEntity
     default boolean cemBurning() { return false; }
     default boolean cemAggressive() { return false; }
     default float cemHealth() { return FULL_HEALTH; }
+
+    /* ===== CEM 契约：CML 底座缺失的实体访问器（FS 2.7 的 .jem 引擎依赖），默认中性值，MCEntity 覆盖 ===== */
+    default float getHealth() { return cemHealth(); }
+    default float getMaxHealth() { return FULL_HEALTH; }
+    default boolean isChild() { return false; }
+    default boolean isRidden() { return false; }
+    default double getId() { return 0; }
+    default float getForwardSpeed() { return 0F; }
+    default float getSidewaysSpeed() { return 0F; }
+    default String getClosestPlayer(double x, double y, double z, double radius, boolean creative) { return null; }
+    default mchorse.bbs_mod.cubic.jem.CemVariables getCemVariables() { return null; }
+
+    /* FS 2.7 旧名别名，等价于 cem* 钩子 */
+    default boolean isBurning() { return cemBurning(); }
+    default boolean isInLava() { return cemInLava(); }
+    default boolean isTamed() { return cemTamed(); }
+    default boolean isAggressive() { return cemAggressive(); }
+    default boolean isOnShoulder() { return cemOnShoulder(); }
+
+    default float getPitch(float delta) { return getPitch(); }
+    default float getYaw(float delta) { return getYaw(); }
+    default net.minecraft.world.phys.Vec3 getLerpedPos(float delta) { return net.minecraft.world.phys.Vec3.ZERO; }
+    default boolean isRightHanded() { return true; }
 }

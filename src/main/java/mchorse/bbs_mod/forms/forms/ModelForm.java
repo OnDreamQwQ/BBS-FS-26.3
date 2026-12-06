@@ -60,6 +60,15 @@ public class ModelForm extends Form
     public final ValueActionsConfig actions = new ValueActionsConfig("actions", new ActionsConfig());
     public final ValueColor color = new ValueColor("color", new Color(1F, 1F, 1F, 1F));
     public final ValueBoolean solidHitbox = new ValueBoolean("solid_hitbox", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemSitting = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_sitting", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemTamed = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_tamed", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemAggressive = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_aggressive", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemOnShoulder = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_onShoulder", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemBurning = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_burning", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemInLava = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_inLava", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemClimbing = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_climbing", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueBoolean cemCrawling = new mchorse.bbs_mod.settings.values.numeric.ValueBoolean("cem_crawling", false);
+    public final mchorse.bbs_mod.settings.values.numeric.ValueFloat cemHealth = new mchorse.bbs_mod.settings.values.numeric.ValueFloat("cem_health", 1F);
     public final ValueShapeKeys shapeKeys = new ValueShapeKeys("shape_keys", new ShapeKeys());
     public final ValueData ik = new ValueData("ik");
     public final ValueData springs = new ValueData("springs");
