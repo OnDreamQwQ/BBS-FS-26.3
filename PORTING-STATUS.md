@@ -54,7 +54,7 @@
 | 模块 | 状态 | 原因 |
 |---|---|---|
 | `.jem` 的界面入口 | 库已就绪，未接线 | 需要模型加载链或编辑器菜单调用 `CemLoader`；模型数据在 BBS 里是项目内的值，不是运行时按文件加载 |
-| IK / 物理 / 约束 —— **求解器** | 未移植 | **数据层 CML 已有**：`FormBone` 里的 `ValueBoneIK`/`ValueBonePhysics`/`ValueBoneConstraint`、`IKControl` 类型、`IKKeyframeFactory`/`PhysicsKeyframeFactory`/`BoneConstraintKeyframeFactory`、`TargetTrack` 的 `ik/pole/physics` 目标与权重、`ModelForm.ikTargetOverrides` 等映射。缺的只是“消费这些值、算出骨骼旋转”的求解循环（FS 的 `ChainSolver`/`ModelPhysics*`），这部分要按 CML 的 `ModelGroup` 树重写 |
+| IK / 物理 / 约束 —— **代码全在，只差接线** | 未接线 | 26.3 底座里已有完整实现：`cubic/ik/`（`IKSolver` 的 `solve/blend/computeBoneRotation`、`IKChain.solve(IModel)` 628 行、`JointDoF`、`LimbConstraint*`）与 `cubic/physics/`（`PhysBoneRuntime`、`PhysBoneState`、`SpringDynamicParams`、`WindControl`），合计 **5,132 行**；`FormBone` 上也有 `ikTarget/ikPoleTarget/ikChainLength/ikTipRotation` 与 `ValueBoneIK/Physics/Constraint`。**但 `IKSolver`、`PhysBoneRuntime`、`IKChain` 目前零调用者**——没人在这套代码里建链、没人每帧调 `solve`。缺的是接线：在模型摆姿势的管线里按 `FormBone` 建 `IKChain`（`IKChainConfig`），逐帧 `solve(model)` 后写回 `ModelGroup.rotate`，物理同理 |
 | `ModelPhysics` 世界碰撞 | 未移植 | 依赖 FS 的物理世界快照 |
 | `Rig`/`Bone` 动画编辑器 | 未移植 | 与 CML 自有编辑器功能重叠 |
 | 客户端逐行重写线（`main`） | 706 错误 | 26.3 客户端 blaze3d 大改（`PoseStack`/`RenderPipeline`/`GpuDevice`），FS 客户端渲染代码需整体重写 |
