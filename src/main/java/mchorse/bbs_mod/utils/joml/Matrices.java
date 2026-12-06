@@ -377,4 +377,28 @@ public class Matrices
 
         return new Vector3f((float) pitch, (float) yaw, (float) roll);
     }
+
+    public static Quaternionf fromToMirroredX(Vector3f restDirLocal, Vector3f desiredDirLocal)
+    {
+        Vector3f restM = new Vector3f(restDirLocal);
+        Vector3f desM = new Vector3f(desiredDirLocal);
+
+        restM.x = -restM.x;
+        desM.x = -desM.x;
+
+        restM.normalize();
+        desM.normalize();
+
+        Quaternionf qMir = new Quaternionf().rotationTo(restM, desM);
+
+        return unmirrorX(new Matrix3f().set(qMir));
+    }
+
+    private static Quaternionf unmirrorX(Matrix3f rotationMirrored)
+    {
+        Matrix3f mirror = new Matrix3f().scaling(-1F, 1F, 1F);
+        Matrix3f rot = new Matrix3f(mirror).mul(rotationMirrored).mul(mirror);
+
+        return new Quaternionf().setFromNormalized(rot);
+    }
 }
