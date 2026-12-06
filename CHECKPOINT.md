@@ -236,3 +236,13 @@ EntityRenderer.submit(S state, PoseStack, SubmitNodeCollector, CameraRenderState
 A. **用已跑通的 CML 3.0**（`bbs-cml-3.0-beta-10-26.3.jar`，已装双端、zh_cn 4,510 键）——能进服、能编辑、能显示；没有 FS 2.7 的描边/后处理/骨骼 IK。
 B. **继续重写 FS 2.7 渲染层**到 26.3 submit 管线：等价于 CML 团队做的那套适配，涉及 `FormRenderer` 及 14 个 form renderer、`BBSShaders`、`InterfaceBlur` 等，数百文件、非本轮可完成量级。
 
+
+## Round 67（B 路线继续）
+
+- **709 → 689**：`KeyboardInputMixin` 直接采用 CML 2.2.1 版本（26.3 的 `Input` 变成 record，FS 的 `extends Input` 整段作废）−18；类名映射 4 组（`ModelTransform→PartPose`、`SoundInstanceListener→SoundEventListener`、`SoundListenerTransform→blaze3d.audio.ListenerTransform`、`PlayerLikeEntity→Avatar`）−5。
+- **失败尝试（已回滚，勿重复）**：
+  1. 全量拷入 482 个“CML 独有”客户端文件 → 6156 错（它们依赖 CML 自己的编辑器/数据层改动）。
+  2. 采用 CML 的 `ModelBlockEntityRenderer` + `ModelBlockEntityRenderState` → 该文件 18→27（依赖 `utils/iris/ShaderOpacityPatch` 等 CML 独有件）。
+  3. 采用 CML 的 `ItemFormRenderer`/`LabelFormRenderer`/`TrailFormRenderer` → 689→1157（依赖 CML 的 `FormRenderContext`/submit 上下文）。
+- **结论**：FS 2.7 的渲染层不是“文件级替换”能救的，必须整条 CML 渲染架构进场；这就等于把 CML 的 client 与 FS 的 client 合并，按模块收缩错误。
+- 备份：`/tmp/fsport_premerge.tgz`（合并前）、`/tmp/bk_item/*.bak`（渲染器原件）。

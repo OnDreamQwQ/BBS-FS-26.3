@@ -6,8 +6,8 @@ import mchorse.bbs_mod.utils.MathUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstanceListener;
-import net.minecraft.client.resources.sounds.SoundListenerTransform;
+import net.minecraft.client.sounds.SoundEventListener;
+import com.mojang.blaze3d.audio.ListenerTransform;
 import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.client.resources.sounds.WeightedSoundSet;
 import net.minecraft.sounds.SoundSource;
@@ -23,7 +23,7 @@ import java.util.List;
  * video export is recording, so they can be mixed into the exported audio track
  * afterwards by {@link MinecraftSoundMixer}.
  *
- * <p>Registered as a vanilla {@link SoundInstanceListener} for the duration of the
+ * <p>Registered as a vanilla {@link SoundEventListener} for the duration of the
  * recording, so it sees every sound the player would hear. Vanilla notifies the
  * listeners after the category volume cull but before the master volume check and
  * before the OpenAL source is created, so capturing works even with muted speakers.
@@ -41,7 +41,7 @@ import java.util.List;
  * capture - a loop that began before the recording (and is still audible) can't be
  * seen through the listener API.
  */
-public class MinecraftSoundCapture implements SoundInstanceListener
+public class MinecraftSoundCapture implements SoundEventListener
 {
     private final List<CapturedSound> sounds = new ArrayList<>();
     private final List<ListenerFrame> frames = new ArrayList<>();
@@ -145,7 +145,7 @@ public class MinecraftSoundCapture implements SoundInstanceListener
             it.remove();
         }
 
-        SoundListenerTransform transform = soundManager.getListenerTransform();
+        ListenerTransform transform = soundManager.getListenerTransform();
         Vec3 position = transform.position();
         Vec3 right = transform.right();
 

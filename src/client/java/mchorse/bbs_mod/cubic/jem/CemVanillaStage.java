@@ -6,7 +6,7 @@ import mchorse.bbs_mod.forms.renderers.mob.MobRigs;
 import mchorse.bbs_mod.forms.renderers.mob.MobStandIn;
 import mchorse.bbs_mod.forms.renderers.mob.VanillaPose;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.ModelTransform;
+import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;

@@ -16,7 +16,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.PlayerLikeEntity;
+import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
@@ -102,9 +102,9 @@ public class MobStandIn
         if (this.entity == null && player)
         {
             this.entity = new OtherClientPlayerEntity(world, slim ? SLIM : WIDE);
-            /* 1.21.9: Player.PLAYER_MODEL_PARTS moved to PlayerLikeEntity.PLAYER_MODE_CUSTOMIZATION_ID
+            /* 1.21.9: Player.PLAYER_MODEL_PARTS moved to Avatar.PLAYER_MODE_CUSTOMIZATION_ID
              * (same tracked byte, renamed; opened via bbs.accesswidener). All cosmetic layers on, as before. */
-            /* TODO(26.3): this.entity.getDataTracker().set(PlayerLikeEntity.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111); */
+            /* TODO(26.3): this.entity.getDataTracker().set(Avatar.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111); */
         }
 
         if (this.entity != null)
