@@ -1,0 +1,69 @@
+package mchorse.bbs_mod.forms.renderers;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.entities.StubEntity;
+import mchorse.bbs_mod.forms.forms.AnchorForm;
+import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.utils.joml.Vectors;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import org.joml.Matrix4f;
+
+public class AnchorFormRenderer extends FormRenderer<AnchorForm>
+{
+    public static final Link ANCHOR_PREVIEW = Link.assets("textures/anchor.png");
+
+    private IEntity entity = new StubEntity();
+
+    public AnchorFormRenderer(AnchorForm form)
+    {
+        super(form);
+    }
+
+    @Override
+    protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
+    {
+        if (this.form.parts.getAll().isEmpty())
+        {
+            Texture texture = context.render.getTextures().getTexture(ANCHOR_PREVIEW);
+
+            int w = texture.width;
+            int h = texture.height;
+            int x = (x1 + x2) / 2;
+            int y = (y1 + y2) / 2;
+
+            context.batcher.fullTexturedBox(texture, x - w / 2, y - h / 2, w, h);
+        }
+        else
+        {
+            /* TODO(1.21.11 render): GuiGraphicsExtractor.getMatrices() now returns a 2D Matrix3x2fStack. UI model
+             * rendering needs a 3D PoseStack; we build a fresh one here. Compositing back into the 2D GUI
+             * context still needs the new GPU pipeline foundation. */
+            PoseStack stack = new PoseStack();
+            Matrix4f uiMatrix = ModelFormRenderer.getUIMatrix(context, x1, y1, x2, y2);
+
+            /* TODO(1.21.11 render): depth func is now encoded in the RenderPipeline; was GL_LEQUAL. */
+            stack.pushPose();
+
+            this.applyTransforms(uiMatrix, context.getTransition());
+            MatrixStackUtils.scale(stack, uiMatrix);
+            /* Why? I don't know, because fuck you */
+            stack.rotate(com.mojang.math.Axis.YN.rotationDegrees(180F));
+            stack.last().normal().getScale(Vectors.EMPTY_3F);
+            stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+
+            this.renderBodyParts(new FormRenderingContext()
+                .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), SubmitNodeCollector.NO_OVERLAY, context.getTransition())
+                .inUI());
+
+            stack.popPose();
+            /* TODO(1.21.11 render): depth func is now encoded in the RenderPipeline; was GL_ALWAYS. */
+        }
+    }
+}

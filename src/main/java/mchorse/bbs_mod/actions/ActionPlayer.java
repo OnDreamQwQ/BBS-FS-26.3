@@ -1,0 +1,668 @@
+package mchorse.bbs_mod.actions;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
+
+import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.entity.ActorEntity;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
+import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.entities.EntityState;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.entities.MCEntity;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.mixin.EntityInvoker;
+import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
+import mchorse.bbs_mod.morphing.Morph;
+import mchorse.bbs_mod.network.ServerNetwork;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.utils.DataPath;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.WeakHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ActionPlayer
+{
+    public Film film;
+    public int tick;
+    public boolean playing = true;
+    public int countdown;
+    public int exception;
+    public PlayerType type;
+
+    public boolean syncing;
+    private boolean pendingResync;
+
+    private ServerPlayer serverPlayer;
+    private ServerLevel world;
+    private int duration;
+
+    private Map<String, LivingEntity> actors = new WeakHashMap<>();
+
+    private Form cachedForm;
+
+    /**
+     * The film dresses the first person player for the duration of the playback, so what it
+     * takes over has to be given back. It borrows exactly what it drives - the hotbar, the
+     * armour and the off hand - and never the rest of the inventory, which no camera can see.
+     */
+    private boolean borrowedEquipment;
+    private List<ItemStack> cachedHotbar = new ArrayList<>();
+    private Map<EquipmentSlot, ItemStack> cachedEquipment = new EnumMap<>(EquipmentSlot.class);
+    private int cacheSelectedSlot;
+    private IEntity fpEntity;
+
+    private float cacheHp;
+    private int cacheHunger;
+    private int cacheXpLevel;
+    private float cacheXpProgress;
+
+    public ActionPlayer(ServerPlayer serverPlayer, ServerLevel world, Film film, int tick, int countdown, int exception, PlayerType type)
+    {
+        this.world = world;
+        this.film = film;
+        this.tick = tick;
+        this.countdown = countdown;
+        this.exception = exception;
+        this.type = type;
+
+        this.serverPlayer = serverPlayer;
+        this.duration = film.calculateDuration();
+
+        this.updateReplayEntities();
+
+        Replay fpReplay = film.getFirstPersonReplay();
+
+        if (this.type == PlayerType.NORMAL && this.serverPlayer != null && fpReplay != null)
+        {
+            this.borrowEquipment(fpReplay.keyframes);
+
+            Morph morph = Morph.getMorph(this.serverPlayer);
+
+            if (morph != null)
+            {
+                this.cachedForm = FormUtils.copy(morph.getForm());
+            }
+
+            ServerNetwork.sendMorphToTracked(this.serverPlayer, fpReplay.form.get());
+
+            this.cacheHp = this.serverPlayer.getHealth();
+            this.cacheHunger = this.serverPlayer.getFoodData().getFoodLevel();
+            this.cacheXpLevel = this.serverPlayer.experienceLevel;
+            this.cacheXpProgress = this.serverPlayer.experienceProgress;
+
+            applyFilmPlayerSettingsTo(this.serverPlayer, this.film.hp.get(), this.film.hunger.get(), this.film.xpLevel.get(), this.film.xpProgress.get());
+        }
+    }
+
+    /** Equipment slots the film drives directly; the hotbar is driven by slot index instead. */
+    private static final EquipmentSlot[] BORROWED_SLOTS = {EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
+    private void borrowEquipment(ReplayKeyframes keyframes)
+    {
+        Inventory inventory = this.serverPlayer.getInventory();
+
+        this.borrowedEquipment = true;
+        this.cacheSelectedSlot = inventory.getSelectedSlot();
+        this.fpEntity = new MCEntity(this.serverPlayer);
+
+        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
+        {
+            this.cachedHotbar.add(inventory.getItem(i).copy());
+
+            /* Cells the replay says nothing about are left to the world during playback (see
+             * ReplayKeyframes#applyEquipment), but they're still emptied once - otherwise the
+             * player's own things would wander into frame. */
+            if (!keyframes.drivesHotbarSlot(i))
+            {
+                inventory.setItem(i, ItemStack.EMPTY);
+            }
+        }
+
+        for (EquipmentSlot slot : BORROWED_SLOTS)
+        {
+            this.cachedEquipment.put(slot, this.serverPlayer.getItemBySlot(slot).copy());
+
+            if (keyframes.getEquipmentChannel(slot).isEmpty())
+            {
+                this.serverPlayer.setItemSlot(slot, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    private void returnEquipment()
+    {
+        Inventory inventory = this.serverPlayer.getInventory();
+
+        /* Playback can be stopped more than once (the film ends, then the manager stops it) */
+        this.borrowedEquipment = false;
+
+        for (int i = 0; i < this.cachedHotbar.size(); i++)
+        {
+            inventory.setItem(i, this.cachedHotbar.get(i));
+        }
+
+        for (Map.Entry<EquipmentSlot, ItemStack> entry : this.cachedEquipment.entrySet())
+        {
+            this.serverPlayer.setItemSlot(entry.getKey(), entry.getValue());
+        }
+
+        ServerNetwork.sendSelectedSlot(this.serverPlayer, this.cacheSelectedSlot);
+    }
+
+    public static void applyFilmPlayerSettingsTo(ServerPlayer player, float hp, float hunger, int xpLevel, float xpProgress)
+    {
+        player.setHealth(hp);
+        player.getFoodData().setFoodLevel((int) hunger);
+        player.setExperienceLevels(xpLevel);
+        player.experienceProgress = xpProgress;
+    }
+
+    /**
+     * Reconcile the bodies in the world with the replays that ask for one. Whoever is still wanted
+     * and still alive is left standing: this runs on every structural edit of the film, and razing
+     * the whole cast each time handed every actor a new entity id - clients kept pointing at ids
+     * that had just been discarded, and the bodies blinked out of the scene for a tick or two.
+     */
+    public void updateReplayEntities()
+    {
+        Map<String, LivingEntity> previous = new WeakHashMap<>(this.actors);
+
+        this.actors.clear();
+
+        List<Replay> list = this.film.replays.getList();
+
+        for (int i = 0; i < list.size(); i++)
+        {
+            Replay replay = list.get(i);
+            boolean isActor = replay.actor.get() || replay.fp.get();
+
+            if (i == this.exception || !isActor || !replay.enabled.get())
+            {
+                continue;
+            }
+
+            if (replay.fp.get() && this.serverPlayer != null)
+            {
+                if (this.type == PlayerType.NORMAL)
+                {
+                    this.actors.put(replay.getId(), this.serverPlayer);
+                }
+            }
+            else
+            {
+                LivingEntity kept = previous.remove(replay.getId());
+
+                /* Kept only when it is still an actor's body: a replay that just stopped being
+                 * first person leaves the player behind under the same key, and the player is
+                 * nobody's to keep driving as a puppet. */
+                if (kept instanceof ActorEntity actor && !actor.isRemoved())
+                {
+                    this.actors.put(replay.getId(), actor);
+                }
+                else
+                {
+                    this.actors.put(replay.getId(), this.spawnActor(replay));
+                }
+            }
+        }
+
+        for (LivingEntity entity : previous.values())
+        {
+            if (!entity.isAlwaysTicking())
+            {
+                if (entity instanceof ActorEntity actor)
+                {
+                    actor.dropPickedUp();
+                }
+
+                entity.discard();
+            }
+        }
+
+        this.broadcastActors();
+    }
+
+    private ActorEntity spawnActor(Replay replay)
+    {
+        ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, this.world);
+
+        actor.setReplay(this.film.getId(), replay.getId());
+        actor.setPickUpItems(replay.actorPickup.get());
+        actor.setForm(FormUtils.copy(replay.form.get()));
+
+        this.apply(actor, replay, this.tick, false);
+        this.world.addFreshEntity(actor);
+
+        return actor;
+    }
+
+    private void broadcastActors()
+    {
+        for (ServerPlayer player : this.world.players())
+        {
+            ServerNetwork.sendActors(player, this.film.getId(), this.actors);
+        }
+    }
+
+    /**
+     * Actors are props the film puts out, not creatures the world keeps, and the world may take one
+     * away at any moment: a chunk that unloaded and came back drops its actor on the despawn flag.
+     * The film would then keep driving a corpse - the take simply loses a body and never gets it
+     * back. Anything missing is put back where its keyframes say it stands, and the map goes out
+     * again so clients stop pointing at a dead id.
+     *
+     * <p>A body someone KILLED is the exception, and the reason the removal is asked for by name:
+     * being hit is what the flag is for, and a death is a thing being filmed, not an accident to
+     * undo. Putting it straight back made an actor unkillable by any means - a blow, a mob, even
+     * {@code /kill} - because the next tick spawned a replacement. It stays down until the film is
+     * restarted, which is what builds the cast again.</p>
+     */
+    private void reviveLostActors()
+    {
+        List<String> lost = null;
+
+        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
+        {
+            LivingEntity actor = entry.getValue();
+
+            if (!actor.isAlwaysTicking() && actor.isRemoved())
+            {
+                if (lost == null)
+                {
+                    lost = new ArrayList<>();
+                }
+
+                lost.add(entry.getKey());
+            }
+        }
+
+        if (lost == null)
+        {
+            return;
+        }
+
+        for (String id : lost)
+        {
+            Replay replay = (Replay) this.film.replays.get(id);
+            LivingEntity previous = this.actors.get(id);
+            boolean killed = previous != null && previous.getRemovalReason() == Entity.RemovalReason.KILLED;
+
+            if (killed || replay == null || !replay.enabled.get())
+            {
+                this.actors.remove(id);
+            }
+            else
+            {
+                this.actors.put(id, this.spawnActor(replay));
+            }
+        }
+
+        this.broadcastActors();
+    }
+
+    public ServerLevel getWorld()
+    {
+        return this.world;
+    }
+
+    /**
+     * By uuid rather than by identity: dying and respawning hands the same person a brand new
+     * {@link ServerPlayer}, and a playback compared by reference then belonged to nobody.
+     * It outlived the disconnect that should have ended it, still holding the equipment it had
+     * borrowed - which the player never got back.
+     */
+    public boolean isPlayedBy(ServerPlayer player)
+    {
+        return this.serverPlayer != null && player != null && this.serverPlayer.getUUID().equals(player.getUUID());
+    }
+
+    /** The same person, but the entity they are now - a respawn replaces the object entirely. */
+    private void refreshPlayer()
+    {
+        if (this.serverPlayer == null)
+        {
+            return;
+        }
+
+        ServerPlayer live = this.world.getServer().getPlayerList().getPlayer(this.serverPlayer.getUUID());
+
+        if (live != null)
+        {
+            this.serverPlayer = live;
+        }
+    }
+
+    public void apply(LivingEntity actor, Replay replay, float tick, boolean ticking)
+    {
+        /* Replay-local, the way the client already reads it when it draws: a looping replay wraps
+         * the film's tick into its own window. The server never wrapped, so a looping replay's body
+         * stood at the unwrapped tick - off in a part of the take the loop never reaches - while
+         * the drawn one played its loop. */
+        tick = replay.getTick((int) tick);
+
+        double x = replay.keyframes.x.interpolate(tick);
+        double y = replay.keyframes.y.interpolate(tick);
+        double z = replay.keyframes.z.interpolate(tick);
+        float yawHead = replay.keyframes.headYaw.interpolate(tick).floatValue();
+        float yawBody = replay.keyframes.bodyYaw.interpolate(tick).floatValue();
+        float pitch = replay.keyframes.pitch.interpolate(tick).floatValue();
+
+        Vec3 pos = actor.position();
+        boolean grounded = replay.keyframes.grounded.interpolate(tick) > 0;
+
+        if (ticking)
+        {
+            /* Probe downwards so vanilla's collision registers the floor - see
+             * ReplayKeyframes#GRAVITY_PROBE. */
+            double dY = y - pos.y - (grounded ? ReplayKeyframes.GRAVITY_PROBE : 0D);
+
+            actor.move(MoverType.SELF, new Vec3(x - pos.x, dY, z - pos.z));
+        }
+
+        actor.setPos(x, y, z);
+        actor.setYRot(yawHead);
+        actor.setYHeadRot(yawHead);
+        actor.setXRot(pitch);
+        actor.setYBodyRot(yawBody);
+        boolean sneaking = EntityState.isOn(replay.keyframes.state(EntityState.SNEAKING).interpolate(tick));
+        boolean swimming = EntityState.isOn(replay.keyframes.state(EntityState.SWIMMING).interpolate(tick));
+        boolean gliding = EntityState.isOn(replay.keyframes.state(EntityState.GLIDING).interpolate(tick));
+
+        actor.setShiftKeyDown(sneaking);
+        actor.setOnGround(grounded);
+
+        /* The sprinting flag is tracked data, so setting it here is what makes the
+         * client spawn vanilla's sprinting particles for this actor. Swimming and gliding are
+         * the same kind of thing: the flag is what spreads the elytra's wings and lays the body
+         * flat on every client watching, and neither would happen from the frame alone. */
+        actor.setSprinting(EntityState.isOn(replay.keyframes.state(EntityState.SPRINTING).interpolate(tick)));
+        actor.setSwimming(swimming);
+        ((EntityInvoker) actor).bbs$setFlag(EntityState.FALL_FLYING_FLAG, gliding);
+        actor.setPose(EntityState.pose(gliding, swimming, sneaking));
+
+        /* Vanilla counts the roll up while flying, and an actor is placed rather than flown, so
+         * the recorded count is handed over - it's what ramps the elytra's dive. */
+        ((LivingEntityRollAccessor) actor).bbs$setRoll(replay.keyframes.roll.interpolate(tick).intValue());
+
+        /* Riding and creative flight are recorded but not written here: a replay doesn't mount
+         * anyone, and flight is a permission on a real player. Both only pick an animation. */
+
+        if (actor instanceof ServerPlayer player)
+        {
+            /* On a player equipStack() is a write into the real inventory, so the replay may
+             * only dress one whose equipment the film borrowed at startup and gives back on
+             * stop. A replay turned first person mid-playback borrowed nothing and dresses
+             * nobody. */
+            if (this.borrowedEquipment)
+            {
+                this.dressPlayer(player, replay.keyframes, tick);
+            }
+        }
+        else
+        {
+            actor.setItemSlot(EquipmentSlot.MAINHAND, replay.keyframes.getMainHandStack(tick));
+            actor.setItemSlot(EquipmentSlot.OFFHAND, replay.keyframes.offHand.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.HEAD, replay.keyframes.armorHead.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.CHEST, replay.keyframes.armorChest.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.LEGS, replay.keyframes.armorLegs.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.FEET, replay.keyframes.armorFeet.interpolate(tick, ItemStack.EMPTY));
+        }
+
+        double vx = x - replay.keyframes.x.interpolate(tick - 1);
+        double vy = y - replay.keyframes.y.interpolate(tick - 1);
+        double vz = z - replay.keyframes.z.interpolate(tick - 1);
+
+        if (vy == 0D)
+        {
+            vy = -ReplayKeyframes.GRAVITY_PROBE;
+        }
+
+        actor.setDeltaMovement(vx, vy, vz);
+
+        actor.fallDistance = replay.keyframes.fall.interpolate(tick).floatValue();
+    }
+
+    /**
+     * Lay the replay's frame out onto the first person player: nine hotbar cells, the armour,
+     * the off hand and the selection. Nothing is put into the main hand - that's the selected
+     * cell, and it's already there.
+     */
+    private void dressPlayer(ServerPlayer player, ReplayKeyframes keyframes, float tick)
+    {
+        /* Selection first, so anything reading "the hand" during this frame reads the cell the
+         * frame means rather than the one it just left. */
+        int slot = keyframes.getSelectedSlot(tick);
+
+        if (player.getInventory().getSelectedSlot() != slot)
+        {
+            ServerNetwork.sendSelectedSlot(player, slot);
+        }
+
+        keyframes.applyEquipment(tick, this.fpEntity);
+    }
+
+    public boolean tick()
+    {
+        if (this.countdown > 0)
+        {
+            this.countdown -= 1;
+
+            return false;
+        }
+
+        this.reviveLostActors();
+
+        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
+        {
+            Replay replay = (Replay) this.film.replays.get(entry.getKey());
+
+            if (replay != null)
+            {
+                this.apply(entry.getValue(), replay, this.tick, true);
+            }
+        }
+
+        if (!this.playing)
+        {
+            return false;
+        }
+
+        if (this.tick >= 0)
+        {
+            this.applyAction();
+        }
+
+        this.tick += 1;
+
+        return !this.syncing && this.tick >= this.duration;
+    }
+
+    private void applyAction()
+    {
+        SuperFakePlayer fakePlayer = SuperFakePlayer.get(this.world);
+        List<Replay> list = this.film.replays.getList();
+
+        for (int i = 0; i < list.size(); i++)
+        {
+            if (i == this.exception)
+            {
+                continue;
+            }
+
+            Replay replay = list.get(i);
+
+            if (!replay.enabled.get())
+            {
+                continue;
+            }
+
+            LivingEntity actor = this.actors.get(replay.getId());
+
+            /* Replay-local for the same reason the pose is - see apply(). The client answers its
+             * own clips on the wrapped tick, so an unwrapped one here had the two disagreeing. */
+            replay.applyActions(actor, fakePlayer, this.film, replay.getTick(this.tick));
+        }
+
+        /* Chests the clips of this tick still hold open go up, the rest come
+         * down - including when the film was scrubbed rather than played */
+        fakePlayer.flushLids();
+    }
+
+    public void syncData(DataPath key, BaseType data)
+    {
+        /* findRecursively (not getRecursively) so an unresolvable path doesn't
+         * throw and abort the whole server task. */
+        BaseValue baseValue = this.film.findRecursively(key);
+
+        if (baseValue != null)
+        {
+            this.pendingResync = false;
+            baseValue.fromData(data);
+
+            /* The edit may have moved the film's end - a keyframe past the camera's last clip, or
+             * a replay switched off - and the playback stops (and takes its actors down) by it. */
+            this.duration = this.film.calculateDuration();
+
+            if (baseValue == this.film || baseValue.getId().equals("actor") || baseValue.getId().equals("fp") || baseValue.getId().equals("enabled") || baseValue.getId().equals("replays"))
+            {
+                this.updateReplayEntities();
+            }
+            else if (baseValue.getId().equals("actor_pickup") && baseValue.getParent() instanceof Replay replay)
+            {
+                if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
+                {
+                    actor.setPickUpItems(replay.actorPickup.get());
+                }
+            }
+            else if (baseValue.getId().equals("form") && baseValue.getParent() instanceof Replay replay)
+            {
+                /* A costume change, not a change of cast: the body already standing there takes the
+                 * new form. Rebuilding the cast over it would hand every actor in the film a fresh
+                 * entity id, and until now nothing happened at all - the actor kept its old form
+                 * until something else forced a restart. */
+                if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
+                {
+                    actor.setForm(FormUtils.copy(replay.form.get()));
+                }
+            }
+        }
+        else if (!this.pendingResync && this.serverPlayer != null)
+        {
+            /* The client edited a path we don't have (e.g. a keyframe it just
+             * inserted but hasn't structurally synced yet). Ask it to re-send the
+             * whole film so we catch up; debounced until that full data arrives. */
+            this.pendingResync = true;
+
+            ServerNetwork.requestFilmResync(this.serverPlayer, this.film.getId());
+        }
+    }
+
+    public void goTo(int tick)
+    {
+        this.goTo(this.tick, tick);
+    }
+
+    public void goTo(int from, int tick)
+    {
+        if (from != tick)
+        {
+            this.tick = from;
+
+            while (this.tick != tick)
+            {
+                this.tick += this.tick > tick ? -1 : 1;
+
+                this.applyAction();
+            }
+        }
+        else
+        {
+            /* Nothing to replay, but the destination is still the destination: a rewind to the
+             * very frame the walk would have started from has to land there all the same. */
+            this.tick = tick;
+        }
+
+        /* Poses after the actions and at the destination, not before: replaying the actions walks
+         * the tick counter, and an actor placed before that walk stands on the frame it is leaving
+         * rather than the one it was asked for. A restart jumps from 0, so that stale frame was
+         * the very beginning - the actor appeared at the origin for a tick before catching up. */
+        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
+        {
+            Replay replay = (Replay) this.film.replays.get(entry.getKey());
+
+            if (replay != null)
+            {
+                this.apply(entry.getValue(), replay, this.tick, false);
+            }
+        }
+    }
+
+    public void stop()
+    {
+        SuperFakePlayer fakePlayer = SuperFakePlayer.getIfPresent(this.world);
+
+        /* Nothing asks for a lid any more, so every one the film opened closes */
+        if (fakePlayer != null)
+        {
+            fakePlayer.flushLids();
+        }
+
+        for (LivingEntity value : this.actors.values())
+        {
+            if (!value.isAlwaysTicking())
+            {
+                /* Before the body goes: what it swept up during the take is the world's, not the
+                 * film's, and this is the last moment there is anywhere to put it back. */
+                if (value instanceof ActorEntity actor)
+                {
+                    actor.dropPickedUp();
+                }
+
+                value.discard();
+            }
+        }
+
+        /* Every way a playback ends comes through here - the film reaching its end, the editor
+         * stopping it, the player disconnecting, the server shutting down - so this is the one
+         * place that has to let damage control go. Releasing a hold that was already released
+         * does nothing, which is what makes stopping twice harmless. */
+        BBSMod.getActions().stopDamage(this.world, this);
+
+        /* Whether the equipment was borrowed, not whether it would be borrowed now: the film's
+         * first person replay can be toggled off mid-playback, and then there would be nothing
+         * to give back. */
+        if (this.borrowedEquipment)
+        {
+            this.refreshPlayer();
+
+            this.returnEquipment();
+
+            ServerNetwork.sendMorphToTracked(this.serverPlayer, this.cachedForm);
+
+            this.serverPlayer.setHealth(this.cacheHp);
+            this.serverPlayer.getFoodData().setFoodLevel(this.cacheHunger);
+            this.serverPlayer.experienceProgress = this.cacheXpProgress;
+            this.serverPlayer.setExperienceLevels(this.cacheXpLevel);
+        }
+    }
+
+    public void toggle()
+    {
+        this.playing = !this.playing;
+    }
+}
