@@ -46,7 +46,7 @@ public class VanillaParticlePreview
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         /* TODO(26.3): } */
         /* TODO(26.3): else */
-        /* TODO(26.3): { */
+        {
             /* Custom model particles and modded types without a sprite still keep their slot. */
             context.batcher.scaledIcon(Icons.PARTICLE, fallbackColor, x, y, size);
         }

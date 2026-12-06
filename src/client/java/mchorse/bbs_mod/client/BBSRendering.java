@@ -434,7 +434,7 @@ public class BBSRendering
         }
 
         /* TODO(26.3): RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture( */
-            /* TODO(26.3): /* TODO(26.3): framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h); */ */
+            /* TODO(26.3): framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h); */
     }
 
     /* TODO(26.3): /* Rendering */ */

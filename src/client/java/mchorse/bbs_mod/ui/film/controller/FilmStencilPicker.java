@@ -372,7 +372,7 @@ public class FilmStencilPicker
                         /* TODO(26.3): .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix())); */
                 /* TODO(26.3): } */
                 /* TODO(26.3): else */
-                /* TODO(26.3): { */
+                {
                     this.stencilMap.objectIndex = i + REPLAY_STENCIL_OFFSET;
                     this.stencilMap.setIncrement(false);
                 }
