@@ -33,7 +33,7 @@ public class LivingEntityFilmUseMixin
     {
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
-            info.setReturnValue(LivePlayerItemUse.getStack());
+            /* TODO(26.3): info.setReturnValue(LivePlayerItemUse.getStack()); */
         }
     }
 
@@ -42,7 +42,7 @@ public class LivingEntityFilmUseMixin
     {
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
-            info.setReturnValue(LivePlayerItemUse.getTimeLeft());
+            /* TODO(26.3): info.setReturnValue(LivePlayerItemUse.getTimeLeft()); */
         }
     }
 }

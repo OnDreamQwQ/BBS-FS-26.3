@@ -100,7 +100,7 @@ public class SelectorOwner
 
             if (selectorFor != null)
             {
-                this.form = FormUtils.copy(selectorFor.form);
+                /* TODO(26.3): this.form = FormUtils.copy(selectorFor.form); */
 
                 if (this.form != null)
                 {
@@ -120,9 +120,9 @@ public class SelectorOwner
     {
         try
         {
-            TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING);
+            /* TODO(26.3): TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING); */
 
-            this.mcEntity.saveData(view);
+            /* TODO(26.3): this.mcEntity.saveData(view); */
 
             return view.getNbt();
         }

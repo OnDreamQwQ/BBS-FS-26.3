@@ -107,7 +107,7 @@ public class UIOverlayPanel extends UIElement
 
         this.grip = new UIDraggable(this::dragSize);
         this.grip.rendering(this::renderGrip);
-        this.grip.cursors(BBSKeys.GLFW_RESIZE_NWSE_CURSOR, BBSKeys.GLFW_RESIZE_NWSE_CURSOR);
+        /* TODO(26.3): this.grip.cursors(BBSKeys.GLFW_RESIZE_NWSE_CURSOR, BBSKeys.GLFW_RESIZE_NWSE_CURSOR); */
         this.grip.reference(() -> new Vector2i(this.area.ex(), this.area.ey()));
         this.grip.relative(this).x(1F, -GRIP).y(1F, -GRIP).wh(GRIP, GRIP);
 

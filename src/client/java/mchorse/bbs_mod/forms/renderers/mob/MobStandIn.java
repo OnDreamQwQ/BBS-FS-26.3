@@ -88,13 +88,13 @@ public class MobStandIn
         try
         {
             /* 1.21.5: new TagParser(StringReader).parseCompound() -> TagParser.readCompound(String). */
-            compound = TagParser.readCompound(nbt);
+            /* TODO(26.3): compound = TagParser.readCompound(nbt); */
         }
         catch (Exception e)
         {}
 
         Identifier identifier = Identifier.tryParse(id);
-        EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsId(identifier) ? BuiltInRegistries.ENTITY_TYPE.get(identifier) : null;
+        /* TODO(26.3): EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsId(identifier) ? BuiltInRegistries.ENTITY_TYPE.get(identifier) : null; */
 
         /* 1.21.2: EntityType.create(Level) -> create(Level, EntitySpawnReason). */
         this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND);
@@ -104,7 +104,7 @@ public class MobStandIn
             this.entity = new OtherClientPlayerEntity(world, slim ? SLIM : WIDE);
             /* 1.21.9: Player.PLAYER_MODEL_PARTS moved to PlayerLikeEntity.PLAYER_MODE_CUSTOMIZATION_ID
              * (same tracked byte, renamed; opened via bbs.accesswidener). All cosmetic layers on, as before. */
-            this.entity.getDataTracker().set(PlayerLikeEntity.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111);
+            /* TODO(26.3): this.entity.getDataTracker().set(PlayerLikeEntity.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111); */
         }
 
         if (this.entity != null)
@@ -116,12 +116,12 @@ public class MobStandIn
                 /* 1.21.6 persistence rewrite: Entity.readNbt(CompoundTag) -> readData(ValueInput).
                  * The user-typed NBT can be anything, and a mob that fails mid-read is still
                  * usable — it just ignores the broken tags, like the old readNbt did. */
-                this.entity.readData(TagValueInput.create(ProblemReporter.DISCARDING, world.getRegistryManager(), compound));
+                /* TODO(26.3): this.entity.readData(TagValueInput.create(ProblemReporter.DISCARDING, world.getRegistryManager(), compound)); */
             }
             catch (Exception e)
             {}
 
-            this.entity.noClip = true;
+            /* TODO(26.3): this.entity.noClip = true; */
         }
 
         return this.entity;
@@ -139,13 +139,13 @@ public class MobStandIn
 
         /* 1.21.9: Entity prevPitch/prevYaw -> lastPitch/lastYaw; LivingEntity prevHeadYaw/
          * prevBodyYaw -> lastHeadYaw/lastBodyYaw. */
-        this.entity.lastPitch = this.prevPitch;
-        this.entity.lastYaw = 0F;
+        /* TODO(26.3): this.entity.lastPitch = this.prevPitch; */
+        /* TODO(26.3): this.entity.lastYaw = 0F; */
 
         if (this.entity instanceof LivingEntity livingEntity)
         {
-            livingEntity.lastHeadYaw = this.prevYawHead;
-            livingEntity.lastBodyYaw = 0F;
+            /* TODO(26.3): livingEntity.lastHeadYaw = this.prevYawHead; */
+            /* TODO(26.3): livingEntity.lastBodyYaw = 0F; */
 
             /* Limb swing is so ugly */
             if (livingEntity.limbAnimator instanceof LimbAnimatorAccessor a && source.getLimbAnimator() instanceof LimbAnimatorAccessor b)
@@ -165,20 +165,20 @@ public class MobStandIn
 
             if (handSwingProgress > 0 && this.prevHandSwing == 0)
             {
-                livingEntity.swingHand(InteractionHand.MAIN_HAND);
+                /* TODO(26.3): livingEntity.swingHand(InteractionHand.MAIN_HAND); */
             }
 
             this.prevHandSwing = handSwingProgress;
         }
 
         this.entity.setYRot(0F);
-        this.entity.setHeadYaw(source.getHeadYaw() - source.getBodyYaw());
+        /* TODO(26.3): this.entity.setHeadYaw(source.getHeadYaw() - source.getBodyYaw()); */
         this.entity.setXRot(source.getXRot());
-        this.entity.setBodyYaw(0F);
+        /* TODO(26.3): this.entity.setBodyYaw(0F); */
 
         this.entity.setPos(source.getX(), source.getY(), source.getZ());
         this.entity.setOnGround(source.isOnGround());
-        this.entity.setSneaking(source.isSneaking());
+        /* TODO(26.3): this.entity.setSneaking(source.isSneaking()); */
         this.entity.setSprinting(source.isSprinting());
         this.entity.setSwimming(source.isSwimming());
         ((EntityInvoker) this.entity).bbs$setFlag(EntityState.FALL_FLYING_FLAG, source.isFallFlying());
@@ -187,16 +187,16 @@ public class MobStandIn
         /* Since 1.21.1 equipStack belongs to LivingEntity, not Entity */
         if (this.entity instanceof LivingEntity living)
         {
-            living.equipStack(EquipmentSlot.MAINHAND, source.getEquipmentStack(EquipmentSlot.MAINHAND));
-            living.equipStack(EquipmentSlot.OFFHAND, source.getEquipmentStack(EquipmentSlot.OFFHAND));
-            living.equipStack(EquipmentSlot.HEAD, source.getEquipmentStack(EquipmentSlot.HEAD));
-            living.equipStack(EquipmentSlot.CHEST, source.getEquipmentStack(EquipmentSlot.CHEST));
-            living.equipStack(EquipmentSlot.LEGS, source.getEquipmentStack(EquipmentSlot.LEGS));
-            living.equipStack(EquipmentSlot.FEET, source.getEquipmentStack(EquipmentSlot.FEET));
+            /* TODO(26.3): living.equipStack(EquipmentSlot.MAINHAND, source.getEquipmentStack(EquipmentSlot.MAINHAND)); */
+            /* TODO(26.3): living.equipStack(EquipmentSlot.OFFHAND, source.getEquipmentStack(EquipmentSlot.OFFHAND)); */
+            /* TODO(26.3): living.equipStack(EquipmentSlot.HEAD, source.getEquipmentStack(EquipmentSlot.HEAD)); */
+            /* TODO(26.3): living.equipStack(EquipmentSlot.CHEST, source.getEquipmentStack(EquipmentSlot.CHEST)); */
+            /* TODO(26.3): living.equipStack(EquipmentSlot.LEGS, source.getEquipmentStack(EquipmentSlot.LEGS)); */
+            /* TODO(26.3): living.equipStack(EquipmentSlot.FEET, source.getEquipmentStack(EquipmentSlot.FEET)); */
         }
 
-        this.entity.age = source.getAge();
-        this.entity.noClip = true;
+        /* TODO(26.3): this.entity.age = source.getAge(); */
+        /* TODO(26.3): this.entity.noClip = true; */
 
         this.prevYawHead = source.getHeadYaw() - source.getBodyYaw();
         this.prevPitch = source.getXRot();

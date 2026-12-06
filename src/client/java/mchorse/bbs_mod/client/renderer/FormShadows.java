@@ -107,7 +107,7 @@ public class FormShadows
     {
         float pieceAlpha = alpha - (float) (y - pos.getY()) * 0.5F;
 
-        BlockPos down = pos.down();
+        /* TODO(26.3): BlockPos down = pos.down(); */
         BlockState state = chunk.getBlockState(down);
 
         if (state.getRenderType() == RenderShape.INVISIBLE)
@@ -115,7 +115,7 @@ public class FormShadows
             return;
         }
 
-        int light = world.getLightLevel(pos);
+        /* TODO(26.3): int light = world.getLightLevel(pos); */
 
         if (light <= 3)
         {
@@ -127,14 +127,14 @@ public class FormShadows
             return;
         }
 
-        VoxelShape shape = state.getOutlineShape(chunk, down);
+        /* TODO(26.3): VoxelShape shape = state.getOutlineShape(chunk, down); */
 
         if (shape.isEmpty())
         {
             return;
         }
 
-        float brightness = Mth.clamp(pieceAlpha * 0.5F * LightTexture.getBrightness(world.getDimension(), light), 0F, 1F);
+        /* TODO(26.3): float brightness = Mth.clamp(pieceAlpha * 0.5F * LightTexture.getBrightness(world.getDimension(), light), 0F, 1F); */
 
         pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness));
     }
@@ -160,7 +160,7 @@ public class FormShadows
 
         for (EntityRenderState.ShadowPiece piece : pieces)
         {
-            AABB box = piece.shapeBelow().getBoundingBox();
+            /* TODO(26.3): AABB box = piece.shapeBelow().getBoundingBox(); */
 
             float x1 = piece.relativeX() + (float) box.minX;
             float x2 = piece.relativeX() + (float) box.maxX;
@@ -171,7 +171,7 @@ public class FormShadows
             float u2 = -x2 / 2F / radius + 0.5F;
             float v1 = -z1 / 2F / radius + 0.5F;
             float v2 = -z2 / 2F / radius + 0.5F;
-            int color = ColorHelper.getWhite(piece.alpha());
+            /* TODO(26.3): int color = ColorHelper.getWhite(piece.alpha()); */
 
             vertex(builder, matrix, color, x1, y1, z1, u1, v1);
             vertex(builder, matrix, color, x1, y1, z2, u1, v2);
@@ -184,6 +184,6 @@ public class FormShadows
 
     private static void vertex(VertexConsumer builder, Matrix4f matrix, int color, float x, float y, float z, float u, float v)
     {
-        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(OverlayTexture.NO_OVERLAY).light(15728880).setNormal(0F, 1F, 0F);
+        /* TODO(26.3): builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(OverlayTexture.NO_OVERLAY).light(15728880).setNormal(0F, 1F, 0F); */
     }
 }

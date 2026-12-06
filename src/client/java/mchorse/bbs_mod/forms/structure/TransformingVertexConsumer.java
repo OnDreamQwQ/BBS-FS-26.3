@@ -70,7 +70,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     
     public VertexConsumer overlay(int u, int v)
     {
-        this.delegate.overlay(u, v);
+        /* TODO(26.3): this.delegate.overlay(u, v); */
 
         return this;
     }
@@ -78,7 +78,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     
     public VertexConsumer light(int u, int v)
     {
-        this.delegate.light(u, v);
+        /* TODO(26.3): this.delegate.light(u, v); */
 
         return this;
     }
@@ -88,7 +88,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     {
         this.normal.set(x, y, z);
         this.normalMatrix.transform(this.normal);
-        this.delegate.normal(this.normal.x, this.normal.y, this.normal.z);
+        /* TODO(26.3): this.delegate.normal(this.normal.x, this.normal.y, this.normal.z); */
 
         return this;
     }
@@ -106,7 +106,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     
     public VertexConsumer lineWidth(float width)
     {
-        this.delegate.lineWidth(width);
+        /* TODO(26.3): this.delegate.lineWidth(width); */
 
         return this;
     }

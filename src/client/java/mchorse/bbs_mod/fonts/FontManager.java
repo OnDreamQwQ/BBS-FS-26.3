@@ -226,7 +226,7 @@ public class FontManager implements IWatchDogListener
                 {
                     PointerBuffer pointer = stack.mallocPointer(1);
 
-                    FreeTypeUtil.checkFatalError(FreeType.FT_New_Memory_Face(FreeTypeUtil.initialize(), buffer, 0L, pointer), "Initializing font face");
+                    /* TODO(26.3): FreeTypeUtil.checkFatalError(FreeType.FT_New_Memory_Face(FreeTypeUtil.initialize(), buffer, 0L, pointer), "Initializing font face"); */
 
                     face = FT_Face.create(pointer.get());
                 }
@@ -236,7 +236,7 @@ public class FontManager implements IWatchDogListener
                     throw new IllegalArgumentException("Not a TrueType font: " + key.link);
                 }
 
-                FreeTypeUtil.checkFatalError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap");
+                /* TODO(26.3): FreeTypeUtil.checkFatalError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap"); */
             }
 
             FontMetrics metrics = FontMetrics.read(face, key.size);

@@ -77,7 +77,7 @@ public class FilmControllerContext
         this.replay = replay;
         this.camera = Minecraft.getInstance().gameRenderer.mainCamera();
         this.stack = context.poseStack();
-        this.consumers = context.consumers();
+        /* TODO(26.3): this.consumers = context.consumers(); */
         this.transition = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         return this;

@@ -28,7 +28,7 @@ public class FontRenderer
         return renderer.wrapLines(Component.literal(string), width).stream().map((ot) ->
         {
             StringBuilder builder = new StringBuilder();
-            StyleHolder holder = new StyleHolder(Style.DISCARDING);
+            /* TODO(26.3): StyleHolder holder = new StyleHolder(Style.DISCARDING); */
 
             ot.accept((a, b, c) ->
             {
@@ -88,7 +88,7 @@ public class FontRenderer
 
     public void setRenderer(Font renderer)
     {
-        this.setRenderer(renderer, renderer.fontHeight - 2, DEFAULT_LINE_HEIGHT);
+        /* TODO(26.3): this.setRenderer(renderer, renderer.fontHeight - 2, DEFAULT_LINE_HEIGHT); */
     }
 
     public void setRenderer(Font renderer, int height, int lineHeight)

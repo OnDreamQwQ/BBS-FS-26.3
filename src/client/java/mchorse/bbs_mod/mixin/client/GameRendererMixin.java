@@ -57,7 +57,7 @@ public class GameRendererMixin
 
         if (gunZoom != null)
         {
-            info.setReturnValue(gunZoom.getFOV(info.getReturnValue()));
+            /* TODO(26.3): info.setReturnValue(gunZoom.getFOV(info.getReturnValue())); */
 
             return;
         }
@@ -66,7 +66,7 @@ public class GameRendererMixin
 
         if (controller.getCurrent() != null && !BBSRendering.isIrisShadowPass())
         {
-            info.setReturnValue((float) controller.getFOV());
+            /* TODO(26.3): info.setReturnValue((float) controller.getFOV()); */
         }
     }
 

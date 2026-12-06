@@ -32,8 +32,8 @@ public class FluidVertexConsumer implements VertexConsumer
     public FluidVertexConsumer(VertexConsumer consumer, PoseStack.Pose entry, int overlay)
     {
         this.consumer = consumer;
-        this.position = entry.getPositionMatrix();
-        this.normal = entry.getNormalMatrix();
+        /* TODO(26.3): this.position = entry.getPositionMatrix(); */
+        /* TODO(26.3): this.normal = entry.getNormalMatrix(); */
         this.overlay = overlay;
     }
 
@@ -66,7 +66,7 @@ public class FluidVertexConsumer implements VertexConsumer
     public VertexConsumer texture(float u, float v)
     {
         this.consumer.setUv(u, v);
-        this.consumer.overlay(this.overlay & 0xFFFF, this.overlay >> 16 & 0xFFFF);
+        /* TODO(26.3): this.consumer.overlay(this.overlay & 0xFFFF, this.overlay >> 16 & 0xFFFF); */
 
         return this;
     }
@@ -80,7 +80,7 @@ public class FluidVertexConsumer implements VertexConsumer
     
     public VertexConsumer light(int u, int v)
     {
-        this.consumer.light(u, v);
+        /* TODO(26.3): this.consumer.light(u, v); */
 
         return this;
     }
@@ -89,7 +89,7 @@ public class FluidVertexConsumer implements VertexConsumer
     public VertexConsumer normal(float x, float y, float z)
     {
         this.normal.transform(x, y, z, this.temporary);
-        this.consumer.normal(this.temporary.x, this.temporary.y, this.temporary.z);
+        /* TODO(26.3): this.consumer.normal(this.temporary.x, this.temporary.y, this.temporary.z); */
 
         return this;
     }
@@ -97,7 +97,7 @@ public class FluidVertexConsumer implements VertexConsumer
     
     public VertexConsumer lineWidth(float width)
     {
-        this.consumer.lineWidth(width);
+        /* TODO(26.3): this.consumer.lineWidth(width); */
 
         return this;
     }

@@ -559,7 +559,7 @@ public class ModelInstance implements IModelInstance
     {
         /* The colour overlay is off while the pick buffer is being filled (it draws ids, not colours)
          * and while the entity is flashing red — the hurt flash owns the channel then, and it wins. */
-        boolean tintable = stencilMap == null && overlay == OverlayTexture.DEFAULT_UV && this.form instanceof ModelForm;
+        /* TODO(26.3): boolean tintable = stencilMap == null && overlay == OverlayTexture.DEFAULT_UV && this.form instanceof ModelForm; */
 
         if (this.model instanceof Model model)
         {
@@ -624,7 +624,7 @@ public class ModelInstance implements IModelInstance
                  * entity RenderLayer (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL + QUADS). During an in-panel
                  * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
                  * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
-                BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+                /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL); */
                 CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
 
                 /* The subdivided welded quads are held back in the renderer's patch buffer during

@@ -109,7 +109,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
         matrices.scale(f, f, -f);
 
         this.render(state, matrices);
-        this.vertexConsumers.draw();
+        /* TODO(26.3): this.vertexConsumers.draw(); */
 
         /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
         /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
@@ -211,9 +211,9 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
 
         target = new Target();
         /* usage 12 = RENDER_ATTACHMENT | TEXTURE_BINDING (render target + sampled); depth 8 = RENDER_ATTACHMENT. */
-        target.color = device.createTexture(() -> "BBS form thumbnail", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, w, h, 1, 1);
+        /* TODO(26.3): target.color = device.createTexture(() -> "BBS form thumbnail", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, w, h, 1, 1); */
         target.colorView = device.createTextureView(target.color);
-        target.depth = device.createTexture(() -> "BBS form thumbnail depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, w, h, 1, 1);
+        /* TODO(26.3): target.depth = device.createTexture(() -> "BBS form thumbnail depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, w, h, 1, 1); */
         target.depthView = device.createTextureView(target.depth);
 
         this.targets.put(id, target);
@@ -238,7 +238,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
     
     public void close()
     {
-        super.close();
+        /* TODO(26.3): super.close(); */
 
         for (Target target : this.targets.values())
         {
@@ -249,7 +249,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
         }
 
         this.targets.clear();
-        this.projection.close();
+        /* TODO(26.3): this.projection.close(); */
 
         if (this.lightsBuffer != null)
         {

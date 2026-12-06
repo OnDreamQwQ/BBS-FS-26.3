@@ -352,7 +352,7 @@ public class PlayerSkins
     {
         try
         {
-            ClientPlayNetworkHandler handler = Minecraft.getInstance().getNetworkHandler();
+            /* TODO(26.3): ClientPlayNetworkHandler handler = Minecraft.getInstance().getNetworkHandler(); */
 
             if (handler == null)
             {

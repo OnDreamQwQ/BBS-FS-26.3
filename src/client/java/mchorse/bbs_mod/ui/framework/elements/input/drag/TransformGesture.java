@@ -749,7 +749,7 @@ public class TransformGesture implements DragContext
          *
          * It gets updated outside the window only when one of mouse buttons is
          * being held! */
-        GLFW.glfwGetCursorPos(Window.getWindow(), CURSOR_X, CURSOR_Y);
+        /* TODO(26.3): GLFW.glfwGetCursorPos(Window.getWindow(), CURSOR_X, CURSOR_Y); */
 
         Minecraft mc = Minecraft.getInstance();
         int w = mc.getWindow().getWidth();

@@ -456,8 +456,8 @@ public class Films
                     }
                 }
 
-                int sw = Minecraft.getInstance().getWindow().getScaledWidth();
-                int sh = Minecraft.getInstance().getWindow().getScaledHeight();
+                /* TODO(26.3): int sw = Minecraft.getInstance().getWindow().getScaledWidth(); */
+                /* TODO(26.3): int sh = Minecraft.getInstance().getWindow().getScaledHeight(); */
                 w = (int) (sw * BBSSettings.audioWaveformWidth.get());
                 x = sw / 2 - w / 2;
                 y = sh / 2 + 100;

@@ -87,7 +87,7 @@ public class StructureLighting
 
         for (Map.Entry<BlockPos, BlockState> entry : data.getBlocks().entrySet())
         {
-            int luminance = entry.getValue().getLuminance();
+            /* TODO(26.3): int luminance = entry.getValue().getLuminance(); */
 
             if (luminance <= 0)
             {
@@ -162,8 +162,8 @@ public class StructureLighting
                     /* 1.21.11: both calls lost their view/position arguments — a block state knows
                      * its own opacity and its own shapes now. */
                     int opacity = ChunkLightProvider.getRealisticOpacity(
-                        sourceState, targetState, direction, targetState.getOpacity());
-                    int next = level - Math.max(1, opacity);
+                        /* TODO(26.3): sourceState, targetState, direction, targetState.getOpacity()); */
+                    int next = 0;
 
                     if (next > levels.get(targetPacked))
                     {

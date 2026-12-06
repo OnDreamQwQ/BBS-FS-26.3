@@ -32,7 +32,7 @@ public class EntityRendererMixin
     @Inject(method = "getAndUpdateRenderState(Lnet/minecraft/entity/Entity;F)Lnet/minecraft/client/render/entity/state/EntityRenderState;", at = @At("RETURN"))
     private void bbs$stashRenderedEntity(Entity entity, float tickDelta, CallbackInfo info)
     {
-        EntityRenderState state = info.getReturnValue();
+        /* TODO(26.3): EntityRenderState state = info.getReturnValue(); */
 
         if (state instanceof IRenderStateEntityHolder holder)
         {

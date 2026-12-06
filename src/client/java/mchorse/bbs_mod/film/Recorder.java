@@ -88,7 +88,7 @@ public class Recorder extends WorldFilmController
     {
         if (cameraPreviewLayer == null)
         {
-            cameraPreviewLayer = RenderType.of(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build());
+            /* TODO(26.3): cameraPreviewLayer = RenderType.of(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build()); */
         }
 
         return cameraPreviewLayer;
@@ -161,7 +161,7 @@ public class Recorder extends WorldFilmController
         {
             /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the layer
              * pipeline; previously this was RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram. */
-            getCameraPreviewLayer().draw(built);
+            /* TODO(26.3): getCameraPreviewLayer().draw(built); */
         }
 
         /* TODO(1.21.11 render): depth-test state now lives in the RenderPipeline/RenderLayer; removed RenderSystem.disableDepthTest() */
@@ -234,10 +234,10 @@ public class Recorder extends WorldFilmController
         if (this.lastPosition == null)
         {
             this.lastPosition = new Vector3d(player.getX(), player.getY(), player.getZ());
-            this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getHeadYaw(), player.getBodyYaw());
+            /* TODO(26.3): this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getHeadYaw(), player.getBodyYaw()); */
 
             this.hp = player.getHealth();
-            this.hunger = player.getHungerManager().getFoodLevel();
+            /* TODO(26.3): this.hunger = player.getHungerManager().getFoodLevel(); */
             this.xpLevel = player.experienceLevel;
             this.xpProgress = player.experienceProgress;
 
@@ -311,7 +311,7 @@ public class Recorder extends WorldFilmController
             return;
         }
 
-        AABB box = player.getBoundingBox().expand(radius);
+        /* TODO(26.3): AABB box = player.getBoundingBox().expand(radius); */
         double radiusSq = radius * radius;
 
         for (LivingEntity entity : player.level().getEntitiesByClass(LivingEntity.class, box, (e) -> e != player && e.isAlive() && e.squaredDistanceTo(player) <= radiusSq))

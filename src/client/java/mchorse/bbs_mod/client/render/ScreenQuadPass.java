@@ -83,7 +83,7 @@ public class ScreenQuadPass
 
         uboRing.rotate();
 
-        GpuBuffer ubo = uboRing.getBlocking();
+        /* TODO(26.3): GpuBuffer ubo = uboRing.getBlocking(); */
 
         try (GpuBuffer.MappedView view = encoder.mapBuffer(ubo, false, true))
         {
@@ -211,17 +211,17 @@ public class ScreenQuadPass
         CommandEncoder encoder = device.createCommandEncoder();
 
         /* Identity model-view, neutral ColorModulator; the vertex colour carries any tint. */
-        GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
-            .write(new Matrix4f(), new Vector4f(1F, 1F, 1F, 1F), new Vector3f(), new Matrix4f());
+        GpuBufferSlice dynamicTransforms = null;
 
-        if (projectionRing == null)
-        {
+
+
+
             projectionRing = new MappableRingBuffer(() -> "bbs:screen_quad_projection", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
         }
 
         projectionRing.rotate();
 
-        GpuBuffer projection = projectionRing.getBlocking();
+        /* TODO(26.3): GpuBuffer projection = projectionRing.getBlocking(); */
 
         try (GpuBuffer.MappedView view = encoder.mapBuffer(projection, false, true))
         {
@@ -243,11 +243,11 @@ public class ScreenQuadPass
             return false;
         }
 
-        VertexFormat format = quad.pipeline.getVertexFormat();
-        GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer());
-        RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.drawState().mode());
-        GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.drawState().indexCount());
-        VertexFormat.IndexType indexType = sequential.getIndexType();
+        /* TODO(26.3): VertexFormat format = quad.pipeline.getVertexFormat(); */
+        /* TODO(26.3): GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer()); */
+        /* TODO(26.3): RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.drawState().mode()); */
+        /* TODO(26.3): GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.drawState().indexCount()); */
+        /* TODO(26.3): VertexFormat.IndexType indexType = sequential.getIndexType(); */
 
         try (RenderPass pass = encoder.createRenderPass(() -> name, quad.target,
             quad.clear ? OptionalInt.of(0x00000000) : OptionalInt.empty()))
@@ -264,12 +264,12 @@ public class ScreenQuadPass
 
             if (quad.sampler0 != null)
             {
-                pass.bindTexture("Sampler0", quad.sampler0, quad.sampler0Sampler == null ? nearest() : quad.sampler0Sampler);
+                /* TODO(26.3): pass.bindTexture("Sampler0", quad.sampler0, quad.sampler0Sampler == null ? nearest() : quad.sampler0Sampler); */
             }
 
             if (quad.sampler3 != null)
             {
-                pass.bindTexture(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler);
+                /* TODO(26.3): pass.bindTexture(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler); */
             }
 
             pass.setVertexBuffer(0, vertexBuffer);
@@ -283,4 +283,4 @@ public class ScreenQuadPass
 
         return true;
     }
-}
+/* TODO(26.3) brace: } */

@@ -92,10 +92,10 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         if (axesLayer == null)
         {
             axesLayer = RenderType.of(BBSMod.MOD_ID + "_trail_axes",
-                RenderSetup.builder(AXES_PIPELINE).build());
-        }
+                /* TODO(26.3): RenderSetup.builder(AXES_PIPELINE).build()); */
+        /* TODO(26.3): } */
 
-        return axesLayer;
+        /* TODO(26.3): return axesLayer; */
     }
 
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
@@ -107,7 +107,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         {
             /* TODO(1.21.11 render): verify at runtime. RenderType.draw uploads + draws with the
              * layer pipeline; previously this was BufferRenderer.drawWithGlobalProgram. */
-            layer.draw(built);
+            /* TODO(26.3): layer.draw(built); */
         }
     }
 
@@ -257,7 +257,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
          * GPU to drop the side facing away — drawn without culling the back lands on equal depth,
          * LEQUAL lets it through, and the two sides double-blend and shimmer with the viewpoint. */
         boolean packed = BBSRendering.isIrisWorldForms();
-        VertexFormat format = packed ? DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL : DefaultVertexFormat.POSITION_TEXTURE_COLOR;
+        /* TODO(26.3): VertexFormat format = packed ? DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL : DefaultVertexFormat.POSITION_TEXTURE_COLOR; */
 
         stack.pushPose();
 
@@ -380,7 +380,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
             }
             else
             {
-                BBSShaders.getBoundBillboardLayer().draw(built);
+                /* TODO(26.3): BBSShaders.getBoundBillboardLayer().draw(built); */
             }
         }
 

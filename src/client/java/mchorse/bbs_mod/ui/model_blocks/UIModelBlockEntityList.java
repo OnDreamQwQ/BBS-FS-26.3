@@ -103,7 +103,7 @@ public class UIModelBlockEntityList extends UIList<ModelBlockEntity>
 
         for (ModelBlockEntity element : this.list)
         {
-            this.distances.put(element, element.getBlockPos().toCenterPos().distanceTo(eye));
+            /* TODO(26.3): this.distances.put(element, element.getBlockPos().toCenterPos().distanceTo(eye)); */
         }
 
         this.list.sort(Comparator.comparingDouble(this::distance));

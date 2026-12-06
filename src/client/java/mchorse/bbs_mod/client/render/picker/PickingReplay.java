@@ -95,14 +95,14 @@ public class PickingReplay
      */
     private static RenderSetup.Texture sampler0(RenderLayer layer)
     {
-        RenderSetup.Texture texture = layer.renderSetup.resolveTextures().get("Sampler0");
+        /* TODO(26.3): RenderSetup.Texture texture = layer.renderSetup.resolveTextures().get("Sampler0"); */
 
         if (texture != null)
         {
             return texture;
         }
 
-        AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+        /* TODO(26.3): AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE); */
 
         return new RenderSetup.Texture(atlas.getGlTextureView(), atlas.getSampler());
     }
@@ -110,7 +110,7 @@ public class PickingReplay
     /** Re-emit one captured buffer as QUADS, doubling the last vertex of each triangle. */
     private static void emit(FormRenderCapture.Captured captured, VertexConsumer consumer)
     {
-        PrimitiveTopology mode = captured.params().mode();
+        /* TODO(26.3): PrimitiveTopology mode = captured.params().mode(); */
         int count = captured.params().vertexCount();
 
         if (mode == PrimitiveTopology.QUADS)
@@ -145,12 +145,12 @@ public class PickingReplay
 
         float x = 0F, y = 0F, z = 0F;
         float u = 0F, v = 0F;
-        int overlay = OverlayTexture.DEFAULT_UV;
+        /* TODO(26.3): int overlay = OverlayTexture.DEFAULT_UV; */
         int light = 0;
 
         for (VertexFormatElement element : format.getElements())
         {
-            int offset = base + format.getOffset(element);
+            /* TODO(26.3): int offset = base + format.getOffset(element); */
 
             switch (element.usage())
             {

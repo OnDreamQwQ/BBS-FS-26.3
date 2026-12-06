@@ -138,7 +138,7 @@ public class VanillaParticleScene
                 /* A particle that throws is dropped rather than taken to the
                  * whole editor. The effect is visible (it disappears), so this
                  * is not a silent failure */
-                particle.markDead();
+                /* TODO(26.3): particle.markDead(); */
             }
 
             if (!particle.isAlive())
@@ -201,7 +201,7 @@ public class VanillaParticleScene
                     }
                     catch (Exception e)
                     {
-                        particle.markDead();
+                        /* TODO(26.3): particle.markDead(); */
                     }
                 }
             }
@@ -233,7 +233,7 @@ public class VanillaParticleScene
             VertexConsumer consumer = FormUtilsClient.getProvider().getBuffer(this.layer(renderType));
 
             this.used.add(renderType);
-            this.drawFace(consumer, x, y, z, rotX, rotY, rotZ, rotW, size, minU, maxU, minV, maxV, color, light);
+            /* TODO(26.3): this.drawFace(consumer, x, y, z, rotX, rotY, rotZ, rotW, size, minU, maxU, minV, maxV, color, light); */
         }
 
         public void draw()

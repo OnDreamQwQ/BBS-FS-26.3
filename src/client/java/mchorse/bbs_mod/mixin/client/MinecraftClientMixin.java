@@ -21,7 +21,7 @@ public class MinecraftClientMixin
     {
         if (StructureWand.onAttack())
         {
-            cir.setReturnValue(false);
+            /* TODO(26.3): cir.setReturnValue(false); */
         }
     }
 

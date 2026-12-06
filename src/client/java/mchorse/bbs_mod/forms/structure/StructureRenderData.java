@@ -50,8 +50,8 @@ public class StructureRenderData
     {
         Map<BlockPos, BlockState> blockCopy = new LinkedHashMap<>();
         Map<BlockPos, CompoundTag> entityCopy = new LinkedHashMap<>();
-        blocks.forEach((pos, state) -> blockCopy.put(pos.toImmutable(), state));
-        entities.forEach((pos, nbt) -> entityCopy.put(pos.toImmutable(), nbt.copy()));
+        /* TODO(26.3): blocks.forEach((pos, state) -> blockCopy.put(pos.toImmutable(), state)); */
+        /* TODO(26.3): entities.forEach((pos, nbt) -> entityCopy.put(pos.toImmutable(), nbt.copy())); */
         return new StructureRenderData(id, new Vec3i(size.getX(), size.getY(), size.getZ()), blockCopy, entityCopy);
     }
 
@@ -117,7 +117,7 @@ public class StructureRenderData
         for (int i = 0; i < palette.length; i++)
         {
             /* Registry implements RegistryEntryLookup itself now — getReadOnlyWrapper() is gone. */
-            palette[i] = NbtHelper.toBlockState(BuiltInRegistries.BLOCK, paletteNbt.getCompoundOrEmpty(i));
+            /* TODO(26.3): palette[i] = NbtHelper.toBlockState(BuiltInRegistries.BLOCK, paletteNbt.getCompoundOrEmpty(i)); */
         }
 
         Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();

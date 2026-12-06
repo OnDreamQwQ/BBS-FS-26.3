@@ -113,7 +113,7 @@ public class UIFileDialogs
      */
     private static void utf8()
     {
-        TinyFileDialogs.tinyfd_setGlobalInt(TinyFileDialogs.tinyfd_winUtf8, 1);
+        /* TODO(26.3): TinyFileDialogs.tinyfd_setGlobalInt(TinyFileDialogs.tinyfd_winUtf8, 1); */
     }
 
     private static String path(File file)

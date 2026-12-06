@@ -71,7 +71,7 @@ public class ModelBlockItemRenderer
             return item;
         }
 
-        entity.readProperties(beComponent.copyNbtWithoutId());
+        /* TODO(26.3): entity.readProperties(beComponent.copyNbtWithoutId()); */
 
         return item;
     }

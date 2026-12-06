@@ -199,12 +199,12 @@ public class UIDashboard extends UIBaseMenu
     public void copyCurrentEntityCamera()
     {
         Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
-        Vec3 eyePos = cameraEntity.getEyePos();
+        /* TODO(26.3): Vec3 eyePos = cameraEntity.getEyePos(); */
         Camera camera = new Camera();
 
-        camera.position.set(eyePos.getX(), eyePos.getY(), eyePos.getZ());
-        camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(cameraEntity.getHeadYaw() - 180), 0);
-        camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue().floatValue());
+        /* TODO(26.3): camera.position.set(eyePos.getX(), eyePos.getY(), eyePos.getZ()); */
+        /* TODO(26.3): camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(cameraEntity.getHeadYaw() - 180), 0); */
+        /* TODO(26.3): camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue().floatValue()); */
 
         this.orbit.setup(camera);
         this.camera.setup(BBSModClient.getCameraController().camera, 0F);
@@ -244,9 +244,9 @@ public class UIDashboard extends UIBaseMenu
     {
         super.onOpen(oldMenu);
 
-        this.lastPerspective = Minecraft.getInstance().options.getPerspective();
+        /* TODO(26.3): this.lastPerspective = Minecraft.getInstance().options.getPerspective(); */
 
-        Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON);
+        /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
 
         if (oldMenu != this)
         {

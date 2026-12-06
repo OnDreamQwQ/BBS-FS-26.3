@@ -26,11 +26,11 @@ public class GlyphGuiElementRenderStateMixin
     @Inject(method = "pipeline", at = @At("RETURN"), cancellable = true)
     private void bbs$pixelArtText(CallbackInfo info)
     {
-        RenderPipeline pipeline = PixelArt.getTextPipeline(info.getReturnValue());
+        /* TODO(26.3): RenderPipeline pipeline = PixelArt.getTextPipeline(info.getReturnValue()); */
 
         if (pipeline != null)
         {
-            info.setReturnValue(pipeline);
+            /* TODO(26.3): info.setReturnValue(pipeline); */
         }
     }
 }

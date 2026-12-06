@@ -453,12 +453,12 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             if (element == this.sectionTp)
             {
-                Minecraft.getInstance().options.setPerspective(CameraType.THIRD_PERSON_FRONT);
+                /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.THIRD_PERSON_FRONT); */
                 BBSModClient.getCameraController().add(this.orbitCameraController);
             }
             else
             {
-                Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON);
+                /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
                 BBSModClient.getCameraController().remove(this.orbitCameraController);
             }
         }

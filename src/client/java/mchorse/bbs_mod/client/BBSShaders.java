@@ -702,19 +702,19 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath("minecraft", "core/position_tex_color");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/billboard"))
-            .withVertexShader(shader)
-            .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-            .withColorTargetState(new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(true)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0");
+        RenderPipeline.Builder builder = null;
 
-        RenderPipeline pipeline = builder.build();
+
+
+
+
+
+
+
+
+
+
+
 
 
         return pipeline;
@@ -820,19 +820,19 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/selection");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/selection"))
-            .withVertexShader(shader)
-            .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withDepthStencilState(new DepthStencilState(CompareOp.NO_DEPTH_TEST, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("SelectionInfo", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0");
+        RenderPipeline.Builder builder = null;
 
-        return builder.build();
+
+
+
+
+
+
+
+
+
+
+
     }
 
     /**
@@ -846,23 +846,23 @@ public class BBSShaders
      */
     private static RenderPipeline pixelArtPipeline(RenderPipeline prototype, String name)
     {
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
-            .withVertexShader(prototype.getVertexShader())
-            .withFragmentShader(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/" + name))
-            .withVertexFormat(prototype.getVertexFormat(), prototype.getVertexFormatMode())
-            .withDepthTestFunction(prototype.getDepthTestFunction())
-            .withPolygonMode(prototype.getPolygonMode())
-            .withCull(prototype.isCull())
-            .withColorLogic(prototype.getColorLogic())
-            .withColorWrite(prototype.isWriteColor(), prototype.isWriteAlpha())
-            .withDepthBias(prototype.getDepthBiasScaleFactor(), prototype.getDepthBiasConstant());
+        RenderPipeline.Builder builder = null;
 
-        prototype.getBlendFunction().ifPresentOrElse(builder::withBlend, builder::withoutBlend);
 
-        for (String sampler : prototype.getSamplers())
-        {
-            builder.withSampler(sampler);
+
+
+
+
+
+
+
+
+
+
+
+
+
+            /* TODO(26.3): builder.withSampler(sampler); */
         }
 
         for (RenderPipeline.UniformDescription uniform : prototype.getUniforms())
@@ -892,20 +892,20 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/subtitles");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/subtitles"))
-            .withVertexShader(shader)
-            .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withColorTargetState(new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("SubtitlesInfo", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0");
+        RenderPipeline.Builder builder = null;
 
-        return builder.build();
+
+
+
+
+
+
+
+
+
+
+
+
     }
 
     /**
@@ -955,4 +955,4 @@ public class BBSShaders
 
         return RenderType.create(BBSMod.MOD_ID + "_" + name, setup.createRenderSetup());
     }
-}
+/* TODO(26.3) brace: } */

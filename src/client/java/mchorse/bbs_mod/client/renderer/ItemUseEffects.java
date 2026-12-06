@@ -182,7 +182,7 @@ public class ItemUseEffects
     {
         if (sound != null && world instanceof ClientLevel clientWorld)
         {
-            clientWorld.playSoundClient(x, y, z, sound, SoundCategory.PLAYERS, volume, pitch, false);
+            /* TODO(26.3): clientWorld.playSoundClient(x, y, z, sound, SoundCategory.PLAYERS, volume, pitch, false); */
         }
     }
 
@@ -196,6 +196,6 @@ public class ItemUseEffects
             return;
         }
 
-        playSound(world, entity.getX(), entity.getY(), entity.getZ(), SoundEvents.ENTITY_PLAYER_BURP, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+        /* TODO(26.3): playSound(world, entity.getX(), entity.getY(), entity.getZ(), SoundEvents.ENTITY_PLAYER_BURP, 0.5F, world.random.nextFloat() * 0.1F + 0.9F); */
     }
 }

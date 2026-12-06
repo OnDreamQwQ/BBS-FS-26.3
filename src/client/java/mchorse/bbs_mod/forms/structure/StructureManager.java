@@ -111,7 +111,7 @@ public class StructureManager
     /** Drop caches when the integrated server changes (entering/leaving a world). */
     private static void checkServer()
     {
-        MinecraftServer server = Minecraft.getInstance().getServer();
+        /* TODO(26.3): MinecraftServer server = Minecraft.getInstance().getServer(); */
 
         if (server != lastServer)
         {
@@ -123,7 +123,7 @@ public class StructureManager
 
     private static Path getGeneratedPath()
     {
-        MinecraftServer server = Minecraft.getInstance().getServer();
+        /* TODO(26.3): MinecraftServer server = Minecraft.getInstance().getServer(); */
 
         return server == null ? null : server.getSavePath(WorldSavePath.GENERATED);
     }

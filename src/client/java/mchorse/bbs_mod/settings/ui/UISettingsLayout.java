@@ -77,7 +77,7 @@ public class UISettingsLayout
 
     private static void register(IValueRow row)
     {
-        rows.put(row.getAllValues().get(0), row);
+        /* TODO(26.3): rows.put(row.getAllValues().get(0), row); */
     }
 
     /**

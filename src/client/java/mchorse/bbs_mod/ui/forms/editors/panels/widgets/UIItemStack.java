@@ -189,11 +189,11 @@ public class UIItemStack extends UIElement
 
         if (customData != null && !customData.isEmpty())
         {
-            command.append("[minecraft:custom_data=").append(customData.copyNbt()).append(']');
+            /* TODO(26.3): command.append("[minecraft:custom_data=").append(customData.copyNbt()).append(']'); */
         }
 
         command.append(' ').append(stack.getCount());
 
-        mc.player.networkHandler.sendChatCommand(command.toString());
+        /* TODO(26.3): mc.player.networkHandler.sendChatCommand(command.toString()); */
     }
 }

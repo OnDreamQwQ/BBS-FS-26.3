@@ -22,14 +22,14 @@ public class PlayerUtils
         {
             String command = "tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z + " " + yaw + " " + pitch;
 
-            player.networkHandler.sendChatCommand(command);
+            /* TODO(26.3): player.networkHandler.sendChatCommand(command); */
         }
         else
         {
             ClientNetwork.sendTeleport(x, y, z, yaw, yBodyRot, pitch);
             player.setYRot(yaw);
-            player.setHeadYaw(yaw);
-            player.setBodyYaw(yBodyRot);
+            /* TODO(26.3): player.setHeadYaw(yaw); */
+            /* TODO(26.3): player.setBodyYaw(yBodyRot); */
             player.setXRot(pitch);
         }
     }
@@ -86,7 +86,7 @@ public class PlayerUtils
 
         if (!ClientNetwork.isIsBBSModOnServer())
         {
-            player.networkHandler.sendChatCommand("tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z);
+            /* TODO(26.3): player.networkHandler.sendChatCommand("tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z); */
         }
         else
         {

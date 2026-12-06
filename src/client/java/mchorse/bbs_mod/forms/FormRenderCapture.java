@@ -167,12 +167,12 @@ public class FormRenderCapture
      */
     public static Captured copy(MeshData buffer)
     {
-        MeshData.DrawParameters params = buffer.getDrawParameters();
+        /* TODO(26.3): MeshData.DrawParameters params = buffer.getDrawParameters(); */
         /* ByteBuffer.duplicate() does NOT inherit byte order — the duplicate is always BIG_ENDIAN,
          * while BufferBuilder wrote the vertex data in native (little-endian) order. Reading floats
          * through a big-endian view turns 1.0f into 4.6e-41: every position collapses to ~0 and the
          * whole capture rasterises to nothing. Restore native order explicitly on every view. */
-        ByteBuffer source = buffer.getBuffer().duplicate().order(ByteOrder.nativeOrder());
+        /* TODO(26.3): ByteBuffer source = buffer.getBuffer().duplicate().order(ByteOrder.nativeOrder()); */
 
         source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize()));
 
@@ -249,7 +249,7 @@ public class FormRenderCapture
 
             for (Captured single : entry.getValue())
             {
-                queue.submitCustom(matrices, layer, (matricesEntry, consumer) -> emit(single, layer.getDrawMode(), consumer));
+                /* TODO(26.3): queue.submitCustom(matrices, layer, (matricesEntry, consumer) -> emit(single, layer.getDrawMode(), consumer)); */
             }
         }
     }
@@ -325,7 +325,7 @@ public class FormRenderCapture
 
         for (VertexFormatElement element : format.getElements())
         {
-            int offset = base + format.getOffset(element);
+            /* TODO(26.3): int offset = base + format.getOffset(element); */
 
             switch (element.usage())
             {
@@ -339,11 +339,11 @@ public class FormRenderCapture
                     }
                     else if (element.index() == 1)
                     {
-                        consumer.overlay(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                        /* TODO(26.3): consumer.overlay(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
                     }
                     else if (element.index() == 2)
                     {
-                        consumer.light(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                        /* TODO(26.3): consumer.light(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
                     }
                 }
                 case NORMAL -> consumer.normal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);

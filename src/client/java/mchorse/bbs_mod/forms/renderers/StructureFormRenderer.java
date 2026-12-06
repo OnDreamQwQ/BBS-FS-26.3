@@ -223,7 +223,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             {
                 try
                 {
-                    BlockEntity blockEntity = BlockEntity.createFromNbt(e.getKey(), this.data.getBlockState(e.getKey()), e.getValue(), client.getRegistryManager());
+                    /* TODO(26.3): BlockEntity blockEntity = BlockEntity.createFromNbt(e.getKey(), this.data.getBlockState(e.getKey()), e.getValue(), client.getRegistryManager()); */
 
                     if (blockEntity != null)
                     {
@@ -252,7 +252,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
         for (BlockEntity blockEntity : this.blockEntities)
         {
-            BlockPos pos = blockEntity.position();
+            /* TODO(26.3): BlockPos pos = blockEntity.position(); */
 
             if (this.erroredBlockEntities.contains(pos))
             {
@@ -262,14 +262,14 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             /* Renderers may query the world (light, double chest neighbors, BBS model blocks). The
              * structure-backed world resolves those against the structure itself; if it could not be
              * built (no client world to borrow registries from), fall back to the real client world */
-            blockEntity.setWorld(this.structureWorld != null ? this.structureWorld : Minecraft.getInstance().level);
+            /* TODO(26.3): blockEntity.setWorld(this.structureWorld != null ? this.structureWorld : Minecraft.getInstance().level); */
 
             /* Isolated stack: if the renderer throws mid-render, its unbalanced pushes must not
              * corrupt the shared pose stack ("Pose stack not empty" crash) */
             PoseStack local = new PoseStack();
 
-            local.last().pose().set(matrices.last().getPositionMatrix());
-            local.last().normal().set(matrices.last().getNormalMatrix());
+            /* TODO(26.3): local.last().pose().set(matrices.last().getPositionMatrix()); */
+            /* TODO(26.3): local.last().normal().set(matrices.last().getNormalMatrix()); */
             local.translate(pos.getX(), pos.getY(), pos.getZ());
 
             try
@@ -291,11 +291,11 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                 renderer.updateRenderState(blockEntity, renderState,
                     Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false),
-                    Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(), null);
+                    /* TODO(26.3): Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(), null); */
 
-                renderState.lightmapCoordinates = light;
+                /* TODO(26.3): renderState.lightmapCoordinates = light; */
 
-                dispatcher.render(renderState, local, QueueDispatch.queue(), QueueDispatch.cameraState());
+                /* TODO(26.3): dispatcher.render(renderState, local, QueueDispatch.queue(), QueueDispatch.cameraState()); */
                 QueueDispatch.flush();
             }
             catch (Exception ex)
@@ -401,7 +401,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             matrices.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             consumers.setUI(true);
-            Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY);
+            /* TODO(26.3): Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY); */
             consumers.draw();
         }
         finally

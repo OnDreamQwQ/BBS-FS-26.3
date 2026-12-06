@@ -48,7 +48,7 @@ public class FormRenderingContext
                 this.world.popPose();
             }
 
-            this.world.loadIdentity();
+            /* TODO(26.3): this.world.loadIdentity(); */
         }
         this.light = light;
         this.overlay = overlay;
@@ -83,9 +83,9 @@ public class FormRenderingContext
     public FormRenderingContext camera(net.minecraft.client.Camera /* NECESSARY */ camera)
     {
         this.camera.position.set(camera.position().x, camera.position().y, camera.position().z);
-        this.camera.rotation.set(MathUtils.toRad(-camera.getXRot()), MathUtils.toRad(camera.getYRot()), 0F);
-        this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue());
-        this.camera.view.identity().rotate(camera.getRotation());
+        /* TODO(26.3): this.camera.rotation.set(MathUtils.toRad(-camera.getXRot()), MathUtils.toRad(camera.getYRot()), 0F); */
+        /* TODO(26.3): this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue()); */
+        /* TODO(26.3): this.camera.view.identity().rotate(camera.getRotation()); */
 
         return this;
     }

@@ -180,8 +180,8 @@ public final class AdoptedTexture extends AbstractTexture
     {
         AdoptedGlTexture glTexture = new AdoptedGlTexture(glId, label, width, height);
 
-        this.glTexture = glTexture;
-        this.glTextureView = new AdoptedGlTextureView(glTexture);
+        /* TODO(26.3): this.glTexture = glTexture; */
+        /* TODO(26.3): this.glTextureView = new AdoptedGlTextureView(glTexture); */
 
         FilterMode filter = linear ? FilterMode.LINEAR : FilterMode.NEAREST;
 

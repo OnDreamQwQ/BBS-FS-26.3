@@ -19,7 +19,7 @@ public class ClientPlayerEntityFilmSneakMixin
 
         if (pose != null)
         {
-            info.setReturnValue(pose.sneaking());
+            /* TODO(26.3): info.setReturnValue(pose.sneaking()); */
         }
     }
 
@@ -30,7 +30,7 @@ public class ClientPlayerEntityFilmSneakMixin
 
         if (pose != null)
         {
-            info.setReturnValue(pose.pose() == Pose.CROUCHING);
+            /* TODO(26.3): info.setReturnValue(pose.pose() == Pose.CROUCHING); */
         }
     }
 }

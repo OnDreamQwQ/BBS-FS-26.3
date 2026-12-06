@@ -137,7 +137,7 @@ public class WindowMixin
     {
         if (BBSRendering.canReplaceFramebuffer())
         {
-            info.setReturnValue((int) (BBSRendering.getVideoHeight() / (double) BBSModClient.getGUIScale() * BBSModClient.getOriginalFramebufferScale()));
+            /* TODO(26.3): info.setReturnValue((int) (BBSRendering.getVideoHeight() / (double) BBSModClient.getGUIScale() * BBSModClient.getOriginalFramebufferScale())); */
         }
     }
 }

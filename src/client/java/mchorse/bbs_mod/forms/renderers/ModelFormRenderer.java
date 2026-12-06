@@ -477,7 +477,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         PoseStack newStack = new PoseStack();
 
         MatrixStackUtils.scale(newStack, stack.last().pose());
-        newStack.last().normal().set(stack.last().getNormalMatrix());
+        /* TODO(26.3): newStack.last().normal().set(stack.last().getNormalMatrix()); */
 
         if (ui)
         {
@@ -676,7 +676,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             stack.pushPose();
             MatrixStackUtils.scale(stack, matrix);
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-            stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(180F));
+            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(180F)); */
 
             /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
             CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
@@ -810,7 +810,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         if (this.animator != null && model != null)
         {
-            ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
+            /* TODO(26.3): ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand(); */
 
             if (slot == null)
             {
@@ -1074,10 +1074,10 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             }
             else
             {
-                context.stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI));
+                /* TODO(26.3): context.stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
                 if (context.world != null)
                 {
-                    context.world.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI));
+                    /* TODO(26.3): context.world.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
                 }
             }
 

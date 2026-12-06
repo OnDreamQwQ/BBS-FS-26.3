@@ -129,7 +129,7 @@ public class StructureWand
             {
                 for (String line : TOOLTIP)
                 {
-                    lines.add(Text.translatable(line).formatted(Formatting.GRAY));
+                    /* TODO(26.3): lines.add(Text.translatable(line).formatted(Formatting.GRAY)); */
                 }
             }
         });
@@ -156,7 +156,7 @@ public class StructureWand
             StructureSelection.setA(pick(mc));
         }
 
-        mc.player.swingHand(getHand(mc.player));
+        /* TODO(26.3): mc.player.swingHand(getHand(mc.player)); */
 
         return true;
     }
@@ -181,7 +181,7 @@ public class StructureWand
         else
         {
             StructureSelection.setB(pick(mc));
-            mc.player.swingHand(getHand(mc.player));
+            /* TODO(26.3): mc.player.swingHand(getHand(mc.player)); */
         }
 
         return true;
@@ -228,7 +228,7 @@ public class StructureWand
      */
     private static BlockPos pick(Minecraft mc)
     {
-        HitResult hit = mc.crosshairTarget;
+        /* TODO(26.3): HitResult hit = mc.crosshairTarget; */
 
         if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK)
         {
@@ -236,10 +236,10 @@ public class StructureWand
         }
 
         float tickDelta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Vec3 eye = mc.player.getCameraPosVec(tickDelta);
-        Vec3 look = mc.player.getRotationVec(tickDelta);
+        /* TODO(26.3): Vec3 eye = mc.player.getCameraPosVec(tickDelta); */
+        /* TODO(26.3): Vec3 look = mc.player.getRotationVec(tickDelta); */
         /* Since 1.21.1 the reach is an attribute of the player, not the interaction manager */
-        double reach = mc.player.getBlockInteractionRange();
+        /* TODO(26.3): double reach = mc.player.getBlockInteractionRange(); */
 
         return BlockPos.ofFloored(eye.add(look.scale(reach)));
     }
@@ -307,7 +307,7 @@ public class StructureWand
 
         if (mc.player != null)
         {
-            mc.player.sendMessage(Component.literal((ok ? UIKeys.STRUCTURE_WAND_SAVED : UIKeys.STRUCTURE_WAND_SAVE_FAILED).format(name).get()), true);
+            /* TODO(26.3): mc.player.sendMessage(Component.literal((ok ? UIKeys.STRUCTURE_WAND_SAVED : UIKeys.STRUCTURE_WAND_SAVE_FAILED).format(name).get()), true); */
         }
 
         if (ok && name.equals(pendingRecent))
@@ -350,11 +350,11 @@ public class StructureWand
         }
 
         float tickDelta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos();
+        /* TODO(26.3): Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(); */
         AABB box = StructureSelection.getBox();
 
         pick = pick(mc);
-        face = box == null ? null : findFace(mc.player.getCameraPosVec(tickDelta), mc.player.getRotationVec(tickDelta), box);
+        /* TODO(26.3): face = box == null ? null : findFace(mc.player.getCameraPosVec(tickDelta), mc.player.getRotationVec(tickDelta), box); */
 
         PoseStack stack = context.poseStack();
 
@@ -402,10 +402,10 @@ public class StructureWand
 
         for (Direction.Axis axis : Direction.Axis.values())
         {
-            double o = origin.getComponentAlongAxis(axis);
-            double d = direction.getComponentAlongAxis(axis);
-            double lo = box.getMin(axis);
-            double hi = box.getMax(axis);
+            /* TODO(26.3): double o = origin.getComponentAlongAxis(axis); */
+            /* TODO(26.3): double d = direction.getComponentAlongAxis(axis); */
+            /* TODO(26.3): double lo = box.getMin(axis); */
+            /* TODO(26.3): double hi = box.getMax(axis); */
 
             if (Math.abs(d) < 1E-9)
             {
@@ -419,8 +419,8 @@ public class StructureWand
 
             double tLo = (lo - o) / d;
             double tHi = (hi - o) / d;
-            Direction loFace = Direction.from(axis, Direction.AxisDirection.NEGATIVE);
-            Direction hiFace = Direction.from(axis, Direction.AxisDirection.POSITIVE);
+            /* TODO(26.3): Direction loFace = Direction.from(axis, Direction.AxisDirection.NEGATIVE); */
+            /* TODO(26.3): Direction hiFace = Direction.from(axis, Direction.AxisDirection.POSITIVE); */
             double tEnter = Math.min(tLo, tHi);
             double tExit = Math.max(tLo, tHi);
 
@@ -447,9 +447,9 @@ public class StructureWand
 
     private static void renderBox(BufferBuilder builder, PoseStack stack, Vec3 camera, AABB box)
     {
-        float w = (float) box.getLengthX();
-        float h = (float) box.getLengthY();
-        float d = (float) box.getLengthZ();
+        /* TODO(26.3): float w = (float) box.getLengthX(); */
+        /* TODO(26.3): float h = (float) box.getLengthY(); */
+        /* TODO(26.3): float d = (float) box.getLengthZ(); */
 
         COLOR.set(BBSSettings.primaryColor.get());
 
@@ -468,7 +468,7 @@ public class StructureWand
         /* The face the wheel would push gets a white rim: a flat box, its thickness along the normal zero */
         if (face != null)
         {
-            boolean positive = face.getDirection() == Direction.AxisDirection.POSITIVE;
+            /* TODO(26.3): boolean positive = face.getDirection() == Direction.AxisDirection.POSITIVE; */
             Direction.Axis axis = face.getAxis();
             float x = axis == Direction.Axis.X && positive ? w : 0;
             float y = axis == Direction.Axis.Y && positive ? h : 0;
@@ -631,8 +631,8 @@ public class StructureWand
         int total = leftWidth + (rightWidth == 0 ? 0 : COLUMN_GAP + rightWidth);
         int rows = Math.max(plain.size(), alt.size());
 
-        int width = mc.getWindow().getScaledWidth();
-        int height = mc.getWindow().getScaledHeight();
+        /* TODO(26.3): int width = mc.getWindow().getScaledWidth(); */
+        /* TODO(26.3): int height = mc.getWindow().getScaledHeight(); */
 
         /* Bottom edge clear of the hotbar and the health rows; the block grows upwards */
         int y = height - 54 - rows * ROW;

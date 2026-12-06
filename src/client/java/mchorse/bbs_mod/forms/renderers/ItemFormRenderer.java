@@ -204,7 +204,7 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
             return;
         }
 
-        ItemModelResolver modelManager = Minecraft.getInstance().getItemModelManager();
+        /* TODO(26.3): ItemModelResolver modelManager = Minecraft.getInstance().getItemModelManager(); */
 
         /* Resolve the item into baked per-layer geometry (replaces 1.21.1's implicit model resolution inside
          * the old renderItem). Without a holder this is what updateForNonLivingEntity passes for a

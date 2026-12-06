@@ -189,7 +189,7 @@ public abstract class BaseFilmController
 
                     if (entityId != null)
                     {
-                        Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId);
+                        /* TODO(26.3): Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId); */
 
                         if (anEntity instanceof ActorEntity actor)
                         {
@@ -198,8 +198,8 @@ public abstract class BaseFilmController
                             float pitch = replay.keyframes.pitch.interpolate(replayTicks).floatValue();
 
                             actor.setYRot(yaw);
-                            actor.setHeadYaw(replay.keyframes.headYaw.interpolate(replayTicks).floatValue());
-                            actor.setBodyYaw(replay.keyframes.yBodyRot.interpolate(replayTicks).floatValue());
+                            /* TODO(26.3): actor.setHeadYaw(replay.keyframes.headYaw.interpolate(replayTicks).floatValue()); */
+                            /* TODO(26.3): actor.setBodyYaw(replay.keyframes.yBodyRot.interpolate(replayTicks).floatValue()); */
                             actor.setXRot(pitch);
 
                             /* And its position, for the same reason the angles are forced: the body
@@ -212,8 +212,8 @@ public abstract class BaseFilmController
                             double y = replay.keyframes.y.interpolate(replayTicks);
                             double z = replay.keyframes.z.interpolate(replayTicks);
 
-                            actor.updateTrackedPositionAndAngles(new Vec3(x, y, z), yaw, pitch);
-                            actor.setPosition(x, y, z);
+                            /* TODO(26.3): actor.updateTrackedPositionAndAngles(new Vec3(x, y, z), yaw, pitch); */
+                            /* TODO(26.3): actor.setPosition(x, y, z); */
 
                             /* The blow itself lands on the entity, but the body that shows it is the
                              * replay's, so the flash has to be carried across. */
@@ -230,7 +230,7 @@ public abstract class BaseFilmController
                             double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
                             double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
 
-                            player.setVelocity(x - prevX, y - prevY, z - prevZ);
+                            /* TODO(26.3): player.setVelocity(x - prevX, y - prevY, z - prevZ); */
                         }
                     }
                 }
@@ -271,7 +271,7 @@ public abstract class BaseFilmController
 
                     if (entityId != null)
                     {
-                        Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId);
+                        /* TODO(26.3): Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId); */
 
                         if (anEntity instanceof Player player)
                         {
@@ -289,10 +289,10 @@ public abstract class BaseFilmController
                              * ReplayKeyframes#GRAVITY_PROBE. */
                             double dY = y - pos.y - (grounded ? ReplayKeyframes.GRAVITY_PROBE : 0D);
 
-                            player.move(MovementType.SELF, new Vec3(x - pos.x, dY, z - pos.z));
-                            player.setPosition(x, y, z);
+                            /* TODO(26.3): player.move(MovementType.SELF, new Vec3(x - pos.x, dY, z - pos.z)); */
+                            /* TODO(26.3): player.setPosition(x, y, z); */
 
-                            player.setSneaking(sneaking);
+                            /* TODO(26.3): player.setSneaking(sneaking); */
                             player.setOnGround(grounded);
 
                             /* The player's own tick overwrites this from the input every tick, but
@@ -392,7 +392,7 @@ public abstract class BaseFilmController
 
                 if (entityId != null)
                 {
-                    Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId);
+                    /* TODO(26.3): Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId); */
 
                     ThirdPersonItemUse.set(anEntity, use, offUse);
 
@@ -418,13 +418,13 @@ public abstract class BaseFilmController
                         float pitch = replay.keyframes.pitch.interpolate(tick + delta).floatValue();
 
                         player.setYRot(yawHead);
-                        player.setHeadYaw(yawHead);
+                        /* TODO(26.3): player.setHeadYaw(yawHead); */
                         player.setXRot(pitch);
-                        player.setBodyYaw(yawBody);
-                        player.lastYaw = yawHead;
-                        player.lastHeadYaw = yawHead;
-                        player.lastPitch = pitch;
-                        player.lastBodyYaw = yawBody;
+                        /* TODO(26.3): player.setBodyYaw(yawBody); */
+                        /* TODO(26.3): player.lastYaw = yawHead; */
+                        /* TODO(26.3): player.lastHeadYaw = yawHead; */
+                        /* TODO(26.3): player.lastPitch = pitch; */
+                        /* TODO(26.3): player.lastBodyYaw = yawBody; */
                     }
                 }
             }

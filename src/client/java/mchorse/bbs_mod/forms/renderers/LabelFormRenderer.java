@@ -71,10 +71,10 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         if (shadowLayer == null)
         {
             shadowLayer = RenderType.of(BBSMod.MOD_ID + "_label_shadow",
-                RenderSetup.builder(SHADOW_PIPELINE).build());
-        }
+                /* TODO(26.3): RenderSetup.builder(SHADOW_PIPELINE).build()); */
+        /* TODO(26.3): } */
 
-        return shadowLayer;
+        /* TODO(26.3): return shadowLayer; */
     }
 
     public static void fillQuad(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, float r, float g, float b, float a)
@@ -120,7 +120,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         int color = this.form.color.get().getARGBColor();
         String text = StringUtils.processColoredText(this.form.text.get());
         /* The interface draws a unit of the layout over as many pixels as it is scaled by. */
-        FontRenderer font = this.getFont((float) Minecraft.getInstance().getWindow().getScaleFactor());
+        /* TODO(26.3): FontRenderer font = this.getFont((float) Minecraft.getInstance().getWindow().getScaleFactor()); */
         FontRenderer previous = context.batcher.setFont(font);
 
         try
@@ -219,7 +219,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         Font renderer = font.getRenderer();
         String content = StringUtils.processColoredText(this.form.text.get());
         float transition = context.getTransition();
-        int w = renderer.getWidth(content) - 1;
+        /* TODO(26.3): int w = renderer.getWidth(content) - 1; */
         int h = font.getHeight();
         int x = (int) (-w * this.form.anchorX.get());
         int y = (int) (-h * this.form.anchorY.get());
@@ -293,7 +293,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         for (String line : lines)
         {
-            w = Math.max(renderer.getWidth(line) - 1, w);
+            /* TODO(26.3): w = Math.max(renderer.getWidth(line) - 1, w); */
             h += lineHeight;
         }
 
@@ -314,7 +314,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
             for (String line : lines)
             {
-                int x2 = x + (this.form.anchorLines.get() ? (int) ((w - renderer.getWidth(line)) * this.form.anchorX.get()) : 0);
+                /* TODO(26.3): int x2 = x + (this.form.anchorLines.get() ? (int) ((w - renderer.getWidth(line)) * this.form.anchorX.get()) : 0); */
 
                 renderer.draw(
                     line,
@@ -345,7 +345,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         for (String line : lines)
         {
-            int x2 = x + (this.form.anchorLines.get() ? (int) ((w - renderer.getWidth(line)) * this.form.anchorX.get()) : 0);
+            /* TODO(26.3): int x2 = x + (this.form.anchorLines.get() ? (int) ((w - renderer.getWidth(line)) * this.form.anchorX.get()) : 0); */
 
             renderer.draw(
                 line,
@@ -402,7 +402,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         if (built != null)
         {
-            getShadowLayer().draw(built);
+            /* TODO(26.3): getShadowLayer().draw(built); */
         }
 
         context.stack.popPose();

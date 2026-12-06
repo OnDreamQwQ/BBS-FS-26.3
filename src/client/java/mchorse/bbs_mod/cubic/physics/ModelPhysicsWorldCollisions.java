@@ -295,7 +295,7 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    VoxelShape shape = state.getCollisionShape(world, mutable, CollisionContext.absent());
+                    /* TODO(26.3): VoxelShape shape = state.getCollisionShape(world, mutable, CollisionContext.absent()); */
 
                     if (shape.isEmpty())
                     {

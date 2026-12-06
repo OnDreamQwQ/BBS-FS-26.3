@@ -96,7 +96,7 @@ public class ParticleComponentMotionCollision extends ParticleComponentBase impl
             }
 
             AABB box = new AABB(prev.x - r, prev.y - r, prev.z - r, prev.x + r, prev.y + r, prev.z + r);
-            Vec3 vec = Entity.adjustMovementForCollisions(null, new Vec3(x, y, z), box, emitter.world, Collections.emptyList());
+            /* TODO(26.3): Vec3 vec = Entity.adjustMovementForCollisions(null, new Vec3(x, y, z), box, emitter.world, Collections.emptyList()); */
 
             if (vec.x != x || vec.y != y || vec.z != z)
             {

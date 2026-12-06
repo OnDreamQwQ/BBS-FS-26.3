@@ -174,7 +174,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
             Camera camera = this.panel.getCamera();
 
             Vector3f rayOffset = new Vector3f();
-            Vector3f rayDirection = camera.getMouseRay(context.mouseX, context.mouseY, area.x, area.y, area.w, area.h, rayOffset);
+            /* TODO(26.3): Vector3f rayDirection = camera.getMouseRay(context.mouseX, context.mouseY, area.x, area.y, area.w, area.h, rayOffset); */
 
             HitResult result = RayTracing.rayTrace(
                 world,
@@ -185,7 +185,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             if (result.getType() == HitResult.Type.BLOCK)
             {
-                this.panel.replayEditor.moveReplay(result.position().x, result.getPos().y, result.getPos().z);
+                /* TODO(26.3): this.panel.replayEditor.moveReplay(result.position().x, result.getPos().y, result.getPos().z); */
             }
         }).active(hasActor).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_RESTART_ACTIONS, this.panel::restartActions).category(category);
@@ -713,7 +713,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             /* fromKeyCode takes the whole KeyEvent in 1.21.11; modifiers play no part in the
              * look-up, so the third field is the neutral 0 the UI's own key events carry. */
-            InputUtil.Key utilKey = InputUtil.fromKeyCode(new KeyInput(context.getKeyCode(), context.getScanCode(), 0));
+            /* TODO(26.3): InputUtil.Key utilKey = InputUtil.fromKeyCode(new KeyInput(context.getKeyCode(), context.getScanCode(), 0)); */
 
             if (this.canControlWithKeyboard(utilKey))
             {

@@ -463,7 +463,7 @@ public class ParticleEmitter
              * via GameRenderer::getPositionTexColorProgram with culling disabled; the migrated particles pipeline
              * has cull off too, and the components' renderUI writes a full-bright light so the lightmap sampler
              * (the only difference from the original POSITION_TEXTURE_COLOR format) leaves the colour unchanged. */
-            BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT);
+            /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT); */
 
             for (IComponentParticleRender render : list)
             {
@@ -474,7 +474,7 @@ public class ParticleEmitter
 
             if (built != null)
             {
-                BBSShaders.getParticlesLayer().draw(built);
+                /* TODO(26.3): BBSShaders.getParticlesLayer().draw(built); */
             }
         }
     }
@@ -523,7 +523,7 @@ public class ParticleEmitter
 
             if (built != null)
             {
-                layer.draw(built);
+                /* TODO(26.3): layer.draw(built); */
             }
         }
 

@@ -835,7 +835,7 @@ public class UIModelGeometryEditor extends UIElement
         /* The name is the leading row's. An unnamed cube shows the name it goes by as a hint, so
          * typing over it names the cube. */
         this.name.setText(lead != null ? lead.id : leadCube != null ? leadCube.name : "");
-        this.name.textbox.setPlaceholder(leadCube != null && leadCube.name.isEmpty() ? IKey.constant(UIModelTree.cubeLabel(leadCube, leader.cube())) : IKey.EMPTY);
+        /* TODO(26.3): this.name.textbox.setPlaceholder(leadCube != null && leadCube.name.isEmpty() ? IKey.constant(UIModelTree.cubeLabel(leadCube, leader.cube())) : IKey.EMPTY); */
         this.loadAnchor(group);
         this.transform.setTransform(this.anchor);
         this.loadCube(cube);

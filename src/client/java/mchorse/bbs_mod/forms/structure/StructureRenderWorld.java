@@ -75,7 +75,7 @@ public class StructureRenderWorld implements BlockAndTintGetter
 
         if (biome == null)
         {
-            biome = registry.get(BiomeKeys.PLAINS);
+            /* TODO(26.3): biome = registry.get(BiomeKeys.PLAINS); */
         }
 
         if (biome == null)

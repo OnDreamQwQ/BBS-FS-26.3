@@ -148,7 +148,7 @@ public class Draw
         {
             /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the
              * layer pipeline; previously this was BufferRenderer.drawWithGlobalProgram. */
-            layer.draw(built);
+            /* TODO(26.3): layer.draw(built); */
         }
     }
 
@@ -273,8 +273,8 @@ public class Draw
         stack.pushPose();
 
         stack.translate(x1, y1, z1);
-        stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotationDegrees(angle.yaw));
-        stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(angle.pitch));
+        /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotationDegrees(angle.yaw)); */
+        /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(angle.pitch)); */
 
         fillBox(builder, stack, -thickness / 2, -thickness / 2, 0, thickness / 2, thickness / 2, (float) distance, r, g, b, a);
 

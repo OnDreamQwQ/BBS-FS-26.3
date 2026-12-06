@@ -135,11 +135,11 @@ public class FilmEntityRenderer
             targetWorld = pairWorld.a != null ? pairWorld.a : defaultWorldMatrix;
         }
 
-        BlockPos pos = BlockPos.ofFloored(position.x, position.y + 0.5D, position.z);
-        int sky = entity.level().getLightLevel(LightLayer.SKY, pos);
-        int torch = entity.level().getLightLevel(LightLayer.BLOCK, pos);
+        /* TODO(26.3): BlockPos pos = BlockPos.ofFloored(position.x, position.y + 0.5D, position.z); */
+        /* TODO(26.3): int sky = entity.level().getLightLevel(LightLayer.SKY, pos); */
+        /* TODO(26.3): int torch = entity.level().getLightLevel(LightLayer.BLOCK, pos); */
         int light = LightTexture.pack(torch, sky);
-        int overlay = SubmitNodeCollector.packUv(SubmitNodeCollector.getU(0F), SubmitNodeCollector.getV(entity.getHurtTimer() > 0));
+        /* TODO(26.3): int overlay = SubmitNodeCollector.packUv(SubmitNodeCollector.getU(0F), SubmitNodeCollector.getV(entity.getHurtTimer() > 0)); */
 
         FormRenderingContext formContext = new FormRenderingContext()
             .set(FormRenderType.ENTITY, entity, stack, light, overlay, transition)
@@ -254,7 +254,7 @@ public class FilmEntityRenderer
             stack.pushPose();
             stack.translate(position.x - cx, position.y - cy, position.z - cz);
 
-            renderNameTag(entity, Text.literal(StringUtils.processColoredText(context.nameTag)), stack, context.consumers, light);
+            /* TODO(26.3): renderNameTag(entity, Text.literal(StringUtils.processColoredText(context.nameTag)), stack, context.consumers, light); */
 
             stack.popPose();
         }
@@ -431,13 +431,13 @@ public class FilmEntityRenderer
         matrices.translate(0F, hitboxH, 0F);
         /* 1.21.11: EntityRenderManager.getRotation() is gone — the dispatcher carries the camera
          * itself now, and the camera's rotation is the same billboard turn it used to hand out. */
-        matrices.scale(Minecraft.getInstance().gameRenderer.mainCamera().getRotation());
+        /* TODO(26.3): matrices.scale(Minecraft.getInstance().gameRenderer.mainCamera().getRotation()); */
         matrices.scale(-0.025F, -0.025F, 0.025F);
 
         Matrix4f matrix4f = matrices.last().pose();
-        Font textRenderer = Minecraft.getInstance().textRenderer;
+        /* TODO(26.3): Font textRenderer = Minecraft.getInstance().textRenderer; */
 
-        float opacity = Minecraft.getInstance().options.getTextBackgroundOpacity(0.25F);
+        /* TODO(26.3): float opacity = Minecraft.getInstance().options.getTextBackgroundOpacity(0.25F); */
         int background = (int) (opacity * 255F) << 24;
         float h = (float) (-textRenderer.getWidth(text) / 2);
 

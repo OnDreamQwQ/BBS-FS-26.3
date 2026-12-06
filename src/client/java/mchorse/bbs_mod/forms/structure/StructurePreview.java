@@ -39,7 +39,7 @@ public class StructurePreview
         StructureTemplate template = new StructureTemplate();
 
         /* 1.21.11 takes a list of blocks to leave out, not a single one. */
-        template.saveFromWorld(world, min, size, false, List.of(Blocks.STRUCTURE_VOID));
+        /* TODO(26.3): template.saveFromWorld(world, min, size, false, List.of(Blocks.STRUCTURE_VOID)); */
 
         return StructureRenderData.parse(id, template.writeNbt(new CompoundTag()));
     }

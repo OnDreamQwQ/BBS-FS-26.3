@@ -150,7 +150,7 @@ public class InterfaceBlur
         /* The frame graph sizes the swap target off the framebuffer and puts the result back into
          * it, so the blend/framebuffer/texture-unit restoration 1.21.1 had to do by hand afterwards
          * has nothing left to undo — a render pass owns its own state now. */
-        processor.render(mc.getFramebuffer(), ObjectAllocator.TRIVIAL);
+        /* TODO(26.3): processor.render(mc.getFramebuffer(), ObjectAllocator.TRIVIAL); */
 
         return true;
     }
@@ -165,8 +165,8 @@ public class InterfaceBlur
              * their screen quad exactly like every vanilla post effect does. */
             projection = new Matrix4f("bbs_interface_blur", 0.1F, 1000F, false);
 
-            width = mc.getFramebuffer().textureWidth;
-            height = mc.getFramebuffer().textureHeight;
+            /* TODO(26.3): width = mc.getFramebuffer().textureWidth; */
+            /* TODO(26.3): height = mc.getFramebuffer().textureHeight; */
             levels = 0;
             int w = width, h = height;
             while (levels < MAX_LEVELS && w / 2 >= MIN_SIZE && h / 2 >= MIN_SIZE)
@@ -178,9 +178,9 @@ public class InterfaceBlur
             if (levels == 0) return false;
 
             processor = PostEffectProcessor.parseEffect(pipeline(radius), mc.getTextureManager(),
-                Set.of(PostEffectProcessor.MAIN), Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "interface_blur"), projection);
+                /* TODO(26.3): Set.of(PostEffectProcessor.MAIN), Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "interface_blur"), projection); */
 
-            builtRadius = radius;
+            /* TODO(26.3): builtRadius = radius; */
 
             return true;
         }
@@ -252,7 +252,7 @@ public class InterfaceBlur
         Map<Identifier, PostEffectPipeline.Targets> targets = new LinkedHashMap<>();
         List<PostEffectPipeline.Pass> passes = new ArrayList<>();
         List<Identifier> chain = new ArrayList<>();
-        chain.add(PostEffectProcessor.MAIN);
+        /* TODO(26.3): chain.add(PostEffectProcessor.MAIN); */
         int w = width, h = height;
 
         for (int i = 1; i <= n; i++)
@@ -287,7 +287,7 @@ public class InterfaceBlur
 
         if (projection != null)
         {
-            projection.close();
+            /* TODO(26.3): projection.close(); */
         }
 
         processor = null;

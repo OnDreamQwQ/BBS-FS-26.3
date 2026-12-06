@@ -29,7 +29,7 @@ public class ClientPlayerEntityFilmUseMixin
     {
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
-            info.setReturnValue(true);
+            /* TODO(26.3): info.setReturnValue(true); */
         }
     }
 

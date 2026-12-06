@@ -389,7 +389,7 @@ public class BBSRendering
 
     private static void reassignFramebuffer(Framebuffer framebuffer)
     {
-        Minecraft.getInstance().framebuffer = framebuffer;
+        /* TODO(26.3): Minecraft.getInstance().framebuffer = framebuffer; */
     }
 
     /**
@@ -425,8 +425,8 @@ public class BBSRendering
         /* The two normally match (the world export sizes the window to the export resolution, and
          * without that it exports at the window size), but the export size is rounded to even pixels,
          * so a copy of the shared region is what is always defined. */
-        int w = Math.min(framebuffer.textureWidth, client.textureWidth);
-        int h = Math.min(framebuffer.textureHeight, client.textureHeight);
+        /* TODO(26.3): int w = Math.min(framebuffer.textureWidth, client.textureWidth); */
+        /* TODO(26.3): int h = Math.min(framebuffer.textureHeight, client.textureHeight); */
 
         if (w <= 0 || h <= 0)
         {
@@ -434,13 +434,13 @@ public class BBSRendering
         }
 
         RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
-            framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h);
-    }
+            /* TODO(26.3): framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h); */
+    /* TODO(26.3): } */
 
-    /* Rendering */
+    /* TODO(26.3): /* Rendering */ */
 
-    public static void onWorldRenderBegin()
-    {
+    /* TODO(26.3): public static void onWorldRenderBegin() */
+    /* TODO(26.3): { */
 
         /* NOTE(ortho lifetime): the ortho flag must NOT be reset here. On 1.21.1 the orbit camera armed
          * it from Camera#update, which ran INSIDE renderWorld — after this HEAD hook — so a HEAD reset
@@ -497,7 +497,7 @@ public class BBSRendering
         {
             /* Give back the culling disabled for this ortho frame (see setOrthoDistance);
              * the orbit re-arms the flag next frame from Camera#update if ortho is still on. */
-            Minecraft.getInstance().chunkCullingEnabled = true;
+            /* TODO(26.3): Minecraft.getInstance().chunkCullingEnabled = true; */
 
             if (sodium)
             {
@@ -619,8 +619,8 @@ public class BBSRendering
      */
     private static void blitIntoSnapshot(Texture texture, int w, int h)
     {
-        int sourceWidth = framebuffer.textureWidth;
-        int sourceHeight = framebuffer.textureHeight;
+        /* TODO(26.3): int sourceWidth = framebuffer.textureWidth; */
+        /* TODO(26.3): int sourceHeight = framebuffer.textureHeight; */
 
         if (captureReadFramebuffer == -1)
         {
@@ -630,7 +630,7 @@ public class BBSRendering
 
         int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int sourceId = ((GpuTexture) framebuffer.getColorAttachment()).getGlId();
+        /* TODO(26.3): int sourceId = ((GpuTexture) framebuffer.getColorAttachment()).getGlId(); */
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, captureReadFramebuffer);
         GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0);
@@ -837,7 +837,7 @@ public class BBSRendering
         /* Feed the world camera orientation into the holder that replaced RenderSystem's inverse view rotation
          * matrix, so billboards and particles keep facing the camera in world space. The context no longer
          * exposes camera()/positionMatrix(); pull the camera from the game renderer directly. */
-        InverseView.set(new Matrix3f().rotation(Minecraft.getInstance().gameRenderer.mainCamera().getRotation()));
+        /* TODO(26.3): InverseView.set(new Matrix3f().rotation(Minecraft.getInstance().gameRenderer.mainCamera().getRotation())); */
 
         /* Draw morph forms collected during the (build-phase) entity render. AFTER_ENTITIES is the only
          * world context where the BBS immediate form pipeline lands correctly (entity queue flushed +
@@ -892,7 +892,7 @@ public class BBSRendering
              * the screen edges. Disable it for the frame (Sodium honours the
              * same flag); the frustum and render distance still cull. Sodium's
              * own point-camera heuristics get the same treatment. */
-            Minecraft.getInstance().chunkCullingEnabled = false;
+            /* TODO(26.3): Minecraft.getInstance().chunkCullingEnabled = false; */
 
             if (sodium)
             {
@@ -948,7 +948,7 @@ public class BBSRendering
          * which matters here because chunk occlusion culling is off (see
          * setOrthoDistance). */
         float near = -minHalfHeight;
-        float far = renderer.getFarPlaneDistance();
+        /* TODO(26.3): float far = renderer.getFarPlaneDistance(); */
 
         return new Matrix4f().setOrtho(-halfWidth, halfWidth, -halfHeight, halfHeight, near, far);
     }

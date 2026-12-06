@@ -304,7 +304,7 @@ public abstract class OrbitViewportController implements ICameraController
             return;
         }
 
-        float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks();
+        /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
         float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
 
         this.rotation.lerp(this.targetRotation, factor);
@@ -374,7 +374,7 @@ public abstract class OrbitViewportController implements ICameraController
         Area viewport = this.getViewport();
         Vector3d vector = new Vector3d();
         Vector3f originOffset = new Vector3f();
-        Vector3f direction = this.panState.camera.getMouseRay(context.mouseX, context.mouseY, viewport.x, viewport.y, viewport.w, viewport.h, originOffset);
+        /* TODO(26.3): Vector3f direction = this.panState.camera.getMouseRay(context.mouseX, context.mouseY, viewport.x, viewport.y, viewport.w, viewport.h, originOffset); */
         Vector3d origin = new Vector3d(this.panState.camera.position)
             .add(originOffset.x, originOffset.y, originOffset.z)
             .sub(this.panState.pivot.x, this.panState.pivot.y, this.panState.pivot.z);

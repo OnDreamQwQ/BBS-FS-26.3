@@ -144,11 +144,11 @@ public class UIUtils
     {
         if (BBSSettings.clickSound.get())
         {
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.ui(BBSMod.CLICK, pitch));
+            /* TODO(26.3): Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.ui(BBSMod.CLICK, pitch)); */
         }
         else
         {
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+            /* TODO(26.3): Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch)); */
         }
     }
 }

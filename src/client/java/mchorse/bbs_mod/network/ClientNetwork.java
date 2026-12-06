@@ -156,7 +156,7 @@ public class ClientNetwork
 
             client.execute(() ->
             {
-                Entity entity = client.level.getEntityById(id);
+                /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
                 Morph morph = Morph.getMorph(entity);
 
                 if (morph != null)
@@ -256,7 +256,7 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            Entity entity = client.level.getEntityById(id);
+            /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
             Morph morph = Morph.getMorph(entity);
 
             if (morph != null && morph.getForm() != null)
@@ -330,7 +330,7 @@ public class ClientNetwork
 
             client.execute(() ->
             {
-                Entity entity = client.level.getEntityById(entityId);
+                /* TODO(26.3): Entity entity = client.level.getEntityById(entityId); */
 
                 if (entity instanceof IEntityFormProvider provider)
                 {
@@ -379,7 +379,7 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            Entity entity = client.level.getEntityById(entityId);
+            /* TODO(26.3): Entity entity = client.level.getEntityById(entityId); */
 
             if (entity instanceof GunProjectileEntity projectile)
             {
@@ -578,7 +578,7 @@ public class ClientNetwork
 
     public static void sendTeleport(Player entity, double x, double y, double z)
     {
-        sendTeleport(x, y, z, entity.getHeadYaw(), entity.getHeadYaw(), entity.getXRot());
+        /* TODO(26.3): sendTeleport(x, y, z, entity.getHeadYaw(), entity.getHeadYaw(), entity.getXRot()); */
     }
 
     public static void sendTeleport(double x, double y, double z, float yaw, float yBodyRot, float pitch)

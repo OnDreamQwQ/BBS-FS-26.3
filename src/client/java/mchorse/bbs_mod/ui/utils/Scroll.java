@@ -544,7 +544,7 @@ public class Scroll
 
         if (smoothing > 0F && (this.smoothScrolling == null || this.smoothScrolling.getAsBoolean()))
         {
-            float delta = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks();
+            /* TODO(26.3): float delta = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
 
             /* The higher the FPS, the smaller the lerp factor is,
              * the lower the FPS, the bigger the factor is */

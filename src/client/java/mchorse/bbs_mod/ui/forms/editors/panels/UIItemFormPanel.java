@@ -28,11 +28,11 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
                 {
                     if (this.form.modelTransform.get() == value)
                     {
-                        menu.action(Icons.LINE, IKey.constant(value.asString()), true, () -> {});
+                        /* TODO(26.3): menu.action(Icons.LINE, IKey.constant(value.asString()), true, () -> {}); */
                     }
                     else
                     {
-                        menu.action(Icons.LINE, IKey.constant(value.asString()), () -> this.setModelTransform(value));
+                        /* TODO(26.3): menu.action(Icons.LINE, IKey.constant(value.asString()), () -> this.setModelTransform(value)); */
                     }
                 }
             });
@@ -47,7 +47,7 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
     {
         this.form.modelTransform.set(value);
 
-        this.modelTransform.label = IKey.constant(value.asString());
+        /* TODO(26.3): this.modelTransform.label = IKey.constant(value.asString()); */
     }
 
     @Override
@@ -55,7 +55,7 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
     {
         super.startEdit(form);
 
-        this.modelTransform.label = IKey.constant(form.modelTransform.get().asString());
+        /* TODO(26.3): this.modelTransform.label = IKey.constant(form.modelTransform.get().asString()); */
         this.itemStackEditor.setStack(form.stack.get());
     }
 }

@@ -44,7 +44,7 @@ public class UISection extends UIElement
 
     public UISection()
     {
-        this(IKey.EMPTY);
+        /* TODO(26.3): this(IKey.EMPTY); */
     }
 
     public UISection(IKey title)

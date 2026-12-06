@@ -86,7 +86,7 @@ public class Batcher2D
 
     public static FontRenderer getDefaultTextRenderer()
     {
-        fontRenderer.setRenderer(Minecraft.getInstance().textRenderer);
+        /* TODO(26.3): fontRenderer.setRenderer(Minecraft.getInstance().textRenderer); */
 
         return fontRenderer;
     }

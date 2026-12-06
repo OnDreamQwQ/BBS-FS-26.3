@@ -32,7 +32,7 @@ public class MinecraftSourcePack implements ISourcePack
 
     public void setupPaths()
     {
-        Map<Identifier, List<Resource>> map = this.manager.findAllResources("textures", (l) -> l.getNamespace().equals("minecraft") && l.getPath().endsWith(".png"));
+        /* TODO(26.3): Map<Identifier, List<Resource>> map = this.manager.findAllResources("textures", (l) -> l.getNamespace().equals("minecraft") && l.getPath().endsWith(".png")); */
 
         for (Identifier id : map.keySet())
         {

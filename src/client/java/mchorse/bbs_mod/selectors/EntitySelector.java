@@ -44,11 +44,11 @@ public class EntitySelector implements IMapSerializable
 
         if (this.nbt != null)
         {
-            TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING);
+            /* TODO(26.3): TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING); */
 
-            mcEntity.saveData(view);
+            /* TODO(26.3): mcEntity.saveData(view); */
 
-            CompoundTag entityCompound = view.getNbt();
+            /* TODO(26.3): CompoundTag entityCompound = view.getNbt(); */
 
             if (!this.compare(this.nbt, entityCompound))
             {
@@ -58,7 +58,7 @@ public class EntitySelector implements IMapSerializable
 
         if (displayName != null && !this.name.isEmpty())
         {
-            String a = StringUtils.plainText(displayName.asOrderedText());
+            /* TODO(26.3): String a = StringUtils.plainText(displayName.asOrderedText()); */
 
             return Objects.equals(a, this.name);
         }
@@ -99,7 +99,7 @@ public class EntitySelector implements IMapSerializable
         {
             try
             {
-                this.nbt = TagParser.readCompound(data.getString("nbt"));
+                /* TODO(26.3): this.nbt = TagParser.readCompound(data.getString("nbt")); */
             }
             catch (CommandSyntaxException e)
             {

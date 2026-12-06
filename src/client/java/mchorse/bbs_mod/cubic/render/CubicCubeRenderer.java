@@ -536,17 +536,17 @@ public class CubicCubeRenderer implements ICubicRenderer
 
         if (this.stencilMap != null)
         {
-            builder.light(stencilMap.increment ? group.index : 0, 0);
+            /* TODO(26.3): builder.light(stencilMap.increment ? group.index : 0, 0); */
         }
         else
         {
             int lu = (int) Lerps.lerp(this.light & '\uffff', LightTexture.FULL_BLOCK, MathUtils.clamp(group.lighting, 0F, 1F));
             int lv = this.light >> 16 & '\uffff';
 
-            builder.light(lu, lv);
+            /* TODO(26.3): builder.light(lu, lv); */
         }
 
-        builder.normal(normal.x, normal.y, normal.z);
+        /* TODO(26.3): builder.normal(normal.x, normal.y, normal.z); */
     }
 
     /**

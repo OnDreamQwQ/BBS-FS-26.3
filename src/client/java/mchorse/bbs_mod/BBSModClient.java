@@ -663,7 +663,7 @@ public class BBSModClient implements ClientModInitializer
 
             if (mc.gui.screen() instanceof UIScreen)
             {
-                mc.onResolutionChanged();
+                /* TODO(26.3): mc.onResolutionChanged(); */
             }
         });
         BBSSettings.editorSeconds.postCallback((v, f) ->
@@ -786,7 +786,7 @@ public class BBSModClient implements ClientModInitializer
 
         StructureWand.register();
 
-        LevelRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass());
+        /* TODO(26.3): LevelRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass()); */
 
         LevelRenderEvents.AFTER_ENTITIES.register((context) ->
         {
@@ -837,13 +837,13 @@ public class BBSModClient implements ClientModInitializer
                     Color color = Colors.COLOR.set(fromCurve != null ? fromCurve : BBSSettings.chromaSkyColor.get());
 
                     stack.pushPose();
-                    stack.last().pose().rotate(camera.getRotation());
-                    stack.last().normal().rotate(camera.getRotation());
+                    /* TODO(26.3): stack.last().pose().rotate(camera.getRotation()); */
+                    /* TODO(26.3): stack.last().normal().rotate(camera.getRotation()); */
                     stack.translate(0F, 0F, -d);
 
                     BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 
-                    float fov = Minecraft.getInstance().options.getFov().getValue();
+                    /* TODO(26.3): float fov = Minecraft.getInstance().options.getFov().getValue(); */
                     float dd = d * (float) Math.pow(fov / 40F, 2F);
 
                     Draw.fillQuad(builder, stack,
@@ -983,7 +983,7 @@ public class BBSModClient implements ClientModInitializer
 
             if (mc.player != null)
             {
-                boolean zoom = keyZoom.isPressed();
+                /* TODO(26.3): boolean zoom = keyZoom.isPressed(); */
                 ItemStack stack = mc.player.getMainHandItem();
 
                 if (gunZoom == null && zoom && stack.getItem() == BBSMod.GUN_ITEM)

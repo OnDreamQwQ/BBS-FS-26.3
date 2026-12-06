@@ -77,7 +77,7 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
             }
         }
 
-        VertexConsumer buffer = super.getBuffer(renderLayer);
+        /* TODO(26.3): VertexConsumer buffer = super.getBuffer(renderLayer); */
 
         if (this.substitute != null)
         {
@@ -107,13 +107,13 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
          * on this branch (see FormTranslucentQueue) and every layer draws immediately. The colour
          * overlay needs nothing here either way: the layer a tinted form draws through IS the tinted
          * one (see FormOverlay#withOverlay), so the tint travels with the layer, not with a flag. */
-        super.draw(layer);
+        /* TODO(26.3): super.draw(layer); */
     }
 
     
     public void draw()
     {
-        super.draw();
+        /* TODO(26.3): super.draw(); */
 
         if (this.ui)
         {

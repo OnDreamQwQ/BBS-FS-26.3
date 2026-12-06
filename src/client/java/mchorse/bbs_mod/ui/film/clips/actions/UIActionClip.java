@@ -98,11 +98,11 @@ public abstract class UIActionClip <T extends ActionClip> extends UIClip<T>
         menu.action(Icons.BLOCK, UIKeys.ACTIONS_BLOCK_POSITION_FROM_LOOK, () ->
         {
             Minecraft mc = Minecraft.getInstance();
-            HitResult result = mc == null ? null : mc.crosshairTarget;
+            /* TODO(26.3): HitResult result = mc == null ? null : mc.crosshairTarget; */
 
             if (result instanceof BlockHitResult bhr && result.getType() == HitResult.Type.BLOCK)
             {
-                BlockPos pos = bhr.blockPosition();
+                /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
 
                 setX.accept(pos.getX());
                 setY.accept(pos.getY());

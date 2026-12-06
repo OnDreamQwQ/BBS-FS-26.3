@@ -84,7 +84,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         stack.scale(1.5F, 1.5F, 1.5F);
         stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
 
-        VertexFormat format = DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL;
+        /* TODO(26.3): VertexFormat format = DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL; */
 
         /* The shading (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL) path uses the culled BBS model
          * layer (formerly GameRenderer::getRenderTypeEntityTranslucentProgram, drawn with the global
@@ -360,7 +360,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
             }
             else
             {
-                layer.draw(built);
+                /* TODO(26.3): layer.draw(built); */
             }
         }
 

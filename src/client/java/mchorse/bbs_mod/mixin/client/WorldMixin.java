@@ -17,7 +17,7 @@ public class WorldMixin
 
         if (rainFactor != null)
         {
-            info.setReturnValue(rainFactor.floatValue());
+            /* TODO(26.3): info.setReturnValue(rainFactor.floatValue()); */
         }
     }
 }

@@ -78,8 +78,8 @@ public class BBSPickerRenderer
 
     public static void setSampler0(Texture texture)
     {
-        sampler0View = texture == null ? null : texture.textureView;
-        sampler0 = texture == null ? null : texture.sampler;
+        /* TODO(26.3): sampler0View = texture == null ? null : texture.textureView; */
+        /* TODO(26.3): sampler0 = texture == null ? null : texture.sampler; */
     }
 
     public static void setSampler0(Identifier adopted)

@@ -74,7 +74,7 @@ public class MinecraftSoundCapture implements SoundInstanceListener
         this.frames.clear();
         this.active = true;
 
-        Minecraft.getInstance().getSoundManager().registerListener(this);
+        /* TODO(26.3): Minecraft.getInstance().getSoundManager().registerListener(this); */
     }
 
     /**
@@ -90,7 +90,7 @@ public class MinecraftSoundCapture implements SoundInstanceListener
 
         this.active = false;
 
-        Minecraft.getInstance().getSoundManager().unregisterListener(this);
+        /* TODO(26.3): Minecraft.getInstance().getSoundManager().unregisterListener(this); */
 
         /* Loops still playing keep endFrame == -1 (audible until the recording's end) */
         for (CapturedSound loop : this.playingLoops)
@@ -197,7 +197,7 @@ public class MinecraftSoundCapture implements SoundInstanceListener
 
     private void capture(SoundInstance instance, float range)
     {
-        SoundCategory category = instance.getCategory();
+        /* TODO(26.3): SoundCategory category = instance.getCategory(); */
 
         /* Background music isn't part of the scene */
         if (category == SoundSource.MUSIC)
@@ -206,7 +206,7 @@ public class MinecraftSoundCapture implements SoundInstanceListener
         }
 
         boolean relative = instance.isRelative();
-        SoundInstance.AttenuationType attenuationType = instance.getAttenuationType();
+        /* TODO(26.3): SoundInstance.AttenuationType attenuationType = instance.getAttenuationType(); */
 
         /* UI clicks (vanilla buttons, BBS's own clicks) are master category, relative
          * and unattenuated - they aren't part of the scene either */
@@ -225,8 +225,8 @@ public class MinecraftSoundCapture implements SoundInstanceListener
         /* Match vanilla's clamps. The player's category/master sliders are deliberately
          * not applied, so the exported mix doesn't depend on personal volume settings. */
         float volume = MathUtils.clamp(instance.getVolume(), 0F, 1F);
-        float pitch = MathUtils.clamp(instance.getXRot(), 0.5F, 2F);
-        boolean loop = instance.isRepeatable() && instance.getRepeatDelay() == 0;
+        /* TODO(26.3): float pitch = MathUtils.clamp(instance.getXRot(), 0.5F, 2F); */
+        /* TODO(26.3): boolean loop = instance.isRepeatable() && instance.getRepeatDelay() == 0; */
 
         /* Loops are kept even at zero volume - dynamic ones (minecarts) start silent */
         if (volume <= 0F && !loop)

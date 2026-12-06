@@ -46,6 +46,6 @@ public class KeyboardMixin
     @Inject(method = "onKey", at = @At("TAIL"))
     public void onOnEndKey(long window, int action, KeyEvent keyInput, CallbackInfo info)
     {
-        BBSModClient.onEndKey(window, keyInput.key(), keyInput.scancode(), action, keyInput.modifiers(), info);
+        /* TODO(26.3): BBSModClient.onEndKey(window, keyInput.key(), keyInput.scancode(), action, keyInput.modifiers(), info); */
     }
 }

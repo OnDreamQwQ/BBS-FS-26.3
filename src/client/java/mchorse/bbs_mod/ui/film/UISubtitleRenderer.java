@@ -55,7 +55,7 @@ public class UISubtitleRenderer
          * single scale on the 2D stack instead. */
         float width = UIImageRenderer.getUnitWidth();
         float height = Placement.HEIGHT;
-        float unitScale = mc.getWindow().getScaledHeight() / height;
+        /* TODO(26.3): float unitScale = mc.getWindow().getScaledHeight() / height; */
 
         for (Subtitle subtitle : subtitles)
         {

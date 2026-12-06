@@ -406,15 +406,15 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
                 return cached;
             }
 
-            double top = world.getTopYInclusive() + 5;
+            /* TODO(26.3): double top = world.getTopYInclusive() + 5; */
             Vec3 pos = new Vec3(x, top, z);
-            BlockHitResult result = RayTracing.rayTrace(world, pos, new Vec3(0D, -1D, 0D), top - world.getBottomY() + 5D);
+            /* TODO(26.3): BlockHitResult result = RayTracing.rayTrace(world, pos, new Vec3(0D, -1D, 0D), top - world.getBottomY() + 5D); */
 
             double y = Double.NaN;
 
             if (result != null && result.getType() != HitResult.Type.MISS)
             {
-                y = result.position().y;
+                /* TODO(26.3): y = result.position().y; */
             }
 
             cache.put(key, y);

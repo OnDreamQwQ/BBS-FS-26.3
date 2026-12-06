@@ -89,23 +89,23 @@ public class MobPoseApplier
 
             SavedTransform transform = new SavedTransform();
 
-            transform.hidden = part.hidden;
-            part.hidden |= !poseTransform.visible;
+            /* TODO(26.3): transform.hidden = part.hidden; */
+            /* TODO(26.3): part.hidden |= !poseTransform.visible; */
 
-            transform.translate.set(part.originX, part.originY, part.originZ);
-            transform.rotate.set(part.pitch, part.yaw, part.roll);
+            /* TODO(26.3): transform.translate.set(part.originX, part.originY, part.originZ); */
+            /* TODO(26.3): transform.rotate.set(part.pitch, part.yaw, part.roll); */
             transform.scale.set(part.xScale, part.yScale, part.zScale);
 
             /* Vanilla ModelPart holds euler pitch/yaw/roll only, so a quaternion pose bone is
              * decomposed to its euler equivalent here instead of reading the stale rotate triple. */
             Vector3f rotation = poseTransform.getEulerRotation(new Vector3f());
 
-            part.originX += poseTransform.translate.x;
-            part.originY += poseTransform.translate.y;
-            part.originZ += poseTransform.translate.z;
-            part.pitch += rotation.x;
-            part.yaw += rotation.y;
-            part.roll += rotation.z;
+            /* TODO(26.3): part.originX += poseTransform.translate.x; */
+            /* TODO(26.3): part.originY += poseTransform.translate.y; */
+            /* TODO(26.3): part.originZ += poseTransform.translate.z; */
+            /* TODO(26.3): part.pitch += rotation.x; */
+            /* TODO(26.3): part.yaw += rotation.y; */
+            /* TODO(26.3): part.roll += rotation.z; */
             part.xScale += poseTransform.scale.x - 1F;
             part.yScale += poseTransform.scale.y - 1F;
             part.zScale += poseTransform.scale.z - 1F;
@@ -123,15 +123,15 @@ public class MobPoseApplier
 
             if (transform instanceof SavedTransform original)
             {
-                part.hidden = original.hidden;
+                /* TODO(26.3): part.hidden = original.hidden; */
             }
 
-            part.originX = transform.translate.x;
-            part.originY = transform.translate.y;
-            part.originZ = transform.translate.z;
-            part.pitch = transform.rotate.x;
-            part.yaw = transform.rotate.y;
-            part.roll = transform.rotate.z;
+            /* TODO(26.3): part.originX = transform.translate.x; */
+            /* TODO(26.3): part.originY = transform.translate.y; */
+            /* TODO(26.3): part.originZ = transform.translate.z; */
+            /* TODO(26.3): part.pitch = transform.rotate.x; */
+            /* TODO(26.3): part.yaw = transform.rotate.y; */
+            /* TODO(26.3): part.roll = transform.rotate.z; */
             part.xScale = transform.scale.x;
             part.yScale = transform.scale.y;
             part.zScale = transform.scale.z;

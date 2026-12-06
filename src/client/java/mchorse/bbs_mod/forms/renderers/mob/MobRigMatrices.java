@@ -45,13 +45,13 @@ public class MobRigMatrices
     {
         Matrix4f origin = new Matrix4f(baseInverse).mul(parent);
 
-        origin.translate(part.originX / 16F, part.originY / 16F, part.originZ / 16F);
+        /* TODO(26.3): origin.translate(part.originX / 16F, part.originY / 16F, part.originZ / 16F); */
 
         Matrix4f matrix = new Matrix4f(origin);
 
         if (part.pitch != 0F || part.yaw != 0F || part.roll != 0F)
         {
-            matrix.rotate(new Quaternionf().rotationZYX(part.roll, part.yaw, part.pitch));
+            /* TODO(26.3): matrix.rotate(new Quaternionf().rotationZYX(part.roll, part.yaw, part.pitch)); */
         }
 
         if (part.xScale != 1F || part.yScale != 1F || part.zScale != 1F)
@@ -109,10 +109,10 @@ public class MobRigMatrices
             /* Since 1.21.1 the entity carries a scale attribute: vanilla scales the stack by it
              * and hands it to setupTransforms, so the rig has to walk the same chain. The state
              * carries that scale now, and setupTransforms reads the rest off it too. */
-            float entityScale = state.baseScale;
+            /* TODO(26.3): float entityScale = state.baseScale; */
 
             stack.scale(entityScale, entityScale, entityScale);
-            invoker.bbs$setupTransforms(state, stack, animationProgress, state.yBodyRot);
+            /* TODO(26.3): invoker.bbs$setupTransforms(state, stack, animationProgress, state.yBodyRot); */
             stack.scale(-1F, -1F, 1F);
             invoker.bbs$scale(state, stack);
             stack.translate(0F, -1.501F, 0F);
@@ -158,7 +158,7 @@ public class MobRigMatrices
 
         stack.pushPose();
         /* 1.21.11: ModelPart.rotate(PoseStack) is applyTransform now; rotate() takes a quaternion. */
-        part.applyTransform(stack);
+        /* TODO(26.3): part.applyTransform(stack); */
 
         for (ModelPart child : children.values())
         {

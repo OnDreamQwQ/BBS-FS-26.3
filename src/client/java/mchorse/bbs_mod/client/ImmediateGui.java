@@ -48,8 +48,8 @@ public class ImmediateGui
     /** Render everything recorded since {@link #begin()} right now. */
     public static void end()
     {
-        renderer.incrementFrame();
+        /* TODO(26.3): renderer.incrementFrame(); */
         renderer.render(RenderSystem.getShaderFog());
-        state.clear();
+        /* TODO(26.3): state.clear(); */
     }
 }

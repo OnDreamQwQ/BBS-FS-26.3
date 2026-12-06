@@ -48,8 +48,8 @@ public class OffscreenTarget
 
         this.texture = RenderSystem.getDevice().createTexture(this.label,
             GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC,
-            TextureFormat.RGBA8, w, h, 1, 1);
-        this.view = RenderSystem.getDevice().createTextureView(this.texture);
+            /* TODO(26.3): TextureFormat.RGBA8, w, h, 1, 1); */
+        /* TODO(26.3): this.view = RenderSystem.getDevice().createTextureView(this.texture); */
 
         this.width = w;
         this.height = h;

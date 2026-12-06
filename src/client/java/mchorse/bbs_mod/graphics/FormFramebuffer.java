@@ -48,8 +48,8 @@ public class FormFramebuffer implements AutoCloseable
 
         this.width = width;
         this.height = height;
-        this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, TextureFormat.RGBA8, width, height, 1, 1);
-        this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, width, height, 1, 1);
+        /* TODO(26.3): this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, TextureFormat.RGBA8, width, height, 1, 1); */
+        /* TODO(26.3): this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, width, height, 1, 1); */
         this.colorView = device.createTextureView(this.color);
         this.depthView = device.createTextureView(this.depth);
     }

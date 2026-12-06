@@ -30,7 +30,7 @@ public class HandRendererMixin
     {
         if (IrisUtils.isRenderingOffscreen())
         {
-            info.setReturnValue(false);
+            /* TODO(26.3): info.setReturnValue(false); */
         }
     }
 }

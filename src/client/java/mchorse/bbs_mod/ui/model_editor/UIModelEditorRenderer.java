@@ -831,7 +831,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     {
         if (this.firstPerson)
         {
-            this.camera.setFov(Minecraft.getInstance().options.getFov().getValue());
+            /* TODO(26.3): this.camera.setFov(Minecraft.getInstance().options.getFov().getValue()); */
             this.camera.near = FIRST_PERSON_NEAR;
             this.camera.position.set(0, 0, 0);
             this.camera.rotation.set(0, 0, 0);
@@ -867,7 +867,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
             float age = this.entity.getAge();
             float speed = this.proceduralPreview == 1 || this.proceduralPreview == 4 ? 1F : 0F;
             this.entity.getLimbAnimator().setSpeed(speed);
-            this.entity.getLimbAnimator().updateLimbs(speed, 1F, 1F);
+            /* TODO(26.3): this.entity.getLimbAnimator().updateLimbs(speed, 1F, 1F); */
             this.entity.setHeadYaw(this.proceduralPreview == 2 ? (float) Math.sin(age * 0.05F) * 60F : 0F);
             this.entity.setXRot(this.proceduralPreview == 2 ? (float) Math.sin(age * 0.08F) * 30F : 0F);
             this.entity.setSwimming(this.proceduralPreview == 4);
@@ -1001,7 +1001,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
 
         stack.pushPose();
         ModelFormRenderer.applyFirstPersonArm(stack, mainHand);
-        this.firstPersonShown = renderer.renderFirstPersonHand(stack, LightmapTextureManager.pack(15, 15), mainHand ? Hand.MAIN_HAND : Hand.OFF_HAND);
+        /* TODO(26.3): this.firstPersonShown = renderer.renderFirstPersonHand(stack, LightmapTextureManager.pack(15, 15), mainHand ? Hand.MAIN_HAND : Hand.OFF_HAND); */
         stack.popPose();
 
         this.captureFirstPersonBones(renderer);

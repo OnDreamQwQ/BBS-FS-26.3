@@ -42,9 +42,9 @@ public class GuiRendererMixin
     private static List<SpecialGuiElementRenderer<?>> bbs$addBbsRenderers(List<SpecialGuiElementRenderer<?>> original)
     {
         VertexConsumerProvider.Immediate immediate =
-            Minecraft.getInstance().getBufferBuilders().getEntityVertexConsumers();
+            /* TODO(26.3): Minecraft.getInstance().getBufferBuilders().getEntityVertexConsumers(); */
 
-        List<SpecialGuiElementRenderer<?>> list = new ArrayList<>(original);
+        List<SpecialGuiElementRenderer<?>> list = null;
 
         list.add(new BbsFormGuiElementRenderer(immediate));
 
@@ -97,7 +97,7 @@ public class GuiRendererMixin
     {
         if (!InterfaceBlur.render())
         {
-            renderer.renderBlur();
+            /* TODO(26.3): renderer.renderBlur(); */
         }
     }
 

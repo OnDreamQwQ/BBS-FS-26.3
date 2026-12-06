@@ -1418,7 +1418,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         Camera camera = new Camera();
         Minecraft mc = Minecraft.getInstance();
 
-        camera.set(mc.player, MathUtils.toRad(mc.options.getFov().getValue()));
+        /* TODO(26.3): camera.set(mc.player, MathUtils.toRad(mc.options.getFov().getValue())); */
 
         clip.layer.set(8);
         clip.duration.set(BBSSettings.getDefaultDuration());
@@ -1739,7 +1739,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             Vec3 pos = player.position();
             Vector3d cameraPos = this.camera.position;
             double distance = cameraPos.distance(pos.x, pos.y, pos.z);
-            int value = Minecraft.getInstance().options.getViewDistance().getValue();
+            /* TODO(26.3): int value = Minecraft.getInstance().options.getViewDistance().getValue(); */
 
             if (distance > value * 12)
             {

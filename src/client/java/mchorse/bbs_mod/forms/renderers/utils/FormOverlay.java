@@ -215,7 +215,7 @@ public class FormOverlay
 
         pixels[index] = pixel;
 
-        int uv = OverlayTexture.packUv(index % SIZE, index / SIZE);
+        /* TODO(26.3): int uv = OverlayTexture.packUv(index % SIZE, index / SIZE); */
 
         palette.put(pixel, uv);
 
@@ -270,7 +270,7 @@ public class FormOverlay
     {
         return TWINS.computeIfAbsent(layer, (original) ->
         {
-            RenderSetup setup = original.renderSetup;
+            /* TODO(26.3): RenderSetup setup = original.renderSetup; */
 
             if (!setup.useOverlay)
             {
@@ -279,25 +279,25 @@ public class FormOverlay
                 return original;
             }
 
-            RenderSetup.RenderSetupBuilder builder = RenderSetup.builder(setup.pipeline)
-                .layeringTransform(setup.layeringTransform)
-                .outputTarget(setup.outputTarget)
-                .textureTransform(setup.textureTransform)
-                .outlineMode(setup.outlineMode);
+            RenderSetup.RenderSetupBuilder builder = null;
 
-            if (setup.useLightmap)
-            {
+
+
+
+
+
+
                 builder.useLightmap();
             }
 
             if (setup.hasCrumbling)
             {
-                builder.crumbling();
+                /* TODO(26.3): builder.crumbling(); */
             }
 
             if (setup.translucent)
             {
-                builder.withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT));
+                /* TODO(26.3): builder.withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT)); */
             }
 
             for (Map.Entry<String, RenderSetup.TextureSpec> entry : setup.textures.entrySet())
@@ -363,4 +363,4 @@ public class FormOverlay
             AdoptedTexture.register(SWATCH, texture);
         }
     }
-}
+/* TODO(26.3) brace: } */

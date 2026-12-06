@@ -190,7 +190,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 {
                     /* Only the spawnable ones have an egg; arrows, boats and the player fall back
                      * to the morph icon in the list (see RegistryIdList). */
-                    SpawnEggItem egg = SpawnEggItem.forEntity(BuiltInRegistries.ENTITY_TYPE.getValue(rid));
+                    /* TODO(26.3): SpawnEggItem egg = SpawnEggItem.forEntity(BuiltInRegistries.ENTITY_TYPE.getValue(rid)); */
 
                     return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
                 }
@@ -347,7 +347,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             try
             {
-                CompoundTag nbt = TagParser.readCompound(v.toString());
+                /* TODO(26.3): CompoundTag nbt = TagParser.readCompound(v.toString()); */
                 ItemStack parsed = ItemStack.CODEC.parse(GameRegistries.nbtOps(), nbt).result().orElse(ItemStack.EMPTY);
 
                 this.acceptItem(parsed);
@@ -491,7 +491,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 if (this.itemStack.has(DataComponents.CUSTOM_NAME))
                 {
-                    selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getName());
+                    /* TODO(26.3): selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getName()); */
                 }
             }
 
@@ -663,7 +663,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 return false;
             }
 
-            ItemStack stack = mc.player.getInventory().getStack(index).copy();
+            /* TODO(26.3): ItemStack stack = mc.player.getInventory().getStack(index).copy(); */
 
             if (stack.isEmpty())
             {
@@ -706,7 +706,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             for (int i = 0; i < SLOTS; i++)
             {
                 int x = startX + i * (SLOT_SIZE + SLOT_GAP);
-                ItemStack stack = inventory.getStack(i);
+                /* TODO(26.3): ItemStack stack = inventory.getStack(i); */
                 int border = i == inventory.getSelectedSlot() ? Colors.A100 | BBSSettings.primaryColor.get() : Colors.LIGHTER_GRAY;
 
                 context.batcher.box(x, y, x + SLOT_SIZE, y + SLOT_SIZE, border);

@@ -189,21 +189,21 @@ public class MorphRenderer
         float pitch = entity.getXRot();
         float prevPitch = entity.getPrevPitch();
 
-        float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, yBodyRot, tickDelta) : state.yBodyRot;
+        /* TODO(26.3): float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, yBodyRot, tickDelta) : state.yBodyRot; */
 
         if (state != null)
         {
-            float previewHeadYaw = state.yBodyRot + state.relativeHeadYaw;
+            /* TODO(26.3): float previewHeadYaw = state.yBodyRot + state.relativeHeadYaw; */
 
             /* No interpolation to do in a preview — prev and current are the same pose. */
-            entity.setBodyYaw(state.yBodyRot);
-            entity.setPrevBodyYaw(state.yBodyRot);
+            /* TODO(26.3): entity.setBodyYaw(state.yBodyRot); */
+            /* TODO(26.3): entity.setPrevBodyYaw(state.yBodyRot); */
             entity.setYRot(previewHeadYaw);
             entity.setPrevYaw(previewHeadYaw);
             entity.setHeadYaw(previewHeadYaw);
             entity.setPrevHeadYaw(previewHeadYaw);
-            entity.setXRot(state.pitch);
-            entity.setPrevPitch(state.pitch);
+            /* TODO(26.3): entity.setXRot(state.pitch); */
+            /* TODO(26.3): entity.setPrevPitch(state.pitch); */
         }
 
         boolean wasActive = FormTranslucentQueue.suspend();

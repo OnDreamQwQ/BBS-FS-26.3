@@ -47,10 +47,10 @@ public class VanillaParticlePreview
             TextureAtlasSprite sprite = atlas.getSprite(preview.sprite());
 
             context.batcher.texturedBox(((net.minecraft.client.renderer.texture.GlTexture) atlas.getGlTexture()).getGlId(), preview.color(), x, y, size, size,
-                sprite.getMinU(), sprite.getMinV(), sprite.getMaxU(), sprite.getMaxV(), 1, 1);
-        }
-        else
-        {
+                /* TODO(26.3): sprite.getMinU(), sprite.getMinV(), sprite.getMaxU(), sprite.getMaxV(), 1, 1); */
+        /* TODO(26.3): } */
+        /* TODO(26.3): else */
+        /* TODO(26.3): { */
             /* Custom model particles and modded types without a sprite still keep their slot. */
             context.batcher.scaledIcon(Icons.PARTICLE, fallbackColor, x, y, size);
         }
@@ -97,7 +97,7 @@ public class VanillaParticlePreview
         {
             try (Reader reader = resource.get().getReader())
             {
-                List<Identifier> textures = ParticleTextureData.load(JsonParser.parseReader(reader).getAsJsonObject()).getTextureList();
+                /* TODO(26.3): List<Identifier> textures = ParticleTextureData.load(JsonParser.parseReader(reader).getAsJsonObject()).getTextureList(); */
 
                 if (textures != null && !textures.isEmpty())
                 {

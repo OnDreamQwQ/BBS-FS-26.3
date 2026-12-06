@@ -205,7 +205,7 @@ public class FormTranslucentQueue
              * the replay. */
             RenderType opaque = layer(variant.withPass(PASS_OPAQUE).withDepthWrite(true), tinted);
 
-            opaque.draw(built);
+            /* TODO(26.3): opaque.draw(built); */
             add(new BufferCommand(deferred, captured, origin).overlay(overlay));
         }
         else if (needsWholeDefer(stencilMap, alpha))
@@ -240,7 +240,7 @@ public class FormTranslucentQueue
         {
             RenderLayer layer = layer(variant, tinted);
 
-            layer.draw(built);
+            /* TODO(26.3): layer.draw(built); */
         }
     }
 
@@ -419,17 +419,17 @@ public class FormTranslucentQueue
         {
             this.applyOverlay();
 
-            BufferBuilder builder = Tesselator.getInstance().begin(this.captured.params().mode(), this.captured.params().format());
+            /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(this.captured.params().mode(), this.captured.params().format()); */
 
             /* Same mode in and out, so emit() copies the vertices straight through; it is shared with
              * the item path, which does need the rewrite. */
-            FormRenderCapture.emit(this.captured, this.captured.params().mode(), builder);
+            /* TODO(26.3): FormRenderCapture.emit(this.captured, this.captured.params().mode(), builder); */
 
             MeshData built = builder.buildOrThrow();
 
             if (built != null)
             {
-                this.layer.draw(built);
+                /* TODO(26.3): this.layer.draw(built); */
             }
         }
     }

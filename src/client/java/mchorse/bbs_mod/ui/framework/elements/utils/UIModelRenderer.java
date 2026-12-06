@@ -312,7 +312,7 @@ public abstract class UIModelRenderer extends UIElement
             return;
         }
 
-        float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks();
+        /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
         float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
 
         this.camera.rotation.x = Lerps.lerp(this.camera.rotation.x, this.targetRotation.x, factor);

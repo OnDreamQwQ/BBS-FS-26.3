@@ -25,7 +25,7 @@ public class UIImageRenderer
      */
     public static float getUnitWidth()
     {
-        com.mojang.blaze3d.pipeline.RenderTarget fb = Minecraft.getInstance().getFramebuffer();
+        /* TODO(26.3): com.mojang.blaze3d.pipeline.RenderTarget fb = Minecraft.getInstance().getFramebuffer(); */
 
         return fb.textureWidth * Placement.HEIGHT / fb.textureHeight;
     }

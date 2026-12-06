@@ -63,7 +63,7 @@ public class ActorCamera
 
         if (result.getType() == HitResult.Type.BLOCK)
         {
-            distance = (float) position.distance(result.position().x, result.getPos().y, result.getPos().z) - WALL_MARGIN;
+            /* TODO(26.3): distance = (float) position.distance(result.position().x, result.getPos().y, result.getPos().z) - WALL_MARGIN; */
         }
 
         rotate.mul(distance);

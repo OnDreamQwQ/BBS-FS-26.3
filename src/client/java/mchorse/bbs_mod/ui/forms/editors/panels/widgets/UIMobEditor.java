@@ -100,7 +100,7 @@ public class UIMobEditor extends UIElement
         try
         {
             EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(Identifier.parse(this.mobID));
-            SpawnEggItem egg = SpawnEggItem.forEntity(type);
+            /* TODO(26.3): SpawnEggItem egg = SpawnEggItem.forEntity(type); */
 
             return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
         }

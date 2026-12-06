@@ -73,7 +73,7 @@ public class QueueDispatch
      */
     public static void flush()
     {
-        get().render();
+        /* TODO(26.3): get().render(); */
     }
 
     /**
@@ -87,9 +87,9 @@ public class QueueDispatch
 
         state.initialized = true;
         state.pos = pos;
-        state.entityPos = pos;
+        /* TODO(26.3): state.entityPos = pos; */
         state.blockPos = camera.blockPosition();
-        state.orientation = new Quaternionf(camera.getRotation());
+        /* TODO(26.3): state.orientation = new Quaternionf(camera.getRotation()); */
 
         return state;
     }

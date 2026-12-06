@@ -348,7 +348,7 @@ public abstract class UIBaseMenu
      */
     protected void closeMenu()
     {
-        Minecraft.getInstance().setScreen(null);
+        /* TODO(26.3): Minecraft.getInstance().setScreen(null); */
     }
 
     public void closeThisMenu()

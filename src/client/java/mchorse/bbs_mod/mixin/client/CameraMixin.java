@@ -28,8 +28,8 @@ public abstract class CameraMixin
         if (controller.getCurrent() != null)
         {
             Vector3d position = controller.getPosition();
-            float yaw = controller.getYRot();
-            float pitch = controller.getXRot();
+            /* TODO(26.3): float yaw = controller.getYRot(); */
+            /* TODO(26.3): float pitch = controller.getXRot(); */
 
             this.setPos(position.x, position.y, position.z);
             this.setRotation(yaw, pitch);

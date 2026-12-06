@@ -42,7 +42,7 @@ public class UIScreen extends Screen implements IFileDropListener
 
     public static void open(UIBaseMenu menu)
     {
-        Minecraft.getInstance().setScreen(new UIScreen(Component.empty(), menu));
+        /* TODO(26.3): Minecraft.getInstance().setScreen(new UIScreen(Component.empty(), menu)); */
     }
 
     public static UIBaseMenu getCurrentMenu()
@@ -67,7 +67,7 @@ public class UIScreen extends Screen implements IFileDropListener
         /* Placeholder GuiGraphicsExtractor just so the UIRenderingContext/Batcher2D exist for layout/event wiring.
          * It is NEVER drawn into: render() swaps in vanilla's live per-frame DrawContext via
          * this.context.setContext(...) before any drawing happens (two-phase GUI, 1.21.6+). */
-        this.context = new UIRenderingContext(new DrawContext(mc, new GuiRenderState(), mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight()));
+        /* TODO(26.3): this.context = new UIRenderingContext(new DrawContext(mc, new GuiRenderState(), mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight())); */
 
         this.menu.context.setup(this.context);
     }
@@ -102,7 +102,7 @@ public class UIScreen extends Screen implements IFileDropListener
     
     public void onFilesDropped(List<Path> paths)
     {
-        super.onFilesDropped(paths);
+        /* TODO(26.3): super.onFilesDropped(paths); */
 
         String[] filePaths = new String[paths.size()];
         int i = 0;
@@ -121,7 +121,7 @@ public class UIScreen extends Screen implements IFileDropListener
     public void removed()
     {
         BBSModClient.setCustomGUIScale(false);
-        Minecraft.getInstance().onResolutionChanged();
+        /* TODO(26.3): Minecraft.getInstance().onResolutionChanged(); */
 
         super.removed();
 
@@ -129,7 +129,7 @@ public class UIScreen extends Screen implements IFileDropListener
 
         if (this.menu.canHideHUD())
         {
-            Minecraft.getInstance().options.hudHidden = false;
+            /* TODO(26.3): Minecraft.getInstance().options.hudHidden = false; */
         }
     }
 
@@ -137,15 +137,15 @@ public class UIScreen extends Screen implements IFileDropListener
     public void onDisplayed()
     {
         BBSModClient.setCustomGUIScale(true);
-        Minecraft.getInstance().onResolutionChanged();
+        /* TODO(26.3): Minecraft.getInstance().onResolutionChanged(); */
 
-        super.onDisplayed();
+        /* TODO(26.3): super.onDisplayed(); */
 
         this.menu.onOpen(null);
 
         if (this.menu.canHideHUD())
         {
-            Minecraft.getInstance().options.hudHidden = true;
+            /* TODO(26.3): Minecraft.getInstance().options.hudHidden = true; */
         }
     }
 
@@ -267,9 +267,9 @@ public class UIScreen extends Screen implements IFileDropListener
              * placeholder built in the constructor, or nothing reaches the screen. */
             this.context.setContext(context);
 
-            DeltaTracker tick = this.client.getDeltaTracker();
+            /* TODO(26.3): DeltaTracker tick = this.client.getDeltaTracker(); */
 
-            this.menu.context.setTransition(tick instanceof DeltaTrackerAccessor accessor ? accessor.bbs$getTickDelta() : tick.getTickProgress(false));
+            /* TODO(26.3): this.menu.context.setTransition(tick instanceof DeltaTrackerAccessor accessor ? accessor.bbs$getTickDelta() : tick.getTickProgress(false)); */
             this.menu.renderMenu(this.context, mouseX, mouseY);
             this.menu.context.render.executeRunnables();
         }

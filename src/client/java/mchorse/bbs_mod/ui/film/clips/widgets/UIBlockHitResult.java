@@ -111,11 +111,11 @@ public class UIBlockHitResult
                 if (this.result == null) return;
 
                 Minecraft mc = Minecraft.getInstance();
-                HitResult result = mc == null ? null : mc.crosshairTarget;
+                /* TODO(26.3): HitResult result = mc == null ? null : mc.crosshairTarget; */
 
                 if (result instanceof BlockHitResult bhr && result.getType() == HitResult.Type.BLOCK)
                 {
-                    BlockPos pos = bhr.blockPosition();
+                    /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
 
                     this.editor.editMultiple(this.result.x, (x) -> x.set(pos.getX()));
                     this.editor.editMultiple(this.result.y, (y) -> y.set(pos.getY()));

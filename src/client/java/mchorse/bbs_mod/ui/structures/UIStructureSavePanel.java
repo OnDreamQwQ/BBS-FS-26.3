@@ -78,7 +78,7 @@ public class UIStructureSavePanel extends UIOverlayPanel
         this.name.placeholder(UIKeys.STRUCTURE_WAND_SAVE_NAME);
         this.name.setText(name);
 
-        this.hint = new UILabel(IKey.EMPTY, Colors.LIGHTER_GRAY);
+        /* TODO(26.3): this.hint = new UILabel(IKey.EMPTY, Colors.LIGHTER_GRAY); */
         this.hint.h(this.getFont().getHeight());
 
         this.ax = this.corner(StructureWand.COLOR_A);

@@ -267,10 +267,10 @@ public class Gizmo
         if (gizmoLayer == null)
         {
             gizmoLayer = RenderType.of(BBSMod.MOD_ID + "_gizmo_position_color",
-                RenderSetup.builder(GIZMO_PIPELINE).build());
-        }
+                /* TODO(26.3): RenderSetup.builder(GIZMO_PIPELINE).build()); */
+        /* TODO(26.3): } */
 
-        return gizmoLayer;
+        /* TODO(26.3): return gizmoLayer; */
     }
 
     /** Begin a POSITION_COLOR triangle batch — the one geometry format every gizmo pass builds into.
@@ -301,7 +301,7 @@ public class Gizmo
         }
         else
         {
-            getGizmoLayer().draw(built);
+            /* TODO(26.3): getGizmoLayer().draw(built); */
         }
     }
 
@@ -334,27 +334,27 @@ public class Gizmo
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
 
-        GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
-            .write(new Matrix4f(), new Vector4f(1F, 1F, 1F, 1F), new Vector3f(), new Matrix4f());
+        GpuBufferSlice dynamicTransforms = null;
 
-        if (projectionRing == null)
-        {
+
+
+
             projectionRing = new MappableRingBuffer(() -> "bbs:gizmo_projection", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, PROJECTION_UBO_SIZE);
         }
 
         projectionRing.rotate();
 
-        GpuBuffer projectionUbo = projectionRing.getBlocking();
+        /* TODO(26.3): GpuBuffer projectionUbo = projectionRing.getBlocking(); */
 
         try (GpuBuffer.MappedView view = encoder.mapBuffer(projectionUbo, false, true))
         {
             Std140Builder.intoBuffer(view.data()).putMat4f(projection);
         }
 
-        VertexFormat format = GIZMO_PIPELINE.getVertexFormat();
-        GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer());
-        RenderSystem.ShapeIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.getDrawParameters().mode());
-        GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.getDrawParameters().indexCount());
+        /* TODO(26.3): VertexFormat format = GIZMO_PIPELINE.getVertexFormat(); */
+        /* TODO(26.3): GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer()); */
+        /* TODO(26.3): RenderSystem.ShapeIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.getDrawParameters().mode()); */
+        /* TODO(26.3): GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.getDrawParameters().indexCount()); */
         VertexFormat.IndexType indexType = sequential.getIndexType();
 
         try (RenderPass pass = depth == null
@@ -367,7 +367,7 @@ public class Gizmo
             pass.setUniform("DynamicTransforms", dynamicTransforms);
             pass.setVertexBuffer(0, vertexBuffer);
             pass.setIndexBuffer(indexBuffer, indexType);
-            pass.drawIndexed(0, 0, buffer.getDrawParameters().indexCount(), 1);
+            /* TODO(26.3): pass.drawIndexed(0, 0, buffer.getDrawParameters().indexCount(), 1); */
         }
         finally
         {
@@ -1116,7 +1116,7 @@ public class Gizmo
 
     public void renderStencil(PoseStack stack)
     {
-        this.renderStencil(stack, HandleMask.ALL_PERMISSIONS);
+        /* TODO(26.3): this.renderStencil(stack, HandleMask.ALL_PERMISSIONS); */
     }
 
     public void renderStencil(PoseStack stack, HandleMask mask)
@@ -1131,7 +1131,7 @@ public class Gizmo
             return;
         }
 
-        this.mask = mask == null ? HandleMask.ALL_PERMISSIONS : mask;
+        /* TODO(26.3): this.mask = mask == null ? HandleMask.ALL_PERMISSIONS : mask; */
 
         stack.pushPose();
         this.removePlacementScale(stack);

@@ -237,7 +237,7 @@ public class UIFormCategory extends UIItemGrid<Form>
                 Window.setClipboard("/bbs morph " + name + " " + stringifier.toString(data));
             });
 
-            Collection<PlayerListEntry> playerList = Minecraft.getInstance().getNetworkHandler().getPlayerList();
+            /* TODO(26.3): Collection<PlayerListEntry> playerList = Minecraft.getInstance().getNetworkHandler().getPlayerList(); */
 
             if (playerList.size() > 1)
             {

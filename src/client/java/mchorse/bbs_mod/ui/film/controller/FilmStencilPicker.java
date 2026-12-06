@@ -194,10 +194,10 @@ public class FilmStencilPicker
         InverseView.set(new Matrix3f(this.controller.panel.lastView).invert());
 
         /* Render the stencil */
-        PoseStack worldStack = this.controller.worldRenderContext().matrices();
+        /* TODO(26.3): PoseStack worldStack = this.controller.worldRenderContext().matrices(); */
 
         worldStack.pushPose();
-        worldStack.loadIdentity();
+        /* TODO(26.3): worldStack.loadIdentity(); */
         MatrixStackUtils.scale(worldStack, this.controller.panel.lastView);
         this.renderStencil(this.controller.worldRenderContext(), this.controller.getContext(), altPressed);
         worldStack.popPose();
@@ -367,12 +367,12 @@ public class FilmStencilPicker
                     this.stencilMap.objectIndex = replays.size() + REPLAY_STENCIL_OFFSET;
                     this.stencilMap.setIncrement(true);
 
-                    filmContext
-                        .gizmoTarget(target)
-                        .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix()));
-                }
-                else
-                {
+                    /* TODO(26.3): filmContext */
+                        /* TODO(26.3): .gizmoTarget(target) */
+                        /* TODO(26.3): .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix())); */
+                /* TODO(26.3): } */
+                /* TODO(26.3): else */
+                /* TODO(26.3): { */
                     this.stencilMap.objectIndex = i + REPLAY_STENCIL_OFFSET;
                     this.stencilMap.setIncrement(false);
                 }
@@ -386,16 +386,16 @@ public class FilmStencilPicker
 
             this.stencilMap.setIncrement(true);
 
-            FilmEntityRenderer.renderEntity(FilmControllerContext.instance
-                .setup(this.controller.getEntities(), entity, replay, renderContext)
-                .transition(isPlaying ? Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false) : 0)
-                .stencil(this.stencilMap)
-                .relative(replay.relative.get())
-                .gizmoTarget(this.controller.getEditTarget())
-                .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix())));
-        }
+            /* TODO(26.3): FilmEntityRenderer.renderEntity(FilmControllerContext.instance */
+                /* TODO(26.3): .setup(this.controller.getEntities(), entity, replay, renderContext) */
+                /* TODO(26.3): .transition(isPlaying ? Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false) : 0) */
+                /* TODO(26.3): .stencil(this.stencilMap) */
+                /* TODO(26.3): .relative(replay.relative.get()) */
+                /* TODO(26.3): .gizmoTarget(this.controller.getEditTarget()) */
+                /* TODO(26.3): .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix()))); */
+        /* TODO(26.3): } */
 
-        int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width);
+        /* TODO(26.3): int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width); */
         int y = (int) ((1F - (context.mouseY - viewport.y) / (float) viewport.h) * mainTexture.height);
         int radius = Math.round(BBSSettings.gizmoHoverTolerance.get() * mainTexture.width / (float) viewport.w);
 

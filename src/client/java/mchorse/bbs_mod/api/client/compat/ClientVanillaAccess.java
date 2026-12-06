@@ -22,6 +22,6 @@ public final class ClientVanillaAccess
 
     public static void setFramebuffer(Minecraft client, Framebuffer framebuffer)
     {
-        client.framebuffer = framebuffer;
+        /* TODO(26.3): client.framebuffer = framebuffer; */
     }
 }

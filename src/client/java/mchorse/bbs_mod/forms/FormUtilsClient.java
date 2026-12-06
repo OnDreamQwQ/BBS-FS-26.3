@@ -78,23 +78,23 @@ public class FormUtilsClient
     {
         SequencedMap<RenderType, ByteBufferBuilder> layers = new Object2ObjectLinkedOpenHashMap<>();
 
-        assignAllocator(layers, Sheets.getEntitySolid());
-        assignAllocator(layers, Sheets.getEntityCutout());
-        assignAllocator(layers, Sheets.getBannerPatterns());
+        /* TODO(26.3): assignAllocator(layers, Sheets.getEntitySolid()); */
+        /* TODO(26.3): assignAllocator(layers, Sheets.getEntityCutout()); */
+        /* TODO(26.3): assignAllocator(layers, Sheets.getBannerPatterns()); */
         /* TODO(1.21.11 render): the terrain layers are no longer RenderType factories —
          * RenderType.getSolid/getCutout/getCutoutMipped are gone and chunk terrain draws through
          * the ChunkSectionLayer enum's RenderPipelines instead. Forms that render real blocks (the
          * structure form) therefore fall through to the shared fallback buffer here, which flushes
          * on every layer switch and can lose depth between opaque layers. Pre-assignment was an
          * optimisation, so this only costs the pre-sizing until the terrain path is ported. */
-        assignAllocator(layers, TexturedRenderLayers.getItemTranslucentCull());
-        assignAllocator(layers, TexturedRenderLayers.getBlockTranslucentCull());
-        assignAllocator(layers, TexturedRenderLayers.getShieldPatterns());
-        assignAllocator(layers, TexturedRenderLayers.getBeds());
-        assignAllocator(layers, TexturedRenderLayers.getShulkerBoxes());
-        assignAllocator(layers, TexturedRenderLayers.getSign());
-        assignAllocator(layers, TexturedRenderLayers.getHangingSign());
-        assignAllocator(layers, TexturedRenderLayers.getChest());
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getItemTranslucentCull()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getBlockTranslucentCull()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getShieldPatterns()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getBeds()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getShulkerBoxes()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getSign()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getHangingSign()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getChest()); */
         /* TODO(1.21.11 render): the glint layers (armor/item/entity/direct) and the water mask are no
          * longer RenderLayer factories — 1.21.5+ draws glint as a post-process. Pre-assigning an
          * allocator for them was only an optimisation, so dropping them costs nothing but the pre-sizing. */
@@ -170,7 +170,7 @@ public class FormUtilsClient
 
     private static void assign(SequencedMap<RenderType, ByteBufferBuilder> layers, RenderType layer)
     {
-        layers.put(layer, new ByteBufferBuilder(layer.getExpectedBufferSize()));
+        /* TODO(26.3): layers.put(layer, new ByteBufferBuilder(layer.getExpectedBufferSize())); */
     }
 
     public static <T extends Form> void register(Class<T> clazz, IFormRendererFactory<T> function)

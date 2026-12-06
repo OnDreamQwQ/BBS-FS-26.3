@@ -22,7 +22,7 @@ public class SimpleOptionMixin
 
             if (value != null)
             {
-                info.setReturnValue(value);
+                /* TODO(26.3): info.setReturnValue(value); */
             }
         }
     }

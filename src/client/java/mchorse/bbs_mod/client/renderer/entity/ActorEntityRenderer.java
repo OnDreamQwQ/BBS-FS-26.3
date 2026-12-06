@@ -60,20 +60,20 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
     
     public void updateRenderState(ActorEntity entity, ActorRenderState state, float tickDelta)
     {
-        super.updateRenderState(entity, state, tickDelta);
+        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
 
         state.entity = entity;
         state.tickDelta = tickDelta;
 
-        state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.yBodyRot);
+        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.yBodyRot); */
         state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0F;
 
         /* The red damage flash, exactly as LivingEntityRenderer derives it: a blow OR a death. The
          * death half is what keeps the body red for the whole fall - this renderer extends
          * EntityRenderer and fills the living state itself, so nothing else was setting it. */
-        state.hurt = entity.hurtTime > 0 || entity.deathTime > 0;
+        /* TODO(26.3): state.hurt = entity.hurtTime > 0 || entity.deathTime > 0; */
         state.pose = entity.getPose();
-        state.invisible = entity.isInvisible();
+        /* TODO(26.3): state.invisible = entity.isInvisible(); */
     }
 
     
@@ -89,7 +89,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
             return;
         }
 
-        super.render(state, matrices, queue, cameraState);
+        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
 
         if (entity == null || !this.isVisible(state))
         {
@@ -98,7 +98,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
 
         matrices.pushPose();
 
-        int overlay = LivingEntityRenderer.getOverlay(state, 0F);
+        /* TODO(26.3): int overlay = LivingEntityRenderer.getOverlay(state, 0F); */
 
         this.setupTransforms(state, matrices);
 
@@ -138,7 +138,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
     {
         if (!state.isInPose(Pose.SLEEPING))
         {
-            matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.yBodyRot));
+            /* TODO(26.3): matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.yBodyRot)); */
         }
 
         DeathPose.apply(matrices, state.deathTime);

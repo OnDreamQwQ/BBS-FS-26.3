@@ -38,22 +38,22 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
     
     public void updateRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
     {
-        super.updateRenderState(entity, state, tickDelta);
+        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
 
         GunProperties properties = entity.getProperties();
         int out = properties.lifeSpan - 2;
 
         state.entity = entity;
         state.tickDelta = tickDelta;
-        state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot());
-        state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.lastPitch, entity.getXRot());
-        state.fadeScale = Lerps.envelope(entity.age + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out);
+        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot()); */
+        /* TODO(26.3): state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.lastPitch, entity.getXRot()); */
+        /* TODO(26.3): state.fadeScale = Lerps.envelope(entity.age + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out); */
     }
 
     
     public void render(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
-        super.render(state, matrices, queue, cameraState);
+        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
 
         GunProjectileEntity projectile = state.entity;
 

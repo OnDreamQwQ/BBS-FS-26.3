@@ -89,7 +89,7 @@ public abstract class KeyboardInputMixin extends Input
          * sprint at all. */
         options.sprintKey.setPressed(isBoundKeyDown(options.sprintKey));
 
-        this.playerInput = new Input(forward, back, left, right, jump, sneak, this.playerInput.sprint());
-        this.movementVector = new Vec2(getMovementMultiplier(left, right), getMovementMultiplier(forward, back)).normalize();
+        /* TODO(26.3): this.playerInput = new Input(forward, back, left, right, jump, sneak, this.playerInput.sprint()); */
+        /* TODO(26.3): this.movementVector = new Vec2(getMovementMultiplier(left, right), getMovementMultiplier(forward, back)).normalize(); */
     }
 }

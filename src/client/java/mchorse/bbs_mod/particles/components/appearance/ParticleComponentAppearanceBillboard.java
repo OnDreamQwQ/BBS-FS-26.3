@@ -654,7 +654,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         {
             Vector3d pos = particle.getGlobalPosition(emitter);
             BlockPos blockPos = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
-            int lightLevel = LevelRenderer.getLightmapCoordinates(emitter.world, blockPos);
+            /* TODO(26.3): int lightLevel = LevelRenderer.getLightmapCoordinates(emitter.world, blockPos); */
 
             this.light = lightLevel;
         }

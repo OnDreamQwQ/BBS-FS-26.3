@@ -69,7 +69,7 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
         GunProperties properties = item.properties;
         Form form = properties.getForm(displayContext);
         Transform transform = properties.getTransform(displayContext);
-        boolean zoom = displayContext.isFirstPerson() && BBSModClient.getGunZoom() != null && properties.getZoomForm() != null;
+        /* TODO(26.3): boolean zoom = displayContext.isFirstPerson() && BBSModClient.getGunZoom() != null && properties.getZoomForm() != null; */
 
         if (zoom)
         {

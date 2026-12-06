@@ -29,7 +29,7 @@ public abstract class IrisPbrTexture extends AbstractTexture
         if (id != this.adopted)
         {
             this.adopted = id;
-            this.glTexture = id < 0 ? null : AdoptedTexture.adopt(id, "bbs_pbr_" + id, this.width(), this.height());
+            /* TODO(26.3): this.glTexture = id < 0 ? null : AdoptedTexture.adopt(id, "bbs_pbr_" + id, this.width(), this.height()); */
         }
 
         return this.glTexture;

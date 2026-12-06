@@ -47,7 +47,7 @@ public class LivePlayerItemUse
         }
 
         ItemUsePose.Use active = mainUse == null ? offUse : mainUse;
-        Hand activeHand = mainUse == null ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        /* TODO(26.3): Hand activeHand = mainUse == null ? Hand.OFF_HAND : Hand.MAIN_HAND; */
 
         if (active == null || player.getStackInHand(activeHand).isEmpty())
         {

@@ -57,7 +57,7 @@ public abstract class LivingEntityRendererMorphMixin
 
         if (entity instanceof AbstractClientPlayer player)
         {
-            int overlay = LivingEntityRenderer.getOverlay(state, 0F);
+            /* TODO(26.3): int overlay = LivingEntityRenderer.getOverlay(state, 0F); */
 
             if (MorphRenderer.collectPlayer(player, matrices, state.light, overlay, tickDelta, state))
             {
@@ -67,7 +67,7 @@ public abstract class LivingEntityRendererMorphMixin
         else if (entity instanceof LivingEntity living)
         {
             float counter = ((LivingEntityRendererInvoker) (Object) this).bbs$getAnimationCounter(state);
-            int overlay = LivingEntityRenderer.getOverlay(state, counter);
+            /* TODO(26.3): int overlay = LivingEntityRenderer.getOverlay(state, counter); */
 
             if (MorphRenderer.collectLivingEntity(living, matrices, state.light, overlay, tickDelta, state))
             {

@@ -140,7 +140,7 @@ public class KeyCodes
             case 347: return "R." + (OS.CURRENT == OS.MACOS ? "Cmd" : "Win");
         }
 
-        String name = GLFW.glfwGetKeyName(keyCode, 0);
+        /* TODO(26.3): String name = GLFW.glfwGetKeyName(keyCode, 0); */
 
         if (keyCode >= 320 && keyCode <= 336)
         {

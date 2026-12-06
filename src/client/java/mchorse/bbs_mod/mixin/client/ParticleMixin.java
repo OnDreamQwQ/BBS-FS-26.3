@@ -23,7 +23,7 @@ public class ParticleMixin
     {
         if (VanillaParticleScene.isRendering())
         {
-            cir.setReturnValue(LightTexture.FULL_BRIGHT);
+            /* TODO(26.3): cir.setReturnValue(LightTexture.FULL_BRIGHT); */
         }
     }
 }

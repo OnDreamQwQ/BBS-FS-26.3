@@ -166,7 +166,7 @@ public abstract class FormRenderer <T extends Form>
         }
 
         GuiGraphicsExtractor dc = context.batcher.getContext();
-        Matrix3x2f pose = new Matrix3x2f(dc.getMatrices());
+        /* TODO(26.3): Matrix3x2f pose = new Matrix3x2f(dc.getMatrices()); */
 
         /* The live GUI scissor (set by the caller's batcher.clip — UIReplayList clips the preview to the
          * row's square) rides along as the composite quad's scissorArea; without it the model renders
@@ -174,7 +174,7 @@ public abstract class FormRenderer <T extends Form>
          * Batcher2D.clip neutralises the GUI matrix pose around DrawContext.enableScissor (which on
          * 1.21.11 transforms the rect by that pose, double-shifting it by the scroll), so the stored
          * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
-        ScreenRect scissor = dc.scissorStack.peekLast();
+        /* TODO(26.3): ScreenRect scissor = dc.scissorStack.peekLast(); */
 
         dc.state.addSpecialElement(new BbsFormGuiElementRenderState(
             this, angle, context.getTransition(), pose, x1, y1, x2, y2, 1.0F, scissor));

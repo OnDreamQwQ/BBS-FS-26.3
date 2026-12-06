@@ -70,7 +70,7 @@ public class ScreenPixelProbe
         requestX = -1;
         requestY = -1;
 
-        com.mojang.blaze3d.pipeline.RenderTarget framebuffer = Minecraft.getInstance().getFramebuffer();
+        /* TODO(26.3): com.mojang.blaze3d.pipeline.RenderTarget framebuffer = Minecraft.getInstance().getFramebuffer(); */
 
         if (framebuffer == null || framebuffer.getColorAttachment() == null
             || x < 0 || y < 0 || x >= framebuffer.textureWidth || y >= framebuffer.textureHeight)
@@ -87,8 +87,8 @@ public class ScreenPixelProbe
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fbo);
         GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D,
-            ((GlTexture) framebuffer.getColorAttachment()).getGlId(), 0);
-        GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
+            /* TODO(26.3): ((GlTexture) framebuffer.getColorAttachment()).getGlId(), 0); */
+        /* TODO(26.3): GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0); */
 
         try (MemoryStack stack = MemoryStack.stackPush(); PixelPackState pack = PixelPackState.push())
         {

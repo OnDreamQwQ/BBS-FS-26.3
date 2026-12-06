@@ -116,9 +116,9 @@ public class CemVanillaStage implements ICemVanillaStage
             return;
         }
 
-        float ax = ox + part.originX;
-        float ay = oy + part.originY;
-        float az = oz + part.originZ;
+        /* TODO(26.3): float ax = ox + part.originX; */
+        /* TODO(26.3): float ay = oy + part.originY; */
+        /* TODO(26.3): float az = oz + part.originZ; */
         String optifine = this.names.optifine(name);
 
         this.fill(this.seed.part(optifine), part, ax, ay, az);
@@ -136,15 +136,15 @@ public class CemVanillaStage implements ICemVanillaStage
 
     private void fill(CemVanillaSeed.Part slot, ModelPart part, float ax, float ay, float az)
     {
-        slot.tx = part.originX;
-        slot.ty = part.originY;
-        slot.tz = part.originZ;
+        /* TODO(26.3): slot.tx = part.originX; */
+        /* TODO(26.3): slot.ty = part.originY; */
+        /* TODO(26.3): slot.tz = part.originZ; */
         slot.ax = ax;
         slot.ay = ay;
         slot.az = az;
-        slot.rx = part.pitch;
-        slot.ry = part.yaw;
-        slot.rz = part.roll;
+        /* TODO(26.3): slot.rx = part.pitch; */
+        /* TODO(26.3): slot.ry = part.yaw; */
+        /* TODO(26.3): slot.rz = part.roll; */
         slot.sx = part.xScale;
         slot.sy = part.yScale;
         slot.sz = part.zScale;

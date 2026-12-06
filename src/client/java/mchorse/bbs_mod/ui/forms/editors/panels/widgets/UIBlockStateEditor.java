@@ -119,7 +119,7 @@ public class UIBlockStateEditor extends UIElement
         int tx = this.area.x + slot + 5;
         int ty = this.area.y + (this.area.h - font.getHeight()) / 2;
         int maxW = this.area.ex() - tx - 4;
-        String label = empty ? UIKeys.FORMS_EDITORS_BLOCK_EMPTY.get() : this.blockState.getBlock().getHoverName().getString();
+        /* TODO(26.3): String label = empty ? UIKeys.FORMS_EDITORS_BLOCK_EMPTY.get() : this.blockState.getBlock().getHoverName().getString(); */
         int color = empty ? Colors.GRAY : (hover ? Colors.HIGHLIGHT : Colors.WHITE);
 
         context.batcher.textShadow(font.limitToWidth(label, maxW), tx, ty, color);

@@ -240,8 +240,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * own. Both are put back to what they WERE, not to the default: the caller may be drawing
          * off-screen itself — a framebuffer form nested inside another, a form-list thumbnail rendering
          * into its cell — and the default would send the rest of its picture to the screen. */
-        GpuTextureView previousColor = RenderSystem.outputColorTextureOverride;
-        GpuTextureView previousDepth = RenderSystem.outputDepthTextureOverride;
+        /* TODO(26.3): GpuTextureView previousColor = RenderSystem.outputColorTextureOverride; */
+        /* TODO(26.3): GpuTextureView previousDepth = RenderSystem.outputDepthTextureOverride; */
         GpuTextureView previousPickColor = BBSPickerRenderer.getRenderTargetColor();
         GpuTextureView previousPickDepth = BBSPickerRenderer.getRenderTargetDepth();
 
@@ -414,7 +414,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
                 /* usage 136 = UNIFORM | COPY_DST, mirroring Lighting's own Lighting UBO. */
                 lightsBuffer = RenderSystem.getDevice().createBuffer(() -> "BBS framebuffer form lights UBO", 136, data);
-                lights = lightsBuffer.slice(0, DiffuseLighting.UBO_SIZE);
+                /* TODO(26.3): lights = lightsBuffer.slice(0, DiffuseLighting.UBO_SIZE); */
             }
         }
 
@@ -529,13 +529,13 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
                 RenderType opaque = BBSShaders.getModelLayer(new BBSShaders.ModelVariant(
                     FormTranslucentQueue.PASS_OPAQUE, true, true), identifier);
 
-                opaque.draw(built);
+                /* TODO(26.3): opaque.draw(built); */
 
                 FormTranslucentQueue.add(new FormTranslucentQueue.BufferCommand(deferred, captured, origin));
             }
             else
             {
-                layer.draw(built);
+                /* TODO(26.3): layer.draw(built); */
             }
         }
     }

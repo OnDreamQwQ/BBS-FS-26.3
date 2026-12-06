@@ -162,10 +162,10 @@ public class FormRenderLast
             this.form = form;
             this.type = context.type;
             this.entity = context.entity;
-            this.position = new Matrix4f(entry.getPositionMatrix());
-            this.normal = new Matrix3f(entry.getNormalMatrix());
-            this.worldPosition = world == null ? null : new Matrix4f(world.getPositionMatrix());
-            this.worldNormal = world == null ? null : new Matrix3f(world.getNormalMatrix());
+            /* TODO(26.3): this.position = new Matrix4f(entry.getPositionMatrix()); */
+            /* TODO(26.3): this.normal = new Matrix3f(entry.getNormalMatrix()); */
+            /* TODO(26.3): this.worldPosition = world == null ? null : new Matrix4f(world.getPositionMatrix()); */
+            /* TODO(26.3): this.worldNormal = world == null ? null : new Matrix3f(world.getNormalMatrix()); */
             this.light = context.light;
             this.overlay = context.overlay;
             this.color = context.color;

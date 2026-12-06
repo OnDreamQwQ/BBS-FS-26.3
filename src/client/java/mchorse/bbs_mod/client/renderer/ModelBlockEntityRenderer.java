@@ -77,8 +77,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return;
         }
 
-        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos();
-        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.squaredDistanceTo(x, y, z));
+        /* TODO(26.3): Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(); */
+        /* TODO(26.3): List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.squaredDistanceTo(x, y, z)); */
 
         if (pieces.isEmpty())
         {
@@ -201,7 +201,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             MatrixStackUtils.applyTransform(matrices, applied);
 
-            int lightAbove = WorldRenderer.getLightmapCoordinates(entity.level(), pos.add((int) transform.translate.x, (int) transform.translate.y, (int) transform.translate.z));
+            /* TODO(26.3): int lightAbove = WorldRenderer.getLightmapCoordinates(entity.level(), pos.add((int) transform.translate.x, (int) transform.translate.y, (int) transform.translate.z)); */
             Camera camera = mc.gameRenderer.mainCamera();
 
             /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
@@ -248,15 +248,15 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             if (world != null)
             {
-                Vec3 cameraPos = mc.gameRenderer.mainCamera().getCameraPos();
-                List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.squaredDistanceTo(x, y, z));
+                /* TODO(26.3): Vec3 cameraPos = mc.gameRenderer.mainCamera().getCameraPos(); */
+                /* TODO(26.3): List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.squaredDistanceTo(x, y, z)); */
 
                 if (!pieces.isEmpty())
                 {
                     matrices.pushPose();
                     matrices.translate(tx, ty, tz);
 
-                    queue.submitShadowPieces(matrices, 0.5F, pieces);
+                    /* TODO(26.3): queue.submitShadowPieces(matrices, 0.5F, pieces); */
 
                     matrices.popPose();
                 }
@@ -401,7 +401,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      */
     private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
     {
-        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
+        /* TODO(26.3): SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong()); */
 
         if (infos == null || infos.isEmpty())
         {
@@ -421,8 +421,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             entry, 1F
         );
 
-        AABB box = entity.getBoundingBox();
-        int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos());
+        /* TODO(26.3): AABB box = entity.getBoundingBox(); */
+        /* TODO(26.3): int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos()); */
         float x1 = (float) box.minX, y1 = (float) box.minY, z1 = (float) box.minZ;
         float x2 = (float) box.maxX, y2 = (float) box.maxY, z2 = (float) box.maxZ;
 

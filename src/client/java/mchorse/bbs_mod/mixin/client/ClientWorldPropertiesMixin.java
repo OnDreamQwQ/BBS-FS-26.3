@@ -19,7 +19,7 @@ public class ClientWorldPropertiesMixin
 
         if (timeOfDay != null)
         {
-            info.setReturnValue(timeOfDay);
+            /* TODO(26.3): info.setReturnValue(timeOfDay); */
         }
     }
 }

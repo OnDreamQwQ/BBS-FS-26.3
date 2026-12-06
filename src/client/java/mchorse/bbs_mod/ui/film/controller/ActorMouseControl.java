@@ -98,9 +98,9 @@ public class ActorMouseControl
      */
     public void trackCursor(boolean driving, boolean onModdedServer)
     {
-        MouseHandler mouse = Minecraft.getInstance().mouse;
-        int x = (int) mouse.getX();
-        int y = (int) mouse.getY();
+        /* TODO(26.3): MouseHandler mouse = Minecraft.getInstance().mouse; */
+        /* TODO(26.3): int x = (int) mouse.getX(); */
+        /* TODO(26.3): int y = (int) mouse.getY(); */
 
         if (driving)
         {
@@ -109,7 +109,7 @@ public class ActorMouseControl
                 float cursorDeltaX = (x - this.lastMouse.x) / 2F;
                 float cursorDeltaY = (y - this.lastMouse.y) / 2F;
 
-                Minecraft.getInstance().player.changeLookDirection(cursorDeltaX, cursorDeltaY);
+                /* TODO(26.3): Minecraft.getInstance().player.changeLookDirection(cursorDeltaX, cursorDeltaY); */
             }
             else
             {

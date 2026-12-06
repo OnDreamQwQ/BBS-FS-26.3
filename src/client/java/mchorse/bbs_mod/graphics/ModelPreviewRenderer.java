@@ -98,8 +98,8 @@ public class ModelPreviewRenderer
 
         GpuDevice device = RenderSystem.getDevice();
 
-        this.color = device.createTexture("bbs_preview_color", USAGE, TextureFormat.RGBA8, w, h, 1, 1);
-        this.depth = device.createTexture("bbs_preview_depth", USAGE, TextureFormat.DEPTH32, w, h, 1, 1);
+        /* TODO(26.3): this.color = device.createTexture("bbs_preview_color", USAGE, TextureFormat.RGBA8, w, h, 1, 1); */
+        /* TODO(26.3): this.depth = device.createTexture("bbs_preview_depth", USAGE, TextureFormat.DEPTH32, w, h, 1, 1); */
         this.colorView = device.createTextureView(this.color);
         this.depthView = device.createTextureView(this.depth);
 
@@ -143,7 +143,7 @@ public class ModelPreviewRenderer
          * good" value: the enclosing phase owns the choice, we only borrow the binding. */
         this.previousLights = RenderSystem.getShaderLights();
 
-        Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI);
+        /* TODO(26.3): Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI); */
 
         /* TODO(26.3): RenderSystem.outputColorTextureOverride = this.colorView; */
         /* TODO(26.3): RenderSystem.outputDepthTextureOverride = this.depthView; */
