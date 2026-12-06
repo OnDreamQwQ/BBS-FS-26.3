@@ -1,0 +1,38 @@
+package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
+
+import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.utils.UIBezierHandles;
+import mchorse.bbs_mod.utils.keyframes.Keyframe;
+
+public class UIFloatKeyframeFactory extends UIKeyframeFactory<Float>
+{
+    private UITrackpad value;
+    private UIBezierHandles handles;
+
+    public UIFloatKeyframeFactory(Keyframe<Float> keyframe, UIKeyframes editor)
+    {
+        super(keyframe, editor);
+
+        this.value = new UITrackpad(this::setValue);
+        this.value.setValue(keyframe.getValue());
+        this.handles = new UIBezierHandles(keyframe);
+        this.registerValueTrackpad(this.value);
+
+        this.scroll.add(this.value, this.handles.createColumn());
+    }
+
+    @Override
+    public void update()
+    {
+        super.update();
+
+        if (!this.value.isActivelyEditing() && !this.value.isDragging())
+        {
+            this.value.setValue(this.keyframe.getValue());
+        }
+
+        this.handles.setKeyframe(this.keyframe);
+        this.handles.update();
+    }
+}

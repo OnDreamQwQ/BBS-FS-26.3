@@ -1,0 +1,87 @@
+package mchorse.bbs_mod.forms.renderers.utils;
+
+import mchorse.bbs_mod.utils.colors.Color;
+
+import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
+
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+
+import org.lwjgl.system.MemoryStack;
+
+/**
+ * Sodium path: {@link ColorAttributeMixin} multiplies
+ * {@link #newColor} when packing via {@link #push}. Vanilla {@code color} already multiplies
+ * in {@link RecolorVertexConsumer} — clear {@code newColor} for those calls so BufferBuilder
+ * does not square form opacity (vanish near alpha 82/255; leaf shadows dither too fast vs solid VAO).
+ */
+public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implements VertexBufferWriter
+{
+    public RecolorVertexSodiumConsumer(VertexConsumer consumer, Color color)
+    {
+        this(consumer, color, null);
+    }
+
+    public RecolorVertexSodiumConsumer(VertexConsumer consumer, Color color, Color paintColor)
+    {
+        super(consumer, color, paintColor);
+
+        newColor = color;
+        newPaintColor = paintColor != null && paintColor.a != 0F ? paintColor : null;
+    }
+
+    @Override
+    public boolean canUseIntrinsics()
+    {
+        return this.consumer instanceof VertexBufferWriter writer && writer.canUseIntrinsics();
+    }
+
+    @Override
+    public void push(MemoryStack memoryStack, long l, int i, VertexFormat vertexFormat)
+    {
+        if (this.consumer instanceof VertexBufferWriter writer)
+        {
+            writer.push(memoryStack, l, i, vertexFormat);
+        }
+    }
+
+    @Override
+    public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float normalX, float normalY, float normalZ)
+    {
+        Color savedColor = newColor;
+        Color savedPaint = newPaintColor;
+
+        newColor = null;
+        newPaintColor = null;
+
+        try
+        {
+            super.addVertex(x, y, z, color, u, v, overlay, light, normalX, normalY, normalZ);
+        }
+        finally
+        {
+            newColor = savedColor;
+            newPaintColor = savedPaint;
+        }
+    }
+
+    @Override
+    public VertexConsumer setColor(int red, int green, int blue, int alpha)
+    {
+        Color savedColor = newColor;
+        Color savedPaint = newPaintColor;
+
+        newColor = null;
+        newPaintColor = null;
+
+        try
+        {
+            return super.setColor(red, green, blue, alpha);
+        }
+        finally
+        {
+            newColor = savedColor;
+            newPaintColor = savedPaint;
+        }
+    }
+}
