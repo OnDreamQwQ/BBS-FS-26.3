@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.film;
-import mchorse.bbs_mod.mixin;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import java.util.HashMap;
 

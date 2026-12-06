@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.ui.utils.camera;
 
 import net.minecraft.client.Minecraft;
-import mchorse.bbs_mod.mixin;
 import net.minecraft.util.filefix.operations.Move;
 
 

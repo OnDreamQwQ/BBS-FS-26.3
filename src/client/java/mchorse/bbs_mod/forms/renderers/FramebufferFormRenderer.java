@@ -248,8 +248,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         RenderSystem.getDevice().createCommandEncoder()
             .clearColorAndDepthTextures(framebuffer.getColor(), 0x00000000, framebuffer.getDepth(), 1.0D);
 
-        RenderSystem.outputColorTextureOverride = framebuffer.getColorView();
-        RenderSystem.outputDepthTextureOverride = framebuffer.getDepthView();
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = framebuffer.getColorView(); */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = framebuffer.getDepthView(); */
         BBSPickerRenderer.setRenderTarget(framebuffer.getColorView(), framebuffer.getDepthView());
 
         RenderSystem.setShaderLights(lights());
@@ -327,8 +327,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
             RenderSystem.setShaderLights(previousLights);
         }
 
-        RenderSystem.outputColorTextureOverride = previousColor;
-        RenderSystem.outputDepthTextureOverride = previousDepth;
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousColor; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousDepth; */
         BBSPickerRenderer.setRenderTarget(previousPickColor, previousPickDepth);
 
         boolean shading = !context.isPicking();
@@ -371,8 +371,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * PICKER's target — a layer draw follows RenderSystem's, which during the pick pass still points
          * at the screen. Pointed at the picking target for the one draw and put back after: the ids stay
          * per nested part, exactly as on 1.21.1, instead of the whole form picking as one object. */
-        RenderSystem.outputColorTextureOverride = previousPickColor == null ? previousColor : previousPickColor;
-        RenderSystem.outputDepthTextureOverride = previousPickColor == null ? previousDepth : previousPickDepth;
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousPickColor == null ? previousColor : previousPickColor; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousPickColor == null ? previousDepth : previousPickDepth; */
 
         try
         {
@@ -381,8 +381,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         }
         finally
         {
-            RenderSystem.outputColorTextureOverride = previousColor;
-            RenderSystem.outputDepthTextureOverride = previousDepth;
+            /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousColor; */
+            /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousDepth; */
         }
     }
 

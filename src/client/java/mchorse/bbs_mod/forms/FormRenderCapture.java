@@ -3,7 +3,6 @@ package mchorse.bbs_mod.forms;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import mchorse.bbs_mod.mixin;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import com.mojang.blaze3d.vertex.BufferBuilder;

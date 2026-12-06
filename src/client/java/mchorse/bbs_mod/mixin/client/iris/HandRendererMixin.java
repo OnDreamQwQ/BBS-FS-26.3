@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.mixin.client.iris;
-import mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.utils.iris.IrisUtils;
 import net.irisshaders.iris.pathways.HandRenderer;

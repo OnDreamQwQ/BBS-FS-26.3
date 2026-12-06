@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.forms.renderers.utils;
 
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.utils.colors.Color;
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;

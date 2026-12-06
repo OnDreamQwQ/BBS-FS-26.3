@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.mixin.client;
-import mchorse.bbs_mod.mixin;
 import mchorse.bbs_mod.utils.BBSKeys;
 
 import mchorse.bbs_mod.graphics.window.Window;

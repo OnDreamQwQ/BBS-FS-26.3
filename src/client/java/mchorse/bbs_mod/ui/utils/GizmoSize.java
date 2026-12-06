@@ -26,7 +26,7 @@ public final class GizmoSize
 
         if (!(viewportHeight > 0F) || !Float.isFinite(viewportHeight))
         {
-            viewportHeight = Minecraft.getInstance().getWindow().getFramebufferHeight() / BBSModClient.getGUIScale();
+            viewportHeight = Minecraft.getInstance().getWindow().getHeight() / BBSModClient.getGUIScale();
         }
 
         return projectedScale(modelView, projection, viewportHeight, PIXELS_PER_UNIT);

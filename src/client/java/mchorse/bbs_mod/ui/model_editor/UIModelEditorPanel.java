@@ -397,7 +397,7 @@ public class UIModelEditorPanel extends UIDataDashboardPanel<ModelConfig>
         }
 
         Minecraft mc = Minecraft.getInstance();
-        float aspect = mc.getWindow().getFramebufferWidth() / (float) Math.max(1, mc.getWindow().getFramebufferHeight());
+        float aspect = mc.getWindow().getWidth() / (float) Math.max(1, mc.getWindow().getHeight());
         int roomW = Math.max(1, this.editor.area.w - splitWidth - uvWidth);
         int roomH = Math.max(1, this.editor.area.h);
         int w = roomW;

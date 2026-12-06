@@ -109,7 +109,7 @@ public class UIUtils
         float scale = BBSModClient.getGUIScale();
 
         int vx = Math.round(area.x * scale);
-        int vy = Math.round(mc.getWindow().getFramebufferHeight() - (area.y + area.h) * scale);
+        int vy = Math.round(mc.getWindow().getHeight() - (area.y + area.h) * scale);
         int vw = Math.round(area.w * scale);
         int vh = Math.round(area.h * scale);
 

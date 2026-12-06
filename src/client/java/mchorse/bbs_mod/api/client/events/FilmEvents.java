@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.api.client.events;
-import mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.film.BaseFilmController;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;

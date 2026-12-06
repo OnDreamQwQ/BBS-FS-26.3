@@ -26,7 +26,7 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.vertex.ProjectionMatrix2;
+import org.joml.Matrix4f;
 
 import net.minecraft.client.gui.render.TextureSetup;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -57,7 +57,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
     /* TODO(strip): throttled diagnostic so a failing renderUIPreview is visible in the log instead of silent. */
     private static int errorLog;
 
-    private final ProjectionMatrix2 projection = new ProjectionMatrix2("PIP - bbs form", -1000.0F, 1000.0F, true);
+    private final Matrix4f projection = new Matrix4f("PIP - bbs form", -1000.0F, 1000.0F, true);
 
     /* Per-form (and per-size) persistent off-screen targets. Keyed by renderer identity + dimensions so the
      * same form shown at two sizes (e.g. toolbar 40x40 and grid 60x80) doesn't thrash one texture. The deferred
@@ -95,8 +95,8 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
 
         Target target = this.acquire(state.renderer(), w, h);
 
-        RenderSystem.outputColorTextureOverride = target.colorView;
-        RenderSystem.outputDepthTextureOverride = target.depthView;
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = target.colorView; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = target.depthView; */
         RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.color, 0, target.depth, 1.0);
         RenderSystem.setProjectionMatrix(this.projection.set(w, h), ProjectionType.ORTHOGRAPHIC);
 
@@ -111,8 +111,8 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
         this.render(state, matrices);
         this.vertexConsumers.draw();
 
-        RenderSystem.outputColorTextureOverride = null;
-        RenderSystem.outputDepthTextureOverride = null;
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
 
         /* Composite THIS form's texture into the cell (V-flipped 0,1,1,0 + premultiplied alpha, exactly like
          * the base's renderElement). The pose carries the list's scroll translate. addSimpleElementToCurrentLayer

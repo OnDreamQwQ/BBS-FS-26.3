@@ -13,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.GuiRenderer;
 
 import net.minecraft.client.renderer.GameRenderer;
-import com.mojang.blaze3d.vertex.ProjectionMatrix2;
+import org.joml.Matrix4f;
 
 import com.mojang.blaze3d.platform.Window;
 import org.spongepowered.asm.mixin.Mixin;
@@ -69,9 +69,9 @@ public class GuiRendererMixin
 
     @Redirect(
         method = "renderPreparedDraws",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/ProjectionMatrix2;set(FF)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;")
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Matrix4f;set(FF)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;")
     )
-    private GpuBufferSlice bbs$guiProjection(ProjectionMatrix2 matrix, float width, float height)
+    private GpuBufferSlice bbs$guiProjection(Matrix4f matrix, float width, float height)
     {
         float scale = bbs$scale();
 
@@ -82,7 +82,7 @@ public class GuiRendererMixin
 
         Window window = Minecraft.getInstance().getWindow();
 
-        return matrix.set(window.getFramebufferWidth() / scale, window.getFramebufferHeight() / scale);
+        return matrix.set(window.getWidth() / scale, window.getHeight() / scale);
     }
 
     /**
@@ -112,7 +112,7 @@ public class GuiRendererMixin
         }
 
         Window window = Minecraft.getInstance().getWindow();
-        int height = window.getFramebufferHeight();
+        int height = window.getHeight();
 
         /* Vanilla's own arithmetic with a float scale: bottom-left origin, and a rect that rounds down
          * to nothing still clamps to zero rather than going negative. */

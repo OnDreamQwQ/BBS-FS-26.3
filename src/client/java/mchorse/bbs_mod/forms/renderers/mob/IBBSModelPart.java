@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.forms.renderers.mob;
-import mchorse.bbs_mod.mixin;
 
 import net.minecraft.client.model.geom.ModelPart;
 

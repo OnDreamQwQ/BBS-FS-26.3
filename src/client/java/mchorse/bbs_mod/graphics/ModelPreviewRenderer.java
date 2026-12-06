@@ -145,15 +145,15 @@ public class ModelPreviewRenderer
 
         Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI);
 
-        RenderSystem.outputColorTextureOverride = this.colorView;
-        RenderSystem.outputDepthTextureOverride = this.depthView;
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = this.colorView; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = this.depthView; */
     }
 
     /** Restore all global render state mutated by {@link #begin}. */
     public void end()
     {
-        RenderSystem.outputColorTextureOverride = null;
-        RenderSystem.outputDepthTextureOverride = null;
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
 
         PROJECTION = null;
 

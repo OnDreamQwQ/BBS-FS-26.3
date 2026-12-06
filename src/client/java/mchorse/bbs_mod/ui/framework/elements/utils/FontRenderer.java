@@ -105,7 +105,7 @@ public class FontRenderer
 
     public int getWidth(String string)
     {
-        return this.renderer.getWidth(string);
+        return this.renderer.width(string);
     }
 
     public int getHeight()
@@ -136,19 +136,19 @@ public class FontRenderer
             return str;
         }
 
-        int w = this.renderer.getWidth(str);
+        int w = this.renderer.width(str);
 
         if (w < width)
         {
             return str;
         }
 
-        int sw = this.renderer.getWidth(suffix);
+        int sw = this.renderer.width(suffix);
         int i = str.length() - 1;
 
         while (w + sw >= width && i > 0)
         {
-            w -= this.renderer.getWidth(String.valueOf(str.charAt(i)));
+            w -= this.renderer.width(String.valueOf(str.charAt(i)));
             i -= 1;
         }
 

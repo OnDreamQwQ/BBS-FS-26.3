@@ -155,7 +155,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
             /* Second gate: only under the preview FBO override. A render3D call without it would
              * put the quads into whatever framebuffer is current — black quads in the world. */
-            boolean fboBound = com.mojang.blaze3d.systems.RenderSystem.outputColorTextureOverride != null;
+            boolean fboBound = false;
 
             /* Frame dedupe by wall clock, decoupled from τ entirely: the editor's repeat renders
              * of one frame land microseconds apart, real frames are 3ms+ apart even at 300 fps. */

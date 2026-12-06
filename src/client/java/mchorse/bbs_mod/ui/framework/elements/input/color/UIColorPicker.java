@@ -416,8 +416,8 @@ public class UIColorPicker extends UIElement
     private int readPixelUnderCursor(UIContext context)
     {
         Minecraft mc = Minecraft.getInstance();
-        int width = mc.getWindow().getFramebufferWidth();
-        int height = mc.getWindow().getFramebufferHeight();
+        int width = mc.getWindow().getWidth();
+        int height = mc.getWindow().getHeight();
 
         if (width <= 0 || height <= 0)
         {

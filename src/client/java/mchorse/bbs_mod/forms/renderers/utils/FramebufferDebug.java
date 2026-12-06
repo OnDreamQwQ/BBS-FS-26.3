@@ -93,7 +93,7 @@ public class FramebufferDebug
             LOGGER.info("[BBS FB] ===== frame {} ===== pack={} graphics={} mainColor={} window={}x{}",
                 frame, staticCall("net.irisshaders.iris.Iris", "getCurrentPackName"),
                 mc.options.getPreset().getValue(), texture(mc.getFramebuffer().getColorAttachment()),
-                mc.getWindow().getFramebufferWidth(), mc.getWindow().getFramebufferHeight());
+                mc.getWindow().getWidth(), mc.getWindow().getHeight());
         }
     }
 

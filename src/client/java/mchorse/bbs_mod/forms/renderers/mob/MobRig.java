@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.forms.renderers.mob;
-import mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.utils.pose.Pose;

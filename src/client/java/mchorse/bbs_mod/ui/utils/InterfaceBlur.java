@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.opengl.PostEffectPipeline;
 import com.mojang.blaze3d.opengl.PostEffectProcessor;
 import net.minecraft.client.renderer.UniformValue;
-import com.mojang.blaze3d.vertex.ProjectionMatrix2;
+import org.joml.Matrix4f;
 import com.mojang.blaze3d.platform.memory.ObjectAllocator;
 import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
@@ -60,7 +60,7 @@ public class InterfaceBlur
     private static PostEffectProcessor processor;
 
     /** Owned by us because {@link PostEffectProcessor#parseEffect} takes one and ShaderLoader's is private. */
-    private static ProjectionMatrix2 projection;
+    private static Matrix4f projection;
 
     /** The radius baked into the built effect; a different one means a rebuild. */
     private static float builtRadius = Float.NaN;
@@ -163,7 +163,7 @@ public class InterfaceBlur
         {
             /* The same near/far/invert ShaderLoader builds its own with, so our passes project
              * their screen quad exactly like every vanilla post effect does. */
-            projection = new ProjectionMatrix2("bbs_interface_blur", 0.1F, 1000F, false);
+            projection = new Matrix4f("bbs_interface_blur", 0.1F, 1000F, false);
 
             width = mc.getFramebuffer().textureWidth;
             height = mc.getFramebuffer().textureHeight;
