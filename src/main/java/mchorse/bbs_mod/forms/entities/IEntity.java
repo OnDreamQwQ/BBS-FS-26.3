@@ -283,4 +283,20 @@ public interface IEntity
     public default void clearRotationOverride()
     {
     }
+
+    /* ===== CEM（OptiFine .jem）动画钩子：26.3 移植新增，默认无状态 ===== */
+    float FULL_HEALTH = 20F;
+
+    default boolean isStandIn() { return false; }
+    default boolean isSwinging() { return false; }
+    default boolean isSwingingOffHand() { return false; }
+    default boolean cemTamed() { return false; }
+    default boolean cemSitting() { return false; }
+    default boolean cemOnShoulder() { return false; }
+    default boolean cemInLava() { return false; }
+    default boolean cemCrawling() { return false; }
+    default boolean cemClimbing() { return false; }
+    default boolean cemBurning() { return false; }
+    default boolean cemAggressive() { return false; }
+    default float cemHealth() { return FULL_HEALTH; }
 }

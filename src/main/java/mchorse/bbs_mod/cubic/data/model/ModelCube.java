@@ -14,6 +14,9 @@ import java.util.List;
 
 public class ModelCube implements IMapSerializable
 {
+    /** CEM 分层材质名（OptiFine .jem 的 material 叠加），null 表示基础几何 */
+    public String material;
+
     public List<ModelQuad> quads = new ArrayList<>();
     public String name = "";
     public Vector3f origin = new Vector3f();
