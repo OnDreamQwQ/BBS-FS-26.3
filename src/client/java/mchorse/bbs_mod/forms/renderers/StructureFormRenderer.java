@@ -357,7 +357,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             matrices.translate(offset.x, offset.y, offset.z);
 
             matrices.last().normal().getScale(Vectors.EMPTY_3F);
-            matrices.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            matrices.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             this.ensureBaked();
 
@@ -398,7 +398,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             matrices.translate(-0.5F, 0F, -0.5F);
 
             matrices.last().normal().getScale(Vectors.EMPTY_3F);
-            matrices.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            matrices.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             consumers.setUI(true);
             Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY);

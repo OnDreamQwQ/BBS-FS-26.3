@@ -330,7 +330,7 @@ public interface IEntity
 
     public float getPrevPrevBodyYaw();
 
-    public void setBodyYaw(float bodyYaw);
+    public void setBodyYaw(float yBodyRot);
 
     public void setPrevBodyYaw(float prevBodyYaw);
 

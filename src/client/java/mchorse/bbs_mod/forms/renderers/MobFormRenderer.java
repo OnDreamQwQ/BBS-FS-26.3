@@ -327,7 +327,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         }
 
         stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
         this.renderEntity(stack, transition, LightmapTextureManager.MAX_BLOCK_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, null);
 

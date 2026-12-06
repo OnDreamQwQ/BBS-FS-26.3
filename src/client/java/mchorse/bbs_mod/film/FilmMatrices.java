@@ -174,7 +174,7 @@ public class FilmMatrices
      * {@link TransformSpace#GLOBAL}
      * aligns the gizmo to in the film viewport. It is exactly the rotation
      * {@link #getMatrixForRenderWithRotation} puts the whole actor under
-     * ({@code bodyYaw} about the world Y), and nothing else: not the pose, not
+     * ({@code yBodyRot} about the world Y), and nothing else: not the pose, not
      * the form's own transform, not an anchor parent's frame. So the frame turns
      * with the replay's facing while staying flat and axis-aligned like the world
      * one &mdash; drag X and the bone slides along the actor's own left/right
@@ -192,9 +192,9 @@ public class FilmMatrices
             return axes;
         }
 
-        float bodyYaw = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
+        float yBodyRot = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
 
-        return axes.rotateY(MathUtils.toRad(-bodyYaw));
+        return axes.rotateY(MathUtils.toRad(-yBodyRot));
     }
 
     public static Matrix4f getMatrixForRenderWithRotation(IEntity entity, double cameraX, double cameraY, double cameraZ, float tickDelta)
@@ -205,10 +205,10 @@ public class FilmMatrices
 
         Matrix4f matrix = new Matrix4f();
 
-        float bodyYaw = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
+        float yBodyRot = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
 
         matrix.translate((float) x, (float) y, (float) z);
-        matrix.rotateY(MathUtils.toRad(-bodyYaw));
+        matrix.rotateY(MathUtils.toRad(-yBodyRot));
 
         return matrix;
     }
@@ -218,7 +218,7 @@ public class FilmMatrices
      * that {@link #renderEntity} multiplies onto the stack before the bone
      * matrix from {@link FormUtilsClient#getRenderer(Form)#collectMatrices},
      * i.e. {@code target.mul(bone)}. This includes replay position, whole-entity
-     * {@code bodyYaw} from {@link #getMatrixForRenderWithRotation}, anchor
+     * {@code yBodyRot} from {@link #getMatrixForRenderWithRotation}, anchor
      * chains, etc. — everything that is <em>outside</em> the form's internal
      * {@code collectMatrices} tree but affects where the gizmo is drawn.
      *

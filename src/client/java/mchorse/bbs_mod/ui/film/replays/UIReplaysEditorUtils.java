@@ -442,7 +442,7 @@ public class UIReplaysEditorUtils
 
     /**
      * Ray gizmo context for the film viewport: {@link GizmoDrag#fromRenderedGizmo} plus the
-     * numeric samplers, driven by the composite bone matrix so replay {@code bodyYaw}, anchor
+     * numeric samplers, driven by the composite bone matrix so replay {@code yBodyRot}, anchor
      * parents and other film-only transforms match what the renderer draws. Also the one place
      * the film's GLOBAL frame is set on the drag — the replay's own facing.
      */
@@ -550,7 +550,7 @@ public class UIReplaysEditorUtils
      * <li>The translate Jacobian stays the identity {@link GizmoDrag} defaults to — one
      *     channel unit is one block.</li>
      * <li>The rotate axes are the drawn gizmo's own axes. The gizmo is placed on
-     *     {@code Ry(-bodyYaw)}, so its Y column is the world's up (which is what the yaw
+     *     {@code Ry(-yBodyRot)}, so its Y column is the world's up (which is what the yaw
      *     channels turn about) and its X column is the actor's right (which is what pitch
      *     turns about) — exactly the rings the user grabs.</li>
      * <li>Both frames are that same placement: a record sits in no container, so its own

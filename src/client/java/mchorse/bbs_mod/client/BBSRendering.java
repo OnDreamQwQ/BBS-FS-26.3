@@ -832,7 +832,7 @@ public class BBSRendering
     public static void renderCoolStuff(LevelRenderContext worldRenderContext)
     {
         /* 1.21.11: the relocated Fabric LevelRenderContext (api.client.rendering.v1.world) again threads a real
-         * PoseStack through context.matrices(), so the previous position-matrix rebuild is no longer needed. */
+         * PoseStack through context.poseStack(), so the previous position-matrix rebuild is no longer needed. */
 
         /* Feed the world camera orientation into the holder that replaced RenderSystem's inverse view rotation
          * matrix, so billboards and particles keep facing the camera in world space. The context no longer

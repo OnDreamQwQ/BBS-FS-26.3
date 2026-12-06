@@ -46,8 +46,8 @@ public class MatrixStackUtils
 
     public static void scaleStack(PoseStack stack, float x, float y, float z)
     {
-        stack.last().pose().multiply(x, y, z);
-        stack.last().normal().multiply(x < 0F ? -1F : 1F, y < 0F ? -1F : 1F, z < 0F ? -1F : 1F);
+        stack.last().pose().scale(x, y, z);
+        stack.last().normal().scale(x < 0F ? -1F : 1F, y < 0F ? -1F : 1F, z < 0F ? -1F : 1F);
     }
 
     /**

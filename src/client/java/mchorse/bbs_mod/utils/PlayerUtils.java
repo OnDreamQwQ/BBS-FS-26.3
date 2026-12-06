@@ -14,7 +14,7 @@ public class PlayerUtils
         teleport(x, y, z, yaw, yaw, pitch);
     }
 
-    public static void teleport(double x, double y, double z, float yaw, float bodyYaw, float pitch)
+    public static void teleport(double x, double y, double z, float yaw, float yBodyRot, float pitch)
     {
         LocalPlayer player = Minecraft.getInstance().player;
 
@@ -26,10 +26,10 @@ public class PlayerUtils
         }
         else
         {
-            ClientNetwork.sendTeleport(x, y, z, yaw, bodyYaw, pitch);
+            ClientNetwork.sendTeleport(x, y, z, yaw, yBodyRot, pitch);
             player.setYRot(yaw);
             player.setHeadYaw(yaw);
-            player.setBodyYaw(bodyYaw);
+            player.setBodyYaw(yBodyRot);
             player.setXRot(pitch);
         }
     }
@@ -67,14 +67,14 @@ public class PlayerUtils
         double z = keyframes.z.interpolate(replayTick);
         float yaw = keyframes.yaw.interpolate(replayTick).floatValue();
         float headYaw = keyframes.headYaw.interpolate(replayTick).floatValue();
-        float bodyYaw = keyframes.bodyYaw.interpolate(replayTick).floatValue();
+        float yBodyRot = keyframes.yBodyRot.interpolate(replayTick).floatValue();
         float pitch = keyframes.pitch.interpolate(replayTick).floatValue();
 
         teleport(x, y, z, headYaw, pitch);
 
         player.setYRot(yaw);
         player.setHeadYaw(headYaw);
-        player.setBodyYaw(bodyYaw);
+        player.setBodyYaw(yBodyRot);
         player.setXRot(pitch);
 
         return new Vector3d(x, y, z);

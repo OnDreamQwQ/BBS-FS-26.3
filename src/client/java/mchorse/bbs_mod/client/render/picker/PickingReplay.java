@@ -187,6 +187,6 @@ public class PickingReplay
             .setUv(u, v)
             .overlay(overlay)
             .light(light)
-            .normal(0F, 1F, 0F);
+            .setNormal(0F, 1F, 0F);
     }
 }

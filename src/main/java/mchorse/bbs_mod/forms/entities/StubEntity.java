@@ -63,7 +63,7 @@ public class StubEntity implements IEntity
     private float yaw;
     private float headYaw;
     private float pitch;
-    private float bodyYaw;
+    private float yBodyRot;
 
     private int armSwing;
 
@@ -471,7 +471,7 @@ public class StubEntity implements IEntity
     @Override
     public float getBodyYaw()
     {
-        return this.bodyYaw;
+        return this.yBodyRot;
     }
 
     @Override
@@ -487,9 +487,9 @@ public class StubEntity implements IEntity
     }
 
     @Override
-    public void setBodyYaw(float bodyYaw)
+    public void setBodyYaw(float yBodyRot)
     {
-        this.bodyYaw = bodyYaw;
+        this.yBodyRot = yBodyRot;
     }
 
     @Override
@@ -557,7 +557,7 @@ public class StubEntity implements IEntity
         this.prevYaw = this.yaw;
         this.prevHeadYaw = this.headYaw;
         this.prevPitch = this.pitch;
-        this.prevBodyYaw = this.bodyYaw;
+        this.prevBodyYaw = this.yBodyRot;
 
         for (int i = 0; i < this.extraVariables.length; i++)
         {

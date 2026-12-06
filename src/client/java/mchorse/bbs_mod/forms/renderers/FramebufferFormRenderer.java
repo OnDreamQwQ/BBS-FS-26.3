@@ -148,7 +148,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         stack.scale(1.5F, 1.5F, 1.5F);
 
         stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
         this.renderBodyParts(new FormRenderingContext()
             .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
@@ -551,7 +551,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
             return consumer.addVertex(matrix, x, y, 0F).setUv(u, v).light(light).color(color.r, color.g, color.b, color.a);
         }
 
-        return consumer.addVertex(matrix, x, y, 0F).setColor(color.r, color.g, color.b, color.a).setUv(u, v).overlay(overlay).light(light).normal(entry, 0F, 0F, nz);
+        return consumer.addVertex(matrix, x, y, 0F).setColor(color.r, color.g, color.b, color.a).setUv(u, v).overlay(overlay).light(light).setNormal(entry, 0F, 0F, nz);
     }
 
     @Override

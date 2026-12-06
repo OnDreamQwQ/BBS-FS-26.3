@@ -581,7 +581,7 @@ public class ClientNetwork
         sendTeleport(x, y, z, entity.getHeadYaw(), entity.getHeadYaw(), entity.getXRot());
     }
 
-    public static void sendTeleport(double x, double y, double z, float yaw, float bodyYaw, float pitch)
+    public static void sendTeleport(double x, double y, double z, float yaw, float yBodyRot, float pitch)
     {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 
@@ -589,7 +589,7 @@ public class ClientNetwork
         buf.writeDouble(y);
         buf.writeDouble(z);
         buf.writeFloat(yaw);
-        buf.writeFloat(bodyYaw);
+        buf.writeFloat(yBodyRot);
         buf.writeFloat(pitch);
 
         ClientPlayNetworking.send(ServerNetwork.BufPayload.from(buf, ServerNetwork.idFor(ServerNetwork.SERVER_PLAYER_TP)));

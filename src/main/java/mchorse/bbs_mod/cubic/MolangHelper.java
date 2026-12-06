@@ -52,12 +52,12 @@ public class MolangHelper
         if (target != null)
         {
             float yawHead = Mth.rotLerp(transition, target.getPrevHeadYaw(), target.getHeadYaw());
-            float bodyYaw = Mth.rotLerp(transition, target.getPrevBodyYaw(), target.getBodyYaw());
+            float yBodyRot = Mth.rotLerp(transition, target.getPrevBodyYaw(), target.getBodyYaw());
 
             dx = target.getVelocity().x;
             dz = target.getVelocity().z;
             yawSpeed = Lerps.lerp(target.getPrevBodyYaw() - target.getPrevPrevBodyYaw(), target.getBodyYaw() - target.getPrevBodyYaw(), transition);
-            headYaw = Mth.wrapDegrees(yawHead - bodyYaw);
+            headYaw = Mth.wrapDegrees(yawHead - yBodyRot);
             headPitch = Mth.lerp(transition, target.getPrevPitch(), target.getPitch());
             velocity = Math.sqrt(dx * dx + target.getVelocity().y * target.getVelocity().y + dz * dz);
             limbSwingAmount = target.getLimbSpeed(transition);

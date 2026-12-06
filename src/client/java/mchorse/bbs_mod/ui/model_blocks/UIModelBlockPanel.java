@@ -577,7 +577,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         }
 
         Minecraft mc = Minecraft.getInstance();
-        PoseStack stack = context.matrices();
+        PoseStack stack = context.poseStack();
 
         /* Capture the on-screen camera frame for the drag math: the gizmo is
          * drawn straight onto Minecraft's world stack, so feeding that same
@@ -1089,7 +1089,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
         /* TODO(1.21.11 render): RenderSystem.enable/disableDepthTest removed; depth state is now
          * encoded by the RenderPipeline backing the Draw.renderBox render layer. */
-        PoseStack matrices = context.matrices();
+        PoseStack matrices = context.poseStack();
 
         for (ModelBlockEntity entity : this.modelBlocks.getList())
         {

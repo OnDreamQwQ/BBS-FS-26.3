@@ -82,7 +82,7 @@ public class FilmEntityRenderer
         boolean relative = context.replay != null && context.relative;
         Vector3d origin = relative
             ? context.replay.getRelativeOrigin()
-            : new Vector3d(camera.position().x, camera.getCameraPos().y, camera.getCameraPos().z);
+            : new Vector3d(camera.position().x, camera.position().y, camera.position().z);
 
         double cx = origin.x;
         double cy = origin.y;
@@ -388,7 +388,7 @@ public class FilmEntityRenderer
 
     /**
      * Draw the gizmo on the replay's own placement: the frame the whole actor is rendered
-     * under, {@code translate(x, y, z) · rotateY(-bodyYaw)}, and nothing from inside the
+     * under, {@code translate(x, y, z) · rotateY(-yBodyRot)}, and nothing from inside the
      * form. It is deliberately the very matrix {@link BaseFilmController#renderEntity}
      * places the actor with, so the gizmo sits exactly where the actor does &mdash; and
      * deliberately flat: Y stays vertical, so the Y ring turns about the world's up (the

@@ -87,7 +87,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         stack.translate(-0.5F, 0F, -0.5F);
 
         stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
         Color set = Color.white();
         FormColorBlend.blend(set, this.form.color.get());

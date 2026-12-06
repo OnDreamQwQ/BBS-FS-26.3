@@ -56,7 +56,7 @@ public class AnchorFormRenderer extends FormRenderer<AnchorForm>
             /* Why? I don't know, because fuck you */
             stack.rotate(com.mojang.math.Axis.YN.rotationDegrees(180F));
             stack.last().normal().getScale(Vectors.EMPTY_3F);
-            stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             this.renderBodyParts(new FormRenderingContext()
                 .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())

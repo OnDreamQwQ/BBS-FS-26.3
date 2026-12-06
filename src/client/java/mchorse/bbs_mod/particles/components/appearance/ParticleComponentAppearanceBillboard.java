@@ -544,7 +544,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
                 .setUv(u, v)
                 .overlay(overlay)
                 .light(this.light)
-                .normal(this.n.x, this.n.y, this.n.z)
+                .setNormal(this.n.x, this.n.y, this.n.z)
                 ;
         }
     }

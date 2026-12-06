@@ -184,20 +184,20 @@ public class MorphRenderer
         float prevYaw = entity.getPrevYaw();
         float headYaw = entity.getHeadYaw();
         float prevHeadYaw = entity.getPrevHeadYaw();
-        float bodyYaw = entity.getBodyYaw();
+        float yBodyRot = entity.getBodyYaw();
         float prevBodyYaw = entity.getPrevBodyYaw();
         float pitch = entity.getXRot();
         float prevPitch = entity.getPrevPitch();
 
-        float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, bodyYaw, tickDelta) : state.bodyYaw;
+        float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, yBodyRot, tickDelta) : state.yBodyRot;
 
         if (state != null)
         {
-            float previewHeadYaw = state.bodyYaw + state.relativeHeadYaw;
+            float previewHeadYaw = state.yBodyRot + state.relativeHeadYaw;
 
             /* No interpolation to do in a preview — prev and current are the same pose. */
-            entity.setBodyYaw(state.bodyYaw);
-            entity.setPrevBodyYaw(state.bodyYaw);
+            entity.setBodyYaw(state.yBodyRot);
+            entity.setPrevBodyYaw(state.yBodyRot);
             entity.setYRot(previewHeadYaw);
             entity.setPrevYaw(previewHeadYaw);
             entity.setHeadYaw(previewHeadYaw);
@@ -229,7 +229,7 @@ public class MorphRenderer
 
             if (state != null)
             {
-                entity.setBodyYaw(bodyYaw);
+                entity.setBodyYaw(yBodyRot);
                 entity.setPrevBodyYaw(prevBodyYaw);
                 entity.setYRot(yaw);
                 entity.setPrevYaw(prevYaw);
@@ -262,10 +262,10 @@ public class MorphRenderer
      */
     private static void renderShadow(Form form, IEntity entity, PoseStack matrices, int light, int overlay, float tickDelta, int deathTime)
     {
-        float bodyYaw = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
+        float yBodyRot = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
 
         matrices.pushPose();
-        matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-bodyYaw));
+        matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-yBodyRot));
 
         /* This render replaces LivingEntityRenderer's own transforms, so the fall of a dead body has to
          * be repeated here - without it a morphed player never went down when they died. */
@@ -337,7 +337,7 @@ public class MorphRenderer
         double cx = camera.position().x;
         double cy = camera.position().y;
         double cz = camera.position().z;
-        PoseStack stack = context.matrices();
+        PoseStack stack = context.poseStack();
 
         try
         {

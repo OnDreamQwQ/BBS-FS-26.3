@@ -303,7 +303,7 @@ public class FilmEditorController extends BaseFilmController
             .gizmoTarget(target)
             /* The UI camera is copied later in the frame. Use the view that is
              * actually drawing this pass, before any actor transforms go on it. */
-            .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(context.matrices().peek().getPositionMatrix()))
+            .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(context.poseStack().peek().getPositionMatrix()))
             .gizmoViewportHeight(this.controller.panel.preview.getViewport().h)
             .bone2(aBone2, TransformSpace.LOCAL);
     }

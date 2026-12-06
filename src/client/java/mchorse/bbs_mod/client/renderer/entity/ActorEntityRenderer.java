@@ -65,7 +65,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         state.entity = entity;
         state.tickDelta = tickDelta;
 
-        state.bodyYaw = Mth.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.bodyYaw);
+        state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.yBodyRot);
         state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0F;
 
         /* The red damage flash, exactly as LivingEntityRenderer derives it: a blow OR a death. The
@@ -138,7 +138,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
     {
         if (!state.isInPose(Pose.SLEEPING))
         {
-            matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.bodyYaw));
+            matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.yBodyRot));
         }
 
         DeathPose.apply(matrices, state.deathTime);

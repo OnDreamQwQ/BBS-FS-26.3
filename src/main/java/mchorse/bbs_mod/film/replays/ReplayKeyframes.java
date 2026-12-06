@@ -71,7 +71,7 @@ public class ReplayKeyframes extends ValueGroup
      */
     private static List<String> buildCuratedChannels()
     {
-        List<String> channels = new ArrayList<>(Arrays.asList("x", "y", "z", "pitch", "yaw", "headYaw", "bodyYaw"));
+        List<String> channels = new ArrayList<>(Arrays.asList("x", "y", "z", "pitch", "yaw", "headYaw", "yBodyRot"));
 
         for (EntityState state : EntityState.values())
         {
@@ -94,7 +94,7 @@ public class ReplayKeyframes extends ValueGroup
     public final KeyframeChannel<Double> yaw = new KeyframeChannel<>("yaw", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> pitch = new KeyframeChannel<>("pitch", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> headYaw = new KeyframeChannel<>("headYaw", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> bodyYaw = new KeyframeChannel<>("bodyYaw", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> yBodyRot = new KeyframeChannel<>("yBodyRot", KeyframeFactories.DOUBLE);
 
     /**
      * One channel per {@link EntityState}, keyed by the state and named after it. The fields
@@ -152,7 +152,7 @@ public class ReplayKeyframes extends ValueGroup
         this.add(this.yaw);
         this.add(this.pitch);
         this.add(this.headYaw);
-        this.add(this.bodyYaw);
+        this.add(this.yBodyRot);
 
         for (EntityState state : EntityState.values())
         {
@@ -415,7 +415,7 @@ public class ReplayKeyframes extends ValueGroup
             this.yaw.insert(tick, (double) entity.getYRot());
             this.pitch.insert(tick, (double) entity.getXRot());
             this.headYaw.insert(tick, (double) entity.getHeadYaw());
-            this.bodyYaw.insert(tick, (double) entity.getBodyYaw());
+            this.yBodyRot.insert(tick, (double) entity.getBodyYaw());
         }
 
         float[] sticks = entity.getExtraVariables();
@@ -521,8 +521,8 @@ public class ReplayKeyframes extends ValueGroup
             Vector2d ppitch = this.getPrev(pitch, this.pitch.interpolate(tick - 1), tick);
             KeyframeSegment<Double> headYaw = this.headYaw.findSegment(tick);
             Vector2d hheadYaw = this.getPrev(headYaw, this.headYaw.interpolate(tick - 1), tick);
-            KeyframeSegment<Double> bodyYaw = this.bodyYaw.findSegment(tick);
-            Vector2d bbodyYaw = this.getPrev(bodyYaw, this.bodyYaw.interpolate(tick - 1), tick);
+            KeyframeSegment<Double> yBodyRot = this.yBodyRot.findSegment(tick);
+            Vector2d bbodyYaw = this.getPrev(yBodyRot, this.yBodyRot.interpolate(tick - 1), tick);
 
             entity.setYRot((float) yyaw.x);
             entity.setXRot((float) ppitch.x);

@@ -453,7 +453,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
          * wrong side. */
         stack.pushPose();
         stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
         this.renderBodyParts(new FormRenderingContext()
             .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
@@ -482,7 +482,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         if (ui)
         {
             newStack.last().normal().getScale(Vectors.EMPTY_3F);
-            newStack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            newStack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
         }
 
         /* Strictly the world frame: it's what places the model in the world for the simulating subsystems

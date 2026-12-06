@@ -658,7 +658,7 @@ public class ServerNetwork
         double y = buf.readDouble();
         double z = buf.readDouble();
         float yaw = buf.readFloat();
-        float bodyYaw = buf.readFloat();
+        float yBodyRot = buf.readFloat();
         float pitch = buf.readFloat();
 
         server.execute(() ->
@@ -667,7 +667,7 @@ public class ServerNetwork
 
             player.setYRot(yaw);
             player.setYHeadRot(yaw);
-            player.setYBodyRot(bodyYaw);
+            player.setYBodyRot(yBodyRot);
             player.setXRot(pitch);
         });
     }

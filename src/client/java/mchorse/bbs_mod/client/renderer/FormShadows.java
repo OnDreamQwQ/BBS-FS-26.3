@@ -184,6 +184,6 @@ public class FormShadows
 
     private static void vertex(VertexConsumer builder, Matrix4f matrix, int color, float x, float y, float z, float u, float v)
     {
-        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(OverlayTexture.NO_OVERLAY).light(15728880).normal(0F, 1F, 0F);
+        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(OverlayTexture.NO_OVERLAY).light(15728880).setNormal(0F, 1F, 0F);
     }
 }

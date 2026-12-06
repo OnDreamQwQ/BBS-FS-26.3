@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
+
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.commands.execution.Frame;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.ItemStack;
@@ -111,7 +113,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
         {
             Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
 
-            translation.add(camera.position().x, camera.getCameraPos().y, camera.getCameraPos().z);
+            translation.add(camera.position().x, camera.position().y, camera.position().z);
 
             this.worldRenderTicks = RENDER_GRACE_TICKS;
         }

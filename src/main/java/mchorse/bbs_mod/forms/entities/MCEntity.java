@@ -642,9 +642,9 @@ public class MCEntity implements IEntity
     }
 
     @Override
-    public void setBodyYaw(float bodyYaw)
+    public void setBodyYaw(float yBodyRot)
     {
-        this.mcEntity.setYBodyRot(bodyYaw);
+        this.mcEntity.setYBodyRot(yBodyRot);
     }
 
     @Override

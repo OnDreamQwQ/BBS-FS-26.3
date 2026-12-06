@@ -45,7 +45,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
 
         state.entity = entity;
         state.tickDelta = tickDelta;
-        state.bodyYaw = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot());
+        state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot());
         state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.lastPitch, entity.getXRot());
         state.fadeScale = Lerps.envelope(entity.age + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out);
     }
@@ -66,7 +66,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
 
         matrices.pushPose();
 
-        if (properties.yaw) matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(state.bodyYaw));
+        if (properties.yaw) matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(state.yBodyRot));
         if (properties.pitch) matrices.rotate(com.mojang.math.Axis.XP.rotationDegrees(-state.entityPitch));
         matrices.scale(state.fadeScale, state.fadeScale, state.fadeScale);
         MatrixStackUtils.applyTransform(matrices, properties.projectileTransform);
@@ -101,7 +101,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
     {
         public GunProjectileEntity entity;
         public float tickDelta;
-        public float bodyYaw;
+        public float yBodyRot;
         public float entityPitch;
         public float fadeScale;
     }

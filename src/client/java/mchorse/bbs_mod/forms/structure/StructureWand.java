@@ -356,7 +356,7 @@ public class StructureWand
         pick = pick(mc);
         face = box == null ? null : findFace(mc.player.getCameraPosVec(tickDelta), mc.player.getRotationVec(tickDelta), box);
 
-        PoseStack stack = context.matrices();
+        PoseStack stack = context.poseStack();
 
         /* One batch for the whole selection, submitted without depth testing — the blend/cull/depth
          * bracket that used to wrap this is pipeline state now, and reading through terrain is the

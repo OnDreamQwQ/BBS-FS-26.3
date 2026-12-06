@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.ui.framework;
 
+import net.minecraft.client.DeltaTracker;
+
 import mchorse.bbs_mod.utils.BBSKeys;
 import mchorse.bbs_mod.mixin;
 import net.minecraft.client.renderer.rendertype.RenderType;

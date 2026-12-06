@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.mixin.client;
+
+import net.minecraft.client.DeltaTracker;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import net.minecraft.client.gui.render.GuiRenderer;

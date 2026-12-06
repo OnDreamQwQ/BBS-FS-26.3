@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.mixin.client;
 
+import net.minecraft.client.DeltaTracker;
+
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.controller.ICameraController;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;

@@ -199,7 +199,7 @@ public abstract class BaseFilmController
 
                             actor.setYRot(yaw);
                             actor.setHeadYaw(replay.keyframes.headYaw.interpolate(replayTicks).floatValue());
-                            actor.setBodyYaw(replay.keyframes.bodyYaw.interpolate(replayTicks).floatValue());
+                            actor.setBodyYaw(replay.keyframes.yBodyRot.interpolate(replayTicks).floatValue());
                             actor.setXRot(pitch);
 
                             /* And its position, for the same reason the angles are forced: the body
@@ -414,7 +414,7 @@ public abstract class BaseFilmController
                         }
 
                         float yawHead = replay.keyframes.headYaw.interpolate(tick + delta).floatValue();
-                        float yawBody = replay.keyframes.bodyYaw.interpolate(tick + delta).floatValue();
+                        float yawBody = replay.keyframes.yBodyRot.interpolate(tick + delta).floatValue();
                         float pitch = replay.keyframes.pitch.interpolate(tick + delta).floatValue();
 
                         player.setYRot(yawHead);

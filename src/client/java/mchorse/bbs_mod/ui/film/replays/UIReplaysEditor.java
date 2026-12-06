@@ -829,7 +829,7 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
         return switch (key)
         {
-            case "x", "y", "z", "pitch", "yaw", "headYaw", "bodyYaw" -> "position_rotation";
+            case "x", "y", "z", "pitch", "yaw", "headYaw", "yBodyRot" -> "position_rotation";
             case "vX", "vY", "vZ" -> "velocity";
             default -> "states";
         };

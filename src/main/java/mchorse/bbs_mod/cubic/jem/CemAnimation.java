@@ -413,7 +413,7 @@ public class CemAnimation
     private void setParameters(IEntity target, float transition, CemStatus status, int ticksAgo)
     {
         float headYaw = Lerps.lerp(target.getPrevHeadYaw(), target.getHeadYaw(), transition);
-        float bodyYaw = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
+        float yBodyRot = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
         float pitch = Lerps.lerp(target.getPrevPitch(), target.getXRot(), transition);
         float yaw = Lerps.lerp(target.getPrevYaw(), target.getYRot(), transition);
         double age = target.getAge() + transition + ticksAgo + (target.isStandIn() ? SPAWN_SETTLED : 0);
@@ -426,7 +426,7 @@ public class CemAnimation
         this.parser.setValue("limb_speed", target.getLimbSpeed(transition));
         this.parser.setValue("age", age);
         this.parser.setValue("time", age);
-        this.parser.setValue("head_yaw", headYaw - bodyYaw);
+        this.parser.setValue("head_yaw", headYaw - yBodyRot);
         this.parser.setValue("head_pitch", pitch);
         this.parser.setValue("swing_progress", target.getHandSwingProgress(transition));
 

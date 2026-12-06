@@ -144,9 +144,9 @@ public class ProceduralAnimator implements IAnimator
         /* Common variables */
         float handSwingProgress = target.getHandSwingProgress(transition);
         float age = target.getAge() + transition;
-        float bodyYaw = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
+        float yBodyRot = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
         float headYaw = Lerps.lerp(target.getPrevHeadYaw(), target.getHeadYaw(), transition);
-        float yaw = headYaw - bodyYaw;
+        float yaw = headYaw - yBodyRot;
         float pitch = (float) Lerps.lerp(target.getPrevPitch(), target.getPitch(), transition);
         float limbSpeed = target.getLimbSpeed(transition);
         float limbPhase = target.getLimbPos(transition);

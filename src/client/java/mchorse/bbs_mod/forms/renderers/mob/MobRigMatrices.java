@@ -21,7 +21,7 @@ import java.util.Map;
  * Where a mob form's bones are, in the form's own space.
  *
  * <p>The one place the space convention lives. Vanilla walks from the form's stack through
- * {@code setupTransforms} (which yaws by {@code 180 - bodyYaw}, and the form pins body yaw to zero)
+ * {@code setupTransforms} (which yaws by {@code 180 - yBodyRot}, and the form pins body yaw to zero)
  * and then {@code scale(-1, -1, 1)}, so the model's frame ends up turned 180 degrees about X
  * relative to the form: Y down, Z backwards. Turning it back by 180 degrees about Z lands it where
  * the model form's bones already are — the same frame {@code renderBodyParts} falls back to when it
@@ -112,7 +112,7 @@ public class MobRigMatrices
             float entityScale = state.baseScale;
 
             stack.scale(entityScale, entityScale, entityScale);
-            invoker.bbs$setupTransforms(state, stack, animationProgress, state.bodyYaw);
+            invoker.bbs$setupTransforms(state, stack, animationProgress, state.yBodyRot);
             stack.scale(-1F, -1F, 1F);
             invoker.bbs$scale(state, stack);
             stack.translate(0F, -1.501F, 0F);

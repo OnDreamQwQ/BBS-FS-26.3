@@ -40,7 +40,7 @@ public class ReplayFactory
         replay.keyframes.pitch.insert(0, (double) pitch);
         replay.keyframes.yaw.insert(0, (double) yaw);
         replay.keyframes.headYaw.insert(0, (double) yaw);
-        replay.keyframes.bodyYaw.insert(0, (double) yaw);
+        replay.keyframes.yBodyRot.insert(0, (double) yaw);
 
         return replay;
     }
@@ -77,7 +77,7 @@ public class ReplayFactory
             replay.keyframes.z.insert(i, position.point.z);
             replay.keyframes.yaw.insert(i, (double) yaw);
             replay.keyframes.headYaw.insert(i, (double) yaw);
-            replay.keyframes.bodyYaw.insert(i, (double) yaw);
+            replay.keyframes.yBodyRot.insert(i, (double) yaw);
             replay.keyframes.pitch.insert(i, (double) position.angle.pitch);
         }
 
@@ -121,7 +121,7 @@ public class ReplayFactory
 
                 replay.keyframes.yaw.insert(0, yaw);
                 replay.keyframes.headYaw.insert(0, yaw);
-                replay.keyframes.bodyYaw.insert(0, yaw);
+                replay.keyframes.yBodyRot.insert(0, yaw);
             }
             else
             {

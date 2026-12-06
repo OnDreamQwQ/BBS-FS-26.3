@@ -360,7 +360,7 @@ public class BOBJModelVAO
                     .setUv(texData[i * 2], texData[i * 2 + 1])
                     .overlay(overlay)
                     .light(u, v)
-                    .normal(normal.x, normal.y, normal.z);
+                    .setNormal(normal.x, normal.y, normal.z);
             }
         }
 

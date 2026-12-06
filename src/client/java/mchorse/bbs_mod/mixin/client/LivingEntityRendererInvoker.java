@@ -17,7 +17,7 @@ public interface LivingEntityRendererInvoker
      * state, and the scale attribute rides along on it too — hence four arguments, not six.
      * InteractionHand swing has no accessor left at all; it is a plain field on the state. */
     @Invoker("setupTransforms")
-    void bbs$setupTransforms(LivingEntityRenderState state, PoseStack matrices, float animationProgress, float bodyYaw);
+    void bbs$setupTransforms(LivingEntityRenderState state, PoseStack matrices, float animationProgress, float yBodyRot);
 
     @Invoker("scale")
     void bbs$scale(LivingEntityRenderState state, PoseStack matrices);

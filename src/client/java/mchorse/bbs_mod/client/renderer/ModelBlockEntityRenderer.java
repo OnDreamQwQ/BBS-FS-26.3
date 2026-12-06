@@ -444,7 +444,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
                 .withTexture(0F, 0F)
                 .overlay(OverlayTexture.NO_OVERLAY)
                 .light(light)
-                .normal(entry, nx, ny, nz);
+                .setNormal(entry, nx, ny, nz);
         }
     }
 

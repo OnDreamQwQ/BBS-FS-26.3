@@ -85,7 +85,7 @@ public class TrackStyle
         putColors(Colors.BLUE, "z", "vZ", "user4", "offset_z");
         putColors(Colors.YELLOW, "yaw", "lighting");
         putColors(Colors.CYAN, "pitch");
-        putColors(Colors.MAGENTA, "bodyYaw", "actions", "settings");
+        putColors(Colors.MAGENTA, "yBodyRot", "actions", "settings");
         putColors(Colors.ORANGE, "pose_overlay", "user2", "user6");
 
         setupItemColors();
@@ -179,7 +179,7 @@ public class TrackStyle
         /* Rotations, by the plane they turn in */
         /* Two pairs, each pair alike: the actor's own yaw and pitch, then the head's and the body's. */
         putIcons(Icons.VERTICAL, "yaw", "pitch", "scattering_pitch");
-        putIcons(Icons.HORIZONTAL, "headYaw", "bodyYaw", "scattering_yaw", "max");
+        putIcons(Icons.HORIZONTAL, "headYaw", "yBodyRot", "scattering_yaw", "max");
         ICONS.put("rotation", Icons.ORBIT);
 
         /* Movement and state of the actor */

@@ -18,7 +18,7 @@ import java.util.EnumSet;
  * stands and which way it faces &mdash; as opposed to a bone inside its form.
  *
  * <p>A replay has no {@link Transform}: its placement lives in the keyframe channels
- * {@code x/y/z} and {@code yaw/pitch/headYaw/bodyYaw}. This editor is the adapter
+ * {@code x/y/z} and {@code yaw/pitch/headYaw/yBodyRot}. This editor is the adapter
  * between the two. It holds a scratch transform for the gizmo to read and turns every
  * write back into keyframes at the playhead, which is what "the pose on the current
  * frame" means for a record.
@@ -28,7 +28,7 @@ import java.util.EnumSet;
  * <li>{@code translate} is the world position, one unit per block, so the drag needs no
  *     Jacobian of its own.</li>
  * <li>{@code rotate.y} is {@code -yaw} in radians, because the renderer places the whole
- *     actor with {@code rotateY(-bodyYaw)} &mdash; the sign has to match or the actor
+ *     actor with {@code rotateY(-yBodyRot)} &mdash; the sign has to match or the actor
  *     would turn against the ring.</li>
  * <li>{@code rotate.x} is {@code pitch}.</li>
  * <li>{@code rotate.z} stays zero and {@code scale} stays one: a record has neither roll
@@ -38,7 +38,7 @@ import java.util.EnumSet;
  * </ul>
  *
  * <p>Turning the Y ring moves all three yaw channels by the same amount, keeping the
- * angles they were offset by when the gesture started. Only {@code bodyYaw} turns the
+ * angles they were offset by when the gesture started. Only {@code yBodyRot} turns the
  * actor's matrix, but moving it alone leaves the head aimed where it was and wrings the
  * neck round; the whole-actor turn is also what {@code LOOK_AT} in
  * {@link ReplayBatchProcessor} does to a whole record.
@@ -240,7 +240,7 @@ public class UIReplayPropTransform extends UIPropTransform
 
         keyframes.yaw.insert(tick, yaw);
         keyframes.headYaw.insert(tick, yaw + this.headYawOffset);
-        keyframes.bodyYaw.insert(tick, yaw + this.bodyYawOffset);
+        keyframes.yBodyRot.insert(tick, yaw + this.bodyYawOffset);
         keyframes.pitch.insert(tick, x);
 
         if (this.entity != null)

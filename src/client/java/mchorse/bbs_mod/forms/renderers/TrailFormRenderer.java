@@ -405,7 +405,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
             .setUv(u, v)
             .overlay(OverlayTexture.NO_OVERLAY)
             .light(LightTexture.FULL_BRIGHT)
-            .normal(nx, ny, nz);
+            .setNormal(nx, ny, nz);
     }
 
     @Override

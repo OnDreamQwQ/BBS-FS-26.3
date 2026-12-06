@@ -143,7 +143,7 @@ public class FilmKeyframeInsertion
             keyframes.yaw.insert(tick, (double) player.getYRot());
             keyframes.pitch.insert(tick, (double) player.getXRot());
             keyframes.headYaw.insert(tick, (double) player.getHeadYaw());
-            keyframes.bodyYaw.insert(tick, (double) player.getBodyYaw());
+            keyframes.yBodyRot.insert(tick, (double) player.getBodyYaw());
         });
 
         UIUtils.playClick();

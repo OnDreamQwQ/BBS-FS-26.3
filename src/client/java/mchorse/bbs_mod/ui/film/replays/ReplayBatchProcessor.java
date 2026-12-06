@@ -478,10 +478,10 @@ public class ReplayBatchProcessor
                 applyLookAtToChannel(headYaw, srcX, srcY, srcZ, targetX, targetY, targetZ, true);
             }
 
-            KeyframeChannel bodyYaw = (KeyframeChannel) replay.replay.keyframes.get("bodyYaw");
-            if (bodyYaw != null)
+            KeyframeChannel yBodyRot = (KeyframeChannel) replay.replay.keyframes.get("yBodyRot");
+            if (yBodyRot != null)
             {
-                applyLookAtToChannel(bodyYaw, srcX, srcY, srcZ, targetX, targetY, targetZ, true);
+                applyLookAtToChannel(yBodyRot, srcX, srcY, srcZ, targetX, targetY, targetZ, true);
             }
         }
 

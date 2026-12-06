@@ -61,7 +61,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
 
         /* Shading fix */
         stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
         /* Was: RenderSystem.depthFunc(GL_LEQUAL) ... depthFunc(GL_ALWAYS). Depth test is now
          * per-pipeline (the model pipeline declares LEQUAL_DEPTH_TEST). */

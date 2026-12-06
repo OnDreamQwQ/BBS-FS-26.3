@@ -955,7 +955,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             if (povMode != UIFilmController.CAMERA_MODE_CAMERA && BBSSettings.recordingCameraPreview.get())
             {
-                Recorder.renderCameraPreview(this.panel.getRunner().getPosition(), Minecraft.getInstance().gameRenderer.mainCamera(), context.matrices());
+                Recorder.renderCameraPreview(this.panel.getRunner().getPosition(), Minecraft.getInstance().gameRenderer.mainCamera(), context.poseStack());
             }
         }
 
@@ -996,11 +996,11 @@ public class UIFilmController extends UIElement implements GizmoViewport
         }
 
         net.minecraft.client.render.Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        double x = center.x - camera.getCameraPos().x;
-        double y = center.y - camera.getCameraPos().y;
-        double z = center.z - camera.getCameraPos().z;
+        double x = center.x - camera.position().x;
+        double y = center.y - camera.position().y;
+        double z = center.z - camera.position().z;
         float distanceScale = BBSSettings.getScreenSizeScale((float) Math.sqrt(x * x + y * y + z * z));
-        PoseStack stack = context.matrices();
+        PoseStack stack = context.poseStack();
 
         stack.pushPose();
         stack.translate(x, y, z);

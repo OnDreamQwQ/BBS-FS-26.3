@@ -86,4 +86,12 @@ public final class BBSKeys
     public static final int GLFW_KEY_X = 88;
     public static final int GLFW_KEY_Y = 89;
     public static final int GLFW_KEY_Z = 90;
+
+    /* 26.3: 光标形状常量（GLFW 标准值） */
+    public static final int GLFW_ARROW_CURSOR = 0x00036001;
+    public static final int GLFW_IBEAM_CURSOR = 0x00036002;
+    public static final int GLFW_CROSSHAIR_CURSOR = 0x00036003;
+    public static final int GLFW_HAND_CURSOR = 0x00036004;
+    public static final int GLFW_HRESIZE_CURSOR = 0x00036005;
+    public static final int GLFW_VRESIZE_CURSOR = 0x00036006;
 }

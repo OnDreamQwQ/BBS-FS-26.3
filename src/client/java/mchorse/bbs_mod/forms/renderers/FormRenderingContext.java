@@ -63,10 +63,10 @@ public class FormRenderingContext
             double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition);
             double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
 
-            float bodyYaw = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), transition);
+            float yBodyRot = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), transition);
 
             this.world.translate(x, y, z);
-            this.world.rotate(com.mojang.math.Axis.YP.rotationDegrees(-bodyYaw));
+            this.world.rotate(com.mojang.math.Axis.YP.rotationDegrees(-yBodyRot));
         }
 
         return this;
@@ -82,7 +82,7 @@ public class FormRenderingContext
 
     public FormRenderingContext camera(net.minecraft.client.Camera /* NECESSARY */ camera)
     {
-        this.camera.position.set(camera.position().x, camera.getCameraPos().y, camera.getCameraPos().z);
+        this.camera.position.set(camera.position().x, camera.position().y, camera.position().z);
         this.camera.rotation.set(MathUtils.toRad(-camera.getXRot()), MathUtils.toRad(camera.getYRot()), 0F);
         this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue());
         this.camera.view.identity().rotate(camera.getRotation());

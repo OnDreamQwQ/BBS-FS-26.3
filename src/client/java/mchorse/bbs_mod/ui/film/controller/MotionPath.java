@@ -134,7 +134,7 @@ public class MotionPath
         /* 1.21.11: the relocated Fabric LevelRenderContext no longer exposes the camera, so it comes
          * from the game renderer — the same one the context was built around. */
         Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        PoseStack stack = context.matrices();
+        PoseStack stack = context.poseStack();
 
         double cx = camera.position().x;
         double cy = camera.position().y;
