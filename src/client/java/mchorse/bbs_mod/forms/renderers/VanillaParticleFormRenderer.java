@@ -271,7 +271,6 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
      /* TODO(26.3): * following you. Rebuilding the placement from the entity keeps them with */
      /* TODO(26.3): * the player. A form nested on a bone lands on its parent's spot rather */
      /* TODO(26.3): * than the bone's, which is still far better than standing still. */
-     /* TODO(26.3): */ */
     /* TODO(26.3): private void updateFromEntity(IEntity entity) */
     /* TODO(26.3): { */
         Matrix4f matrix = new Matrix4f().rotateY(MathUtils.toRad(-entity.getBodyYaw()));

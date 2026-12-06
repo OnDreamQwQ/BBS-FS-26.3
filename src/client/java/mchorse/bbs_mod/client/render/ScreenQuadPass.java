@@ -213,15 +213,14 @@ public class ScreenQuadPass
         /* Identity model-view, neutral ColorModulator; the vertex colour carries any tint. */
         GpuBufferSlice dynamicTransforms = null;
 
-
-
-
+        if (projectionRing == null)
+        {
             projectionRing = new MappableRingBuffer(() -> "bbs:screen_quad_projection", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
         }
 
         projectionRing.rotate();
 
-        /* TODO(26.3): GpuBuffer projection = projectionRing.getBlocking(); */
+        GpuBuffer projection = null;
 
         try (GpuBuffer.MappedView view = encoder.mapBuffer(projection, false, true))
         {
@@ -272,9 +271,9 @@ public class ScreenQuadPass
                 /* TODO(26.3): pass.bindTexture(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler); */
             }
 
-            pass.setVertexBuffer(0, vertexBuffer);
-            pass.setIndexBuffer(indexBuffer, indexType);
-            pass.drawIndexed(0, 0, buffer.drawState().indexCount(), 1);
+            /* TODO(26.3): pass.setVertexBuffer(0, vertexBuffer); */
+            /* TODO(26.3): pass.setIndexBuffer(indexBuffer, indexType); */
+            /* TODO(26.3): pass.drawIndexed(0, 0, buffer.drawState().indexCount(), 1); */
         }
         finally
         {
@@ -283,4 +282,4 @@ public class ScreenQuadPass
 
         return true;
     }
-/* TODO(26.3) brace: } */
+}
