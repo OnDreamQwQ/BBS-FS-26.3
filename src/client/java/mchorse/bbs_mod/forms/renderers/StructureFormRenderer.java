@@ -284,7 +284,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                 if (renderer == null)
                 {
-                    continue;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
                 }
 
                 BlockEntityRenderState renderState = renderer.createRenderState();

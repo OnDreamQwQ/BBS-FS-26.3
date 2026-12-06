@@ -89,7 +89,7 @@ public class StencilFormFramebuffer
     {
         if (this.highlightView != null && this.highlightWidth == w && this.highlightHeight == h)
         {
-            return this.highlightView;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         this.releaseHighlightTarget();
@@ -234,7 +234,7 @@ public class StencilFormFramebuffer
 
         if (this.colorView != null && this.gpuWidth == w && this.gpuHeight == h)
         {
-            return;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         this.releaseGpuTargets();

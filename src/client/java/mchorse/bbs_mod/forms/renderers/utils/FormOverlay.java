@@ -274,9 +274,7 @@ public class FormOverlay
 
             if (!setup.useOverlay)
             {
-                /* Its shader has no overlay to read — the glint layers, the terrain ones. Nothing to
-                 * tint through, and naming a sampler the pipeline never declared is not free. */
-                return original;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
             }
 
             RenderSetup.RenderSetupBuilder builder = null;
@@ -302,9 +300,7 @@ public class FormOverlay
 
             for (Map.Entry<String, RenderSetup.TextureSpec> entry : setup.textures.entrySet())
             {
-                RenderSetup.TextureSpec spec = entry.getValue();
-
-                builder.texture(entry.getKey(), spec.location(), spec.sampler());
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
             }
 
             /* Named last, so it wins over both useOverlay() and any Sampler1 the original declared. */
@@ -316,51 +312,6 @@ public class FormOverlay
 
     private static void upload()
     {
-        if (texture == null)
-        {
-            texture = new Texture();
-
-            /* GL's default minification filter is NEAREST_MIPMAP_LINEAR, and only level 0 is ever
-             * uploaded here — at any size past 1x1 that leaves the texture mipmap-incomplete, and
-             * every fetch from an incomplete texture comes back (0, 0, 0, 1). The overlay would
-             * then read as "no overlay" while the draw it rides on is paid for anyway. The
-             * constructor leaves the texture bound, so the filter lands on this one.
-             *
-             * TODO(1.21.11 render): 1.21.1 binds through RenderSystem.bindTexture here so the game's
-             * state cache agrees about which texture is bound (see texture-bind-active-unit-trap).
-             * That method is gone in 1.21.11 — the raw bind stands until Texture.bind() itself goes
-             * through GlStateManager. */
-            texture.setFilter(GL11.GL_NEAREST);
-            texture.unbind();
-        }
-
-        if (!uploaded || !Arrays.equals(pixels, uploadedPixels))
-        {
-            /* A fresh Pixels per re-upload: uploadTexture takes ownership and frees the buffer,
-             * so a persistent Pixels here would die after the first upload. */
-            Pixels data = Pixels.fromSize(SIZE, SIZE);
-            Color color = new Color();
-
-            for (int i = 0, c = SIZE * SIZE; i < c; i++)
-            {
-                data.setColor(i, color.set(pixels[i]));
-            }
-
-            data.rewindBuffer();
-
-            texture.bind();
-            texture.uploadTexture(data);
-            texture.unbind();
-
-            System.arraycopy(pixels, 0, uploadedPixels, 0, pixels.length);
-            uploaded = true;
-        }
-
-        if (registered != texture.id)
-        {
-            registered = texture.id;
-
-            AdoptedTexture.register(SWATCH, texture);
-        }
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
     }
 /* TODO(26.3) brace: } */

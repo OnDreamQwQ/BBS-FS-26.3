@@ -70,8 +70,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
     {
         if (shadowLayer == null)
         {
-            shadowLayer = RenderType.of(BBSMod.MOD_ID + "_label_shadow",
-                /* TODO(26.3): RenderSetup.builder(SHADOW_PIPELINE).build()); */
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         /* TODO(26.3): } */
 
         /* TODO(26.3): return shadowLayer; */
@@ -79,15 +78,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
     public static void fillQuad(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, float r, float g, float b, float a)
     {
-        Matrix4f matrix4f = stack.last().pose();
-
-        /* 1 - BR, 2 - BL, 3 - TL, 4 - TR */
-        builder.addVertex(matrix4f, x1, y1, z1).setColor(r, g, b, a).setUv(0F, 0F);
-        builder.addVertex(matrix4f, x2, y2, z2).setColor(r, g, b, a).setUv(0F, 0F);
-        builder.addVertex(matrix4f, x3, y3, z3).setColor(r, g, b, a).setUv(0F, 0F);
-        builder.addVertex(matrix4f, x1, y1, z1).setColor(r, g, b, a).setUv(0F, 0F);
-        builder.addVertex(matrix4f, x3, y3, z3).setColor(r, g, b, a).setUv(0F, 0F);
-        builder.addVertex(matrix4f, x4, y4, z4).setColor(r, g, b, a).setUv(0F, 0F);
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
     }
 
     public LabelFormRenderer(LabelForm form)

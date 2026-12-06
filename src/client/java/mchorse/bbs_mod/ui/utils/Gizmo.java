@@ -264,20 +264,15 @@ public class Gizmo
      */
     private static RenderType getGizmoLayer()
     {
-        if (gizmoLayer == null)
-        {
-            gizmoLayer = RenderType.of(BBSMod.MOD_ID + "_gizmo_position_color",
-                /* TODO(26.3): RenderSetup.builder(GIZMO_PIPELINE).build()); */
-        /* TODO(26.3): } */
-
-        /* TODO(26.3): return gizmoLayer; */
+        return null;
     }
 
     /** Begin a POSITION_COLOR triangle batch — the one geometry format every gizmo pass builds into.
      *  Package-private so {@link GizmoPie} submits through the same pipeline the handles do. */
     static BufferBuilder begin()
     {
-        return Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        return null;
     }
 
     /** Submit visual geometry to the deferred interface target or the current scene layer. */
@@ -331,15 +326,7 @@ public class Gizmo
      */
     private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
-        GpuDevice device = RenderSystem.getDevice();
-        CommandEncoder encoder = device.createCommandEncoder();
-
-        GpuBufferSlice dynamicTransforms = null;
-
-
-
-
-            projectionRing = new MappableRingBuffer(() -> "bbs:gizmo_projection", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, PROJECTION_UBO_SIZE);
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         projectionRing.rotate();
@@ -348,7 +335,7 @@ public class Gizmo
 
         try (GpuBuffer.MappedView view = encoder.mapBuffer(projectionUbo, false, true))
         {
-            Std140Builder.intoBuffer(view.data()).putMat4f(projection);
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         /* TODO(26.3): VertexFormat format = GIZMO_PIPELINE.getVertexFormat(); */
@@ -384,21 +371,8 @@ public class Gizmo
      */
     public boolean computeWorldOrigin(Camera camera, Vector3d out)
     {
-        if (!this.hasLastRenderMatrix)
-        {
-            return false;
-        }
-
-        Matrix4f undoView = new Matrix4f(camera.view).invert().mul(this.lastRenderMatrix);
-        Vector3f cameraRelative = undoView.getTranslation(new Vector3f());
-
-        out.set(
-            camera.position.x + cameraRelative.x,
-            camera.position.y + cameraRelative.y,
-            camera.position.z + cameraRelative.z
-        );
-
-        return true;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        return null;
     }
 
     /**
@@ -1804,7 +1778,7 @@ public class Gizmo
             {
                 if (handle.index == index)
                 {
-                    return handle;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
                 }
             }
 

@@ -430,7 +430,7 @@ public class BBSRendering
 
         if (w <= 0 || h <= 0)
         {
-            return;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(

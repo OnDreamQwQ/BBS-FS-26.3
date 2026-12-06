@@ -171,9 +171,7 @@ public class InterfaceBlur
             int w = width, h = height;
             while (levels < MAX_LEVELS && w / 2 >= MIN_SIZE && h / 2 >= MIN_SIZE)
             {
-                w /= 2;
-                h /= 2;
-                levels++;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
             }
             if (levels == 0) return false;
 

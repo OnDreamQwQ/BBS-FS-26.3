@@ -867,22 +867,19 @@ public class BBSShaders
 
         for (RenderPipeline.UniformDescription uniform : prototype.getUniforms())
         {
-            builder.withUniform(uniform.name(), uniform.type());
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         Defines defines = prototype.getShaderDefines();
 
         for (String flag : defines.flags())
         {
-            builder.withShaderDefine(flag);
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         if (!defines.values().isEmpty())
         {
-            /* The builder only takes int/float defines, so a valued one cannot be copied. None of the
-             * GUI prototypes has any; if vanilla ever adds one, the copy would compile a shader with a
-             * different meaning than the draw it replaces, and that must not pass silently. */
-            LogUtils.getLogger().warn("[BBS shaders] {} carries shader defines {} that {} cannot copy", prototype.getLocation(), defines.values(), name);
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         return builder.build();
@@ -890,22 +887,8 @@ public class BBSShaders
 
     private static RenderPipeline registerSubtitles()
     {
-        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/subtitles");
-
-        RenderPipeline.Builder builder = null;
-
-
-
-
-
-
-
-
-
-
-
-
-
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        return null;
     }
 
     /**

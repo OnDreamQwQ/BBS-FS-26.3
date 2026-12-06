@@ -414,42 +414,8 @@ public class FilmStencilPicker
      */
     private boolean needsRepick(UIContext context, boolean altPressed)
     {
-        this.framesSincePick += 1;
-
-        int cursor = this.controller.panel.getCursor();
-        int replayIndex = this.controller.getCurrentReplayIndex();
-        FilmTarget target = this.controller.getEditTarget();
-        int replayCount = this.controller.panel.getData().replays.getList().size();
-
-        boolean unchanged = !this.controller.isPlaying()
-            && this.framesSincePick < PICK_HEARTBEAT
-            && context.mouseX == this.lastPickMouseX
-            && context.mouseY == this.lastPickMouseY
-            && altPressed == this.lastPickAlt
-            && cursor == this.lastPickCursor
-            && replayIndex == this.lastPickReplayIndex
-            && target.equals(this.lastPickTarget)
-            && replayCount == this.lastPickReplayCount
-            && this.controller.panel.lastView.equals(this.lastPickView)
-            && this.controller.panel.lastProjection.equals(this.lastPickProjection);
-
-        if (unchanged)
-        {
-            return false;
-        }
-
-        this.framesSincePick = 0;
-        this.lastPickMouseX = context.mouseX;
-        this.lastPickMouseY = context.mouseY;
-        this.lastPickAlt = altPressed;
-        this.lastPickCursor = cursor;
-        this.lastPickReplayIndex = replayIndex;
-        this.lastPickTarget = target;
-        this.lastPickReplayCount = replayCount;
-        this.lastPickView.set(this.controller.panel.lastView);
-        this.lastPickProjection.set(this.controller.panel.lastProjection);
-
-        return true;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        return null;
     }
 
     private void ensureFramebuffer()

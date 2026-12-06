@@ -41,14 +41,7 @@ public class GuiRendererMixin
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
     private static List<SpecialGuiElementRenderer<?>> bbs$addBbsRenderers(List<SpecialGuiElementRenderer<?>> original)
     {
-        VertexConsumerProvider.Immediate immediate =
-            /* TODO(26.3): Minecraft.getInstance().getBufferBuilders().getEntityVertexConsumers(); */
-
-        List<SpecialGuiElementRenderer<?>> list = null;
-
-        list.add(new BbsFormGuiElementRenderer(immediate));
-
-        return list;
+        return original;
     }
 
     /**

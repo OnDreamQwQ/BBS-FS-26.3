@@ -43,11 +43,7 @@ public class VanillaParticlePreview
 
         if (texture instanceof TextureAtlas atlas)
         {
-            /* Resolve current UVs rather than keeping sprites across atlas reloads. */
-            TextureAtlasSprite sprite = atlas.getSprite(preview.sprite());
-
-            context.batcher.texturedBox(((net.minecraft.client.renderer.texture.GlTexture) atlas.getGlTexture()).getGlId(), preview.color(), x, y, size, size,
-                /* TODO(26.3): sprite.getMinU(), sprite.getMinV(), sprite.getMaxU(), sprite.getMaxV(), 1, 1); */
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         /* TODO(26.3): } */
         /* TODO(26.3): else */
         /* TODO(26.3): { */

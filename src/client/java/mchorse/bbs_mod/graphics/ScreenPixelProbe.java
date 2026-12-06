@@ -80,7 +80,7 @@ public class ScreenPixelProbe
 
         if (fbo < 0)
         {
-            fbo = GL30.glGenFramebuffers();
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
         int previous = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);

@@ -91,8 +91,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     {
         if (axesLayer == null)
         {
-            axesLayer = RenderType.of(BBSMod.MOD_ID + "_trail_axes",
-                /* TODO(26.3): RenderSetup.builder(AXES_PIPELINE).build()); */
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         /* TODO(26.3): } */
 
         /* TODO(26.3): return axesLayer; */
@@ -101,14 +100,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
     private static void flush(BufferBuilder builder, RenderType layer)
     {
-        MeshData built = builder.buildOrThrow();
-
-        if (built != null)
-        {
-            /* TODO(1.21.11 render): verify at runtime. RenderType.draw uploads + draws with the
-             * layer pipeline; previously this was BufferRenderer.drawWithGlobalProgram. */
-            /* TODO(26.3): layer.draw(built); */
-        }
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
     }
 
     public TrailFormRenderer(TrailForm form)
