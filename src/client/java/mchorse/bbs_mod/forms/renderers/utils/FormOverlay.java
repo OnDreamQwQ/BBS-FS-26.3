@@ -268,46 +268,7 @@ public class FormOverlay
 
     public static RenderLayer withOverlay(RenderLayer layer)
     {
-        return TWINS.computeIfAbsent(layer, (original) ->
-        {
-            /* TODO(26.3): RenderSetup setup = original.renderSetup; */
-
-            if (!setup.useOverlay)
-            {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-            }
-
-            RenderSetup.RenderSetupBuilder builder = null;
-
-
-
-
-
-
-
-                builder.useLightmap();
-            }
-
-            if (setup.hasCrumbling)
-            {
-                /* TODO(26.3): builder.crumbling(); */
-            }
-
-            if (setup.translucent)
-            {
-                /* TODO(26.3): builder.withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT)); */
-            }
-
-            for (Map.Entry<String, RenderSetup.TextureSpec> entry : setup.textures.entrySet())
-            {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-            }
-
-            /* Named last, so it wins over both useOverlay() and any Sampler1 the original declared. */
-            builder.withTexture("Sampler1", SWATCH);
-
-            return RenderLayer.of(original + "_bbs_overlay", builder.createRenderSetup());
-        });
+        return layer;
     }
 
     private static void upload()

@@ -433,14 +433,14 @@ public class BBSRendering
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
-        RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
-            /* TODO(26.3): framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h); */
-    /* TODO(26.3): } */
+        /* TODO(26.3): RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture( */
+            /* TODO(26.3): /* TODO(26.3): framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h); */ */
+    }
 
     /* TODO(26.3): /* Rendering */ */
 
-    /* TODO(26.3): public static void onWorldRenderBegin() */
-    /* TODO(26.3): { */
+    public static void onWorldRenderBegin()
+    {
 
         /* NOTE(ortho lifetime): the ortho flag must NOT be reset here. On 1.21.1 the orbit camera armed
          * it from Camera#update, which ran INSIDE renderWorld — after this HEAD hook — so a HEAD reset
