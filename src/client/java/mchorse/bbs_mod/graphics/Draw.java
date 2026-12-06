@@ -57,53 +57,20 @@ public class Draw
 
     /* POSITION_COLOR / TRIANGLES, depth-tested (faithful to the old position-color program used for
      * boxes/arcs/spheres inside the world). */
-    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/draw_position_color"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BLEND)
-            .withDepthTestFunction(CompareOp.LEQUAL_DEPTH_TEST)
-            .withCull(false)
-            .build()
-    );
+    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.DEBUG_FILLED_BOX;
 
-    private static final RenderPipeline POSITION_COLOR_OUTLINE = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/draw_outline"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BLEND)
-            .withDepthTestFunction(CompareOp.LEQUAL_DEPTH_TEST)
-            .withDepthWrite(false)
-            .withCull(false)
-            .build()
-    );
+    private static final RenderPipeline POSITION_COLOR_OUTLINE = RenderPipelines.DEBUG_FILLED_BOX;
 
     /* POSITION_COLOR / TRIANGLES, no depth test (coolerAxes did RenderSystem.disableDepthTest()). */
-    private static final RenderPipeline POSITION_COLOR_TRIS_NO_DEPTH = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/draw_position_color_no_depth"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BLEND)
-            .withDepthTestFunction(CompareOp.NO_DEPTH_TEST)
-            .withCull(false)
-            .build()
-    );
+    private static final RenderPipeline POSITION_COLOR_TRIS_NO_DEPTH = RenderPipelines.DEBUG_FILLED_BOX;
 
     /* POSITION_COLOR / DEBUG_LINES, depth-tested. Replaces the old DEBUG_LINES + GameRenderer::getPositionColorProgram
      * path (e.g. the 3D model-preview ground grid); GL_LINES width 1, no cull, drawn under LEQUAL depth as the
      * original did via RenderSystem.depthFunc(GL_LEQUAL). */
-    private static final RenderPipeline POSITION_COLOR_LINES = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/draw_position_color_lines"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.DEBUG_LINES)
-            .withBlend(BLEND)
-            .withDepthTestFunction(CompareOp.LEQUAL_DEPTH_TEST)
-            .withCull(false)
-            .build()
-    );
+    private static final RenderPipeline POSITION_COLOR_LINES = RenderPipelines.WIREFRAME;
 
     private static final RenderType OUTLINE_LAYER = RenderType.of(BBSMod.MOD_ID + "_draw_outline",
-        RenderSetup.builder(POSITION_COLOR_OUTLINE).build());
+        RenderSetup.builder(POSITION_COLOR_OUTLINE).createRenderSetup());
 
     private static RenderType positionColorLayer;
     private static RenderType positionColorNoDepthLayer;
@@ -114,7 +81,7 @@ public class Draw
         if (positionColorLayer == null)
         {
             positionColorLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color",
-                RenderSetup.builder(POSITION_COLOR_TRIS).build());
+                RenderSetup.builder(POSITION_COLOR_TRIS).createRenderSetup());
         }
 
         return positionColorLayer;
@@ -125,7 +92,7 @@ public class Draw
         if (positionColorNoDepthLayer == null)
         {
             positionColorNoDepthLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color_no_depth",
-                RenderSetup.builder(POSITION_COLOR_TRIS_NO_DEPTH).build());
+                RenderSetup.builder(POSITION_COLOR_TRIS_NO_DEPTH).createRenderSetup());
         }
 
         return positionColorNoDepthLayer;
@@ -136,7 +103,7 @@ public class Draw
         if (positionColorLinesLayer == null)
         {
             positionColorLinesLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color_lines",
-                RenderSetup.builder(POSITION_COLOR_LINES).build());
+                RenderSetup.builder(POSITION_COLOR_LINES).createRenderSetup());
         }
 
         return positionColorLinesLayer;
