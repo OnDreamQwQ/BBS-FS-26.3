@@ -548,7 +548,7 @@ public class Scroll
 
             /* The higher the FPS, the smaller the lerp factor is,
              * the lower the FPS, the bigger the factor is */
-            this.scroll = Lerps.lerp(this.scroll, this.targetScroll, Math.min(1F, delta / (2.5F * smoothing)));
+            /* TODO(26.3): this.scroll = Lerps.lerp(this.scroll, this.targetScroll, Math.min(1F, delta / (2.5F * smoothing))); */
         }
         else
         {

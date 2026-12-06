@@ -175,10 +175,9 @@ public class InterfaceBlur
             }
             if (levels == 0) return false;
 
-            processor = PostEffectProcessor.parseEffect(pipeline(radius), mc.getTextureManager(),
-                /* TODO(26.3): Set.of(PostEffectProcessor.MAIN), Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "interface_blur"), projection); */
+            processor = null;
 
-            /* TODO(26.3): builtRadius = radius; */
+            builtRadius = radius;
 
             return true;
         }
@@ -288,7 +287,6 @@ public class InterfaceBlur
             /* TODO(26.3): projection.close(); */
         }
 
-        processor = null;
         projection = null;
         builtRadius = Float.NaN;
     }

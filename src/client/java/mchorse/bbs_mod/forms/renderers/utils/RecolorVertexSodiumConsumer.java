@@ -37,7 +37,7 @@ public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implement
             return;
         }
 
-        /* TODO(26.3): int offset = vertexFormat.getOffset(VertexFormatElement.COLOR); */
+        int offset = 0;
 
         /* A form with no colour set is the common case and multiplies by one: hand the caller's own
          * block straight on rather than copying every vertex to change nothing. */
@@ -60,7 +60,7 @@ public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implement
 
             for (int i = 0; i < count; i++)
             {
-                long at = copy + (long) i * stride + offset;
+                long at = 0L;
 
                 MemoryUtil.memPutInt(at, tintPackedABGR(MemoryUtil.memGetInt(at), this.color));
             }

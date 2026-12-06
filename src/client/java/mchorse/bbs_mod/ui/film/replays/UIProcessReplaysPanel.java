@@ -407,7 +407,7 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
             }
 
             /* TODO(26.3): double top = world.getTopYInclusive() + 5; */
-            Vec3 pos = new Vec3(x, top, z);
+            /* TODO(26.3): Vec3 pos = new Vec3(x, top, z); */
             /* TODO(26.3): BlockHitResult result = RayTracing.rayTrace(world, pos, new Vec3(0D, -1D, 0D), top - world.getBottomY() + 5D); */
 
             double y = Double.NaN;

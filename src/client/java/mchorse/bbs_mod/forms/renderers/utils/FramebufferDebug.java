@@ -164,7 +164,7 @@ public class FramebufferDebug
 
         if (target != null)
         {
-            readTexture(tag, target.texture(), target.baseMipLevel());
+            /* TODO(26.3): readTexture(tag, target.texture(), target.baseMipLevel()); */
         }
     }
 

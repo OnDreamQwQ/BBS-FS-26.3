@@ -327,10 +327,11 @@ public class Gizmo
     private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
+    }
     public boolean computeWorldOrigin(Camera camera, Vector3d out)
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return null;
+        return false;
     }
 
     /**

@@ -209,7 +209,7 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         /* Resolve the item into baked per-layer geometry (replaces 1.21.1's implicit model resolution inside
          * the old renderItem). Without a holder this is what updateForNonLivingEntity passes for a
          * free-standing item: no HeldItemContext and seed 0. */
-        modelManager.clearAndUpdate(renderState, stack, displayContext, world, holder, holder == null ? 0 : holder.getId() + displayContext.ordinal());
+        /* TODO(26.3): modelManager.clearAndUpdate(renderState, stack, displayContext, world, holder, holder == null ? 0 : holder.getId() + displayContext.ordinal()); */
 
         OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
 

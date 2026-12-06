@@ -92,9 +92,9 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         if (axesLayer == null)
         {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        /* TODO(26.3): } */
+        }
 
-        /* TODO(26.3): return axesLayer; */
+        return axesLayer;
     }
 
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
@@ -270,7 +270,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         m.set(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).invert();
         m.mul(new Matrix4f(camInverse).invert());
 
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format);
+        /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format); */
 
         for (it = trails.iterator(); it.hasNext(); last = trail)
         {
@@ -333,22 +333,22 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
                 }
 
                 /* Front (two triangles of the 1-2-3-4 quad) */
-                this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz);
-                this.fill(format, builder, m, x2, y2, z2, u1, 1F, nx, ny, nz);
-                this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz);
+                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, nx, ny, nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz); */
 
-                this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz);
-                this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz);
-                this.fill(format, builder, m, x4, y4, z4, u2, 0F, nx, ny, nz);
+                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, nx, ny, nz); */
 
                 /* Back (reversed winding, reversed normal; culling keeps the side facing the viewer) */
-                this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz);
-                this.fill(format, builder, m, x3, y3, z3, u2, 1F, -nx, -ny, -nz);
-                this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz);
+                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, -nx, -ny, -nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz); */
 
-                this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz);
-                this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz);
-                this.fill(format, builder, m, x1, y1, z1, u1, 0F, -nx, -ny, -nz);
+                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz); */
+                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, -nx, -ny, -nz); */
             }
             else
             {

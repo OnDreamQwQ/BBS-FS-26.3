@@ -97,7 +97,7 @@ public class MobStandIn
         /* TODO(26.3): EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsId(identifier) ? BuiltInRegistries.ENTITY_TYPE.get(identifier) : null; */
 
         /* 1.21.2: EntityType.create(Level) -> create(Level, EntitySpawnReason). */
-        this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND);
+        /* TODO(26.3): this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND); */
 
         if (this.entity == null && player)
         {

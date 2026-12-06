@@ -32,6 +32,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
  * A pocket of vanilla particles that lives inside a UI viewport.

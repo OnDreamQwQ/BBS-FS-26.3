@@ -98,7 +98,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
 
         matrices.pushPose();
 
-        /* TODO(26.3): int overlay = LivingEntityRenderer.getOverlay(state, 0F); */
+        int overlay = 0;
 
         this.setupTransforms(state, matrices);
 

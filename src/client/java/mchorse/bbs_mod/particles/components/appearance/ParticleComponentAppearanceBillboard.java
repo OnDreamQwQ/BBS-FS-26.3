@@ -656,7 +656,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
             BlockPos blockPos = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
             /* TODO(26.3): int lightLevel = LevelRenderer.getLightmapCoordinates(emitter.world, blockPos); */
 
-            this.light = lightLevel;
+            /* TODO(26.3): this.light = lightLevel; */
         }
     }
 

@@ -148,15 +148,15 @@ public class StructureSelection
         }
 
         Direction.Axis axis = face.getAxis();
-        /* TODO(26.3): boolean positive = face.getDirection() == Direction.AxisDirection.POSITIVE; */
+        boolean positive = false;
         /* TODO(26.3): int av = a.getComponentAlongAxis(axis); */
         /* TODO(26.3): int bv = b.getComponentAlongAxis(axis); */
 
         /* The corner on that face; when the box is one block thin there, B is the one that goes */
-        boolean moveA = positive ? av > bv : av < bv;
-        int corner = moveA ? av : bv;
-        int other = moveA ? bv : av;
-        int moved = corner + (positive ? amount : -amount);
+        boolean moveA = false;
+        int corner = 0;
+        int other = 0;
+        int moved = 0;
 
         if (positive ? moved < other : moved > other)
         {

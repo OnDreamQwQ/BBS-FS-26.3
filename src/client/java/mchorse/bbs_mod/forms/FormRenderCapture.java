@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 
 /**
  * Deferred rendering bridge for BBS forms inside the 1.21.5+ item-model system.
@@ -174,11 +175,11 @@ public class FormRenderCapture
          * whole capture rasterises to nothing. Restore native order explicitly on every view. */
         /* TODO(26.3): ByteBuffer source = buffer.getBuffer().duplicate().order(ByteOrder.nativeOrder()); */
 
-        source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize()));
+        /* TODO(26.3): source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize())); */
 
-        ByteBuffer copy = ByteBuffer.allocate(source.remaining()).order(ByteOrder.nativeOrder());
+        /* TODO(26.3): ByteBuffer copy = ByteBuffer.allocate(source.remaining()).order(ByteOrder.nativeOrder()); */
 
-        copy.put(source);
+        /* TODO(26.3): copy.put(source); */
         copy.flip();
 
         return new Captured(params, copy);
@@ -325,7 +326,7 @@ public class FormRenderCapture
 
         for (VertexFormatElement element : format.getElements())
         {
-            /* TODO(26.3): int offset = base + format.getOffset(element); */
+            int offset = 0;
 
             switch (element.usage())
             {
@@ -335,7 +336,7 @@ public class FormRenderCapture
                 {
                     if (element.index() == 0)
                     {
-                        consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4));
+                        /* TODO(26.3): consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4)); */
                     }
                     else if (element.index() == 1)
                     {

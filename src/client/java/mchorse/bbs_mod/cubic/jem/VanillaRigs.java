@@ -132,13 +132,13 @@ public class VanillaRigs
             String child = entry.getKey();
             ModelPart childPart = entry.getValue();
             /* TODO(26.3): Vector3f absolute = new Vector3f(origin).add(childPart.originX, childPart.originY, childPart.originZ); */
-            Vector3f pivot = new Vector3f(-absolute.x, Y_OFFSET - absolute.y, absolute.z);
+            /* TODO(26.3): Vector3f pivot = new Vector3f(-absolute.x, Y_OFFSET - absolute.y, absolute.z); */
             /* TODO(26.3): Vector3f offset = new Vector3f(-childPart.originX, -childPart.originY, childPart.originZ); */
 
             pivots.putIfAbsent(names.optifine(child), pivot);
             pivots.putIfAbsent(child, pivot);
-            offsets.putIfAbsent(names.optifine(child), offset);
-            offsets.putIfAbsent(child, offset);
+            /* TODO(26.3): offsets.putIfAbsent(names.optifine(child), offset); */
+            /* TODO(26.3): offsets.putIfAbsent(child, offset); */
 
             if (name != null)
             {
@@ -146,7 +146,7 @@ public class VanillaRigs
                 parents.putIfAbsent(child, name);
             }
 
-            collect(childPart, child, parents, pivots, offsets, names, absolute);
+            /* TODO(26.3): collect(childPart, child, parents, pivots, offsets, names, absolute); */
         }
     }
 }

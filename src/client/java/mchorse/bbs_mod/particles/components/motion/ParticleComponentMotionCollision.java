@@ -113,7 +113,7 @@ public class ParticleComponentMotionCollision extends ParticleComponentBase impl
                     particle.prevPosition.set(prev);
                 }
 
-                now.set(prev).add(vec.x, vec.y, vec.z);
+                /* TODO(26.3): now.set(prev).add(vec.x, vec.y, vec.z); */
 
                 if (vec.y != y)
                 {

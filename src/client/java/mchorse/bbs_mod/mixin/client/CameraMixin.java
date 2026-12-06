@@ -32,7 +32,7 @@ public abstract class CameraMixin
             /* TODO(26.3): float pitch = controller.getXRot(); */
 
             this.setPos(position.x, position.y, position.z);
-            this.setRotation(yaw, pitch);
+            /* TODO(26.3): this.setRotation(yaw, pitch); */
         }
     }
 }

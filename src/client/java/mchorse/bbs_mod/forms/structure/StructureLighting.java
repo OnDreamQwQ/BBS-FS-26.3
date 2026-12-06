@@ -87,7 +87,7 @@ public class StructureLighting
 
         for (Map.Entry<BlockPos, BlockState> entry : data.getBlocks().entrySet())
         {
-            /* TODO(26.3): int luminance = entry.getValue().getLuminance(); */
+            int luminance = 0;
 
             if (luminance <= 0)
             {
@@ -96,8 +96,8 @@ public class StructureLighting
 
             long packed = entry.getKey().asLong();
 
-            levels.put(packed, (byte) luminance);
-            queue(pending, luminance).add(packed);
+            /* TODO(26.3): levels.put(packed, (byte) luminance); */
+            /* TODO(26.3): queue(pending, luminance).add(packed); */
         }
 
         /* Structures with nothing that glows are the common case — they cost a scan and no more */
@@ -161,8 +161,6 @@ public class StructureLighting
                      * light even though the slab itself is see-through) */
                     /* 1.21.11: both calls lost their view/position arguments — a block state knows
                      * its own opacity and its own shapes now. */
-                    int opacity = ChunkLightProvider.getRealisticOpacity(
-                        /* TODO(26.3): sourceState, targetState, direction, targetState.getOpacity()); */
                     int next = 0;
 
                     if (next > levels.get(targetPacked))

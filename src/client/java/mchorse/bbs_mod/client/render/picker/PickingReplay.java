@@ -30,6 +30,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.List;
 import java.util.Map;
+import mchorse.bbs_mod.graphics.texture.Texture;
 
 /**
  * Picking for the vanilla-rendered forms (item, block, mob).
@@ -145,7 +146,7 @@ public class PickingReplay
 
         float x = 0F, y = 0F, z = 0F;
         float u = 0F, v = 0F;
-        /* TODO(26.3): int overlay = OverlayTexture.DEFAULT_UV; */
+        int overlay = 0;
         int light = 0;
 
         for (VertexFormatElement element : format.getElements())
@@ -156,23 +157,23 @@ public class PickingReplay
             {
                 case POSITION ->
                 {
-                    x = data.getFloat(offset);
-                    y = data.getFloat(offset + 4);
-                    z = data.getFloat(offset + 8);
+                    /* TODO(26.3): x = data.getFloat(offset); */
+                    /* TODO(26.3): y = data.getFloat(offset + 4); */
+                    /* TODO(26.3): z = data.getFloat(offset + 8); */
                 }
                 case UV ->
                 {
                     if (element.index() == 0)
                     {
-                        u = data.getFloat(offset);
-                        v = data.getFloat(offset + 4);
+                        /* TODO(26.3): u = data.getFloat(offset); */
+                        /* TODO(26.3): v = data.getFloat(offset + 4); */
                     }
                     else if (element.index() == 2)
                     {
                         /* The light channel, where a mob form's parts wrote their bone ids (see
                          * MobRenderContext.partLight) — dropping it would flatten every bone back
                          * onto the form's own id. */
-                        light = Short.toUnsignedInt(data.getShort(offset)) | Short.toUnsignedInt(data.getShort(offset + 2)) << 16;
+                        /* TODO(26.3): light = Short.toUnsignedInt(data.getShort(offset)) | Short.toUnsignedInt(data.getShort(offset + 2)) << 16; */
                     }
                 }
                 default ->

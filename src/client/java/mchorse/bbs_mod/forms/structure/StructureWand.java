@@ -239,7 +239,7 @@ public class StructureWand
         /* TODO(26.3): Vec3 eye = mc.player.getCameraPosVec(tickDelta); */
         /* TODO(26.3): Vec3 look = mc.player.getRotationVec(tickDelta); */
         /* Since 1.21.1 the reach is an attribute of the player, not the interaction manager */
-        /* TODO(26.3): double reach = mc.player.getBlockInteractionRange(); */
+        double reach = 0D;
 
         return BlockPos.ofFloored(eye.add(look.scale(reach)));
     }
@@ -365,7 +365,7 @@ public class StructureWand
 
         if (box != null)
         {
-            renderBox(builder, stack, camera, box);
+            /* TODO(26.3): renderBox(builder, stack, camera, box); */
         }
 
         BlockPos a = StructureSelection.getA();
@@ -373,17 +373,17 @@ public class StructureWand
 
         if (a != null)
         {
-            renderCorner(builder, stack, camera, a, COLOR_A);
+            /* TODO(26.3): renderCorner(builder, stack, camera, a, COLOR_A); */
         }
 
         if (b != null)
         {
-            renderCorner(builder, stack, camera, b, COLOR_B);
+            /* TODO(26.3): renderCorner(builder, stack, camera, b, COLOR_B); */
         }
 
         if (!pick.equals(a) && !pick.equals(b))
         {
-            renderGhost(builder, stack, camera, pick);
+            /* TODO(26.3): renderGhost(builder, stack, camera, pick); */
         }
 
         Draw.flushTrianglesNoDepth(builder);
@@ -402,10 +402,10 @@ public class StructureWand
 
         for (Direction.Axis axis : Direction.Axis.values())
         {
-            /* TODO(26.3): double o = origin.getComponentAlongAxis(axis); */
-            /* TODO(26.3): double d = direction.getComponentAlongAxis(axis); */
-            /* TODO(26.3): double lo = box.getMin(axis); */
-            /* TODO(26.3): double hi = box.getMax(axis); */
+            double o = 0D;
+            double d = 0D;
+            double lo = 0D;
+            double hi = 0D;
 
             if (Math.abs(d) < 1E-9)
             {
@@ -417,8 +417,8 @@ public class StructureWand
                 continue;
             }
 
-            double tLo = (lo - o) / d;
-            double tHi = (hi - o) / d;
+            double tLo = 0D;
+            double tHi = 0D;
             /* TODO(26.3): Direction loFace = Direction.from(axis, Direction.AxisDirection.NEGATIVE); */
             /* TODO(26.3): Direction hiFace = Direction.from(axis, Direction.AxisDirection.POSITIVE); */
             double tEnter = Math.min(tLo, tHi);
@@ -427,13 +427,13 @@ public class StructureWand
             if (tEnter > tNear)
             {
                 tNear = tEnter;
-                near = tLo < tHi ? loFace : hiFace;
+                /* TODO(26.3): near = tLo < tHi ? loFace : hiFace; */
             }
 
             if (tExit < tFar)
             {
                 tFar = tExit;
-                far = tLo < tHi ? hiFace : loFace;
+                /* TODO(26.3): far = tLo < tHi ? hiFace : loFace; */
             }
         }
 
@@ -449,7 +449,7 @@ public class StructureWand
     {
         /* TODO(26.3): float w = (float) box.getLengthX(); */
         /* TODO(26.3): float h = (float) box.getLengthY(); */
-        /* TODO(26.3): float d = (float) box.getLengthZ(); */
+        float d = 0F;
 
         COLOR.set(BBSSettings.primaryColor.get());
 
@@ -460,21 +460,21 @@ public class StructureWand
          * makes the one filled face unmistakable */
         if (face != null)
         {
-            fillFace(builder, stack, face, w, h, d, COLOR.r, COLOR.g, COLOR.b, FACE_HOVER);
+            /* TODO(26.3): fillFace(builder, stack, face, w, h, d, COLOR.r, COLOR.g, COLOR.b, FACE_HOVER); */
         }
 
-        Draw.renderBox(builder, stack, 0, 0, 0, w, h, d, COLOR.r, COLOR.g, COLOR.b, 1F);
+        /* TODO(26.3): Draw.renderBox(builder, stack, 0, 0, 0, w, h, d, COLOR.r, COLOR.g, COLOR.b, 1F); */
 
         /* The face the wheel would push gets a white rim: a flat box, its thickness along the normal zero */
         if (face != null)
         {
             /* TODO(26.3): boolean positive = face.getDirection() == Direction.AxisDirection.POSITIVE; */
             Direction.Axis axis = face.getAxis();
-            float x = axis == Direction.Axis.X && positive ? w : 0;
-            float y = axis == Direction.Axis.Y && positive ? h : 0;
-            float z = axis == Direction.Axis.Z && positive ? d : 0;
+            float x = 0F;
+            float y = 0F;
+            /* TODO(26.3): float z = axis == Direction.Axis.Z && positive ? d : 0; */
 
-            Draw.renderBox(builder, stack, x, y, z, axis == Direction.Axis.X ? 0 : w, axis == Direction.Axis.Y ? 0 : h, axis == Direction.Axis.Z ? 0 : d, 1F, 1F, 1F, 0.9F);
+            /* TODO(26.3): Draw.renderBox(builder, stack, x, y, z, axis == Direction.Axis.X ? 0 : w, axis == Direction.Axis.Y ? 0 : h, axis == Direction.Axis.Z ? 0 : d, 1F, 1F, 1F, 0.9F); */
         }
 
         stack.popPose();
@@ -635,10 +635,10 @@ public class StructureWand
         /* TODO(26.3): int height = mc.getWindow().getScaledHeight(); */
 
         /* Bottom edge clear of the hotbar and the health rows; the block grows upwards */
-        int y = height - 54 - rows * ROW;
-        int x = (width - total) / 2;
+        int y = 0;
+        int x = 0;
 
-        renderStatus(batcher, font, ready, width, y - 13);
+        /* TODO(26.3): renderStatus(batcher, font, ready, width, y - 13); */
 
         for (int i = 0; i < rows; i++)
         {

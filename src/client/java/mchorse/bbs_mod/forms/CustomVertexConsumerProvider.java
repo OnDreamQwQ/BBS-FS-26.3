@@ -81,7 +81,7 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
 
         if (this.substitute != null)
         {
-            VertexConsumer apply = this.substitute.apply(buffer);
+            /* TODO(26.3): VertexConsumer apply = this.substitute.apply(buffer); */
 
             if (apply != null)
             {

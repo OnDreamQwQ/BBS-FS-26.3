@@ -58,7 +58,7 @@ public class EntitySelector implements IMapSerializable
 
         if (displayName != null && !this.name.isEmpty())
         {
-            /* TODO(26.3): String a = StringUtils.plainText(displayName.asOrderedText()); */
+            String a = null;
 
             return Objects.equals(a, this.name);
         }

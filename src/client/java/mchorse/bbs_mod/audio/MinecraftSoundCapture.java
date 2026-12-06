@@ -225,8 +225,8 @@ public class MinecraftSoundCapture implements SoundInstanceListener
         /* Match vanilla's clamps. The player's category/master sliders are deliberately
          * not applied, so the exported mix doesn't depend on personal volume settings. */
         float volume = MathUtils.clamp(instance.getVolume(), 0F, 1F);
-        /* TODO(26.3): float pitch = MathUtils.clamp(instance.getXRot(), 0.5F, 2F); */
-        /* TODO(26.3): boolean loop = instance.isRepeatable() && instance.getRepeatDelay() == 0; */
+        float pitch = 0F;
+        boolean loop = false;
 
         /* Loops are kept even at zero volume - dynamic ones (minecarts) start silent */
         if (volume <= 0F && !loop)

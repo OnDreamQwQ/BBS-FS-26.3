@@ -611,7 +611,7 @@ public class ModelInstance implements IModelInstance
                  * they collapse into one colour per bone. A palette in the swatch carries them all
                  * through a single draw: each bone's colour claims a texel and its vertices address
                  * it. */
-                ModelForm modelForm = tintable ? (ModelForm) this.form : null;
+                /* TODO(26.3): ModelForm modelForm = tintable ? (ModelForm) this.form : null; */
                 String tintMaterial = material == null ? "" : material;
 
                 FormOverlay.beginPalette();
@@ -625,14 +625,14 @@ public class ModelInstance implements IModelInstance
                  * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
                  * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
                 /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL); */
-                CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
+                /* TODO(26.3): CubicRenderer.processRenderModel(renderProcessor, builder, stack, model); */
 
                 /* The subdivided welded quads are held back in the renderer's patch buffer during
                  * the walk (so a seam gets both of its sides before it is drawn) and only leave it
                  * here — without this the bent bands are simply not emitted. */
-                renderProcessor.finish(builder);
+                /* TODO(26.3): renderProcessor.finish(builder); */
 
-                MeshData built = builder.buildOrThrow();
+                /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
 
                 /* Claimed while the geometry was written, so the upload comes after it. */
                 boolean tinted = FormOverlay.hasPalette();
@@ -715,7 +715,7 @@ public class ModelInstance implements IModelInstance
 
                     /* Per mesh, because a BOBJ mesh IS its material — same level the cubic path
                      * tints at, and the form's own overlay is folded in by combine(). */
-                    Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null;
+                    /* TODO(26.3): Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null; */
 
                     if (tint != null)
                     {

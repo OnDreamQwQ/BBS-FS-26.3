@@ -273,7 +273,7 @@ public class ScreenQuadPass
 
             /* TODO(26.3): pass.setVertexBuffer(0, vertexBuffer); */
             /* TODO(26.3): pass.setIndexBuffer(indexBuffer, indexType); */
-            /* TODO(26.3): pass.drawIndexed(0, 0, buffer.drawState().indexCount(), 1); */
+            pass.drawIndexed(0, 0, buffer.drawState().indexCount(), 1);
         }
         finally
         {

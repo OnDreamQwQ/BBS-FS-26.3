@@ -215,9 +215,9 @@ public class FormOverlay
 
         pixels[index] = pixel;
 
-        /* TODO(26.3): int uv = OverlayTexture.packUv(index % SIZE, index / SIZE); */
+        int uv = 0;
 
-        palette.put(pixel, uv);
+        /* TODO(26.3): palette.put(pixel, uv); */
 
         return uv;
     }
@@ -275,4 +275,4 @@ public class FormOverlay
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
     }
-/* TODO(26.3) brace: } */
+}

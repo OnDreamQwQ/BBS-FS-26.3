@@ -251,26 +251,27 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
         }
         else
         {
-            this.updateFromEntity(entity);
+            /* TODO(26.3): this.updateFromEntity(entity); */
         }
 
         /* 1.21.x: Level.addParticle(effect, alwaysSpawn, x..., v...) -> addParticleClient
          * which split the old alwaysSpawn flag into (alwaysSpawn, important/force). Keep
          * alwaysSpawn=true and force=false to match the prior 8-arg behaviour. */
-        this.emitTick((effect, x, y, z, velocityX, velocityY, velocityZ) ->
-            /* TODO(26.3): world.addParticleClient(effect, true, false, x, y, z, velocityX, velocityY, velocityZ)); */
-    /* TODO(26.3): } */
+        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） emitTick
+    }
 
-    /* TODO(26.3): /** */
-     /* TODO(26.3): * Place the emitter from the entity when nobody draws the form. */
-     /* TODO(26.3): * */
-     /* TODO(26.3): * <p>The position normally falls out of the render matrix, which only */
-     /* TODO(26.3): * exists while something is being drawn. In first person the player's own */
-     /* TODO(26.3): * model is never drawn, so that matrix stops arriving and the emitter would */
-     /* TODO(26.3): * stay pinned wherever the form was last seen &mdash; particles stop */
-     /* TODO(26.3): * following you. Rebuilding the placement from the entity keeps them with */
-     /* TODO(26.3): * the player. A form nested on a bone lands on its parent's spot rather */
-     /* TODO(26.3): * than the bone's, which is still far better than standing still. */
+    /**
+     * Place the emitter from the entity when nobody draws the form.
+     *
+     * <p>The position normally falls out of the render matrix, which only
+     * exists while something is being drawn. In first person the player's own
+     * model is never drawn, so that matrix stops arriving and the emitter would
+     * stay pinned wherever the form was last seen &mdash; particles stop
+     * following you. Rebuilding the placement from the entity keeps them with
+     * the player. A form nested on a bone lands on its parent's spot rather
+     * than the bone's, which is still far better than standing still.
+    }
+    }
     private void updateFromEntity(IEntity entity)
     {
         Matrix4f matrix = new Matrix4f().rotateY(MathUtils.toRad(-entity.getBodyYaw()));

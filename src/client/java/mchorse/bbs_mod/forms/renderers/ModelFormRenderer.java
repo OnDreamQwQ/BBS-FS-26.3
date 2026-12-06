@@ -850,7 +850,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             matrices.pushPose();
             matrices.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
-            MatrixStackUtils.applyTransform(matrices, slot.transform);
+            /* TODO(26.3): MatrixStackUtils.applyTransform(matrices, slot.transform); */
 
             BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 

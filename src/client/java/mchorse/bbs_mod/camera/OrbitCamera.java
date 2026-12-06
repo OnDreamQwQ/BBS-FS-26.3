@@ -397,9 +397,7 @@ public class OrbitCamera
         {
             /* TODO(26.3): float lastFrameDuration = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks() * 5F; */
 
-            this.targetPosition.add(this.rotateVector(this.velocityPosition.x, 0, this.velocityPosition.z)
-                .add(0, this.velocityPosition.y, 0)
-                .mul(this.getSpeed() * lastFrameDuration));
+            // TODO(26.3): velocity position 更新已移除
 
             changed = true;
         }
@@ -435,7 +433,7 @@ public class OrbitCamera
         }
 
         /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
-        float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
+        float factor = 0F;
 
         this.position.lerp(this.targetPosition, factor);
         this.rotation.lerp(this.targetRotation, factor);

@@ -348,7 +348,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             try
             {
                 /* TODO(26.3): CompoundTag nbt = TagParser.readCompound(v.toString()); */
-                ItemStack parsed = ItemStack.CODEC.parse(GameRegistries.nbtOps(), nbt).result().orElse(ItemStack.EMPTY);
+                /* TODO(26.3): ItemStack parsed = ItemStack.CODEC.parse(GameRegistries.nbtOps(), nbt).result().orElse(ItemStack.EMPTY); */
 
                 this.acceptItem(parsed);
 
@@ -672,8 +672,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             if (UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM)
             {
-                UIUnifiedPickOverlayPanel.this.acceptItem(stack);
-                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                /* TODO(26.3): UIUnifiedPickOverlayPanel.this.acceptItem(stack); */
+                /* TODO(26.3): UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()); */
             }
             else if (stack.getItem() instanceof BlockItem blockItem)
             {
@@ -719,8 +719,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                     matrices.pushMatrix();
                     consumers.setUI(true);
-                    context.batcher.getContext().drawItem(stack, x + 2, y + 2);
-                    context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2);
+                    /* TODO(26.3): context.batcher.getContext().drawItem(stack, x + 2, y + 2); */
+                    /* TODO(26.3): context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2); */
                     consumers.setUI(false);
                     matrices.popMatrix();
                 }

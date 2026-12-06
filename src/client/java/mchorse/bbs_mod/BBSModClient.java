@@ -844,7 +844,7 @@ public class BBSModClient implements ClientModInitializer
                     BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 
                     /* TODO(26.3): float fov = Minecraft.getInstance().options.getFov().getValue(); */
-                    float dd = d * (float) Math.pow(fov / 40F, 2F);
+                    float dd = 0F;
 
                     Draw.fillQuad(builder, stack,
                         -dd, -dd, 0,
@@ -983,7 +983,7 @@ public class BBSModClient implements ClientModInitializer
 
             if (mc.player != null)
             {
-                /* TODO(26.3): boolean zoom = keyZoom.isPressed(); */
+                boolean zoom = false;
                 ItemStack stack = mc.player.getMainHandItem();
 
                 if (gunZoom == null && zoom && stack.getItem() == BBSMod.GUN_ITEM)

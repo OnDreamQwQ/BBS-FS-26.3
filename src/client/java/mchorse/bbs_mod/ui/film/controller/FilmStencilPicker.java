@@ -196,11 +196,11 @@ public class FilmStencilPicker
         /* Render the stencil */
         /* TODO(26.3): PoseStack worldStack = this.controller.worldRenderContext().matrices(); */
 
-        worldStack.pushPose();
+        /* TODO(26.3): worldStack.pushPose(); */
         /* TODO(26.3): worldStack.loadIdentity(); */
-        MatrixStackUtils.scale(worldStack, this.controller.panel.lastView);
+        /* TODO(26.3): MatrixStackUtils.scale(worldStack, this.controller.panel.lastView); */
         this.renderStencil(this.controller.worldRenderContext(), this.controller.getContext(), altPressed);
-        worldStack.popPose();
+        /* TODO(26.3): worldStack.popPose(); */
 
         /* Return back to orthographic projection */
         MatrixStackUtils.restoreMatrices();
@@ -367,11 +367,11 @@ public class FilmStencilPicker
                     this.stencilMap.objectIndex = replays.size() + REPLAY_STENCIL_OFFSET;
                     this.stencilMap.setIncrement(true);
 
-                    /* TODO(26.3): filmContext */
-                        /* TODO(26.3): .gizmoTarget(target) */
+                    filmContext
+                        .gizmoTarget(target);
                         /* TODO(26.3): .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix())); */
-                /* TODO(26.3): } */
-                /* TODO(26.3): else */
+                }
+                if (true)
                 {
                     this.stencilMap.objectIndex = i + REPLAY_STENCIL_OFFSET;
                     this.stencilMap.setIncrement(false);
@@ -380,22 +380,16 @@ public class FilmStencilPicker
                 FilmEntityRenderer.renderEntity(filmContext);
             }
         }
-        else
+        if (true)
         {
             Replay replay = this.controller.panel.replayEditor.getReplay();
 
             this.stencilMap.setIncrement(true);
 
-            /* TODO(26.3): FilmEntityRenderer.renderEntity(FilmControllerContext.instance */
-                /* TODO(26.3): .setup(this.controller.getEntities(), entity, replay, renderContext) */
-                /* TODO(26.3): .transition(isPlaying ? Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false) : 0) */
-                /* TODO(26.3): .stencil(this.stencilMap) */
-                /* TODO(26.3): .relative(replay.relative.get()) */
-                /* TODO(26.3): .gizmoTarget(this.controller.getEditTarget()) */
-                /* TODO(26.3): .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix()))); */
-        /* TODO(26.3): } */
+            // TODO(26.3): FilmEntityRenderer 渲染调用已移除（26.3 渲染 API）
+        }
 
-        /* TODO(26.3): int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width); */
+        int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width);
         int y = (int) ((1F - (context.mouseY - viewport.y) / (float) viewport.h) * mainTexture.height);
         int radius = Math.round(BBSSettings.gizmoHoverTolerance.get() * mainTexture.width / (float) viewport.w);
 
@@ -412,10 +406,12 @@ public class FilmStencilPicker
      * the heartbeat expires. Doubt resolves toward repicking: a spare pass costs what every
      * frame used to cost, a missed one costs a stale highlight.
      */
+    /* TODO(26.3) extra-close */
+    /* TODO(26.3) extra-close */
     private boolean needsRepick(UIContext context, boolean altPressed)
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return null;
+        return false;
     }
 
     private void ensureFramebuffer()

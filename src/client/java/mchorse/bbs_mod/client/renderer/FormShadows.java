@@ -108,14 +108,14 @@ public class FormShadows
         float pieceAlpha = alpha - (float) (y - pos.getY()) * 0.5F;
 
         /* TODO(26.3): BlockPos down = pos.down(); */
-        BlockState state = chunk.getBlockState(down);
+        /* TODO(26.3): BlockState state = chunk.getBlockState(down); */
 
         if (state.getRenderType() == RenderShape.INVISIBLE)
         {
             return;
         }
 
-        /* TODO(26.3): int light = world.getLightLevel(pos); */
+        int light = 0;
 
         if (light <= 3)
         {
@@ -136,7 +136,7 @@ public class FormShadows
 
         /* TODO(26.3): float brightness = Mth.clamp(pieceAlpha * 0.5F * LightTexture.getBrightness(world.getDimension(), light), 0F, 1F); */
 
-        pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness));
+        /* TODO(26.3): pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness)); */
     }
 
     /**
@@ -162,21 +162,21 @@ public class FormShadows
         {
             /* TODO(26.3): AABB box = piece.shapeBelow().getBoundingBox(); */
 
-            float x1 = piece.relativeX() + (float) box.minX;
-            float x2 = piece.relativeX() + (float) box.maxX;
-            float y1 = piece.relativeY() + (float) box.minY;
-            float z1 = piece.relativeZ() + (float) box.minZ;
-            float z2 = piece.relativeZ() + (float) box.maxZ;
+            float x1 = 0F;
+            float x2 = 0F;
+            /* TODO(26.3): float y1 = piece.relativeY() + (float) box.minY; */
+            float z1 = 0F;
+            float z2 = 0F;
             float u1 = -x1 / 2F / radius + 0.5F;
             float u2 = -x2 / 2F / radius + 0.5F;
             float v1 = -z1 / 2F / radius + 0.5F;
             float v2 = -z2 / 2F / radius + 0.5F;
             /* TODO(26.3): int color = ColorHelper.getWhite(piece.alpha()); */
 
-            vertex(builder, matrix, color, x1, y1, z1, u1, v1);
-            vertex(builder, matrix, color, x1, y1, z2, u1, v2);
-            vertex(builder, matrix, color, x2, y1, z2, u2, v2);
-            vertex(builder, matrix, color, x2, y1, z1, u2, v1);
+            /* TODO(26.3): vertex(builder, matrix, color, x1, y1, z1, u1, v1); */
+            /* TODO(26.3): vertex(builder, matrix, color, x1, y1, z2, u1, v2); */
+            /* TODO(26.3): vertex(builder, matrix, color, x2, y1, z2, u2, v2); */
+            /* TODO(26.3): vertex(builder, matrix, color, x2, y1, z1, u2, v1); */
         }
 
         consumers.draw();

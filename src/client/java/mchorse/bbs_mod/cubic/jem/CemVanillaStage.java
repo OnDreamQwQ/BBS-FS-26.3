@@ -121,16 +121,16 @@ public class CemVanillaStage implements ICemVanillaStage
         /* TODO(26.3): float az = oz + part.originZ; */
         String optifine = this.names.optifine(name);
 
-        this.fill(this.seed.part(optifine), part, ax, ay, az);
+        /* TODO(26.3): this.fill(this.seed.part(optifine), part, ax, ay, az); */
 
         if (!optifine.equals(name))
         {
-            this.fill(this.seed.part(name), part, ax, ay, az);
+            /* TODO(26.3): this.fill(this.seed.part(name), part, ax, ay, az); */
         }
 
         for (String child : rig.getDirectChildrenKeys(name))
         {
-            this.read(rig, child, ax, ay, az);
+            /* TODO(26.3): this.read(rig, child, ax, ay, az); */
         }
     }
 

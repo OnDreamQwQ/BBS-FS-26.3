@@ -36,7 +36,7 @@ public class FontRenderer
                 {
                     styleToString(builder, b);
 
-                    holder.style = b;
+                    /* TODO(26.3): holder.style = b; */
                 }
 
                 builder.appendCodePoint(c);

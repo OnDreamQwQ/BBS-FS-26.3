@@ -104,9 +104,9 @@ public abstract class UIActionClip <T extends ActionClip> extends UIClip<T>
             {
                 /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
 
-                setX.accept(pos.getX());
-                setY.accept(pos.getY());
-                setZ.accept(pos.getZ());
+                /* TODO(26.3): setX.accept(pos.getX()); */
+                /* TODO(26.3): setY.accept(pos.getY()); */
+                /* TODO(26.3): setZ.accept(pos.getZ()); */
                 this.editor.fillData();
             }
         });

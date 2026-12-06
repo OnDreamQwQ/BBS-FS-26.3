@@ -176,8 +176,7 @@ public abstract class FormRenderer <T extends Form>
          * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
         /* TODO(26.3): ScreenRect scissor = dc.scissorStack.peekLast(); */
 
-        dc.state.addSpecialElement(new BbsFormGuiElementRenderState(
-            this, angle, context.getTransition(), pose, x1, y1, x2, y2, 1.0F, scissor));
+        // TODO(26.3): addSpecialElement 调用已移除
     }
 
     /**

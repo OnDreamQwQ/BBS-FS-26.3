@@ -86,9 +86,10 @@ public class ScreenPixelProbe
         int previous = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fbo);
-        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D,
-            /* TODO(26.3): ((GlTexture) framebuffer.getColorAttachment()).getGlId(), 0); */
-        /* TODO(26.3): GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0); */
+        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, */
+            // TODO(26.3): ((GlTexture) framebuffer.getColorAttachment()).getGlId(), 0);
+        /* TODO(26.3): 语句已移除（26.3 API 不存在） */
+        GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
         try (MemoryStack stack = MemoryStack.stackPush(); PixelPackState pack = PixelPackState.push())
         {

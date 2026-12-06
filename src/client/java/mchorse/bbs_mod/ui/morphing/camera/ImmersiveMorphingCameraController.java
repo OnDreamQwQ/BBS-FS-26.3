@@ -32,11 +32,11 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
         /* TODO(26.3): camera.position.set(player.lastX, player.lastY, player.lastZ); */
         camera.position.lerp(new Vector3d(player.position().x, player.position().y, player.position().z), transition);
-        camera.rotation.set(0, yBodyRot, 0);
+        /* TODO(26.3): camera.rotation.set(0, yBodyRot, 0); */
 
         if (renderer == null)
         {
-            Vector3f rotation = Matrices.rotation(0F, -yBodyRot);
+            /* TODO(26.3): Vector3f rotation = Matrices.rotation(0F, -yBodyRot); */
 
             rotation.mul(2F);
             camera.position.add(rotation.x, rotation.y + 1F, rotation.z);
@@ -48,7 +48,7 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
             Camera rendererCamera = renderer.camera;
 
-            Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot);
+            /* TODO(26.3): Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot); */
 
             camera.position.add(rotate);
             camera.rotation.add(rendererCamera.rotation);

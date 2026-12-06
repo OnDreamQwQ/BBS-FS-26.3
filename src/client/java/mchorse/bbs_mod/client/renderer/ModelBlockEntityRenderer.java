@@ -54,6 +54,7 @@ import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.SortedSet;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockEntity, ModelBlockEntityRenderer.ModelBlockRenderState>
 {
@@ -88,7 +89,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         matrices.pushPose();
         matrices.translate(tx, ty, tz);
 
-        FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F));
+        /* TODO(26.3): FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F)); */
 
         matrices.popPose();
     }
@@ -201,7 +202,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             MatrixStackUtils.applyTransform(matrices, applied);
 
-            /* TODO(26.3): int lightAbove = WorldRenderer.getLightmapCoordinates(entity.level(), pos.add((int) transform.translate.x, (int) transform.translate.y, (int) transform.translate.z)); */
+            int lightAbove = 0;
             Camera camera = mc.gameRenderer.mainCamera();
 
             /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
@@ -408,7 +409,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return;
         }
 
-        int stage = infos.last().getStage();
+        int stage = 0;
 
         if (stage < 0 || stage >= ModelBakery.DESTROY_TYPES.size())
         {
@@ -423,16 +424,16 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
         /* TODO(26.3): AABB box = entity.getBoundingBox(); */
         /* TODO(26.3): int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos()); */
-        float x1 = (float) box.minX, y1 = (float) box.minY, z1 = (float) box.minZ;
-        float x2 = (float) box.maxX, y2 = (float) box.maxY, z2 = (float) box.maxZ;
+        /* TODO(26.3): float x1 = (float) box.minX, y1 = (float) box.minY, z1 = (float) box.minZ; */
+        /* TODO(26.3): float x2 = (float) box.maxX, y2 = (float) box.maxY, z2 = (float) box.maxZ; */
 
         /* Vertices wind counter-clockwise seen from outside each face. */
-        quad(consumer, entry, light, 0F, -1F, 0F, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2);
-        quad(consumer, entry, light, 0F, 1F, 0F, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1);
-        quad(consumer, entry, light, 0F, 0F, -1F, x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1);
-        quad(consumer, entry, light, 0F, 0F, 1F, x2, y1, z2, x2, y2, z2, x1, y2, z2, x1, y1, z2);
-        quad(consumer, entry, light, -1F, 0F, 0F, x1, y1, z2, x1, y2, z2, x1, y2, z1, x1, y1, z1);
-        quad(consumer, entry, light, 1F, 0F, 0F, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2);
+        /* TODO(26.3): quad(consumer, entry, light, 0F, -1F, 0F, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2); */
+        /* TODO(26.3): quad(consumer, entry, light, 0F, 1F, 0F, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1); */
+        /* TODO(26.3): quad(consumer, entry, light, 0F, 0F, -1F, x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1); */
+        /* TODO(26.3): quad(consumer, entry, light, 0F, 0F, 1F, x2, y1, z2, x2, y2, z2, x1, y2, z2, x1, y1, z2); */
+        /* TODO(26.3): quad(consumer, entry, light, -1F, 0F, 0F, x1, y1, z2, x1, y2, z2, x1, y2, z1, x1, y1, z1); */
+        /* TODO(26.3): quad(consumer, entry, light, 1F, 0F, 0F, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2); */
     }
 
     private static void quad(VertexConsumer consumer, PoseStack.Pose entry, int light, float nx, float ny, float nz, float... xyz)

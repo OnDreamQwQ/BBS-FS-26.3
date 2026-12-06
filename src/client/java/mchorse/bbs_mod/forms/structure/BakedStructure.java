@@ -40,6 +40,7 @@ public class BakedStructure
 
     public void render(PoseStack.Pose entry, CustomVertexConsumerProvider consumers, int contextLight, int tint)
     {
-        /* TODO(26.3): bake through BlockModelRenderState/LevelExtractor. */
+        return;
+        // TODO(26.3): 26.3 渲染改为 BlockModelRenderState/LevelExtractor，暂不烘焙
     }
 }

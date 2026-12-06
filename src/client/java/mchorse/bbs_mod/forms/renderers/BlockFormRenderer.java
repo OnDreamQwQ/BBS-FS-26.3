@@ -225,7 +225,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         if (!fluidState.isEmpty())
         {
             /* TODO(26.3): RenderType layer = Sheets.getEntityBlockLayer(fluidState.getBlockState()); */
-            FluidVertexConsumer consumer = new FluidVertexConsumer(consumers.getBuffer(layer), matrices.last(), overlay);
+            /* TODO(26.3): FluidVertexConsumer consumer = new FluidVertexConsumer(consumers.getBuffer(layer), matrices.last(), overlay); */
 
             /* TODO(26.3): mc.getBlockRenderManager().renderFluid(BlockPos.ZERO, this.fluidView.set(state, light), consumer, state, fluidState); */
         }
@@ -312,7 +312,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
          * distance from the camera, and a form's block entity always sits at the world origin -
          * a chest form would have stopped opening 64 blocks away from spawn. The state is built
          * by hand instead, and the form's own light replaces the light at that origin. */
-        BlockEntityRenderState renderState = renderer.createRenderState();
+        /* TODO(26.3): BlockEntityRenderState renderState = renderer.createRenderState(); */
 
         /* TODO(26.3): renderer.updateRenderState(this.blockEntity, renderState, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false), mc.gameRenderer.mainCamera().getCameraPos(), null); */
 

@@ -425,7 +425,7 @@ public class FormTranslucentQueue
              * the item path, which does need the rewrite. */
             /* TODO(26.3): FormRenderCapture.emit(this.captured, this.captured.params().mode(), builder); */
 
-            MeshData built = builder.buildOrThrow();
+            /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
 
             if (built != null)
             {

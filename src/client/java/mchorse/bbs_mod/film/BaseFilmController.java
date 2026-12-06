@@ -219,7 +219,7 @@ public abstract class BaseFilmController
                              * replay's, so the flash has to be carried across. */
                             entity.setHurtTimer(actor.hurtTime);
 
-                            replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
+                            /* TODO(26.3): replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film); */
                         }
                         else if (anEntity instanceof Player player)
                         {
@@ -394,7 +394,7 @@ public abstract class BaseFilmController
                 {
                     /* TODO(26.3): Entity anEntity = Minecraft.getInstance().level.getEntityById(entityId); */
 
-                    ThirdPersonItemUse.set(anEntity, use, offUse);
+                    /* TODO(26.3): ThirdPersonItemUse.set(anEntity, use, offUse); */
 
                     if (anEntity instanceof ActorEntity actor)
                     {

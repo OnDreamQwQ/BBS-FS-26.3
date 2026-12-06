@@ -117,9 +117,9 @@ public class UIBlockHitResult
                 {
                     /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
 
-                    this.editor.editMultiple(this.result.x, (x) -> x.set(pos.getX()));
-                    this.editor.editMultiple(this.result.y, (y) -> y.set(pos.getY()));
-                    this.editor.editMultiple(this.result.z, (z) -> z.set(pos.getZ()));
+                    /* TODO(26.3): this.editor.editMultiple(this.result.x, (x) -> x.set(pos.getX())); */
+                    /* TODO(26.3): this.editor.editMultiple(this.result.y, (y) -> y.set(pos.getY())); */
+                    /* TODO(26.3): this.editor.editMultiple(this.result.z, (z) -> z.set(pos.getZ())); */
                     this.editor.fillData();
                 }
             });

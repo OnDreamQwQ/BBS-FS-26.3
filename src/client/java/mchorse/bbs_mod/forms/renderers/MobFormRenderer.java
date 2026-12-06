@@ -315,7 +315,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         /* TODO(26.3): float height = this.entity.getHeight(); */
 
         /* Big mobs are normalized into the cell, exactly like the 1.21.1 preview did. */
-        scale = scale * Math.min(1.8F / Math.max(width, height), 1F);
+        /* TODO(26.3): scale = scale * Math.min(1.8F / Math.max(width, height), 1F); */
 
         stack.pushPose();
         MatrixStackUtils.scale(stack, uiMatrix);

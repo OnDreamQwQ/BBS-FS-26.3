@@ -93,14 +93,14 @@ public class UILookClip extends UIClip<LookClip>
         {
             /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
 
-            BaseValue.edit(this.clip.block, (block) -> block.get().set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+            /* TODO(26.3): BaseValue.edit(this.clip.block, (block) -> block.get().set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)); */
             this.fillData();
         }
         else if (!center && result instanceof EntityHitResult ehr && ehr.getType() != HitResult.Type.MISS)
         {
             /* TODO(26.3): Vec3 vec = ehr.position(); */
 
-            BaseValue.edit(this.clip.block, (block) -> block.get().set(vec.x, vec.y, vec.z));
+            /* TODO(26.3): BaseValue.edit(this.clip.block, (block) -> block.get().set(vec.x, vec.y, vec.z)); */
             this.fillData();
         }
     }

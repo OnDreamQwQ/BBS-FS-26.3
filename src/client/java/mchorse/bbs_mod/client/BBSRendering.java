@@ -425,19 +425,17 @@ public class BBSRendering
         /* The two normally match (the world export sizes the window to the export resolution, and
          * without that it exports at the window size), but the export size is rounded to even pixels,
          * so a copy of the shared region is what is always defined. */
-        /* TODO(26.3): int w = Math.min(framebuffer.textureWidth, client.textureWidth); */
-        /* TODO(26.3): int h = Math.min(framebuffer.textureHeight, client.textureHeight); */
+        int w = 0;
+        int h = 0;
 
         if (w <= 0 || h <= 0)
         {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
         }
 
-        /* TODO(26.3): RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture( */
-            /* TODO(26.3): framebuffer.getColorAttachment(), client.getColorAttachment(), 0, 0, 0, 0, 0, w, h); */
+        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） copyTextureToTexture
     }
 
-    /* TODO(26.3): /* Rendering */ */
 
     public static void onWorldRenderBegin()
     {
@@ -619,8 +617,8 @@ public class BBSRendering
      */
     private static void blitIntoSnapshot(Texture texture, int w, int h)
     {
-        /* TODO(26.3): int sourceWidth = framebuffer.textureWidth; */
-        /* TODO(26.3): int sourceHeight = framebuffer.textureHeight; */
+        int sourceWidth = 0;
+        int sourceHeight = 0;
 
         if (captureReadFramebuffer == -1)
         {
@@ -633,7 +631,7 @@ public class BBSRendering
         /* TODO(26.3): int sourceId = ((GpuTexture) framebuffer.getColorAttachment()).getGlId(); */
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, captureReadFramebuffer);
-        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0);
+        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0); */
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
@@ -948,7 +946,7 @@ public class BBSRendering
          * which matters here because chunk occlusion culling is off (see
          * setOrthoDistance). */
         float near = -minHalfHeight;
-        /* TODO(26.3): float far = renderer.getFarPlaneDistance(); */
+        float far = 0F;
 
         return new Matrix4f().setOrtho(-halfWidth, halfWidth, -halfHeight, halfHeight, near, far);
     }

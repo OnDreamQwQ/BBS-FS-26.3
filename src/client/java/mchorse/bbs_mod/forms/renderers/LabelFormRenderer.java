@@ -71,9 +71,9 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         if (shadowLayer == null)
         {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        /* TODO(26.3): } */
+        }
 
-        /* TODO(26.3): return shadowLayer; */
+        return shadowLayer;
     }
 
     public static void fillQuad(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, float r, float g, float b, float a)
@@ -112,13 +112,13 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         String text = StringUtils.processColoredText(this.form.text.get());
         /* The interface draws a unit of the layout over as many pixels as it is scaled by. */
         /* TODO(26.3): FontRenderer font = this.getFont((float) Minecraft.getInstance().getWindow().getScaleFactor()); */
-        FontRenderer previous = context.batcher.setFont(font);
+        /* TODO(26.3): FontRenderer previous = context.batcher.setFont(font); */
 
         try
         {
-            List<String> wrap = font.wrap(text, x2 - x1 - 4);
+            /* TODO(26.3): List<String> wrap = font.wrap(text, x2 - x1 - 4); */
 
-            int th = font.getHeight();
+            int th = 0;
             int lineHeight = th + 4;
             int h = th + (wrap.size() - 1) * lineHeight;
             int y = (y2 + y1) / 2 - h / 2;
@@ -212,7 +212,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         float transition = context.getTransition();
         /* TODO(26.3): int w = renderer.getWidth(content) - 1; */
         int h = font.getHeight();
-        int x = (int) (-w * this.form.anchorX.get());
+        int x = 0;
         int y = (int) (-h * this.form.anchorY.get());
 
         Color shadowColor = this.form.shadowColor.get().copy();
@@ -257,7 +257,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         consumers.draw();
 
-        this.renderShadow(context, x, y, w, h);
+        /* TODO(26.3): this.renderShadow(context, x, y, w, h); */
     }
 
     private void renderLimitedString(FormRenderingContext context, CustomVertexConsumerProvider consumers, FontRenderer font, int light)
@@ -305,7 +305,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
             for (String line : lines)
             {
-                /* TODO(26.3): int x2 = x + (this.form.anchorLines.get() ? (int) ((w - renderer.getWidth(line)) * this.form.anchorX.get()) : 0); */
+                int x2 = 0;
 
                 renderer.draw(
                     line,
@@ -336,7 +336,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         for (String line : lines)
         {
-            /* TODO(26.3): int x2 = x + (this.form.anchorLines.get() ? (int) ((w - renderer.getWidth(line)) * this.form.anchorX.get()) : 0); */
+            int x2 = 0;
 
             renderer.draw(
                 line,

@@ -57,7 +57,7 @@ public class DeltaTrackerMixin
                     {
                         BBSRendering.canRender = false;
 
-                        /* TODO(26.3): info.setReturnValue(0); */
+                        info.setReturnValue(0);
 
                         return;
                     }
@@ -76,13 +76,13 @@ public class DeltaTrackerMixin
                 videoRecorder.serverTicks += i;
                 BBSRendering.canRender = true;
 
-                /* TODO(26.3): info.setReturnValue(i); */
+                info.setReturnValue(i);
             }
             else
             {
                 BBSRendering.canRender = false;
 
-                /* TODO(26.3): info.setReturnValue(0); */
+                info.setReturnValue(0);
             }
 
             this.heldFrames += 1;

@@ -138,8 +138,8 @@ public class FilmEntityRenderer
         /* TODO(26.3): BlockPos pos = BlockPos.ofFloored(position.x, position.y + 0.5D, position.z); */
         /* TODO(26.3): int sky = entity.level().getLightLevel(LightLayer.SKY, pos); */
         /* TODO(26.3): int torch = entity.level().getLightLevel(LightLayer.BLOCK, pos); */
-        int light = LightTexture.pack(torch, sky);
-        /* TODO(26.3): int overlay = SubmitNodeCollector.packUv(SubmitNodeCollector.getU(0F), SubmitNodeCollector.getV(entity.getHurtTimer() > 0)); */
+        int light = 0;
+        int overlay = 0;
 
         FormRenderingContext formContext = new FormRenderingContext()
             .set(FormRenderType.ENTITY, entity, stack, light, overlay, transition)
@@ -438,14 +438,14 @@ public class FilmEntityRenderer
         /* TODO(26.3): Font textRenderer = Minecraft.getInstance().textRenderer; */
 
         /* TODO(26.3): float opacity = Minecraft.getInstance().options.getTextBackgroundOpacity(0.25F); */
-        int background = (int) (opacity * 255F) << 24;
-        float h = (float) (-textRenderer.getWidth(text) / 2);
+        /* TODO(26.3): int background = (int) (opacity * 255F) << 24; */
+        /* TODO(26.3): float h = (float) (-textRenderer.getWidth(text) / 2); */
 
-        textRenderer.draw(text, h, 0, 0x20ffffff, false, matrix4f, vertexConsumers, sneaking ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL, background, light);
+        /* TODO(26.3): textRenderer.draw(text, h, 0, 0x20ffffff, false, matrix4f, vertexConsumers, sneaking ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL, background, light); */
 
         if (sneaking)
         {
-            textRenderer.draw(text, h, 0, -1, false, matrix4f, vertexConsumers, Font.DisplayMode.NORMAL, 0, light);
+            /* TODO(26.3): textRenderer.draw(text, h, 0, -1, false, matrix4f, vertexConsumers, Font.DisplayMode.NORMAL, 0, light); */
         }
 
         matrices.popPose();

@@ -106,15 +106,15 @@ public class ActorMouseControl
         {
             if (this.isLookMode() && onModdedServer)
             {
-                float cursorDeltaX = (x - this.lastMouse.x) / 2F;
-                float cursorDeltaY = (y - this.lastMouse.y) / 2F;
+                /* TODO(26.3): float cursorDeltaX = (x - this.lastMouse.x) / 2F; */
+                /* TODO(26.3): float cursorDeltaY = (y - this.lastMouse.y) / 2F; */
 
                 /* TODO(26.3): Minecraft.getInstance().player.changeLookDirection(cursorDeltaX, cursorDeltaY); */
             }
             else
             {
-                float xx = (y - this.lastMouse.y) / STICK_SENSITIVITY;
-                float yy = (x - this.lastMouse.x) / STICK_SENSITIVITY;
+                float xx = 0F;
+                float yy = 0F;
 
                 this.stick.add(xx, yy);
                 this.stick.x = MathUtils.clamp(this.stick.x, -1F, 1F);
@@ -122,7 +122,7 @@ public class ActorMouseControl
             }
         }
 
-        this.lastMouse.set(x, y);
+        /* TODO(26.3): this.lastMouse.set(x, y); */
     }
 
     /** Hides the cursor while driving, so the mouse can travel without hitting the screen edge. */

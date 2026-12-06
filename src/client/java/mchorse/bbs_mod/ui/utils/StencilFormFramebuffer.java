@@ -94,10 +94,8 @@ public class StencilFormFramebuffer
 
         this.releaseHighlightTarget();
 
-        this.highlightTex = RenderSystem.getDevice().createTexture("bbs_stencil_highlight",
-            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC,
-            /* TODO(26.3): TextureFormat.RGBA8, w, h, 1, 1); */
-        /* TODO(26.3): this.highlightView = RenderSystem.getDevice().createTextureView(this.highlightTex); */
+        this.highlightTex = null;
+        this.highlightView = null;
 
         this.highlightWidth = w;
         this.highlightHeight = h;
@@ -132,7 +130,6 @@ public class StencilFormFramebuffer
         if (this.highlightTex != null)
         {
             this.highlightTex.close();
-            this.highlightTex = null;
         }
 
         this.highlightWidth = -1;
@@ -239,15 +236,10 @@ public class StencilFormFramebuffer
 
         this.releaseGpuTargets();
 
-        this.colorTexture = RenderSystem.getDevice().createTexture("bbs_stencil_color",
-            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC,
-            /* TODO(26.3): TextureFormat.RGBA8, w, h, 1, 1); */
-        /* TODO(26.3): this.colorView = RenderSystem.getDevice().createTextureView(this.colorTexture); */
-
-        this.depthTexture = RenderSystem.getDevice().createTexture("bbs_stencil_depth",
-            /* TODO(26.3): GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, w, h, 1, 1); */
-        /* TODO(26.3): this.depthView = RenderSystem.getDevice().createTextureView(this.depthTexture); */
-
+        this.colorTexture = null;
+        this.colorView = null;
+        this.depthTexture = null;
+        this.depthView = null;
         this.gpuWidth = w;
         this.gpuHeight = h;
     }
@@ -338,7 +330,7 @@ public class StencilFormFramebuffer
         /* TODO(26.3): int glId = ((GlTexture) this.colorTexture).getGlId(); */
 
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.readFbo);
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, glId, 0);
+        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, glId, 0); */
     }
 
     /**

@@ -139,7 +139,7 @@ public class UISubtitleRenderer
             Matrix3x2fStack matrices = batcher.getContext().getMatrices();
 
             matrices.pushMatrix();
-            matrices.scale(unitScale, unitScale);
+            /* TODO(26.3): matrices.scale(unitScale, unitScale); */
             matrices.translate(x + transform.translate.x, y + transform.translate.y);
 
             if (transform.rotate.z != 0)

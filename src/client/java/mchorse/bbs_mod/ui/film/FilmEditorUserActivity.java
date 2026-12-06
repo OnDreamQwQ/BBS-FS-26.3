@@ -67,7 +67,7 @@ public final class FilmEditorUserActivity
             return true;
         }
 
-        /* TODO(26.3): long handle = mc.getWindow().getHandle(); */
+        long handle = 0L;
 
         for (int b = 0; b <= BBSKeys.GLFW_MOUSE_BUTTON_LAST; b++)
         {

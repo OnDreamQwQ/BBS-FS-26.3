@@ -305,7 +305,7 @@ public abstract class OrbitViewportController implements ICameraController
         }
 
         /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
-        float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
+        float factor = 0F;
 
         this.rotation.lerp(this.targetRotation, factor);
         this.pivot.lerp(this.targetPivot, factor);
@@ -378,7 +378,7 @@ public abstract class OrbitViewportController implements ICameraController
         Vector3d origin = new Vector3d(this.panState.camera.position)
             .add(originOffset.x, originOffset.y, originOffset.z)
             .sub(this.panState.pivot.x, this.panState.pivot.y, this.panState.pivot.z);
-        Vector3d destination = new Vector3d(direction).mul(Math.max(this.distance, MIN_DISTANCE) * 2F).add(origin);
+        /* TODO(26.3): Vector3d destination = new Vector3d(direction).mul(Math.max(this.distance, MIN_DISTANCE) * 2F).add(origin); */
 
         Intersectiond.intersectLineSegmentPlane(
             origin.x,

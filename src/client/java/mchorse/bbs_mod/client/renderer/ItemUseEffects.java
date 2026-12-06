@@ -24,6 +24,8 @@ import net.minecraft.world.level.Level;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import mchorse.bbs_mod.math.functions.utility.Random;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
  * Vanilla's eating and drinking effects for actors playing back a film: the

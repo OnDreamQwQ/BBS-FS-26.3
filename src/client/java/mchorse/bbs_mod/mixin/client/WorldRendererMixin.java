@@ -24,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import mchorse.bbs_mod.graphics.Framebuffer;
 
 @Mixin(LevelRenderer.class)
 public class WorldRendererMixin

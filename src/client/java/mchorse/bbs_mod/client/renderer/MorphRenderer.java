@@ -198,10 +198,10 @@ public class MorphRenderer
             /* No interpolation to do in a preview — prev and current are the same pose. */
             /* TODO(26.3): entity.setBodyYaw(state.yBodyRot); */
             /* TODO(26.3): entity.setPrevBodyYaw(state.yBodyRot); */
-            entity.setYRot(previewHeadYaw);
-            entity.setPrevYaw(previewHeadYaw);
-            entity.setHeadYaw(previewHeadYaw);
-            entity.setPrevHeadYaw(previewHeadYaw);
+            /* TODO(26.3): entity.setYRot(previewHeadYaw); */
+            /* TODO(26.3): entity.setPrevYaw(previewHeadYaw); */
+            /* TODO(26.3): entity.setHeadYaw(previewHeadYaw); */
+            /* TODO(26.3): entity.setPrevHeadYaw(previewHeadYaw); */
             /* TODO(26.3): entity.setXRot(state.pitch); */
             /* TODO(26.3): entity.setPrevPitch(state.pitch); */
         }
@@ -209,7 +209,7 @@ public class MorphRenderer
         boolean wasActive = FormTranslucentQueue.suspend();
 
         matrices.pushPose();
-        matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-previewBodyYaw));
+        /* TODO(26.3): matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-previewBodyYaw)); */
 
         /* This render replaces LivingEntityRenderer's own transforms, so the fall of a dead body has to
          * be repeated here — the same reason as in renderShadow. */

@@ -227,8 +227,8 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                     if (blockEntity != null)
                     {
-                        this.blockEntities.add(blockEntity);
-                        byPos.put(e.getKey(), blockEntity);
+                        /* TODO(26.3): this.blockEntities.add(blockEntity); */
+                        /* TODO(26.3): byPos.put(e.getKey(), blockEntity); */
                     }
                 }
                 catch (Exception ex)
@@ -270,7 +270,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
             /* TODO(26.3): local.last().pose().set(matrices.last().getPositionMatrix()); */
             /* TODO(26.3): local.last().normal().set(matrices.last().getNormalMatrix()); */
-            local.translate(pos.getX(), pos.getY(), pos.getZ());
+            /* TODO(26.3): local.translate(pos.getX(), pos.getY(), pos.getZ()); */
 
             try
             {
@@ -289,19 +289,17 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                 BlockEntityRenderState renderState = renderer.createRenderState();
 
-                renderer.updateRenderState(blockEntity, renderState,
-                    Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false),
-                    /* TODO(26.3): Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(), null); */
+                // TODO(26.3): updateRenderState 语句已移除（26.3 渲染 API 不存在）
 
                 /* TODO(26.3): renderState.lightmapCoordinates = light; */
 
-                /* TODO(26.3): dispatcher.render(renderState, local, QueueDispatch.queue(), QueueDispatch.cameraState()); */
-                QueueDispatch.flush();
+                // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） dispatcher.render
+                /* TODO(26.3): QueueDispatch.flush(); */
             }
             catch (Exception ex)
             {
                 /* Renderer incompatible with detached block entities — skip it from now on */
-                this.erroredBlockEntities.add(pos);
+                /* TODO(26.3): this.erroredBlockEntities.add(pos); */
                 ex.printStackTrace();
             }
         }

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.api.client.compat;
 
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import mchorse.bbs_mod.graphics.Framebuffer;
 
 /**
  * The client half of {@link mchorse.bbs_mod.api.compat.VanillaAccess}.

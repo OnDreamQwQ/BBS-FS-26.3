@@ -1739,7 +1739,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             Vec3 pos = player.position();
             Vector3d cameraPos = this.camera.position;
             double distance = cameraPos.distance(pos.x, pos.y, pos.z);
-            /* TODO(26.3): int value = Minecraft.getInstance().options.getViewDistance().getValue(); */
+            int value = 0;
 
             if (distance > value * 12)
             {

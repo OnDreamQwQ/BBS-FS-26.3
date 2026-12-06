@@ -157,7 +157,7 @@ public class ClientNetwork
             client.execute(() ->
             {
                 /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
-                Morph morph = Morph.getMorph(entity);
+                /* TODO(26.3): Morph morph = Morph.getMorph(entity); */
 
                 if (morph != null)
                 {
@@ -257,7 +257,7 @@ public class ClientNetwork
         client.execute(() ->
         {
             /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
-            Morph morph = Morph.getMorph(entity);
+            /* TODO(26.3): Morph morph = Morph.getMorph(entity); */
 
             if (morph != null && morph.getForm() != null)
             {
