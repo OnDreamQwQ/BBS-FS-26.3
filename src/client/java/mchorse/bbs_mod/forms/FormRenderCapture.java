@@ -47,7 +47,7 @@ import java.util.function.Consumer;
  * {@code RenderLayer#draw(MeshData)}. A {@code SpecialModelRenderer}, on the other hand,
  * is called while the item render state is <em>recorded</em> — no GL pass is open, and drawing
  * immediately lands in the wrong phase (or crashes on a nested pass). The only legal way to
- * draw is to submit commands to the given {@link OrderedRenderCommandQueue}.
+ * draw is to submit commands to the given {@link SubmitNodeCollector}.
  *
  * <p>This class bridges the two: while a capture session is open, the mixin hook in
  * {@code RenderLayerMixin#onDraw} stores the layer and a copy of the bytes instead of drawing;
@@ -190,7 +190,7 @@ public class FormRenderCapture
      * captured layer to the queue. Applies the same transform the 1.21.1 dynamic item renderer
      * used (item origin at the block corner + the BBS transform of the display context).
      */
-    public static void submitForm(Form form, Transform transform, IEntity formEntity, ItemDisplayContext displayContext, PoseStack matrices, OrderedRenderCommandQueue queue, int light, int overlay)
+    public static void submitForm(Form form, Transform transform, IEntity formEntity, ItemDisplayContext displayContext, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay)
     {
         if (form == null)
         {

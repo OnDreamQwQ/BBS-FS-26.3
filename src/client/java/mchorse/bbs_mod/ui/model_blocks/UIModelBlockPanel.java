@@ -172,7 +172,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
             if (blockHitResult.getType() != HitResult.Type.MISS)
             {
-                Vec3 hit = blockHitResult.position();
+                Vec3 hit = blockHitResult.getLocation();
                 BlockPos pos = this.modelBlock.getBlockPos();
 
                 this.modelBlock.getProperties().getTransform().translate.set(hit.x - pos.getX() - 0.5F, hit.y - pos.getY(), hit.z - pos.getZ() - 0.5F);
@@ -718,7 +718,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
         Gizmo.INSTANCE.renderStencilInterface(context, this.gizmoProjection, this.getGizmoArea());
 
-        this.gizmoStencil.pick((int) mc.mouse.getX(), (int) (h - mc.mouse.getY()), Math.round(BBSSettings.gizmoHoverTolerance.get() * BBSModClient.getGUIScale()), Gizmo.STENCIL_MAX);
+        this.gizmoStencil.pick((int) mc.mouseHandler.xpos(), (int) (h - mc.mouseHandler.ypos()), Math.round(BBSSettings.gizmoHoverTolerance.get() * BBSModClient.getGUIScale()), Gizmo.STENCIL_MAX);
         this.gizmoStencil.unbind(this.gizmoStencilMap);
 
         /* TODO(1.21.11 render): Framebuffer.beginWrite(boolean) removed; rebinding the main
@@ -1072,8 +1072,8 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         Camera camera = mc.gameRenderer.mainCamera();
         Vec3 pos = camera.position();
 
-        double x = mc.mouse.getX();
-        double y = mc.mouse.getY();
+        double x = mc.mouseHandler.xpos();
+        double y = mc.mouseHandler.ypos();
 
         /* TODO(1.21.11 render): mchorse.bbs_mod.graphics.ViewMatrices.getProjectionMatrix() and
          * LevelRenderContext.positionMatrix() are removed. The hover ray-pick needs the live
@@ -1102,7 +1102,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
                 /* The frame shows the block's actual hitbox (its body shape),
                  * so shaping the body gives immediate feedback in the world. */
-                AABB box = entity.getShape().getBoundingBox();
+                AABB box = entity.getBoundingBox();
 
                 if (this.hovered == entity || entity == this.modelBlock)
                 {
@@ -1151,7 +1151,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     private AABB getHitbox(ModelBlockEntity closest)
     {
         BlockPos pos = closest.getBlockPos();
-        AABB box = closest.getShape().getBoundingBox();
+        AABB box = closest.getBoundingBox();
 
         return new AABB(
             pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,

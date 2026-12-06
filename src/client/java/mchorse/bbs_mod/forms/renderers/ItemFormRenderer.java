@@ -167,18 +167,18 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
 
     /**
      * Faithful 1.21.11 replacement for the removed high-level {@code ItemRenderer.renderItem(ItemStack, ...,
-     * VertexConsumerProvider, ...)} overload used by the 1.21.1 renderer.
+     * MultiBufferSource, ...)} overload used by the 1.21.1 renderer.
      *
      * <p>The 1.21.4 item-model rewrite resolves an {@link ItemStack} into an {@link ItemRenderState} of baked
-     * draw layers, then renders it into an {@code OrderedRenderCommandQueue} (bypassing
-     * {@link net.minecraft.client.render.VertexConsumerProvider}). To preserve the BBS recolor/picking hook
-     * (which works by substituting the {@code VertexConsumerProvider}), we:</p>
+     * draw layers, then renders it into an {@code SubmitNodeCollector} (bypassing
+     * {@link net.minecraft.client.renderer.MultiBufferSource}). To preserve the BBS recolor/picking hook
+     * (which works by substituting the {@code MultiBufferSource}), we:</p>
      * <ol>
      *     <li>resolve the stack into per-layer item commands via {@link ItemModelManager#clearAndUpdate} +
      *     {@link ItemRenderState#render} into a private {@link OrderedRenderCommandQueueImpl};</li>
      *     <li>replay each queued {@code ItemCommand} through the surviving low-level static
-     *     {@link ItemRenderer#renderItem(ItemDisplayContext, PoseStack, net.minecraft.client.render.VertexConsumerProvider, int, int, int[], java.util.List, net.minecraft.client.render.RenderLayer, ItemRenderState.Glint)}
-     *     (which still accepts a {@code VertexConsumerProvider}) feeding the BBS {@code consumers}.</li>
+     *     {@link ItemRenderer#renderItem(ItemDisplayContext, PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int, int[], java.util.List, net.minecraft.client.render.RenderLayer, ItemRenderState.Glint)}
+     *     (which still accepts a {@code MultiBufferSource}) feeding the BBS {@code consumers}.</li>
      * </ol>
      * This mirrors what {@link net.minecraft.client.render.command.ItemCommandRenderer} does internally, but
      * routes geometry through the recolor provider instead of the engine's {@code BufferSource}.

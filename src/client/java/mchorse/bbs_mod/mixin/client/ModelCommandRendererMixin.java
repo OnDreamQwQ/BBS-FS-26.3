@@ -33,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ModelCommandRendererMixin
 {
     @Inject(
-        method = "render(Lnet/minecraft/client/render/command/OrderedRenderCommandQueueImpl$ModelCommand;Lnet/minecraft/client/render/RenderLayer;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/client/render/OutlineVertexConsumerProvider;Lnet/minecraft/client/render/VertexConsumerProvider$Immediate;)V",
+        method = "render(Lnet/minecraft/client/render/command/OrderedRenderCommandQueueImpl$ModelCommand;Lnet/minecraft/client/render/RenderLayer;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/client/render/OutlineVertexConsumerProvider;Lnet/minecraft/client/render/MultiBufferSource$Immediate;)V",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/Model;setAngles(Ljava/lang/Object;)V", shift = At.Shift.AFTER)
     )
     private void bbs$applyMobPose(OrderedRenderCommandQueueImpl.ModelCommand<?> command, RenderType layer, VertexConsumer consumer, OutlineVertexConsumerProvider outline, MultiBufferSource.BufferSource crumbling, CallbackInfo info)
@@ -47,7 +47,7 @@ public class ModelCommandRendererMixin
     }
 
     @Inject(
-        method = "render(Lnet/minecraft/client/render/command/OrderedRenderCommandQueueImpl$ModelCommand;Lnet/minecraft/client/render/RenderLayer;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/client/render/OutlineVertexConsumerProvider;Lnet/minecraft/client/render/VertexConsumerProvider$Immediate;)V",
+        method = "render(Lnet/minecraft/client/render/command/OrderedRenderCommandQueueImpl$ModelCommand;Lnet/minecraft/client/render/RenderLayer;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/client/render/OutlineVertexConsumerProvider;Lnet/minecraft/client/render/MultiBufferSource$Immediate;)V",
         at = @At("TAIL")
     )
     private void bbs$restoreMobPose(OrderedRenderCommandQueueImpl.ModelCommand<?> command, RenderType layer, VertexConsumer consumer, OutlineVertexConsumerProvider outline, MultiBufferSource.BufferSource crumbling, CallbackInfo info)

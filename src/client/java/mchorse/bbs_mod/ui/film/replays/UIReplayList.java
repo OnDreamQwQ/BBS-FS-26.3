@@ -1645,7 +1645,7 @@ public class UIReplayList extends UIList<ReplayListEntry>
         Camera camera = this.panel.getCamera();
 
         BlockHitResult blockHitResult = RayTracing.rayTrace(world, camera, 64F);
-        Vec3 p = blockHitResult.position();
+        Vec3 p = blockHitResult.getLocation();
         Vector3d position = new Vector3d(p.x, p.y, p.z);
 
         if (blockHitResult.getType() == HitResult.Type.MISS)

@@ -30,7 +30,7 @@ import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.world.entity.player.BlockBreakingInfo;
+import net.minecraft.world.entity.player.BlockDestructionProgress;
 import net.minecraft.client.Camera;
 import com.mojang.blaze3d.vertex.OverlayVertexConsumer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -63,14 +63,14 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      * see {@link FormShadows}. The provider parameter is a 1.21.1 leftover, kept for the call
      * sites; the draw is immediate either way.
      */
-    public static void renderShadow(VertexConsumerProvider provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz)
+    public static void renderShadow(MultiBufferSource provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz)
     {
         renderShadow(provider, matrices, tickDelta, x, y, z, tx, ty, tz, 0.5F, 1F);
     }
 
-    public static void renderShadow(VertexConsumerProvider provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz, float radius, float opacity)
+    public static void renderShadow(MultiBufferSource provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz, float radius, float opacity)
     {
-        ClientWorld world = Minecraft.getInstance().level;
+        ClientLevel world = Minecraft.getInstance().level;
 
         if (world == null)
         {
@@ -137,7 +137,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void render(ModelBlockRenderState state, PoseStack matrices, OrderedRenderCommandQueue queue, CameraRenderState cameraState)
+    public void render(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
         ModelBlockEntity entity = state.entity;
 
@@ -244,7 +244,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             /* Queue-context shadow: record the pieces for the entity-shadow pass. Same pieces
              * the immediate overload draws (FormShadows), submitted the vanilla 1.21.5+ way. */
-            ClientWorld world = mc.level;
+            ClientLevel world = mc.level;
 
             if (world != null)
             {
@@ -401,7 +401,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      */
     private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
     {
-        SortedSet<BlockBreakingInfo> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
+        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
 
         if (infos == null || infos.isEmpty())
         {
@@ -421,7 +421,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             entry, 1F
         );
 
-        AABB box = entity.getShape().getBoundingBox();
+        AABB box = entity.getBoundingBox();
         int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos());
         float x1 = (float) box.minX, y1 = (float) box.minY, z1 = (float) box.minZ;
         float x2 = (float) box.maxX, y2 = (float) box.maxY, z2 = (float) box.maxZ;

@@ -84,7 +84,7 @@ public class VanillaParticleScene
     public void spawn(ParticleEffect effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ)
     {
         Minecraft mc = Minecraft.getInstance();
-        ClientWorld world = mc.level;
+        ClientLevel world = mc.level;
 
         if (world == null || this.particles.size() >= MAX_PARTICLES)
         {
@@ -109,7 +109,7 @@ public class VanillaParticleScene
         }
     }
 
-    private void updateOrigin(Minecraft mc, ClientWorld world)
+    private void updateOrigin(Minecraft mc, ClientLevel world)
     {
         Entity anchor = mc.getCameraEntity();
         double x = anchor == null ? 0D : anchor.getX();

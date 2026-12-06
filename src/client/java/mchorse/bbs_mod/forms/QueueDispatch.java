@@ -15,7 +15,7 @@ import org.joml.Quaternionf;
  * UI viewports.
  *
  * <p>The 1.21.2 render-state split removed every immediate entity-drawing API: renderers only
- * <em>submit commands</em> into an {@link OrderedRenderCommandQueue}, and the queue is flushed
+ * <em>submit commands</em> into an {@link SubmitNodeCollector}, and the queue is flushed
  * once per frame by the world's {@link FeatureRenderDispatcher}. BBS draws forms at its own moments
  * (AFTER_ENTITIES, editor FBO passes), so it owns a private queue and flushes it synchronously:
  * submit through {@link #queue()}, then {@link #flush()} right after. The dispatcher is built

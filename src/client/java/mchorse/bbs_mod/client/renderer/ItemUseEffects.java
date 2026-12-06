@@ -173,14 +173,14 @@ public class ItemUseEffects
 
     /**
      * ⚠ {@code Level#playSound(Player except, ...)} means the opposite of
-     * what it reads like on the client: {@link ClientWorld} plays the sound only
+     * what it reads like on the client: {@link ClientLevel} plays the sound only
      * when {@code except} IS the local player (vanilla calls it from the local
      * player's own code, everyone else's sounds arrive as packets). Passing
      * {@code null} would be silence, so the client entry point is used directly.
      */
     private static void playSound(Level world, double x, double y, double z, SoundEvent sound, float volume, float pitch)
     {
-        if (sound != null && world instanceof ClientWorld clientWorld)
+        if (sound != null && world instanceof ClientLevel clientWorld)
         {
             clientWorld.playSoundClient(x, y, z, sound, SoundCategory.PLAYERS, volume, pitch, false);
         }

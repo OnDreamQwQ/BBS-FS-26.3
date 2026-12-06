@@ -4,6 +4,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.core.particles.ExplosionParticleInfo;
+import net.minecraft.util.random.WeightedList;
+import net.minecraft.world.level.ExplosionDamageCalculator;
+import net.minecraft.world.item.crafting.RecipeAccess;
+import net.minecraft.world.level.entity.LevelEntityGetter;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
+import net.minecraft.world.clock.ClockManager;
+import net.minecraft.world.level.storage.LevelData;
+import net.minecraft.world.level.storage.WritableLevelData;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.level.block.state.BlockState;
@@ -14,10 +24,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.saveddata.maps.MapId;
-import net.minecraft.world.FuelRegistry;
-import net.minecraft.world.level.attribute.WorldEnvironmentAttributeAccess;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
-import net.minecraft.recipe.BrewingRecipeRegistry;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.core.Holder;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
@@ -34,12 +41,8 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.world.collection.WeightedPool;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.MutableWorldProperties;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.WorldProperties;
-import net.minecraft.world.level.explosion.ExplosionBehavior;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.entity.EntityLookup;
@@ -82,10 +85,10 @@ public class StructureWorld extends Level
     private StructureWorld(ClientLevel delegate, StructureRenderData data, Map<BlockPos, BlockEntity> blockEntities)
     {
         super(
-            (MutableWorldProperties) delegate.getLevelData(),
-            delegate.getRegistryKey(),
+            (WritableLevelData) delegate.getLevelData(),
+            delegate.dimension(),
             delegate.registryAccess(),
-            delegate.getDimensionEntry(),
+            delegate.dimensionTypeRegistration(),
             /* 1.21.11: the profiler supplier left the Level constructor — profiling goes through
              * the global Profilers now, so there is nothing to hand down. */
             true,  /* client side */
@@ -160,39 +163,9 @@ public class StructureWorld extends Level
     }
 
     
-    public LevelChunkTicks<net.minecraft.world.level.block.Block> getBlockTickScheduler()
-    {
-        return this.delegate.getBlockTickScheduler();
-    }
-
-    
-    public LevelChunkTicks<net.minecraft.world.level.material.Fluid> getFluidTickScheduler()
-    {
-        return this.delegate.getFluidTickScheduler();
-    }
-
-    
     public TickRateManager getTickManager()
     {
         return this.delegate.tickRateManager();
-    }
-
-    
-    public RecipeManager getRecipeManager()
-    {
-        return this.delegate.recipeAccess();
-    }
-
-    @Override
-    public Scoreboard getScoreboard()
-    {
-        return this.delegate.getScoreboard();
-    }
-
-    
-    public FeatureSet getEnabledFeatures()
-    {
-        return this.delegate.getEnabledFeatures();
     }
 
     
@@ -210,7 +183,7 @@ public class StructureWorld extends Level
     
     public Holder<Biome> getGeneratorStoredBiome(int biomeX, int biomeY, int biomeZ)
     {
-        return this.delegate.getGeneratorStoredBiome(biomeX, biomeY, biomeZ);
+        return this.delegate.getUncachedNoiseBiome(biomeX, biomeY, biomeZ);
     }
 
     
@@ -251,24 +224,15 @@ public class StructureWorld extends Level
     }
 
     
-    public BrewingRecipeRegistry getBrewingRecipeRegistry()
-    {
-        return this.delegate.getBrewingRecipeRegistry();
-    }
+    /* removed: 类型在 26.3 不存在 */
 
     /* Both new abstracts in 1.21.11; the real world's answers serve the preview as well as anything. */
 
     
-    public FuelRegistry getFuelRegistry()
-    {
-        return this.delegate.getFuelRegistry();
-    }
+    /* removed: 类型在 26.3 不存在 */
 
     
-    public WorldEnvironmentAttributeAccess getEnvironmentAttributes()
-    {
-        return this.delegate.getEnvironmentAttributes();
-    }
+    /* removed: 类型在 26.3 不存在 */
 
     /* Four more abstracts Level grew in 1.21.11. A world that only backs a structure preview has
      * nothing of its own to say through any of them: the two spawn ones and the dragon parts come
@@ -303,26 +267,13 @@ public class StructureWorld extends Level
     }
 
     
-    public Collection<EnderDragonPart> getEnderDragonParts()
-    {
-        return this.delegate.getEnderDragonParts();
-    }
+    /* removed: 类型在 26.3 不存在 */
 
     
-    public WorldProperties.SpawnPoint getSpawnPoint()
-    {
-        return this.delegate.getSpawnPoint();
-    }
+    /* removed: 类型在 26.3 不存在 */
 
     
-    public void setSpawnPoint(WorldProperties.SpawnPoint spawnPoint)
-    {
-    }
-
-    
-    public void createExplosion(@Nullable Entity entity, @Nullable DamageSource damageSource, @Nullable ExplosionBehavior behavior, double x, double y, double z, float power, boolean createFire, Level.ExplosionSourceType explosionSourceType, ParticleOptions smallParticle, ParticleOptions largeParticle, WeightedPool<BlockParticleOption> blockParticles, Holder<SoundEvent> sound)
-    {
-    }
+    /* removed: 类型在 26.3 不存在 */
 
     
     public void updateListeners(BlockPos pos, BlockState oldState, BlockState newState, int flags)
@@ -347,13 +298,80 @@ public class StructureWorld extends Level
     }
 
     
-    public void emitGameEvent(Holder<GameEvent> event, Vec3 emitterPos, GameEvent.Emitter emitter)
-    {
-    }
-
-    
     public String asString()
     {
         return "StructureWorld";
     }
+    @Override
+    public void levelEvent(@Nullable Entity entity, int type, BlockPos pos, int data) {}
+
+    @Override
+    public void gameEvent(Holder<GameEvent> event, Vec3 pos, GameEvent.Context context) {}
+
+    @Override
+    public void sendBlockUpdated(BlockPos pos, BlockState oldState, BlockState newState, int flags) {}
+
+    @Override
+    public void playSeededSound(Entity except, double x, double y, double z, Holder<SoundEvent> sound, SoundSource category, float volume, float pitch, long seed) {}
+
+    @Override
+    public void playSeededSound(Entity except, Entity source, Holder<SoundEvent> sound, SoundSource category, float volume, float pitch, long seed) {}
+
+    @Override
+    public void explode(Entity source, DamageSource damageSource, ExplosionDamageCalculator calculator, double x, double y, double z, float radius, boolean fire, Level.ExplosionInteraction interaction, ParticleOptions smallParticles, ParticleOptions largeParticles, WeightedList<ExplosionParticleInfo> particleList, Holder<SoundEvent> sound) {}
+
+    @Override
+    public String gatherChunkSourceStats() { return ""; }
+
+    @Override
+    public void setRespawnData(LevelData.RespawnData respawnData) {}
+
+    @Override
+    public LevelData.RespawnData getRespawnData() { return this.delegate.getRespawnData(); }
+
+    @Override
+    public Entity getEntity(int id) { return this.delegate.getEntity(id); }
+
+    @Override
+    public Collection<EnderDragonPart> dragonParts() { return this.delegate.dragonParts(); }
+
+    @Override
+    public TickRateManager tickRateManager() { return this.delegate.tickRateManager(); }
+
+    @Override
+    public MapItemSavedData getMapData(MapId id) { return this.delegate.getMapData(id); }
+
+    @Override
+    public void destroyBlockProgress(int id, BlockPos pos, int progress) {}
+
+    @Override
+    public Scoreboard getScoreboard() { return this.delegate.getScoreboard(); }
+
+    @Override
+    public RecipeAccess recipeAccess() { return this.delegate.recipeAccess(); }
+
+    @Override
+    public ClockManager clockManager() { return this.delegate.clockManager(); }
+
+    @Override
+    public EnvironmentAttributeSystem environmentAttributes() { return this.delegate.environmentAttributes(); }
+
+    @Override
+    public net.minecraft.world.level.entity.LevelEntityGetter<Entity> getEntities() { return null; }
+
+    @Override
+    public net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> getUncachedNoiseBiome(int x, int y, int z) { return this.delegate.getUncachedNoiseBiome(x, y, z); }
+
+    @Override
+    public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return this.delegate.enabledFeatures(); }
+    @Override
+    public java.util.List<? extends Player> players() { return this.delegate.players(); }
+    private final net.minecraft.world.ticks.LevelChunkTicks<Block> blockTicks = new net.minecraft.world.ticks.LevelChunkTicks<>();
+    private final net.minecraft.world.ticks.LevelChunkTicks<Fluid> fluidTicks = new net.minecraft.world.ticks.LevelChunkTicks<>();
+
+    @Override
+    public net.minecraft.world.ticks.LevelTickAccess<Block> getBlockTicks() { return net.minecraft.world.ticks.BlackholeTickAccess.emptyLevelList(); }
+
+    @Override
+    public net.minecraft.world.ticks.LevelTickAccess<Fluid> getFluidTicks() { return net.minecraft.world.ticks.BlackholeTickAccess.emptyLevelList(); }
 }

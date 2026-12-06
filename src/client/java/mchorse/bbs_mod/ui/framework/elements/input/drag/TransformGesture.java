@@ -767,12 +767,12 @@ public class TransformGesture implements DragContext
 
             if (rawX <= border)
             {
-                Window.moveCursor(w - borderPadding, (int) mc.mouse.getY());
+                Window.moveCursor(w - borderPadding, (int) mc.mouseHandler.ypos());
                 wrapX = context.menu.width - (int) (borderPadding / fx);
             }
             else
             {
-                Window.moveCursor(borderPadding, (int) mc.mouse.getY());
+                Window.moveCursor(borderPadding, (int) mc.mouseHandler.ypos());
                 wrapX = (int) (borderPadding / fx);
             }
 
