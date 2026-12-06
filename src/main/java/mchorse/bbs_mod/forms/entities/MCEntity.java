@@ -921,4 +921,88 @@ public class MCEntity implements IEntity
             this.mcEntity.setPose(Pose.SLEEPING);
         }
     }
+
+    /* ===== CEM（.jem）运行时桥：把底层 LivingEntity 的真实状态喂给 CEM 引擎 ===== */
+    private final mchorse.bbs_mod.cubic.jem.CemVariables cemVariables = new mchorse.bbs_mod.cubic.jem.CemVariables();
+
+    @Override
+    public mchorse.bbs_mod.cubic.jem.CemVariables getCemVariables()
+    {
+        return this.cemVariables;
+    }
+
+    @Override
+    public float getHealth()
+    {
+        return this.mcEntity instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : IEntity.FULL_HEALTH;
+    }
+
+    @Override
+    public float getMaxHealth()
+    {
+        return this.mcEntity instanceof net.minecraft.world.entity.LivingEntity living ? living.getMaxHealth() : IEntity.FULL_HEALTH;
+    }
+
+    @Override
+    public float cemHealth()
+    {
+        float max = this.getMaxHealth();
+
+        return max <= 0F ? 0F : this.getHealth() / max;
+    }
+
+    @Override
+    public boolean isChild()
+    {
+        return this.mcEntity instanceof net.minecraft.world.entity.LivingEntity living && living.isBaby();
+    }
+
+    @Override
+    public boolean isRidden()
+    {
+        return this.mcEntity != null && this.mcEntity.isVehicle();
+    }
+
+    @Override
+    public double getId()
+    {
+        return this.mcEntity == null ? 0 : this.mcEntity.getId();
+    }
+
+    @Override
+    public boolean cemBurning()
+    {
+        return this.mcEntity != null && this.mcEntity.isOnFire();
+    }
+
+    @Override
+    public boolean cemInLava()
+    {
+        return this.mcEntity != null && this.mcEntity.isInLava();
+    }
+
+    @Override
+    public boolean cemSitting()
+    {
+        return this.mcEntity instanceof net.minecraft.world.entity.TamableAnimal tameable && tameable.isInSittingPose();
+    }
+
+    @Override
+    public boolean cemTamed()
+    {
+        return this.mcEntity instanceof net.minecraft.world.entity.TamableAnimal tameable && tameable.isTame();
+    }
+
+    @Override
+    public boolean cemCrawling()
+    {
+        return this.mcEntity != null && this.mcEntity.isVisuallyCrawling();
+    }
+
+    @Override
+    public boolean cemClimbing()
+    {
+        /* 26.3 的 Entity#onClimbable 已移除，梯子判定改由 CEM 调用方按方块标签决定，这里保持默认 */
+        return false;
+    }
 }
