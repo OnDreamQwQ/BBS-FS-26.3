@@ -470,7 +470,7 @@ public class ParticleEmitter
                 render.renderUI(this.uiParticle, builder, matrix, transition);
             }
 
-            BuiltBuffer built = builder.buildOrThrow();
+            MeshData built = builder.buildOrThrow();
 
             if (built != null)
             {

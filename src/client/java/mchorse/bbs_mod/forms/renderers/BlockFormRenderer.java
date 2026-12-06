@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.Sheets;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -102,7 +103,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         consumers.setSubstitute(BBSRendering.getColorConsumer(set));
         consumers.setUI(true);
         consumers.setLayerMapper(overlayActive ? FormOverlay::withOverlay : null);
-        this.renderBlock(stack, consumers, LightTexture.FULL_BLOCK, SubmitNodeCollector.NO_OVERLAY, false);
+        this.renderBlock(stack, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY, false);
         consumers.setLayerMapper(null);
         consumers.draw();
         consumers.setUI(false);

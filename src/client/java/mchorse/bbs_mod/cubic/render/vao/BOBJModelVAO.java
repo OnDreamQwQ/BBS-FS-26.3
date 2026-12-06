@@ -364,7 +364,7 @@ public class BOBJModelVAO
             }
         }
 
-        BuiltBuffer built = builder.buildOrThrow();
+        MeshData built = builder.buildOrThrow();
 
         if (built != null)
         {

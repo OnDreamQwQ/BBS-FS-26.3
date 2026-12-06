@@ -114,7 +114,7 @@ public class ParticleFormRenderer extends FormRenderer<ParticleForm> implements 
         stack.pushPose();
         stack.translate(0F, -0.35F * (y2 - y1), 0F);
         float scale = (y2 - y1) / 2F;
-        stack.mulPose(scale, scale, scale);
+        stack.scale(scale, scale, scale);
 
         this.updateTexture(transition);
         emitter.lastGlobal.set(new Vector3f(0, 0, 0));

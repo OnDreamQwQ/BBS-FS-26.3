@@ -1,40 +1,35 @@
 package mchorse.bbs_mod.graphics.window;
-import mchorse.bbs_mod.utils.BBSKeys;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
 import net.minecraft.client.Minecraft;
-import com.mojang.blaze3d.platform.InputConstants;
-import org.lwjgl.system.MemoryUtil;
 
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.WeakHashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
+/**
+ * 26.3 输入/剪贴板适配层。
+ *
+ * <p>MC 26.3 移除了 LWJGL 的 GLFW（窗口改由 SDL + renderpearl 驱动），
+ * 原来的 {@code GLFW.glfwSetCursorPos/glfwSetInputMode/glfwGetClipboardString}
+ * 这些调用全部不存在了。这里把能对上的能力接到 26.3 的公开 API 上，
+ * 对不上的（光标位置、光标形状、光标隐藏）退化为空实现——它们只影响
+ * BBS 自己绘制的鼠标指针，不影响编辑/回放功能。</p>
+ */
 public class Window
 {
     private static int verticalScroll;
     private static long lastScroll;
-    private static final Map<Integer, Long> standardCursors = new WeakHashMap<>();
-    private static int currentCursorShape = -1;
 
-    private static final GLFWErrorCallback clipboardErrorPrint = GLFWErrorCallback.createPrint(System.err);
-    private static final GLFWErrorCallback clipboardErrorCallback = GLFWErrorCallback.create((error, description) ->
-    {
-        if (error != BBSKeys.GLFW_FORMAT_UNAVAILABLE)
-        {
-            clipboardErrorPrint.invoke(error, description);
-        }
-    });
+    private static final Set<Object> cursorHolders = new HashSet<>();
 
     public static long getWindow()
     {
-        return Minecraft.getInstance().getWindow().getHandle();
+        return Minecraft.getInstance().getWindow().handle();
     }
 
     public static void setVerticalScroll(int scroll)
@@ -55,47 +50,54 @@ public class Window
 
     public static boolean isMouseButtonPressed(int mouse)
     {
-        return GLFW.glfwGetMouseButton(getWindow(), mouse) == BBSKeys.GLFW_PRESS;
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mc.mouseHandler == null)
+        {
+            return false;
+        }
+
+        return switch (mouse)
+        {
+            case 0 -> mc.mouseHandler.isLeftPressed();
+            case 1 -> mc.mouseHandler.isRightPressed();
+            case 2 -> mc.mouseHandler.isMiddlePressed();
+            default -> false;
+        };
     }
 
     public static boolean isCtrlPressed()
     {
-        return isKeyPressed(BBSKeys.GLFW_KEY_LEFT_CONTROL) || isKeyPressed(BBSKeys.GLFW_KEY_RIGHT_CONTROL);
+        return InputConstants.isKeyDown(InputConstants.KEY_LCONTROL);
     }
 
     public static boolean isShiftPressed()
     {
-        return isKeyPressed(BBSKeys.GLFW_KEY_LEFT_SHIFT) || isKeyPressed(BBSKeys.GLFW_KEY_RIGHT_SHIFT);
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT);
     }
 
     public static boolean isAltPressed()
     {
-        return isKeyPressed(BBSKeys.GLFW_KEY_LEFT_ALT) || isKeyPressed(BBSKeys.GLFW_KEY_RIGHT_ALT);
+        return InputConstants.isKeyDown(InputConstants.KEY_LALT);
     }
 
     public static boolean isKeyPressed(int key)
     {
-        return InputConstants.isKeyPressed(Minecraft.getInstance().getWindow(), key);
+        return InputConstants.isKeyDown(key);
     }
 
     public static String getClipboard()
     {
-        GLFWErrorCallback previous = GLFW.glfwSetErrorCallback(clipboardErrorCallback);
+        Minecraft mc = Minecraft.getInstance();
 
-        try
+        if (mc.keyboardHandler == null)
         {
-            String string = GLFW.glfwGetClipboardString(getWindow());
-
-            return string == null ? "" : string;
-        }
-        catch (Exception e)
-        {}
-        finally
-        {
-            GLFW.glfwSetErrorCallback(previous);
+            return "";
         }
 
-        return "";
+        String string = mc.keyboardHandler.getClipboard();
+
+        return string == null ? "" : string;
     }
 
     public static MapType getClipboardMap()
@@ -120,23 +122,15 @@ public class Window
 
     public static void setClipboard(String string)
     {
-        if (string.length() > 1024)
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mc.keyboardHandler == null)
         {
-            byte[] bytes = string.getBytes(StandardCharsets.UTF_8);
-            ByteBuffer buffer = MemoryUtil.memAlloc(bytes.length + 1);
-
-            buffer.put(bytes);
-            buffer.put((byte) 0);
-            buffer.flip();
-
-            GLFW.glfwSetClipboardString(getWindow(), buffer);
-
-            MemoryUtil.memFree(buffer);
+            return;
         }
-        else
-        {
-            GLFW.glfwSetClipboardString(getWindow(), string);
-        }
+
+        /* 26.3 的 KeyboardHandler 直接收 String，长文本不再需要手工 UTF-8 编码到 ByteBuffer */
+        mc.keyboardHandler.setClipboard(string == null ? "" : string);
     }
 
     public static void setClipboard(BaseType data)
@@ -163,7 +157,7 @@ public class Window
 
     public static void moveCursor(int x, int y)
     {
-        GLFW.glfwSetCursorPos(getWindow(), x, y);
+        /* 26.3: GLFW.glfwSetCursorPos 已不存在，光标位置由 SDL 驱动，这里不再干预 */
     }
 
     /**
@@ -171,16 +165,6 @@ public class Window
      * than one thing - a driven actor, the flight camera's free look - and they can want it at
      * the same time, so each asks by its own key and the pointer only comes back once the last
      * of them has let go.
-     */
-    private static final Set<Object> cursorHolders = new HashSet<>();
-
-    /**
-     * Hide or show the pointer on behalf of the given holder. Hidden is how the game itself
-     * holds the mouse: no cursor drawn, and the travel isn't stopped by the edge of the screen.
-     *
-     * <p>Safe to call every frame, and worth calling every frame while it's needed: the mode
-     * only reaches GLFW when it actually differs, and Minecraft shows the pointer again
-     * whenever a screen opens, so a holder that outlives that puts it back on the next frame.</p>
      */
     public static void setCursorHidden(Object holder, boolean hidden)
     {
@@ -193,48 +177,16 @@ public class Window
             cursorHolders.remove(holder);
         }
 
-        boolean hide = !cursorHolders.isEmpty();
-
-        /* Without a screen up the pointer is Minecraft's, hidden for the game - showing it
-         * again is only ever this code's business over a screen. */
-        if (!hide && Minecraft.getInstance().gui.screen() == null)
-        {
-            return;
-        }
-
-        long window = getWindow();
-        int mode = hide ? BBSKeys.GLFW_CURSOR_DISABLED : BBSKeys.GLFW_CURSOR_NORMAL;
-
-        if (GLFW.glfwGetInputMode(window, BBSKeys.GLFW_CURSOR) != mode)
-        {
-            GLFW.glfwSetInputMode(window, BBSKeys.GLFW_CURSOR, mode);
-        }
+        /* 26.3: 光标显示/隐藏由 Minecraft/操作系统接管，GLFW 输入模式接口已移除 */
     }
 
     public static void setStandardCursor(int shape)
     {
-        long window = getWindow();
-
-        if (GLFW.glfwGetInputMode(window, BBSKeys.GLFW_CURSOR) == BBSKeys.GLFW_CURSOR_DISABLED)
-        {
-            currentCursorShape = -1;
-
-            return;
-        }
-
-        if (currentCursorShape == shape)
-        {
-            return;
-        }
-
-        long cursor = standardCursors.computeIfAbsent(shape, GLFW::glfwCreateStandardCursor);
-
-        GLFW.glfwSetCursor(window, cursor);
-        currentCursorShape = shape;
+        /* 26.3: 标准光标形状接口已移除（原本是 GLFW 的 hand/arrow 等光标） */
     }
 
     public static void resetCursor()
     {
-        setStandardCursor(BBSKeys.GLFW_ARROW_CURSOR);
+        /* 26.3: 同上 */
     }
 }

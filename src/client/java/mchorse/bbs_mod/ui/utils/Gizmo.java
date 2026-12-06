@@ -329,7 +329,7 @@ public class Gizmo
      * {@link MappableRingBuffer}, which issues a GPU fence, and the encoder rejects commands while a
      * pass is open. Same ordering {@link BBSPickerRenderer} uses.</p>
      */
-    private static void drawManual(BuiltBuffer buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
+    private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
@@ -860,7 +860,7 @@ public class Gizmo
         float distanceScale = this.getDistanceScale(stack);
 
         stack.pushPose();
-        stack.mulPose(distanceScale, distanceScale, distanceScale);
+        stack.scale(distanceScale, distanceScale, distanceScale);
 
         if (BBSSettings.gizmos.get())
         {
@@ -1153,7 +1153,7 @@ public class Gizmo
         float distanceScale = this.getDistanceScale(stack);
 
         stack.pushPose();
-        stack.mulPose(distanceScale, distanceScale, distanceScale);
+        stack.scale(distanceScale, distanceScale, distanceScale);
         this.drawStencilHandles(stack);
         stack.popPose();
     }

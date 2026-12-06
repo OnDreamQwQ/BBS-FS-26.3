@@ -155,7 +155,7 @@ public class Recorder extends WorldFilmController
         transformFrustum(vector, matrix, 0F, 0F);
         Draw.fillBoxTo(builder, stack, x, y, z, x + vector.x, y + vector.y, z + vector.z, thickness, 0F, 0.5F, 1F, 1F);
 
-        BuiltBuffer built = builder.buildOrThrow();
+        MeshData built = builder.buildOrThrow();
 
         if (built != null)
         {

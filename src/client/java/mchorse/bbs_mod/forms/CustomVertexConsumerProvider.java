@@ -39,7 +39,7 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
         runnables = null;
     }
 
-    public CustomVertexConsumerProvider(BufferAllocator allocator, SequencedMap<RenderType, BufferAllocator> layers)
+    public CustomVertexConsumerProvider(ByteBufferBuilder allocator, SequencedMap<RenderType, ByteBufferBuilder> layers)
     {
         super(allocator, layers);
     }

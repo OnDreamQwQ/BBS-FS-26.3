@@ -106,7 +106,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
 
         float f = windowScaleFactor * state.scale();
 
-        matrices.mulPose(f, f, -f);
+        matrices.scale(f, f, -f);
 
         this.render(state, matrices);
         this.vertexConsumers.draw();

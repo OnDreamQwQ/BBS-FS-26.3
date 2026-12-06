@@ -1004,7 +1004,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
         stack.pushPose();
         stack.translate(x, y, z);
-        stack.mulPose(distanceScale, distanceScale, distanceScale);
+        stack.scale(distanceScale, distanceScale, distanceScale);
         Draw.coolerAxes(stack, 0.12F, 0.007F);
         stack.popPose();
 

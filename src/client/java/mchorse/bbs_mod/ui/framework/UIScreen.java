@@ -12,7 +12,7 @@ import mchorse.bbs_mod.importers.IImportPathProvider;
 import mchorse.bbs_mod.importers.ImporterContext;
 import mchorse.bbs_mod.importers.Importers;
 import mchorse.bbs_mod.importers.types.IImporter;
-import mchorse.bbs_mod.mixin.client.RenderTickCounterAccessor;
+import mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
 import mchorse.bbs_mod.ui.utils.IFileDropListener;
@@ -26,7 +26,7 @@ import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
-import com.mojang.blaze3d.vertex.RenderTickCounter;
+import com.mojang.blaze3d.vertex.DeltaTracker;
 import net.minecraft.network.chat.Component;
 
 import java.io.File;
@@ -266,9 +266,9 @@ public class UIScreen extends Screen implements IFileDropListener
              * placeholder built in the constructor, or nothing reaches the screen. */
             this.context.setContext(context);
 
-            RenderTickCounter tick = this.client.getRenderTickCounter();
+            DeltaTracker tick = this.client.getDeltaTracker();
 
-            this.menu.context.setTransition(tick instanceof RenderTickCounterAccessor accessor ? accessor.bbs$getTickDelta() : tick.getTickProgress(false));
+            this.menu.context.setTransition(tick instanceof DeltaTrackerAccessor accessor ? accessor.bbs$getTickDelta() : tick.getTickProgress(false));
             this.menu.renderMenu(this.context, mouseX, mouseY);
             this.menu.context.render.executeRunnables();
         }

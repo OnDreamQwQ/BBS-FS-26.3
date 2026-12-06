@@ -360,14 +360,14 @@ public class BakedStructure
      *  {@link BakedBuffer} with null data if the format misses standard block attributes. */
     private static BakedBuffer endAndNormalize(BufferBuilder builder)
     {
-        BuiltBuffer built = builder.buildOrThrow();
+        MeshData built = builder.buildOrThrow();
 
         if (built == null)
         {
             return null;
         }
 
-        BuiltBuffer.DrawParameters parameters = built.getDrawParameters();
+        MeshData.DrawParameters parameters = built.getDrawParameters();
         int count = parameters.vertexCount();
         ByteBuffer copy = normalize(built.getBuffer(), parameters.format(), count);
 

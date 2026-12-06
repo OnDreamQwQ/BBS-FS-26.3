@@ -146,8 +146,8 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
              * getTickProgress(false) came out CONSTANT WITHIN A TICK here (probe: the τ-keyed
              * dedupe admitted exactly ~20 renders/sec), which both froze the lerp and starved the
              * redraw — the field is the real per-frame interpolant. */
-            com.mojang.blaze3d.vertex.RenderTickCounter counter = Minecraft.getInstance().getDeltaTracker();
-            float transition = counter instanceof mchorse.bbs_mod.mixin.client.RenderTickCounterAccessor accessor
+            com.mojang.blaze3d.vertex.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
+            float transition = counter instanceof mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor accessor
                 ? accessor.bbs$getTickDelta()
                 : counter.getTickProgress(false);
 

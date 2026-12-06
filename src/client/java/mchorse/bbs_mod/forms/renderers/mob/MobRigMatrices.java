@@ -111,9 +111,9 @@ public class MobRigMatrices
              * carries that scale now, and setupTransforms reads the rest off it too. */
             float entityScale = state.baseScale;
 
-            stack.mulPose(entityScale, entityScale, entityScale);
+            stack.scale(entityScale, entityScale, entityScale);
             invoker.bbs$setupTransforms(state, stack, animationProgress, state.bodyYaw);
-            stack.mulPose(-1F, -1F, 1F);
+            stack.scale(-1F, -1F, 1F);
             invoker.bbs$scale(state, stack);
             stack.translate(0F, -1.501F, 0F);
 

@@ -164,7 +164,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
          * so the cubic geometry lands in view space; the global model-view stays identity + perspective
          * projection is set in ModelPreviewRenderer.begin. */
         FormRenderingContext formContext = new FormRenderingContext()
-            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), SubmitNodeCollector.NO_OVERLAY, context.getTransition())
+            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
             .camera(this.camera)
             .modelRenderer(context.getTick());
 

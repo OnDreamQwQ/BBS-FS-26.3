@@ -30,6 +30,7 @@ import mchorse.bbs_mod.utils.joml.Vectors;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -352,7 +353,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             float scale = (max > 0 ? 1F / max : 1F) * this.form.uiScale.get();
             Vector3f offset = this.getOffset();
 
-            matrices.mulPose(scale, scale, scale);
+            matrices.scale(scale, scale, scale);
             matrices.translate(offset.x, offset.y, offset.z);
 
             matrices.last().normal().getScale(Vectors.EMPTY_3F);
@@ -368,7 +369,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             this.baked.render(matrices.last(), consumers, LightTexture.FULL_BRIGHT, set.getARGBColor());
 
             consumers.setSubstitute(BBSRendering.getColorConsumer(set));
-            this.renderBlockEntities(matrices, consumers, LightTexture.FULL_BRIGHT, SubmitNodeCollector.NO_OVERLAY);
+            this.renderBlockEntities(matrices, consumers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
 
             consumers.draw();
         }
@@ -400,7 +401,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             matrices.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             consumers.setUI(true);
-            Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, SubmitNodeCollector.NO_OVERLAY);
+            Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY);
             consumers.draw();
         }
         finally

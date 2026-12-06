@@ -44,7 +44,7 @@ import java.util.function.Consumer;
  *
  * <p>BBS's whole form pipeline is immediate: every emitter (cubic models, BOBJ VAOs, the
  * buffered {@link CustomVertexConsumerProvider}, labels, billboards) ends at
- * {@code RenderLayer#draw(BuiltBuffer)}. A {@code SpecialModelRenderer}, on the other hand,
+ * {@code RenderLayer#draw(MeshData)}. A {@code SpecialModelRenderer}, on the other hand,
  * is called while the item render state is <em>recorded</em> — no GL pass is open, and drawing
  * immediately lands in the wrong phase (or crashes on a nested pass). The only legal way to
  * draw is to submit commands to the given {@link OrderedRenderCommandQueue}.
@@ -142,11 +142,11 @@ public class FormRenderCapture
 
     /**
      * Called from {@code RenderLayerMixin#onDraw} while a session is open. Consumes the buffer:
-     * vanilla's {@code RenderLayer#draw} closes the {@link BuiltBuffer} it is given, so when the
+     * vanilla's {@code RenderLayer#draw} closes the {@link MeshData} it is given, so when the
      * draw is cancelled the capture must close it instead — otherwise the allocator slice leaks
      * ("Clearing BufferBuilder with unused batches").
      */
-    public static void capture(RenderLayer layer, BuiltBuffer buffer)
+    public static void capture(RenderLayer layer, MeshData buffer)
     {
         if (active == null)
         {
@@ -166,9 +166,9 @@ public class FormRenderCapture
      * <p>Does not close the buffer: the item path cancels its draw and closes it, the deferred path
      * draws it immediately and lets the draw close it.
      */
-    public static Captured copy(BuiltBuffer buffer)
+    public static Captured copy(MeshData buffer)
     {
-        BuiltBuffer.DrawParameters params = buffer.getDrawParameters();
+        MeshData.DrawParameters params = buffer.getDrawParameters();
         /* ByteBuffer.duplicate() does NOT inherit byte order — the duplicate is always BIG_ENDIAN,
          * while BufferBuilder wrote the vertex data in native (little-endian) order. Reading floats
          * through a big-endian view turns 1.0f into 4.6e-41: every position collapses to ~0 and the
@@ -270,7 +270,7 @@ public class FormRenderCapture
      */
     public static void emit(Captured captured, PrimitiveTopology target, VertexConsumer consumer)
     {
-        BuiltBuffer.DrawParameters params = captured.params();
+        MeshData.DrawParameters params = captured.params();
         PrimitiveTopology source = params.mode();
         int count = params.vertexCount();
 

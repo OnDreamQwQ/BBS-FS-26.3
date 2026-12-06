@@ -14,6 +14,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -183,6 +184,6 @@ public class FormShadows
 
     private static void vertex(VertexConsumer builder, Matrix4f matrix, int color, float x, float y, float z, float u, float v)
     {
-        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(SubmitNodeCollector.NO_OVERLAY).light(15728880).normal(0F, 1F, 0F);
+        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(OverlayTexture.NO_OVERLAY).light(15728880).normal(0F, 1F, 0F);
     }
 }

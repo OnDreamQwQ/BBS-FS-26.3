@@ -171,17 +171,17 @@ public class FormTranslucentQueue
      *
      * @param origin camera-space origin used as the far-to-near sort key
      */
-    public static void submit(BuiltBuffer built, ModelVariant variant, Texture texture, float alpha, StencilMap stencilMap, Vector3f origin)
+    public static void submit(MeshData built, ModelVariant variant, Texture texture, float alpha, StencilMap stencilMap, Vector3f origin)
     {
         submit(built, variant, texture, alpha, stencilMap, origin, false);
     }
 
     /**
-     * {@link #submit(BuiltBuffer, ModelVariant, Texture, float, StencilMap, Vector3f)} with the
+     * {@link #submit(MeshData, ModelVariant, Texture, float, StencilMap, Vector3f)} with the
      * colour overlay on: the layers resolve to their overlay twins, and a deferred command takes a
      * copy of the swatch — by flush time it holds whatever was drawn last.
      */
-    public static void submit(BuiltBuffer built, ModelVariant variant, Texture texture, float alpha, StencilMap stencilMap, Vector3f origin, boolean tinted)
+    public static void submit(MeshData built, ModelVariant variant, Texture texture, float alpha, StencilMap stencilMap, Vector3f origin, boolean tinted)
     {
         if (built == null)
         {

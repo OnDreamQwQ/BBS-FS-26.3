@@ -56,7 +56,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
 
         MatrixStackUtils.scale(stack, uiMatrix);
         stack.translate(0F, 1F, 0F);
-        stack.mulPose(1.5F, 1.5F, 4F);
+        stack.scale(1.5F, 1.5F, 4F);
         stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
 
         /* Shading fix */
@@ -67,7 +67,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
          * per-pipeline (the model pipeline declares LEQUAL_DEPTH_TEST). */
         this.renderModel(null,
             stack,
-            SubmitNodeCollector.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
+            OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
             transition
         );
 

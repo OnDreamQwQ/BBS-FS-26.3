@@ -327,7 +327,7 @@ public class FilmEntityRenderer
 
         float distanceScale = GizmoSize.getScale(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(stack.last().pose()), BBSRendering.getWorldProjection(), viewportHeight);
 
-        stack.mulPose(distanceScale, distanceScale, distanceScale);
+        stack.scale(distanceScale, distanceScale, distanceScale);
         Draw.coolerAxes(stack, 0.25F, 0.008F);
 
         /* TODO(1.21.11 render): RenderSystem.enableDepthTest() was removed by the GPU-pipeline rewrite; this state is now encoded by the RenderLayer/RenderPipeline. */
@@ -432,7 +432,7 @@ public class FilmEntityRenderer
         /* 1.21.11: EntityRenderManager.getRotation() is gone — the dispatcher carries the camera
          * itself now, and the camera's rotation is the same billboard turn it used to hand out. */
         matrices.scale(Minecraft.getInstance().gameRenderer.mainCamera().getRotation());
-        matrices.mulPose(-0.025F, -0.025F, 0.025F);
+        matrices.scale(-0.025F, -0.025F, 0.025F);
 
         Matrix4f matrix4f = matrices.last().pose();
         Font textRenderer = Minecraft.getInstance().textRenderer;

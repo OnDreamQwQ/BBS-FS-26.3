@@ -46,6 +46,7 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.GameRenderer;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -892,7 +893,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
             /* 1.21.11: the GUI stack is 2D, and the preview pass leaves the global model-view identity,
              * so every draw bakes `camera.view * translate(-camera.pos)` into its own vertices — which is
              * exactly what createCameraStack() hands back. Same seed UIFormRenderer already uses. */
-            .set(FormRenderType.PREVIEW, this.entity, this.createCameraStack(), LightTexture.pack(15, 15), SubmitNodeCollector.NO_OVERLAY, context.getTransition())
+            .set(FormRenderType.PREVIEW, this.entity, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
             .camera(this.camera)
             .modelRenderer(context.getTick());
 

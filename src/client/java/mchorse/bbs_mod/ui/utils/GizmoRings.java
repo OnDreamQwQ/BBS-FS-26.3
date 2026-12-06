@@ -85,7 +85,7 @@ public class GizmoRings
     /* Backing store for {@link #tessellate}: a full 64x12 torus is 4608 POSITION_COLOR vertices of
      * 16 bytes, sized for two so a rebuild never grows it. Lives as long as the gizmo does, which
      * is the app's lifetime — there is no dispose path to hang a close on. */
-    private final BufferAllocator scratchAllocator = new BufferAllocator(4608 * 16 * 2);
+    private final ByteBufferBuilder scratchAllocator = new ByteBufferBuilder(4608 * 16 * 2);
 
     private static class ArcSlot
     {
@@ -133,7 +133,7 @@ public class GizmoRings
      *
      * <p>Built on the rings' OWN allocator, never the shared tessellator's. A cache miss happens
      * mid-pass, while the caller already holds an open builder on {@code Tesselator.getInstance()},
-     * and {@code BufferAllocator.getAllocated()} hands back everything allocated since the last call
+     * and {@code ByteBufferBuilder.getAllocated()} hands back everything allocated since the last call
      * by ANY builder on it — so a nested batch there swallowed the outer pass' vertices: the ring
      * came out a second time far away with the wrong stencil id, and the outer batch lost its
      * axes. A private allocator keeps the scratch geometry out of the caller's batch entirely.</p>
@@ -287,7 +287,7 @@ public class GizmoRings
             stack.scale(new Quaternionf().rotationTo(0F, 1F, 0F, toCamera.x, toCamera.y, toCamera.z));
         }
 
-        stack.mulPose(VIEW_RING_SCALE, VIEW_RING_SCALE, VIEW_RING_SCALE);
+        stack.scale(VIEW_RING_SCALE, VIEW_RING_SCALE, VIEW_RING_SCALE);
 
         this.emit(builder, this.ringGeometry, stack.last().pose(), r, g, b, a);
 

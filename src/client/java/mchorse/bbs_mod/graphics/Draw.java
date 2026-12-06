@@ -175,7 +175,7 @@ public class Draw
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
     private static void flush(BufferBuilder builder, RenderLayer layer)
     {
-        BuiltBuffer built = builder.buildOrThrow();
+        MeshData built = builder.buildOrThrow();
 
         if (built != null)
         {

@@ -11,6 +11,7 @@ import mchorse.bbs_mod.items.GunProperties;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -67,7 +68,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
 
         if (properties.yaw) matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(state.bodyYaw));
         if (properties.pitch) matrices.rotate(com.mojang.math.Axis.XP.rotationDegrees(-state.entityPitch));
-        matrices.mulPose(state.fadeScale, state.fadeScale, state.fadeScale);
+        matrices.scale(state.fadeScale, state.fadeScale, state.fadeScale);
         MatrixStackUtils.applyTransform(matrices, properties.projectileTransform);
 
         /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
@@ -79,7 +80,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
         try
         {
             FormUtilsClient.render(projectile.getForm(), new FormRenderingContext()
-                .set(FormRenderType.ENTITY, projectile.getFormEntity(), matrices, state.light, SubmitNodeCollector.NO_OVERLAY, state.tickDelta)
+                .set(FormRenderType.ENTITY, projectile.getFormEntity(), matrices, state.light, OverlayTexture.NO_OVERLAY, state.tickDelta)
                 .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
         }
         finally

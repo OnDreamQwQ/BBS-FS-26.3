@@ -76,7 +76,7 @@ public class FormUtilsClient
 
     private static CustomVertexConsumerProvider createProvider()
     {
-        SequencedMap<RenderType, BufferAllocator> layers = new Object2ObjectLinkedOpenHashMap<>();
+        SequencedMap<RenderType, ByteBufferBuilder> layers = new Object2ObjectLinkedOpenHashMap<>();
 
         assignAllocator(layers, Sheets.getEntitySolid());
         assignAllocator(layers, Sheets.getEntityCutout());
@@ -104,7 +104,7 @@ public class FormUtilsClient
             assignAllocator(layers, layer);
         }
 
-        return new CustomVertexConsumerProvider(new BufferAllocator(1536), layers);
+        return new CustomVertexConsumerProvider(new ByteBufferBuilder(1536), layers);
     }
 
     /**
@@ -162,15 +162,15 @@ public class FormUtilsClient
      * and a layer that is not in this map falls into the shared buffer, which {@code Immediate.draw()}
      * flushes FIRST — which would put a structure's translucent blocks under its opaque ones.
      */
-    private static void assignAllocator(SequencedMap<RenderType, BufferAllocator> layers, RenderType layer)
+    private static void assignAllocator(SequencedMap<RenderType, ByteBufferBuilder> layers, RenderType layer)
     {
         assign(layers, layer);
         assign(layers, mchorse.bbs_mod.forms.renderers.utils.FormOverlay.withOverlay(layer));
     }
 
-    private static void assign(SequencedMap<RenderType, BufferAllocator> layers, RenderType layer)
+    private static void assign(SequencedMap<RenderType, ByteBufferBuilder> layers, RenderType layer)
     {
-        layers.put(layer, new BufferAllocator(layer.getExpectedBufferSize()));
+        layers.put(layer, new ByteBufferBuilder(layer.getExpectedBufferSize()));
     }
 
     public static <T extends Form> void register(Class<T> clazz, IFormRendererFactory<T> function)

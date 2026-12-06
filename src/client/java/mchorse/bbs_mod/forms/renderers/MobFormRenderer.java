@@ -319,7 +319,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         stack.pushPose();
         MatrixStackUtils.scale(stack, uiMatrix);
-        stack.mulPose(scale, scale, scale);
+        stack.scale(scale, scale, scale);
 
         if (!this.form.mobID.get().equals("minecraft:ender_dragon"))
         {

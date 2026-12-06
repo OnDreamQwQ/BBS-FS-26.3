@@ -4,15 +4,15 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.utils.VideoRecorder;
-import com.mojang.blaze3d.vertex.RenderTickCounter;
+import com.mojang.blaze3d.vertex.DeltaTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(RenderTickCounter.Dynamic.class)
-public class RenderTickCounterMixin
+@Mixin(DeltaTracker.Dynamic.class)
+public class DeltaTrackerMixin
 {
     @Shadow
     public float tickProgress;

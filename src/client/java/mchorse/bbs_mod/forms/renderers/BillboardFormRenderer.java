@@ -79,7 +79,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
 
         MatrixStackUtils.scale(stack, uiMatrix);
         stack.translate(0F, 1F, 0F);
-        stack.mulPose(1.5F, 1.5F, 1.5F);
+        stack.scale(1.5F, 1.5F, 1.5F);
         stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
 
         VertexFormat format = DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL;
@@ -91,7 +91,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
          * turned towards the viewer. */
         this.renderModel(format, BBSShaders::getBoundCulledModelLayer, null, false,
             stack,
-            SubmitNodeCollector.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
+            OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
             transition
         );
 
@@ -272,7 +272,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         Color formOverlay = this.form.overlayColor.get();
         boolean tinted = picker == null
             && format == DefaultVertexFormat.ENTITY
-            && overlay == SubmitNodeCollector.NO_OVERLAY
+            && overlay == OverlayTexture.NO_OVERLAY
             && OverlayBlend.isActive(formOverlay);
 
         if (tinted)

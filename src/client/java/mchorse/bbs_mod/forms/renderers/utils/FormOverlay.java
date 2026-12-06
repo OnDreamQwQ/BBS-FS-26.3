@@ -74,7 +74,7 @@ public class FormOverlay
      * among them) paints such a draw red. In the swatch the same texel is neutral too, because
      * {@link #beginPalette} fills all of it with {@link #NEUTRAL}.
      */
-    private static final int NEUTRAL_UV = SubmitNodeCollector.NO_OVERLAY;
+    private static final int NEUTRAL_UV = OverlayTexture.NO_OVERLAY;
 
     /** The swatch texel {@link #NEUTRAL_UV} addresses, which the palette must never hand out. */
     private static final int NEUTRAL_INDEX = SubmitNodeCollector.getV(false) * SIZE + SubmitNodeCollector.getU(0F);

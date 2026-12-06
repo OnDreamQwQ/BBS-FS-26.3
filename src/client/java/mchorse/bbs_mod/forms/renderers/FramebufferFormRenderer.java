@@ -145,13 +145,13 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         MatrixStackUtils.scale(stack, uiMatrix);
         stack.translate(0F, 1F, 0F);
-        stack.mulPose(1.5F, 1.5F, 1.5F);
+        stack.scale(1.5F, 1.5F, 1.5F);
 
         stack.last().normal().getScale(Vectors.EMPTY_3F);
         stack.last().normal().multiply(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
         this.renderBodyParts(new FormRenderingContext()
-            .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), SubmitNodeCollector.NO_OVERLAY, transition)
+            .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
             .inUI());
 
         stack.popPose();

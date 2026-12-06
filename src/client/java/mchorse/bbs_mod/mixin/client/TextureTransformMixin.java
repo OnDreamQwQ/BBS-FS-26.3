@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * Keeps the enchantment glint in step with the world while a video is being recorded.
  *
  * <p>Vanilla scrolls the glint texture by {@code Util.getMeasuringTimeMs()}, i.e. wall-clock
- * time, while {@link RenderTickCounterMixin} advances the game by a fixed {@code 20 / fps} ticks
+ * time, while {@link DeltaTrackerMixin} advances the game by a fixed {@code 20 / fps} ticks
  * per recorded frame no matter how long the frame took to render. On a slow export the world
  * therefore plays back at normal speed in the video while the glint races ahead. Here the glint
  * reads the recording's own clock instead - the ticks the recorder has advanced plus the current

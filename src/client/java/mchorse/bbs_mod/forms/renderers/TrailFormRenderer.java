@@ -362,7 +362,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
             }
         }
 
-        BuiltBuffer built = builder.buildOrThrow();
+        MeshData built = builder.buildOrThrow();
 
         if (built != null)
         {
@@ -403,7 +403,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         builder.addVertex(m, x, y, z)
             .setColor(1F, 1F, 1F, 1F)
             .setUv(u, v)
-            .overlay(SubmitNodeCollector.NO_OVERLAY)
+            .overlay(OverlayTexture.NO_OVERLAY)
             .light(LightTexture.FULL_BRIGHT)
             .normal(nx, ny, nz);
     }

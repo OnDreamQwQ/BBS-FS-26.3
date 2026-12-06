@@ -29,6 +29,7 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.player.BlockBreakingInfo;
 import net.minecraft.client.Camera;
 import com.mojang.blaze3d.vertex.OverlayVertexConsumer;
@@ -165,7 +166,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
 
         float tickDelta = state.tickDelta;
-        int overlay = net.minecraft.client.renderer.SubmitNodeCollector.NO_OVERLAY;
+        int overlay = net.minecraft.client.renderer.OverlayTexture.NO_OVERLAY;
         Minecraft mc = Minecraft.getInstance();
         ModelProperties properties = entity.getProperties();
         Transform transform = properties.getTransform();
@@ -441,7 +442,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             consumer.vertex(entry.getPositionMatrix(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
                 .color(255, 255, 255, 255)
                 .withTexture(0F, 0F)
-                .overlay(SubmitNodeCollector.NO_OVERLAY)
+                .overlay(OverlayTexture.NO_OVERLAY)
                 .light(light)
                 .normal(entry, nx, ny, nz);
         }
