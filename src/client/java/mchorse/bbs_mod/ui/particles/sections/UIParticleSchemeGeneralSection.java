@@ -23,6 +23,7 @@ import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 
+import net.minecraft.core.Direction;
 public class UIParticleSchemeGeneralSection extends UIParticleSchemeSection
 {
     public UITextbox identifier;

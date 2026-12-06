@@ -53,6 +53,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import net.minecraft.client.renderer.texture.TextureManager;
 /**
  * Texture editing chrome for a single {@link UITextureEditor}.
  *

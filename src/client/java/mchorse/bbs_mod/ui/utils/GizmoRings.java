@@ -28,6 +28,7 @@ import org.joml.Vector4f;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
+import net.minecraft.client.Camera;
 /**
  * The round parts of the gizmo: the three rotation rings, the view ring that always faces
  * the camera, and the sphere they sit around. Split out of {@link Gizmo} because their

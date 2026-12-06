@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.core.Position;
 /**
  * The CLASSIC two-bone limb path — the pre-channel-core IK, resurrected as an
  * opt-in per-chain mode next to the tree solver, because for the plain limb

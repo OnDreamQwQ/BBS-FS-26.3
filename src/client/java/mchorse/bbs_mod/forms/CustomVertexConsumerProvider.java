@@ -13,6 +13,7 @@ import java.util.SequencedMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
 {
     private static Consumer<RenderType> runnables;

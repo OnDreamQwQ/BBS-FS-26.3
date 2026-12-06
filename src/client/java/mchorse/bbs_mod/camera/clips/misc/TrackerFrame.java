@@ -18,6 +18,7 @@ import org.joml.Vector3f;
 
 import java.util.Map;
 
+import net.minecraft.client.Camera;
 /**
  * The frame of reference of a tracked bone: everything {@link TrackerClientClip}
  * needs in order to place the camera, apart from the clip's own offset and angle.

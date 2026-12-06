@@ -38,6 +38,7 @@ import org.lwjgl.opengl.GL11;
 import java.util.List;
 import java.util.function.BiConsumer;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 /**
  * Hit-testing the film preview: the scene is drawn again into an off-screen buffer where every
  * pickable thing writes its id instead of its colour, and the pixel under the cursor says what

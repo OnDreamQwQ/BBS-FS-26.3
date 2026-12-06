@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.world.entity.Pose;
 /**
  * Every track a form tree offers, in the order a timeline shows them.
  *

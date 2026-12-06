@@ -33,6 +33,7 @@ import net.minecraft.client.renderer.rendertype.RenderSetup;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.resources.Identifier;
 
+import net.minecraft.client.model.Model;
 /**
  * Custom shader/render foundation for BBS, migrated from the 1.21.1 GlProgram + JSON
  * shader-program system to the 1.21.5+ GPU pipeline.

@@ -6,6 +6,8 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.world.entity.Pose;
 /**
  * Feeds the fluid renderer's chunk format vertices into an entity format buffer.
  *

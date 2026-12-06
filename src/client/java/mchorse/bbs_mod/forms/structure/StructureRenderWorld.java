@@ -20,6 +20,7 @@ import net.minecraft.world.level.chunk.light.LightSourceView;
 import net.minecraft.world.level.chunk.light.LightingProvider;
 import org.jetbrains.annotations.Nullable;
 
+import net.minecraft.world.level.BlockGetter;
 /**
  * Virtual world that feeds vanilla block/fluid renderers from a {@link StructureRenderData}:
  * neighbor lookups make smooth AO work, {@link #getColor} resolves grass/foliage/water tint

@@ -16,6 +16,8 @@ import org.joml.Vector3fc;
 
 import java.util.function.Consumer;
 
+import net.minecraft.client.model.Model;
+import net.minecraft.world.item.Item;
 /**
  * Model-block item rendering on the 1.21.5+ item-model system: renders the block's BBS
  * {@link Form} (as the 1.21.1 {@code ModelBlockItemRenderer} did) by capturing the immediate

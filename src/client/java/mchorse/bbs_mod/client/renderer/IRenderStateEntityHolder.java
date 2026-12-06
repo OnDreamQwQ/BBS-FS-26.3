@@ -3,6 +3,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 
 import net.minecraft.world.entity.Entity;
 
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 /**
  * Duck interface implemented on {@link net.minecraft.client.renderer.entity.state.EntityRenderState}
  * (via EntityRenderStateMixin) so the morph render path can recover the live entity + tickDelta that

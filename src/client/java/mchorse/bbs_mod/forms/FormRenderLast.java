@@ -15,6 +15,7 @@ import org.joml.Matrix4f;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.world.entity.Pose;
 /**
  * "Render last": a form with {@link Form#renderLast} set skips its turn in the draw order and
  * draws after every other form of the same pass. Forms draw immediately, in list order, with

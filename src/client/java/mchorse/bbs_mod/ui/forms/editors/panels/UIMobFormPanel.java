@@ -14,6 +14,7 @@ import mchorse.bbs_mod.ui.framework.elements.input.UITexturePicker;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.values.UIValues;
 
+import net.minecraft.world.entity.Pose;
 public class UIMobFormPanel extends UIFormPanel<MobForm>
 {
     public UIButton pick;

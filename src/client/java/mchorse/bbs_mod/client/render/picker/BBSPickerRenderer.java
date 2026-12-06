@@ -13,6 +13,10 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import net.minecraft.resources.Identifier;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
 /**
  * 26.3 port stub.
  *

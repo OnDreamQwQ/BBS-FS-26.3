@@ -88,6 +88,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.client.model.Model;
+import net.minecraft.world.entity.Pose;
 public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 {
     private final BoneSelection boneSelection = new BoneSelection();

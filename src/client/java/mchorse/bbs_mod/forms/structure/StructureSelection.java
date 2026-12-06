@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import org.jetbrains.annotations.Nullable;
 
+import com.mojang.math.Axis;
 /**
  * The region the structure wand is pointing out, purely client-side: the server is only ever told
  * the two finished corners, so nothing about picking them needs to leave this class.

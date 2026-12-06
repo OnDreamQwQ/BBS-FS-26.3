@@ -53,6 +53,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.world.entity.Pose;
 /**
  * Renders a {@link StructureForm}: every block of the structure goes through the vanilla
  * block/fluid renderer against a {@link StructureRenderWorld} (smooth AO + biome tint baked

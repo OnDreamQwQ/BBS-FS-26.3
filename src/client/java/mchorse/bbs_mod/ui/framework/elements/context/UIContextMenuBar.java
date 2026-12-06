@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import net.minecraft.world.inventory.Slot;
 /**
  * The strip of icon buttons along the top edge of a context menu — the verbs that are the same
  * everywhere in BBS, said with a glyph instead of a row of text.

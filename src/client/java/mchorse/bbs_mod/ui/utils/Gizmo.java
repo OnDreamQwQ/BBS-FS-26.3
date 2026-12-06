@@ -82,6 +82,7 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 
+import net.minecraft.client.model.Model;
 public class Gizmo
 {
     /* Every pickable gizmo handle owns a distinct stencil id, so the gizmo can show

@@ -17,6 +17,7 @@ import org.joml.Quaternionf;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
+import net.minecraft.client.model.Model;
 /**
  * Where a mob form's bones are, in the form's own space.
  *

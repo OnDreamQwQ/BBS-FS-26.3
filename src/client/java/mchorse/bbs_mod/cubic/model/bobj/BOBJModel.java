@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.client.model.Model;
 public class BOBJModel implements IModel
 {
     private BOBJArmature armature;

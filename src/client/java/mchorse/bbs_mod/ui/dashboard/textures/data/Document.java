@@ -19,6 +19,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.commands.execution.Frame;
 /**
  * Editable texture document: the model the texture painter edits and persists.
  *

@@ -5,6 +5,7 @@ import net.minecraft.world.level.Level;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import com.mojang.math.Axis;
 /**
  * One directed bone of an IK chain, as the solver sees it: its channel angles —
  * the solver's variables — plus per-axis degrees of freedom, and its captured

@@ -170,8 +170,8 @@ public class Batcher2D
 
         /* Read the live GUI scissor directly (same as LineBuilder) so the mesh clips in lock-step with
          * context.fill, without a separate mirror to keep in sync. */
-        ScreenRect scissor = this.context.scissorStack.peekLast();
-        ScreenRect bounds = mesh.computeBounds(scissor);
+        ScreenRectangle scissor = this.context.scissorStack.peekLast();
+        ScreenRectangle bounds = mesh.computeBounds(scissor);
 
         if (bounds == null)
         {

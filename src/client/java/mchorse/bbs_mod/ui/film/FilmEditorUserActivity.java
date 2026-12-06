@@ -6,6 +6,7 @@ import mchorse.bbs_mod.ui.utils.keys.KeyAction;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.platform.InputConstants;
 
+import org.lwjgl.glfw.GLFW;
 /**
  * Tracks whether the user is actively editing (not AFK) for the film's {@code time_spent_active} counter.
  * AFK = no keyboard/mouse input for {@link #AFK_IDLE_MS} while the game window is focused.
@@ -71,7 +72,7 @@ public final class FilmEditorUserActivity
 
         for (int b = 0; b <= BBSKeys.GLFW_MOUSE_BUTTON_LAST; b++)
         {
-            if (GLFW.glfwGetMouseButton(handle, b) == BBSKeys.GLFW_PRESS)
+            if (GLFW.glfwGetMouseButton(handle, b) == BBSKeys.GLFW.GLFW_PRESS)
             {
                 return true;
             }

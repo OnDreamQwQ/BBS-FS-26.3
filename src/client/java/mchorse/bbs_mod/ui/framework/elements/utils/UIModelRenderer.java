@@ -58,6 +58,7 @@ import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
 
+import net.minecraft.client.model.Model;
 /**
  * Model renderer GUI element
  *

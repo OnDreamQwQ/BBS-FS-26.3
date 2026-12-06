@@ -10,6 +10,7 @@ import org.lwjgl.system.MemoryStack;
 
 import java.nio.FloatBuffer;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 /**
  * One pixel of the finished frame, for the interface to look at — what the colour picker's
  * eyedropper takes its colour from.

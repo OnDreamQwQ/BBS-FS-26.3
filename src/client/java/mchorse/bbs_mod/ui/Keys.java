@@ -5,6 +5,8 @@ import net.minecraft.world.level.Level;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 
+import net.minecraft.client.Camera;
+import net.minecraft.client.model.Model;
 /**
  * IF THE KEYS DON'T APPEAR IN THE CONFIGURATION MENU, you used wrong constructor!
  * Use {@link KeyCombo#KeyCombo(String, IKey, int...)} intead of {@link KeyCombo#KeyCombo(IKey, int...)}!

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import net.minecraft.client.gui.screens.Screen;
 /**
  * Refreshed shader-curve picker: a stock-BBS-styled mirror of the Iris shader-options menu. Renders
  * the pack's {@link ShaderMenu} as a grid of {@link UIShaderOptionCell cells} (one screen at a time),

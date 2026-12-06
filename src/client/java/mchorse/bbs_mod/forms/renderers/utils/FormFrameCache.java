@@ -6,6 +6,7 @@ import mchorse.bbs_mod.forms.forms.Form;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
+import net.minecraft.client.data.models.model.ModelInstance;
 /**
  * One pose evaluation shared for the span of a render pass — the first piece of "the frame is an object".
  *

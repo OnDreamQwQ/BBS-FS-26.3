@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import net.minecraft.world.inventory.Slot;
 public class UIPoseEditor extends UIElement
 {
     public static final int WIDE_WIDTH = (UIConstants.VALUE_WIDTH + 80) * 2;

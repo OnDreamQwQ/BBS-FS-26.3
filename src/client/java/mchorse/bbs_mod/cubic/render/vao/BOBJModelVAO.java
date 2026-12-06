@@ -34,6 +34,7 @@ import org.joml.Vector4f;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.client.data.models.model.ModelInstance;
 public class BOBJModelVAO
 {
     public BOBJLoader.CompiledData data;

@@ -27,6 +27,7 @@ import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.client.data.models.model.ModelInstance;
 /**
  * A model's {@code config.json} as an editable value tree. Loading and saving the file is the
  * {@link ValueGroup} machinery's recursive {@link #fromData}/{@link #toData} — no manual parsing.

@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
+import net.minecraft.client.KeyboardHandler;
 /**
  * 26.3 输入/剪贴板适配层。
  *

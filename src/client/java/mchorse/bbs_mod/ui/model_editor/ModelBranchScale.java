@@ -10,6 +10,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.client.model.Model;
 /**
  * One scale of a group's whole branch about the group's pivot — what the gizmo's scale handles do
  * to a picked group — carried from where the branch stood when it began.

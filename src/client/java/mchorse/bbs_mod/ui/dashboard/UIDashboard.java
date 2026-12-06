@@ -54,6 +54,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class UIDashboard extends UIBaseMenu
 {
     /**

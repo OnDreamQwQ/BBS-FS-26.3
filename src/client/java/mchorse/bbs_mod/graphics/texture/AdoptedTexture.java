@@ -21,6 +21,7 @@ import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 /**
  * Bridges a BBS raw-GL {@link Texture} (its {@code int} GL texture id) into the vanilla two-phase GUI
  * (1.21.6+) so {@link net.minecraft.client.gui.GuiGraphicsExtractor#drawTexture} can sample it.

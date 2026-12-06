@@ -4,6 +4,7 @@ import mchorse.bbs_mod.settings.values.ui.EditorLayoutNode;
 
 import java.util.Set;
 
+import net.minecraft.client.particle.Particle;
 /**
  * Pluggable storage for a {@link UIDockLayout}. Decouples the docking component from any
  * particular settings value: the Film editor backs this with its per-editor film layout,

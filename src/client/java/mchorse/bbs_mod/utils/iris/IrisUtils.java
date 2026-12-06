@@ -47,6 +47,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.Screen;
 /**
  * Everything BBS asks of Iris, in one class that is only ever touched when the Iris mod is actually
  * present ({@code BBSRendering.iris}). Loading it without Iris on the classpath would throw, so every

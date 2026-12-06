@@ -56,6 +56,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.ticks.BlackholeTickAccess;
+import net.minecraft.world.ticks.LevelTickAccess;
 /**
  * Fake {@link Level} backing the block entity renderers of a structure form.
  *

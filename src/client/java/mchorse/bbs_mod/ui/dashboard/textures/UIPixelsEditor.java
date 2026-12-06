@@ -53,6 +53,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import net.minecraft.commands.execution.Frame;
 public class UIPixelsEditor extends UICanvasEditor
 {
     private static final double[] BRUSH_SAMPLE_OFFSETS = {0.25D, 0.75D};

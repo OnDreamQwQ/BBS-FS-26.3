@@ -71,7 +71,7 @@ import mchorse.bbs_mod.utils.PlayerUtils;
 import mchorse.bbs_mod.utils.RayTracing;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.GameOptions;
+import net.minecraft.client.Options;
 import net.minecraft.client.input.KeyEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -731,7 +731,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return false;
         }
 
-        GameOptions options = Minecraft.getInstance().options;
+        Options options = Minecraft.getInstance().options;
 
         return options.forwardKey.getDefaultKey() == utilKey
             || options.backKey.getDefaultKey() == utilKey

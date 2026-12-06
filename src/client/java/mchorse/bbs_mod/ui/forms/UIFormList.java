@@ -48,6 +48,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 /**
  * The list of form categories with the search bar under it.
  *

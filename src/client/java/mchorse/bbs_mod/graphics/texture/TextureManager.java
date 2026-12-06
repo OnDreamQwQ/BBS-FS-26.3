@@ -25,6 +25,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.model.Model;
 public class TextureManager implements IWatchDogListener
 {
     public final Map<Link, Texture> textures = new WeakHashMap<>();

@@ -3,6 +3,7 @@ package mchorse.bbs_mod.utils.resources;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
+import net.minecraft.util.ARGB;
 /**
  * Bringing a downloaded player skin into the layout the models expect: 64x64 with an alpha
  * channel. See {@link PlayerSkins} for where the picture comes from.

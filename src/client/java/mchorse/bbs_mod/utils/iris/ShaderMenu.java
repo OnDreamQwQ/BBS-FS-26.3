@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.Screen;
 /**
  * Neutral, Iris-free snapshot of a shader pack's options menu.
  *

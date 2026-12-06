@@ -40,6 +40,8 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
+import net.minecraft.client.User;
+import net.minecraft.world.entity.player.Player;
 /**
  * Skins by nickname, behind the <code>player:</code> source: <code>player:Notch</code> is
  * that player's skin, wherever a texture link is accepted.

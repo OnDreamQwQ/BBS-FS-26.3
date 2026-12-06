@@ -82,7 +82,7 @@ public class VanillaParticleScene
     /**
      * Spawn a particle at a point given in the preview's own space.
      */
-    public void spawn(ParticleEffect effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ)
+    public void spawn(ParticleOptions effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ)
     {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel world = mc.level;

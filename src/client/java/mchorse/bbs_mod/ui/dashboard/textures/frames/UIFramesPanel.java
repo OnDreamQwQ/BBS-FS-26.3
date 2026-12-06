@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.commands.execution.Frame;
+import net.minecraft.core.Position;
 /**
  * The strip under the canvas of an animated texture: a transport bar — play, step, the counter,
  * the duration of the picked frames, a new frame — over the {@link UIFrameStrip row of frames}.

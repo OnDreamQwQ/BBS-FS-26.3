@@ -53,6 +53,7 @@ import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public abstract class BaseFilmController
 {
     public final Film film;

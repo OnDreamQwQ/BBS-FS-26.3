@@ -72,6 +72,9 @@ import org.lwjgl.system.MemoryStack;
 import java.nio.ByteBuffer;
 import java.util.Map;
 
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import net.minecraft.core.Position;
+import net.minecraft.world.entity.Pose;
 public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 {
     private static final Quad quad = new Quad();
@@ -87,7 +90,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
      * away — so the box stands upright and the flip moved to the quad's UVs, where vanilla's own
      * off-screen previews put theirs. */
     private static final Matrix4f ORTHO = new Matrix4f().setOrtho(-1F, 1F, -1F, 1F, -500F, 500F);
-    private static final RawProjectionMatrix PROJECTION = new RawProjectionMatrix("bbs_framebuffer_form");
+    private static final ProjectionMatrixBuffer PROJECTION = new ProjectionMatrixBuffer("bbs_framebuffer_form");
 
     private static GpuBuffer lightsBuffer;
     private static GpuBufferSlice lights;

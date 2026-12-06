@@ -14,6 +14,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.render.TextureSetup;
 import org.jspecify.annotations.Nullable;
 
+import com.mojang.math.Axis;
 /**
  * A small {@link VertexConsumer} that RECORDS POSITION_COLOR quad vertices in screen space so they can be
  * replayed into the deferred GUI as a {@link GuiElementRenderState}.

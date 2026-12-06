@@ -7,6 +7,8 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
+import net.minecraft.client.model.Model;
+import net.minecraft.world.entity.Pose;
 /**
  * Vanilla's own posing of a living entity's model, without a render: the render state the living
  * entity renderer would draw from, and {@code setAngles} with it. The mob form's offline matrices

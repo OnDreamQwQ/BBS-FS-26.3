@@ -42,6 +42,8 @@ import org.joml.Vector3f;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.world.entity.Pose;
 public abstract class FormRenderer <T extends Form>
 {
     protected T form;
@@ -174,7 +176,7 @@ public abstract class FormRenderer <T extends Form>
          * Batcher2D.clip neutralises the GUI matrix pose around DrawContext.enableScissor (which on
          * 1.21.11 transforms the rect by that pose, double-shifting it by the scroll), so the stored
          * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
-        /* TODO(26.3): ScreenRect scissor = dc.scissorStack.peekLast(); */
+        /* TODO(26.3): ScreenRectangle scissor = dc.scissorStack.peekLast(); */
 
         // TODO(26.3): addSpecialElement 调用已移除
     }

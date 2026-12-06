@@ -18,6 +18,7 @@ import org.joml.Vector3fc;
 
 import java.util.function.Consumer;
 
+import net.minecraft.world.item.Item;
 /**
  * Gun item rendering on the 1.21.5+ item-model system: renders the gun's BBS {@link Form}
  * (with the first-person zoom form and the zoom-section editor preview, as the 1.21.1

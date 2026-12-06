@@ -162,6 +162,8 @@ import java.io.File;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.world.item.Item;
+import org.lwjgl.glfw.GLFW;
 public class BBSModClient implements ClientModInitializer
 {
     private static TextureManager textures;
@@ -469,7 +471,7 @@ public class BBSModClient implements ClientModInitializer
 
     public static void onEndKey(long window, int key, int scancode, int action, int modifiers, CallbackInfo info)
     {
-        if (action != BBSKeys.GLFW_PRESS)
+        if (action != BBSKeys.GLFW.GLFW_PRESS)
         {
             return;
         }

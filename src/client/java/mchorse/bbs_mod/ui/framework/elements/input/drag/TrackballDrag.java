@@ -8,6 +8,7 @@ import mchorse.bbs_mod.utils.MathUtils;
 import org.joml.Matrix3f;
 import org.joml.Vector3f;
 
+import com.mojang.math.Axis;
 /**
  * Free rotation driven purely by cursor motion (Blender-style): horizontal
  * travel turns the bone about the screen's vertical axis, vertical travel

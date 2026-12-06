@@ -10,7 +10,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.Input;
 import net.minecraft.client.player.KeyboardInput;
-import net.minecraft.client.GameOptions;
+import net.minecraft.client.Options;
 import net.minecraft.client.KeyMapping;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.world.entity.player.Input;
@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import org.lwjgl.glfw.GLFW;
 @Mixin(KeyboardInput.class)
 public abstract class KeyboardInputMixin extends Input
 {
@@ -51,7 +52,7 @@ public abstract class KeyboardInputMixin extends Input
 
         if (key.getCategory() == InputConstants.Type.MOUSE)
         {
-            return GLFW.glfwGetMouseButton(Window.getWindow(), key.getCode()) == BBSKeys.GLFW_PRESS;
+            return GLFW.glfwGetMouseButton(Window.getWindow(), key.getCode()) == BBSKeys.GLFW.GLFW_PRESS;
         }
 
         return key.getCategory() == InputConstants.Type.KEYSYM && Window.isKeyPressed(key.getCode());
@@ -75,7 +76,7 @@ public abstract class KeyboardInputMixin extends Input
             return;
         }
 
-        GameOptions options = Minecraft.getInstance().options;
+        Options options = Minecraft.getInstance().options;
 
         boolean forward = isBoundKeyDown(options.forwardKey);
         boolean back = isBoundKeyDown(options.backKey);

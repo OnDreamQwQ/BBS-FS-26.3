@@ -316,7 +316,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
         Vector3f v = Vectors.TEMP_3F;
         Vector3f temp3f = new Vector3f();
 
-        ParticleEffect effect = this.getEffect();
+        ParticleOptions effect = this.getEffect();
         float velocity = this.form.velocity.get();
         int count = this.form.count.get();
 
@@ -352,7 +352,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
         }
     }
 
-    private ParticleEffect getEffect()
+    private ParticleOptions getEffect()
     {
         /* The registry manager the parser needs lives on the world. Nobody hands
          * one down here — the editor's preview emits without an entity — and on
@@ -368,7 +368,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
      * parsed exactly like the vanilla {@code /particle} command, so every particle type still
      * works. Falls back to flame when nothing parses.
      */
-    private static ParticleEffect createEffect(ParticleSettings settings, Level world)
+    private static ParticleOptions createEffect(ParticleSettings settings, Level world)
     {
         String args = settings.arguments == null ? "" : settings.arguments.trim();
 

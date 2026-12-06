@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.minecraft.client.model.geom.ModelPart;
 /**
  * First-person arm of a morph: while the player is morphed, the hand they see is the form's own,
  * not their skin's.

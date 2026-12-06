@@ -26,6 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 /**
  * Inject BBS's own {@link SpecialGuiElementRenderer} into the otherwise-CLOSED special-element registry.
  * Vanilla freezes the {@code List<SpecialGuiElementRenderer<?>>} constructor argument into an ImmutableMap
@@ -95,7 +96,7 @@ public class GuiRendererMixin
     }
 
     @Inject(method = "enableScissor", at = @At("HEAD"), cancellable = true)
-    private void bbs$fractionalScissor(ScreenRect rect, RenderPass pass, CallbackInfo info)
+    private void bbs$fractionalScissor(ScreenRectangle rect, RenderPass pass, CallbackInfo info)
     {
         float scale = bbs$scale();
 

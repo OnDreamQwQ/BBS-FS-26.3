@@ -9,6 +9,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
+import net.minecraft.client.data.models.model.ModelInstance;
 /**
  * Where a cube of the model stands in the viewport: the frame its group's cubes are drawn in,
  * recovered from the bone matrices the viewport captures, the cube's own frame inside it, and a

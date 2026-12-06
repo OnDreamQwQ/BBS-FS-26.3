@@ -34,6 +34,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.TreeMap;
 
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.biome.Climate;
 /**
  * The OptiFine CEM models of the installed resource packs, served as if they were models of the
  * user's own — so a pack's cow shows up in the form palette the moment the pack is enabled, without

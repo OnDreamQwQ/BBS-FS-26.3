@@ -10,6 +10,8 @@ import mchorse.bbs_mod.particles.components.appearance.CameraFacing;
 import mchorse.bbs_mod.utils.EnumUtils;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.world.level.levelgen.structure.Structure;
 public class UIKeys
 {
     public static final IKey ACTIONS_ATTACK_DAMAGE = L10n.lang("bbs.ui.actions.attack.damage");

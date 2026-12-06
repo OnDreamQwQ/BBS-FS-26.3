@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import net.minecraft.client.particle.Particle;
 public class UIParticleSchemePanel extends UIDataDashboardPanel<ParticleScheme>
 {
     /**

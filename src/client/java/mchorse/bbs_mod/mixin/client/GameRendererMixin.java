@@ -32,6 +32,9 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.minecraft.client.Camera;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 @Mixin(GameRenderer.class)
 public class GameRendererMixin
 {
@@ -139,7 +142,7 @@ public class GameRendererMixin
      * Ortho projection, render half. On 1.21.11 the projection the world is actually drawn with does
      * NOT travel through LevelRenderer.render's Matrix4f arguments: index 6 feeds only setupFrustum
      * (culling) and index 5 is never even loaded (verified against the bytecode). The GPU reads the
-     * matrix uploaded here — renderWorld's single {@code RawProjectionMatrix.set} call, whose slice
+     * matrix uploaded here — renderWorld's single {@code ProjectionMatrixBuffer.set} call, whose slice
      * goes to {@code RenderSystem.setProjectionMatrix}. Substituting THIS argument is what makes the
      * ortho frame real; the culling matrix gets its own (loose) substitution in
      * {@code WorldRendererMixin#onSetupFrustumProjection}.
@@ -148,7 +151,7 @@ public class GameRendererMixin
         method = "renderWorld",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/render/RawProjectionMatrix;set(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"
+            target = "Lnet/minecraft/client/render/ProjectionMatrixBuffer;set(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"
         )
     )
     private Matrix4f onSetWorldProjection(Matrix4f projection)
@@ -165,7 +168,7 @@ public class GameRendererMixin
     /**
      * Ortho projection, Sodium half. Vanilla itself never loads this argument (index 5 of
      * LevelRenderer.render — the SAME Matrix4f object renderWorld just uploaded through
-     * RawProjectionMatrix.set), but Sodium 0.8's LevelRendererMixin captures it as the projection its
+     * ProjectionMatrixBuffer.set), but Sodium 0.8's LevelRendererMixin captures it as the projection its
      * chunk shaders draw with (sodium$setMatrices builds ChunkRenderMatrices from arguments 5 and 4;
      * verified against sodium-mc1.21.11-0.8.7 bytecode). Our UBO substitution above returns a NEW
      * matrix and leaves the original object perspective, so with Sodium installed the terrain stayed

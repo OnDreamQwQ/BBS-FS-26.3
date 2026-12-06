@@ -28,6 +28,7 @@ import java.util.function.ToIntFunction;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import net.minecraft.client.data.models.model.ModelInstance;
 public class CubicCubeRenderer implements ICubicRenderer
 {
     private final static Vector3f v1 = new Vector3f();

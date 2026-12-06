@@ -19,6 +19,8 @@ import mchorse.bbs_mod.utils.MathUtils;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import org.lwjgl.glfw.GLFW;
 /**
  * Base class for GUI screens using this framework
  */
@@ -309,7 +311,7 @@ public abstract class UIBaseMenu
 
     public boolean handleKey(int key, int scanCode, int action, int mods)
     {
-        if (action == BBSKeys.GLFW_PRESS)
+        if (action == BBSKeys.GLFW.GLFW_PRESS)
         {
             inputRenderer.keyPressed(this.context, key);
         }

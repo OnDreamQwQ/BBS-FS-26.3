@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import net.minecraft.client.gui.screens.Screen;
 /**
  * Reads the Iris options menu into a neutral snapshot for the shader curve picker.
  * Only call after checking that Iris is loaded; UI classes do not link Iris types.

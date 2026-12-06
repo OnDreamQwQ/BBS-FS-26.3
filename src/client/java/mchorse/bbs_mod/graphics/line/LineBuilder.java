@@ -12,6 +12,7 @@ import org.joml.Matrix3x2fc;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 /**
  * Line builder 2D
  *

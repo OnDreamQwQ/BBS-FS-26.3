@@ -46,6 +46,8 @@ import org.joml.Vector4f;
 
 import java.util.function.Supplier;
 
+import net.minecraft.core.Position;
+import net.minecraft.world.entity.Pose;
 public class BillboardFormRenderer <T extends BillboardForm> extends FormRenderer<T>
 {
     private static final Quad quad = new Quad();

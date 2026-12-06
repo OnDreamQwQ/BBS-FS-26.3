@@ -73,6 +73,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
+import net.minecraft.world.entity.Marker;
 /**
  * The config editor of the model panel: everything the model's {@link ModelConfig} says, laid out
  * over the preview it shares with the panel's other editor.

@@ -10,6 +10,7 @@ import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import net.minecraft.core.Direction;
 /**
  * Ray-based translate along one gizmo handle or a two-axis plane: the cursor
  * ray is intersected with a plane through the gizmo origin, and the world

@@ -4,6 +4,7 @@ import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+import net.minecraft.client.particle.Particle;
 /**
  * {@link net.minecraft.client.particle.Particle#buildGeometry} takes a vanilla
  * camera and nothing else &mdash; it subtracts {@link Camera#getPos()} from the

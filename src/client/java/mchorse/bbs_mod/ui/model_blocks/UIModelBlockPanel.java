@@ -86,6 +86,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 {
     /** Show the real form while its editor is open (the editor normally hides it and draws its

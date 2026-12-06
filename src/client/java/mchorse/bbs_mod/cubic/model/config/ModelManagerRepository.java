@@ -10,6 +10,8 @@ import java.io.File;
 import java.util.Collection;
 import java.util.function.Consumer;
 
+import net.minecraft.client.model.Model;
+import net.minecraft.client.resources.model.ModelManager;
 /**
  * Repository backing the Model Editor onto {@link mchorse.bbs_mod.cubic.model.ModelManager}. Models are
  * assets (a {@code config.json} next to geometry and textures), so only listing, loading and saving the

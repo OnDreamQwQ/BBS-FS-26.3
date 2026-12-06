@@ -3,6 +3,7 @@ package mchorse.bbs_mod.ui.utils.context;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 
+import net.minecraft.world.inventory.Slot;
 /**
  * One button of a context menu's icon bar: what it looks like, which zone of the bar it belongs
  * to, and what pressing it does here.

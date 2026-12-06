@@ -90,6 +90,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.mojang.renderpearl.api.commands.RenderPass;
+import net.minecraft.client.gui.Gui;
 public class BBSRendering
 {
     private static final Logger LOGGER = LogUtils.getLogger();

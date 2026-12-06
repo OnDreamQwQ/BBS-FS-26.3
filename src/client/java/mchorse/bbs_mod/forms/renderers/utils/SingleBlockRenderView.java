@@ -15,6 +15,8 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.chunk.light.LightingProvider;
 
+import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.world.level.block.RenderShape;
 /**
  * A world of exactly one block, sitting at {@link BlockPos#ZERO} with air all around it.
  *

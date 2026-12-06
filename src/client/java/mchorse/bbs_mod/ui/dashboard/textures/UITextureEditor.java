@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import net.minecraft.commands.execution.Frame;
 public class UITextureEditor extends UIPixelsEditor
 {
     private boolean dirty;

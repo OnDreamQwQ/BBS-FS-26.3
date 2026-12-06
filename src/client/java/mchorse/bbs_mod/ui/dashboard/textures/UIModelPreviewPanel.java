@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
+import net.minecraft.commands.execution.Frame;
 public class UIModelPreviewPanel extends UIElement
 {
     public UITexturePainter painter;

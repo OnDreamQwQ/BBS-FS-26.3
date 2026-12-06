@@ -52,6 +52,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import net.minecraft.core.Position;
 /**
  * The model editor of the model panel: the model itself rather than its configuration. Its groups
  * and their cubes as one tree ({@link UIModelTree}); rows of either kind added, duplicated,

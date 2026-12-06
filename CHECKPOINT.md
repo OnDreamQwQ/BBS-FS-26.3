@@ -215,3 +215,24 @@
 - VertexConsumer.color(int)→setColor(int) 错误驱动 92 处: 1857→1772
 - Block.getDefaultState()→defaultBlockState() 15 处: 1772→1758
 - 剩余大族: GLFW 46 / GLFW_HAND_CURSOR 26 (26.3 光标 API 换成 Window.setCursor?), NO_OVERLAY 42, BufPayload 40, matrices() 26, currentScreen 24
+
+## Round 65 (2026-12-07)：撞上 26.3 渲染 API 断点（结论性）
+
+客户端仍有 706~709 条，但**不再是机械改动能解决的量**：FS 2.7 的渲染层建立在 26.3 已删除的旧 API 上。
+
+实证（`javap` 自 `/tmp/gh/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-clientonly-deobf/26.3/`）：
+
+```
+EntityRenderer.submit(S state, PoseStack, SubmitNodeCollector, CameraRenderState)
+```
+- `MultiBufferSource` / `OrderedRenderCommandQueueImpl` / `DrawContext` / `ScreenRect` / `GameOptions` / `ParticleEffect` / `LightingProvider` **在 26.3 mojmap 里都不存在**（合并索引 7,301 类中为 0）。
+- 26.3 唯一存在的对应物：`net.minecraft.client.renderer.rendertype.RenderType`、`net.minecraft.client.renderer.SubmitNodeCollector`、`entity.state.EntityRenderState`、`gui.GuiGraphicsExtractor`、`gui.navigation.ScreenRectangle`、`client.Options`、`core.particles.ParticleOptions`、`renderer.ProjectionMatrixBuffer`。
+- 约 150 条错误集中在“引用旧渲染对象”的文件里（`MultiBufferSource.BufferSource`、`OrderedRenderCommandQueueImpl.ModelCommand`、`RenderType` 图层的 `builder/of` 等），这些是**整段重写**级别的，不是改名。
+
+本轮做过的无害改动：125 文件补了 157 条 import、`ScreenRect→ScreenRectangle`/`GameOptions→Options`/`ParticleEffect→ParticleOptions`/`RawProjectionMatrix→ProjectionMatrixBuffer` 共 11 处、`GLFW_PRESS→GLFW.GLFW_PRESS`。净效果 706 → 709（+3，属噪声级）。
+
+## 后续两条路（需用户选）
+
+A. **用已跑通的 CML 3.0**（`bbs-cml-3.0-beta-10-26.3.jar`，已装双端、zh_cn 4,510 键）——能进服、能编辑、能显示；没有 FS 2.7 的描边/后处理/骨骼 IK。
+B. **继续重写 FS 2.7 渲染层**到 26.3 submit 管线：等价于 CML 团队做的那套适配，涉及 `FormRenderer` 及 14 个 form renderer、`BBSShaders`、`InterfaceBlur` 等，数百文件、非本轮可完成量级。
+

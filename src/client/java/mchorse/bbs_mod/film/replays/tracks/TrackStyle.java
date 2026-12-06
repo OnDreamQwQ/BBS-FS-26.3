@@ -15,6 +15,7 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import java.util.WeakHashMap;
 import java.util.Map;
 
+import net.minecraft.world.entity.Pose;
 /**
  * What each kind of track looks like in a timeline: its colour and its icon.
  *

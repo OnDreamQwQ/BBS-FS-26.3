@@ -41,6 +41,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeSet;
 
+import net.minecraft.world.entity.Pose;
 /**
  * The selected replay's (or bone's) world trajectory drawn into the film viewport —
  * Blender's motion paths: a sampled curve with a dot per tick, a marker per keyframe and a

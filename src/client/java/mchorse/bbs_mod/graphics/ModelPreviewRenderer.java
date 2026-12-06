@@ -28,6 +28,9 @@ import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
+import net.minecraft.client.Camera;
+import net.minecraft.client.data.models.model.ModelInstance;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 /**
  * Off-screen 3D model preview target for the in-panel viewports (1.21.11 port).
  *
@@ -40,7 +43,7 @@ import org.joml.Matrix4fStack;
  * then the caller blits the colour texture back into the GUI via the existing {@code texturedBox(int)} bridge.</p>
  *
  * <p>Projection is BBS's perspective {@link mchorse.bbs_mod.camera.Camera#projection} uploaded through
- * {@link RawProjectionMatrix} (the same path vanilla uses for the world); the model-view (camera rotation +
+ * {@link ProjectionMatrixBuffer} (the same path vanilla uses for the world); the model-view (camera rotation +
  * {@code -position} translation + element transform) is pushed onto {@link RenderSystem#getModelViewStack()};
  * per-model bone transforms are baked into the vertices by {@code CubicCubeRenderer}. Globals are saved/restored
  * around the draw so the surrounding 2D GUI is undisturbed.</p>
@@ -75,7 +78,7 @@ public class ModelPreviewRenderer
     /** Adopted {@link net.minecraft.resources.Identifier} of the current model texture (set by {@code ModelFormRenderer}). */
     public static net.minecraft.resources.Identifier TEXTURE = null;
 
-    private final RawProjectionMatrix projection = new RawProjectionMatrix("bbs_model_preview");
+    private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("bbs_model_preview");
 
     /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */
     private com.mojang.blaze3d.buffers.GpuBufferSlice previousLights;

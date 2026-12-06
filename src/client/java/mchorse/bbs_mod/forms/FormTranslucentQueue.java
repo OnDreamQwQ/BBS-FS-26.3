@@ -19,6 +19,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.client.Camera;
 /**
  * Deferred translucency for forms.
  *

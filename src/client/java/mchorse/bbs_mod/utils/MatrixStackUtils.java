@@ -10,6 +10,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 
+import net.minecraft.world.entity.Pose;
 public class MatrixStackUtils
 {
     private static Matrix3f normal = new Matrix3f();

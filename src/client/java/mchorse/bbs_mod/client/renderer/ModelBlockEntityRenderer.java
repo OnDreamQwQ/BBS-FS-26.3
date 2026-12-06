@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.SortedSet;
 import net.minecraft.client.multiplayer.ClientLevel;
 
+import net.minecraft.world.entity.Pose;
 public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockEntity, ModelBlockEntityRenderer.ModelBlockRenderState>
 {
     /**

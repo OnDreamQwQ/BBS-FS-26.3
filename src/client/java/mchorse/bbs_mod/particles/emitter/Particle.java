@@ -9,6 +9,7 @@ import org.joml.Vector3f;
 import java.util.WeakHashMap;
 import java.util.Map;
 
+import net.minecraft.core.Position;
 public class Particle
 {
     /* Randoms */

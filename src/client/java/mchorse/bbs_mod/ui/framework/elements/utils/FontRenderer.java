@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import net.minecraft.client.gui.font.FontManager;
 public class FontRenderer
 {
     /** What the interface has always stepped lines by with the default font. */

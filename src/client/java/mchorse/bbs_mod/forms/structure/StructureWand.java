@@ -50,6 +50,7 @@ import net.minecraft.core.Vec3i;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.mojang.math.Axis;
 /**
  * The structure wand: a plain item whose whole behaviour lives here, on the client. Holding it
  * turns the mouse into a region tool, and the vanilla break/place/attack the clicks would have

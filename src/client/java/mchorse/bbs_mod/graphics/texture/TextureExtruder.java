@@ -14,6 +14,7 @@ import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 public class TextureExtruder
 {
     private Map<Link, ModelVAO> extruded = new WeakHashMap<>();

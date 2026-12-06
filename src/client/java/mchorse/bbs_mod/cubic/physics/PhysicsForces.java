@@ -3,6 +3,7 @@ package mchorse.bbs_mod.cubic.physics;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import net.minecraft.client.model.Model;
 /**
  * Force fields acting on the chains: the per-chain gravity (with its relative-gravity rotation) and the
  * global wind. Both produce a per-step acceleration the solver adds during Verlet integration.

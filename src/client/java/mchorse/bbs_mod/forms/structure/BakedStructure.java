@@ -3,6 +3,10 @@ package mchorse.bbs_mod.forms.structure;
 import com.mojang.blaze3d.vertex.PoseStack;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.world.entity.Pose;
 /**
  * 26.3 port: the block-model baking pipeline was replaced wholesale (BlockRenderDispatcher /
  * BlockModelPart / Sheets / TexturedRenderLayers are gone; 26.3 goes through

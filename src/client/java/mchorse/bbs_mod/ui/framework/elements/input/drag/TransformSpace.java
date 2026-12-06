@@ -10,6 +10,7 @@ import mchorse.bbs_mod.utils.MathUtils;
 
 import java.util.List;
 
+import net.minecraft.gizmos.Gizmo;
 /**
  * The reference frame a gizmo edit operates in &mdash; Blender's transform
  * orientation, reduced to the frames that make sense for a per-bone editor.

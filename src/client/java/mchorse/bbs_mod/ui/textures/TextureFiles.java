@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
+import net.minecraft.world.level.pathfinder.Path;
 /**
  * The file operations a texture browser offers, on the sources that are real folders on disk
  * (the assets folder; not http). A texture's sidecars travel with it — the {@code .mcmeta}

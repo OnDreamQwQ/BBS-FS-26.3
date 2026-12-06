@@ -2,6 +2,7 @@ package mchorse.bbs_mod.utils.iris;
 
 import mchorse.bbs_mod.resources.Link;
 
+import net.minecraft.client.renderer.texture.TextureManager;
 /**
  * Tracked stand-in for a PBR-slider albedo variant (see {@code TextureManager#getVariant}):
  * registered with Iris' texture tracker under the variant's GL id, so {@link IrisPbrConstLoader}

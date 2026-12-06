@@ -17,6 +17,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class AnchorFormRenderer extends FormRenderer<AnchorForm>
 {
     public static final Link ANCHOR_PREVIEW = Link.assets("textures/anchor.png");

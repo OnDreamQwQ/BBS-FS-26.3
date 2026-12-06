@@ -8,6 +8,7 @@ import mchorse.bbs_mod.BBSSettings;
 
 import org.joml.Matrix4fc;
 
+import net.minecraft.client.Camera;
 /** Uniform gizmo scale measured in UI pixels using the scene projection. */
 public final class GizmoSize
 {

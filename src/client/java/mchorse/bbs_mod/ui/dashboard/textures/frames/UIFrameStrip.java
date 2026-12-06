@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.commands.execution.Frame;
 /**
  * The frames of a texture's animation as a row of cells under the canvas, in the order they are
  * shown: each cell is its image (live, off the layers) with its number in a corner and its own
