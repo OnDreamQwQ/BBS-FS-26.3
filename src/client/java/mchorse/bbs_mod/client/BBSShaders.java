@@ -846,45 +846,8 @@ public class BBSShaders
      */
     private static RenderPipeline pixelArtPipeline(RenderPipeline prototype, String name)
     {
-        RenderPipeline.Builder builder = null;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-            /* TODO(26.3): builder.withSampler(sampler); */
-        }
-
-        for (RenderPipeline.UniformDescription uniform : prototype.getUniforms())
-        {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        }
-
-        Defines defines = prototype.getShaderDefines();
-
-        for (String flag : defines.flags())
-        {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        }
-
-        if (!defines.values().isEmpty())
-        {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        }
-
-        return builder.build();
-    }
-
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
+        return prototype;
     private static RenderPipeline registerSubtitles()
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）

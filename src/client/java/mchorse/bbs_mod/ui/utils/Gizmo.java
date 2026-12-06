@@ -326,49 +326,7 @@ public class Gizmo
      */
     private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        }
-
-        projectionRing.rotate();
-
-        /* TODO(26.3): GpuBuffer projectionUbo = projectionRing.getBlocking(); */
-
-        try (GpuBuffer.MappedView view = encoder.mapBuffer(projectionUbo, false, true))
-        {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        }
-
-        /* TODO(26.3): VertexFormat format = GIZMO_PIPELINE.getVertexFormat(); */
-        /* TODO(26.3): GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer()); */
-        /* TODO(26.3): RenderSystem.ShapeIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.getDrawParameters().mode()); */
-        /* TODO(26.3): GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.getDrawParameters().indexCount()); */
-        VertexFormat.IndexType indexType = sequential.getIndexType();
-
-        try (RenderPass pass = depth == null
-            ? encoder.createRenderPass(() -> "bbs:gizmo_manual", color, clear)
-            : encoder.createRenderPass(() -> "bbs:gizmo_manual", color, clear, depth, OptionalDouble.empty()))
-        {
-            pass.setPipeline(GIZMO_PIPELINE);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.setUniform("Projection", projectionUbo.slice(0L, PROJECTION_UBO_SIZE));
-            pass.setUniform("DynamicTransforms", dynamicTransforms);
-            pass.setVertexBuffer(0, vertexBuffer);
-            pass.setIndexBuffer(indexBuffer, indexType);
-            /* TODO(26.3): pass.drawIndexed(0, 0, buffer.getDrawParameters().indexCount(), 1); */
-        }
-        finally
-        {
-            buffer.close();
-        }
-    }
-
-    /**
-     * Reconstruct the world-space origin of the gizmo from the most recent
-     * render matrix and the camera that drove that render. The stack at
-     * render time is {@code view * translate(-cam.pos) * gizmoChain}, so
-     * undoing the view rotation and adding camera position yields the real
-     * world coordinates.
-     */
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
     public boolean computeWorldOrigin(Camera camera, Vector3d out)
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
