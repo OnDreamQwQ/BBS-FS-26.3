@@ -54,7 +54,7 @@
 | 模块 | 状态 | 原因 |
 |---|---|---|
 | `.jem` 的界面入口 | 库已就绪，未接线 | 需要模型加载链或编辑器菜单调用 `CemLoader`；模型数据在 BBS 里是项目内的值，不是运行时按文件加载 |
-| IK / 物理 / 约束（21 类） | 未移植 | FS 的 `Rig`/`Bone`/`Constraint` 数据层与 CML 的 `ModelGroup`/`ModelCube` 不同构，需重写 |
+| IK / 物理 / 约束 —— **求解器** | 未移植 | **数据层 CML 已有**：`FormBone` 里的 `ValueBoneIK`/`ValueBonePhysics`/`ValueBoneConstraint`、`IKControl` 类型、`IKKeyframeFactory`/`PhysicsKeyframeFactory`/`BoneConstraintKeyframeFactory`、`TargetTrack` 的 `ik/pole/physics` 目标与权重、`ModelForm.ikTargetOverrides` 等映射。缺的只是“消费这些值、算出骨骼旋转”的求解循环（FS 的 `ChainSolver`/`ModelPhysics*`），这部分要按 CML 的 `ModelGroup` 树重写 |
 | `ModelPhysics` 世界碰撞 | 未移植 | 依赖 FS 的物理世界快照 |
 | `Rig`/`Bone` 动画编辑器 | 未移植 | 与 CML 自有编辑器功能重叠 |
 | 客户端逐行重写线（`main`） | 706 错误 | 26.3 客户端 blaze3d 大改（`PoseStack`/`RenderPipeline`/`GpuDevice`），FS 客户端渲染代码需整体重写 |
