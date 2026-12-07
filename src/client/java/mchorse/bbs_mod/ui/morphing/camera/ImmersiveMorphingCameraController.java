@@ -36,7 +36,7 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
         if (renderer == null)
         {
-            /* TODO(26.3): Vector3f rotation = Matrices.rotation(0F, -yBodyRot); */
+            Vector3f rotation = Matrices.rotation(0F, -yBodyRot);
 
             rotation.mul(2F);
             camera.position.add(rotation.x, rotation.y + 1F, rotation.z);
