@@ -79,8 +79,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return;
         }
 
-        /* TODO(26.3): Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(); */
-        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.squaredDistanceTo(x, y, z));
+        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.distanceToSqr(x, y, z));
 
         if (pieces.isEmpty())
         {
@@ -90,7 +90,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         matrices.pushPose();
         matrices.translate(tx, ty, tz);
 
-        /* TODO(26.3): FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F)); */
+        FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F));
 
         matrices.popPose();
     }
@@ -250,8 +250,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             if (world != null)
             {
-                /* TODO(26.3): Vec3 cameraPos = mc.gameRenderer.mainCamera().getCameraPos(); */
-                /* TODO(26.3): List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.squaredDistanceTo(x, y, z)); */
+                Vec3 cameraPos = mc.gameRenderer.mainCamera().position();
+                List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.distanceToSqr(x, y, z));
 
                 if (!pieces.isEmpty())
                 {
@@ -271,7 +271,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         Transform transform = properties.getTransform();
         Camera camera = mc.gameRenderer.mainCamera();
         Vec3 position = !mc.options.getCameraType().isFirstPerson() && mc.player != null
-            ? mc.player.getCameraPosVec(tickDelta)
+            ? mc.player.getEyePosition(tickDelta)
             : camera.position();
 
         BlockPos pos = entity.getBlockPos();
