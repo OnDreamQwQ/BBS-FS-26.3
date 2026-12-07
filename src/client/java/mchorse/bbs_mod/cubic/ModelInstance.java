@@ -560,7 +560,8 @@ public class ModelInstance implements IModelInstance
     {
         /* The colour overlay is off while the pick buffer is being filled (it draws ids, not colours)
          * and while the entity is flashing red — the hurt flash owns the channel then, and it wins. */
-        /* TODO(26.3): boolean tintable = stencilMap == null && overlay == OverlayTexture.NO_OVERLAY && this.form instanceof ModelForm; */
+        /* Restored: the tint switch never changed in 26.3, only the enclosing draw call did. */
+        boolean tintable = stencilMap == null && overlay == net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY && this.form instanceof ModelForm;
 
         if (this.model instanceof Model model)
         {

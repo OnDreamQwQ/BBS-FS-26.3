@@ -361,7 +361,8 @@ public class BOBJModelVAO
                     .setColor(r, g, b, a)
                     .setUv(texData[i * 2], texData[i * 2 + 1])
                     .setOverlay(overlay)
-                    .setLight(u, v)
+                    /* 26.3: the lightmap pair moved to setUv2(u, v); setLight(int) takes the packed value. */
+                    .setUv2(u, v)
                     .setNormal(normal.x, normal.y, normal.z);
             }
         }

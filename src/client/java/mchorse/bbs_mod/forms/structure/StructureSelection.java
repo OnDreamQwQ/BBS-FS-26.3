@@ -189,8 +189,9 @@ public class StructureSelection
             return false;
         }
 
-        a = a.offset(face, amount);
-        b = b.offset(face, amount);
+        /* 26.3: offset(Direction, int) is gone; the directional shift is relative(Direction, int). */
+        a = a.relative(face, amount);
+        b = b.relative(face, amount);
 
         return true;
     }

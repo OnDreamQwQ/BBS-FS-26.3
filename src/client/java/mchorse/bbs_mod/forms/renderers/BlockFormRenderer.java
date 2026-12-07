@@ -216,7 +216,8 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
     {
         Minecraft mc = Minecraft.getInstance();
         BlockState state = this.form.blockState.get();
-        RenderShape type = state.getRenderType();
+        /* 26.3: BlockState.getRenderType() is getRenderShape() (it lives on BlockStateBase). */
+        RenderShape type = state.getRenderShape();
         FluidState fluidState = state.getFluidState();
 
         /* Not only water and lava: this is also where a waterlogged block gets its water,
@@ -276,14 +277,16 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
      */
     private boolean renderBlockEntity(Minecraft mc, BlockState state, PoseStack matrices, CustomVertexConsumerProvider consumers, int light, int overlay)
     {
-        if (mc.level == null || !(state.getBlock() instanceof BlockEntityProvider provider))
+        /* 26.3: BlockEntityProvider was renamed EntityBlock, and createBlockEntity -> newBlockEntity
+         * (it is handed the pos and state instead of being created empty). */
+        if (mc.level == null || !(state.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider))
         {
             return false;
         }
 
         if (this.blockEntity == null || this.blockEntityState != state)
         {
-            /* TODO(26.3): this.blockEntity = provider.createBlockEntity(BlockPos.ORIGIN, state); */
+            this.blockEntity = provider.newBlockEntity(BlockPos.ZERO, state);
             this.blockEntityState = state;
         }
 
@@ -292,11 +295,11 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
             return false;
         }
 
-        if (this.blockEntity.level() != mc.level)
+        if (this.blockEntity.getLevel() != mc.level)
         {
             /* Renderers of blocks that tick or move (the bell, the beacon) read the world off
              * the block entity, and the client's is the only one a form can offer. */
-            /* TODO(26.3): this.blockEntity.setWorld(mc.level); */
+            this.blockEntity.setLevel(mc.level);
         }
 
         BlockEntityRenderDispatcher manager = mc.getBlockEntityRenderDispatcher();

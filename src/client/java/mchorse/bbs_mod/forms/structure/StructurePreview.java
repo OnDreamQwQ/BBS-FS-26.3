@@ -41,6 +41,7 @@ public class StructurePreview
         /* 1.21.11 takes a list of blocks to leave out, not a single one. */
         /* TODO(26.3): template.saveFromWorld(world, min, size, false, List.of(Blocks.STRUCTURE_VOID)); */
 
-        return StructureRenderData.parse(id, template.writeNbt(new CompoundTag()));
+        /* 26.3: StructureTemplate.writeNbt(out) is save(out) - same call, renamed. */
+        return StructureRenderData.parse(id, template.save(new CompoundTag()));
     }
 }
