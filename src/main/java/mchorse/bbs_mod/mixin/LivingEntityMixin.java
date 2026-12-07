@@ -25,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public class LivingEntityMixin
 {
-    @Inject(method = "applyDamage", at = @At("HEAD"))
+    @Inject(method = "hurtServer", at = @At("HEAD"))
     public void onApplyDamage(ServerLevel world, DamageSource source, float amount, CallbackInfo info)
     {
         Entity attacker = source.getEntity();
