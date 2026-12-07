@@ -17,11 +17,12 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
 
 
 import java.nio.ByteBuffer;
@@ -67,7 +68,7 @@ public class PickingReplay
 
         for (Map.Entry<RenderType, List<FormRenderCapture.Captured>> entry : captured.entrySet())
         {
-            RenderSetup.Texture texture = sampler0(entry.getKey());
+            PreparedRenderType.Texture texture = sampler0(entry.getKey());
 
             BBSPickerRenderer.setSampler0(texture.textureView(), texture.sampler());
 
@@ -92,18 +93,25 @@ public class PickingReplay
      * geometry points there, and a layer that samples nothing of its own (glint) only duplicates
      * geometry the base layer has already written.
      */
-    private static RenderSetup.Texture sampler0(RenderType layer)
+    private static PreparedRenderType.Texture sampler0(RenderType layer)
     {
-        RenderSetup.Texture texture = layer.renderSetup.resolveTextures().get("Sampler0");
+        /* 26.3: RenderSetup 不再有 resolveTextures()——绑定在包私有的 textures 字段里，
+         * 只能经公开的 prepareTextures(...) 解析；取名为 Sampler0 的那条。 */
+        TextureManager textureManager = Minecraft.getInstance().getTextureManager();
+        List<PreparedRenderType.Texture> prepared = layer.renderSetup.prepareTextures(
+            textureManager, RenderSystem.getSamplerCache(), null, null);
 
-        if (texture != null)
+        for (PreparedRenderType.Texture texture : prepared)
         {
-            return texture;
+            if ("Sampler0".equals(texture.name()))
+            {
+                return texture;
+            }
         }
 
-        AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+        AbstractTexture atlas = textureManager.getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
 
-        return new RenderSetup.Texture(atlas.getTextureView(), atlas.getSampler());
+        return new PreparedRenderType.Texture("Sampler0", atlas.getTextureView(), atlas.getSampler());
     }
 
     /** Re-emit one captured buffer as QUADS, doubling the last vertex of each triangle. */
