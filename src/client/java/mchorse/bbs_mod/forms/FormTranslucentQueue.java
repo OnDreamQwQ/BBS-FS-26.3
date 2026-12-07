@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.forms;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.commands.Commands;
 
 import mchorse.bbs_mod.BBSSettings;
@@ -239,7 +238,7 @@ public class FormTranslucentQueue
         }
         else
         {
-            RenderLayer layer = layer(variant, tinted);
+            RenderType layer = layer(variant, tinted);
 
             /* TODO(26.3): layer.draw(built); */
         }

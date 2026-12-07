@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.forms.renderers;
 import com.mojang.blaze3d.platform.Lighting;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.item.ItemStack;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -109,7 +108,7 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
 
             FormRenderCapture.begin();
 
-            Map<RenderLayer, List<FormRenderCapture.Captured>> captured;
+            Map<RenderType, List<FormRenderCapture.Captured>> captured;
 
             try
             {

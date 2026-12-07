@@ -6,7 +6,6 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
 
@@ -138,7 +137,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
          * layer - picker_particles now declares the BBSPicker UBO and cannot be drawn through the
          * immediate RenderType path. Route through the proper non-picker particle layer (same
          * PARTICLE format), blending by the scheme's material as in 1.21.1. */
-        RenderLayer layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
+        RenderType layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
 
         /* TODO(26.3): this.emitter.render(DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT, layer, stack, OverlayTexture.DEFAULT_UV, context.getTransition()); */
 

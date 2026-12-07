@@ -46,23 +46,27 @@ accessible field net/minecraft/entity/LivingEntity riptideTicks I
 # The layer's own textures, for the picking replay: the pick pass has to cut out against the
 # same Sampler0 the visible draw used, or a mob's UVs sampled against the block atlas punch
 # holes in its silhouette
-accessible field net/minecraft/client/render/RenderLayer renderSetup Lnet/minecraft/client/render/RenderSetup;
+accessible field net/minecraft/client/renderer/rendertype/RenderType state Lnet/minecraft/client/renderer/rendertype/RenderSetup;
 
 # The setup behind a render layer, for the colour overlay: a form's draw needs the layer it would
 # have used with ONE texture swapped (its overlay), and the only way to build that twin is to read
 # what the original was made of
-accessible field net/minecraft/client/render/RenderSetup pipeline Lcom/mojang/blaze3d/pipeline/RenderPipeline;
-accessible field net/minecraft/client/render/RenderSetup textures Ljava/util/Map;
-accessible field net/minecraft/client/render/RenderSetup textureTransform Lnet/minecraft/client/render/TextureTransform;
-accessible field net/minecraft/client/render/RenderSetup outputTarget Lnet/minecraft/client/render/OutputTarget;
-accessible field net/minecraft/client/render/RenderSetup outlineMode Lnet/minecraft/client/render/RenderSetup$OutlineMode;
-accessible field net/minecraft/client/render/RenderSetup useLightmap Z
-accessible field net/minecraft/client/render/RenderSetup useOverlay Z
-accessible field net/minecraft/client/render/RenderSetup hasCrumbling Z
-accessible field net/minecraft/client/render/RenderSetup translucent Z
-accessible field net/minecraft/client/render/RenderSetup expectedBufferSize I
-accessible field net/minecraft/client/render/RenderSetup layeringTransform Lnet/minecraft/client/render/LayeringTransform;
-accessible class net/minecraft/client/render/RenderSetup$TextureSpec
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup pipeline Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup textures Ljava/util/Map;
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup textureTransform Lnet/minecraft/client/renderer/rendertype/TextureTransform;
+# TODO(26.3): no OutputTarget on RenderSetup - the draw target moved to the pipeline/encoder;
+# re-point this once the overlay twin is rewritten against RenderPipeline
+# accessible field net/minecraft/client/renderer/rendertype/RenderSetup outputTarget Lnet/minecraft/client/render/OutputTarget;
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup outlineProperty Lnet/minecraft/client/renderer/rendertype/RenderSetup$OutlineProperty;
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup useLightmap Z
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup useOverlay Z
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup affectsCrumbling Z
+# TODO(26.3): 'translucent' is no longer a setup field - use the public RenderType.hasBlending()
+# accessible field net/minecraft/client/renderer/rendertype/RenderSetup translucent Z
+# TODO(26.3): 'expectedBufferSize' is gone; the buffer size constants live on RenderType
+# accessible field net/minecraft/client/renderer/rendertype/RenderSetup expectedBufferSize I
+accessible field net/minecraft/client/renderer/rendertype/RenderSetup layeringTransform Lnet/minecraft/client/renderer/rendertype/LayeringTransform;
+accessible class net/minecraft/client/renderer/rendertype/RenderSetup$TextureBinding
 
 # The frame's single blur mark. Vanilla lets exactly one caller set it and keeps the FIRST one,
 # which hands the frame's only blur to the dashboard's tint rather than to the overlay panel that

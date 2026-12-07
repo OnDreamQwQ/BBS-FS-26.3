@@ -2,7 +2,6 @@ package mchorse.bbs_mod.forms.renderers.utils;
 
 import net.minecraft.world.InteractionHand;import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.gui.screens.Overlay;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import java.util.HashMap;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -262,12 +261,12 @@ public class FormOverlay
      * lives in the swatch, so one twin serves every colour.</p>
      */
     /** {@link #withOverlay(RenderLayer)} when {@code tinted}, the layer itself otherwise. */
-    public static RenderLayer withOverlay(RenderLayer layer, boolean tinted)
+    public static RenderType withOverlay(RenderType layer, boolean tinted)
     {
         return tinted ? withOverlay(layer) : layer;
     }
 
-    public static RenderLayer withOverlay(RenderLayer layer)
+    public static RenderType withOverlay(RenderType layer)
     {
         return layer;
     }

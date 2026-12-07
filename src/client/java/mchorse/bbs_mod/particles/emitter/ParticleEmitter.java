@@ -3,7 +3,6 @@ package mchorse.bbs_mod.particles.emitter;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -42,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.rendertype.RenderType;
 public class ParticleEmitter
 {
     public ParticleScheme scheme;
@@ -483,7 +483,7 @@ public class ParticleEmitter
     /**
      * Render all the particles in this particle emitter
      */
-    public void render(VertexFormat format, RenderLayer layer, PoseStack stack, int overlay, float transition)
+    public void render(VertexFormat format, RenderType layer, PoseStack stack, int overlay, float transition)
     {
         if (this.scheme == null)
         {

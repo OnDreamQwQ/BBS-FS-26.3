@@ -220,16 +220,16 @@ public class VanillaParticleScene
     /**
      * The vertex sink for the preview: takes the quads {@link BillboardParticle#render} pushes at
      * it and draws them through BBS render layers instead of the world's layered-custom pass.
-     * One layer per {@link SingleQuadParticle.RenderType}, built from the render type's own
+     * One layer per {@link SingleQuadParticle.Layer}, built from the render type's own
      * pipeline and atlas, so the geometry looks exactly like the world's particles do.
      */
     private static class PreviewSubmittable extends BillboardParticleSubmittable
     {
-        private final Map<SingleQuadParticle.RenderType, RenderType> layers = new WeakHashMap<>();
-        private final Set<SingleQuadParticle.RenderType> used = new LinkedHashSet<>();
+        private final Map<SingleQuadParticle.Layer, RenderType> layers = new WeakHashMap<>();
+        private final Set<SingleQuadParticle.Layer> used = new LinkedHashSet<>();
 
         
-        public void render(SingleQuadParticle.RenderType renderType, float x, float y, float z, float rotX, float rotY, float rotZ, float rotW, float size, float minU, float maxU, float minV, float maxV, int color, int light)
+        public void render(SingleQuadParticle.Layer renderType, float x, float y, float z, float rotX, float rotY, float rotZ, float rotW, float size, float minU, float maxU, float minV, float maxV, int color, int light)
         {
             VertexConsumer consumer = FormUtilsClient.getProvider().getBuffer(this.layer(renderType));
 
@@ -241,7 +241,7 @@ public class VanillaParticleScene
         {
             CustomVertexConsumerProvider provider = FormUtilsClient.getProvider();
 
-            for (SingleQuadParticle.RenderType type : this.used)
+            for (SingleQuadParticle.Layer type : this.used)
             {
                 provider.draw(this.layer(type));
             }
@@ -249,7 +249,7 @@ public class VanillaParticleScene
             this.used.clear();
         }
 
-        private RenderType layer(SingleQuadParticle.RenderType type)
+        private RenderType layer(SingleQuadParticle.Layer type)
         {
             return this.layers.computeIfAbsent(type, (key) ->
             {
@@ -264,7 +264,7 @@ public class VanillaParticleScene
                     .withTexture("Sampler0", key.textureAtlasLocation())
                     .useLightmap();
 
-                String name = key.textureAtlasLocation().getPath().replace('/', '_') + (key ? "_translucent" : "_opaque");
+                String name = key.textureAtlasLocation().getPath().replace('/', '_') + (key.translucent() ? "_translucent" : "_opaque");
 
                 return RenderType.create(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
             });

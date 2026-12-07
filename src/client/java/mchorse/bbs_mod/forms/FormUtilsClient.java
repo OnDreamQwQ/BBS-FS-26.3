@@ -2,7 +2,6 @@ package mchorse.bbs_mod.forms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.resources.model.ModelBaker;
 
 import com.mojang.logging.LogUtils;
@@ -98,7 +97,7 @@ public class FormUtilsClient
          * longer RenderLayer factories — 1.21.5+ draws glint as a post-process. Pre-assigning an
          * allocator for them was only an optimisation, so dropping them costs nothing but the pre-sizing. */
 
-        for (RenderLayer layer : ModelBaker.BLOCK_DESTRUCTION_RENDER_LAYERS)
+        for (RenderType layer : ModelBaker.BLOCK_DESTRUCTION_RENDER_LAYERS)
         {
             assignAllocator(layers, layer);
         }

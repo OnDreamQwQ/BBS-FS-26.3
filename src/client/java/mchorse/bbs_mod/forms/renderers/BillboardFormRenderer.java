@@ -8,7 +8,6 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.level.pathfinder.Target;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -160,7 +159,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         return t == null ? null : BBSModClient.getTextures().getTexture(t);
     }
 
-    private void renderModel(VertexFormat format, Supplier<RenderLayer> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition)
+    private void renderModel(VertexFormat format, Supplier<RenderType> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition)
     {
         Texture texture = this.getTexture();
 

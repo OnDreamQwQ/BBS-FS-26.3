@@ -11,7 +11,6 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.multiplayer.chat.report.Report;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -419,7 +418,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         return lights;
     }
 
-    private void renderModel(FormFramebuffer framebuffer, Identifier identifier, VertexFormat format, RenderLayer layer, PoseStack matrices, int overlay, int light, int overlayColor, float transition, boolean defer)
+    private void renderModel(FormFramebuffer framebuffer, Identifier identifier, VertexFormat format, RenderType layer, PoseStack matrices, int overlay, int light, int overlayColor, float transition, boolean defer)
     {
         float w = framebuffer.width;
         float h = framebuffer.height;

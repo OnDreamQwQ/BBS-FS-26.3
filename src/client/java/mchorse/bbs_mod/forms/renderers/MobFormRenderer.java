@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -59,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 
 import net.minecraft.client.data.models.model.ModelInstance;
+import net.minecraft.client.renderer.rendertype.RenderType;
 public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 {
     private final MatrixCache bones = new MatrixCache();
@@ -388,7 +388,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
              * argument therefore goes in clean. */
             FormRenderCapture.begin();
 
-            Map<RenderLayer, List<FormRenderCapture.Captured>> captured;
+            Map<RenderType, List<FormRenderCapture.Captured>> captured;
 
             try
             {

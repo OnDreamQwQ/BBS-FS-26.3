@@ -7,7 +7,6 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -138,7 +137,7 @@ public class Draw
     }
 
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
-    private static void flush(BufferBuilder builder, RenderLayer layer)
+    private static void flush(BufferBuilder builder, RenderType layer)
     {
         MeshData built = builder.buildOrThrow();
 

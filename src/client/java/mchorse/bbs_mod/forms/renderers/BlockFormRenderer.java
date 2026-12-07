@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.forms.renderers;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
@@ -146,7 +145,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
 
             FormRenderCapture.begin();
 
-            Map<RenderLayer, List<FormRenderCapture.Captured>> captured;
+            Map<RenderType, List<FormRenderCapture.Captured>> captured;
 
             try
             {
