@@ -121,3 +121,22 @@ useItemRemaining has protected access in LivingEntity
 结论：这批（318→320 净增）已**整包回滚**（`ItemPredicateDonor.java` 回到 r215 版本，总数回到 318）。
 它属于"要写访问器/适配"的族（mixin `@Accessor` 或改走 `LivingEntity` 公开路径），不能算换名。
 教训：`javap` 里**类在**只证明名字对；换名前先看一眼它要用的成员还在不在（尤其 `protected` 字段）。
+
+
+
+## 6) 覆写方法改名后没有 @Override：编译通过、永远不被调用
+
+判断（错误）：`SimpleSynchronousResourceReloadListener` 的匿名实现里写
+
+```java
+public void reload(ResourceManager manager) { reloadFromResourcePacks(); }
+```
+
+编译只报 `does not override abstract method onResourceManagerReload(ResourceManager)`——看上去像"补个方法就行"。
+
+证据：接口的抽象成员叫 `onResourceManagerReload(ResourceManager)`，而 `reload(...)` 是 `PreparableReloadListener` 上另一个四参数默认方法的重载名。原名 `reload` 在 26.3 里仍然存在（不同签名），所以**方法体合法、类里也没有重名冲突**：只要没人加 `@Override`，javac 就把它当新方法收下。真正发生的事是：
+
+- 资源重载（F3+T、切资源包）时框架调 `onResourceManagerReload`，没人实现 → 抽象方法未实现；
+- 而一旦这个类不是抽象（比如接口某天给了默认实现，或方法被内联到别的重载上），那个 `reload` 就彻底是普通方法，**永远不会有调用者，日志里一个字都没有**。
+
+教训：**接口方法改名时，`@Override` 必须和改名一起落地。编译通过不等于被调用；没有注解的覆写等于不存在。** 同类隐蔽形态还有"参数类型擦边"（`ResourceManager` 换成 `Resource` 也照样编译不过才好）和"返回类型协变放宽"。凡是给接口/父类写实现，先加 `@Override`，让编译器替你守这一条。
