@@ -247,7 +247,7 @@ public class StructureWand
 
     private static boolean isHolding(Player player, InteractionHand hand)
     {
-        return player.getStackInHand(hand).isOf(BBSMod.STRUCTURE_WAND_ITEM);
+        return player.getItemInHand(hand).isOf(BBSMod.STRUCTURE_WAND_ITEM);
     }
 
     private static boolean isHolding(Player player)
