@@ -71,3 +71,20 @@ deleted (its injection surface no longer exists). Recovery order and per-family 
 3. `forms/renderers/mob/MobRigMatrices:49` — `part.originX/Y/Z` (26.3 has no origin, only
    `x/y/z` + `xRot/yRot/zRot`); the pivot bake needs a real decision, not a rename.
 4. Long tail: `mixin/*` target names, `cubic/model/*` collectors.
+
+## Carry 清单（判 carry，勿硬接）
+
+| 族 | 数量 | 承继者 / 原因 |
+|---|---|---|
+| 粒子 `VanillaParticleScene`/`VanillaParticlePreview` | 10 | `SingleQuadParticle.Layer` + `QuadParticleRenderState.add/buildLayer/submit`；控制流反转，见 PORTING-NOTES §8 |
+| `LabelFormRenderer` | — | 等 GUI 适配层那轮 |
+| `DeltaTracker` 族 | — | 同上 |
+| `FontManager` | 13 | font 族正主，等 GUI 适配层 |
+| `MinecraftSoundCapture` | 11 | sound capture 正主，等 GUI 适配层 |
+| `ImmediateGui`/`FormShadows`/`BBSRendering` 散点 | — | 放最后，先清有结构信号的 |
+
+## 下一批候选（按结构信号强度）
+
+1. `SpecialModelRenderers` 已通，下一处同类"注册进错表"的检查面：`ItemModels` 之外还有哪些 `ID_MAPPER` 被 BBS 反射注册。
+2. `Resource.getReader()` 一族（`VanillaParticlePreview` 同源）：26.3 的 `Resource` 改 `open()`/`contents()`，是纯机械改名，可与粒子 carry 解耦单独做。
+3. `Minecraft.particleManager` → `particleEngine`：全局字段改名，可单独一批（不与粒子的 submit 重写混）。

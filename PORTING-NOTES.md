@@ -158,3 +158,30 @@ MapCodec<? extends Unbaked<?>>)`——才发现 `MapCodec<Unbaked>` 与 `MapCode
 教训：**能编译的裸泛型往往是下一个错误的上游**。擦除让 javac 只看见它看得见的约束；一旦某处需要
 真实的 `T`（注册、比较、`Class<T>` 反射、重载决议），它立刻爆。与 §6 是同一条：
 **"可编译 ≠ 类型正确"，"可编译 ≠ 被调用"——javac 的盲区只有擦除和名字，而这两样恰好是移植时改得最多的。**
+
+
+
+## 8) 粒子族：判 carry，承继者已定位（不是"接不上"，是"要重写渲染层"）
+
+`VanillaParticleScene` / `VanillaParticlePreview` 的 10 条错误不是改名，是 26.3 把**粒子从
+"自带 billboard 消费者"改成"统一进 submit 模型"**。逐个符号的承继者（javap 实测）：
+
+| 消失的符号 | 26.3 承继者 | 说明 |
+|---|---|---|
+| `net.minecraft.client.particle.BillboardParticleSubmittable` | `net.minecraft.client.particle.SingleQuadParticle.Layer` | 纹理 + 混合 + 排序都挂在 Layer 上 |
+| `net.minecraft.client.particle.BillboardParticle` | `net.minecraft.client.particle.SingleQuadParticle` | 单四边形粒子基类 |
+| `net.minecraft.client.particle.ParticleTextureData` | 同上（Layer 内含 texture） | 独立纹理数据类已合并进 Layer |
+| 立即绘制 billboard | `QuadParticleRenderState.add(Layer, 12×float, 2×int)` + `buildLayer(Layer, VertexConsumer)` + `submit(SubmitNodeCollector, CameraRenderState)` | 先记录、后提交 |
+| `Minecraft.particleManager` | `Minecraft.particleEngine` | 字段改名 |
+| `ClientLevel.getTopYInclusive()` | 无直接对应（javap 无 `getMaxY`/`getTopY`/`getMinY`） | 需改用 `getHeight(Heightmap.Types.MOTION_BLOCKING, x, z)` 自算 |
+| `Resource.getReader()` | 未测（与本族同批） | |
+
+**为什么判 carry 而不是硬接**：`BillboardParticleSubmittable` 的那套 API 是"拿着 consumer 立刻画"，
+26.3 是"把参数记进 `QuadParticleRenderState`，由层级渲染器统一 build/submit"。两者不是同名替换，
+是**控制流反转**：调用点必须在 submit 阶段之前攒数据。硬按签名凑一个 adapter，等于在旧控制流上
+伪造一个 submit 生命周期——能编译，画不出来（或画在错误图层），正是 §6 那类"静默坏"。
+
+**给下一轮的最小可行路径**：把 `VanillaParticleScene` 的每个粒子 emit 改成
+`QuadParticleRenderState.add(layer, x,y,z, u0,v0,u1,v1, r,g,b,a, light, overlay)`，图层用
+`SingleQuadParticle.Layer` 承载原 `ParticleTextureData` 的 texture+blend；再由 form renderer 的
+submit 阶段 `buildLayer(...)` + `submit(...)`。这是一次渲染层重写，不是一批 sed。
