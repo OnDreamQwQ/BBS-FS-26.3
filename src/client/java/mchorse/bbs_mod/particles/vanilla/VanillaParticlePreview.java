@@ -98,7 +98,7 @@ public class VanillaParticlePreview
                 if (textures != null && !textures.isEmpty())
                 {
                     /* A middle frame is readable even for effects which start with an empty frame. */
-                    return Optional.of(new Preview(TextureAtlas.PARTICLE_ATLAS_TEXTURE, textures.get(textures.size() / 2), color));
+                    return Optional.of(new Preview(TextureAtlas.LOCATION_PARTICLES, textures.get(textures.size() / 2), color));
                 }
             }
             catch (IOException | RuntimeException e)
