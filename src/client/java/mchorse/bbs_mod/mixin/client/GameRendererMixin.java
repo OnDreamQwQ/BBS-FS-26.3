@@ -72,16 +72,8 @@ public class GameRendererMixin
         }
     }
 
-    /* BBS 26.3 CARRY: renderHand 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
-    public void onRenderHand(CallbackInfo info)
-    {
-        ICameraController current = BBSModClient.getCameraController().getCurrent();
-
-        if (current instanceof PlayCameraController)
-        {
-            info.cancel();
-        }
-    }
+    /* CARRY-26.3.md resolved: renderHand is gone; the equivalent cancel lives in
+     * FirstPersonHandsRendererMixin (FirstPersonHandsAndItemsRenderer#submitHandsWithItems). */
 
 private void onWorldRenderBegin(CallbackInfo callbackInfo)
     {
