@@ -229,7 +229,7 @@ public class StructureWand
      */
     private static BlockPos pick(Minecraft mc)
     {
-        HitResult hit = mc.crosshairTarget;
+        HitResult hit = mc.hitResult;
 
         if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK)
         {
@@ -237,12 +237,12 @@ public class StructureWand
         }
 
         float tickDelta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Vec3 eye = mc.player.getCameraPosVec(tickDelta);
-        Vec3 look = mc.player.getRotationVec(tickDelta);
+        Vec3 eye = mc.player.getEyePosition(tickDelta);
+        Vec3 look = mc.player.getViewVector(tickDelta);
         /* Since 1.21.1 the reach is an attribute of the player, not the interaction manager */
         double reach = 0D;
 
-        return BlockPos.ofFloored(eye.add(look.scale(reach)));
+        return BlockPos.containing(eye.add(look.scale(reach)));
     }
 
     private static boolean isHolding(Player player, InteractionHand hand)
@@ -355,7 +355,7 @@ public class StructureWand
         AABB box = StructureSelection.getBox();
 
         pick = pick(mc);
-        /* TODO(26.3): face = box == null ? null : findFace(mc.player.getCameraPosVec(tickDelta), mc.player.getRotationVec(tickDelta), box); */
+        /* TODO(26.3): face = box == null ? null : findFace(mc.player.getEyePosition(tickDelta), mc.player.getViewVector(tickDelta), box); */
 
         PoseStack stack = context.poseStack();
 
@@ -602,7 +602,7 @@ public class StructureWand
     {
         Minecraft mc = Minecraft.getInstance();
 
-        if (mc.player == null || mc.gui.screen() != null || mc.options.hudHidden || !isHolding(mc.player))
+        if (mc.player == null || mc.gui.screen() != null || mc.gui.hud.isHidden() || !isHolding(mc.player))
         {
             return;
         }

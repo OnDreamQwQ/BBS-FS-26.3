@@ -68,9 +68,9 @@ public class StructureLighting
     }
 
     /** Full sun overhead; block light is whatever the structure's own emitters flooded into this cell. */
-    public int getLightLevel(LightType type, BlockPos pos)
+    public int getLightLevel(LightLayer type, BlockPos pos)
     {
-        return type == LightType.SKY ? MAX_LEVEL : this.blockLight.get(pos.asLong());
+        return type == LightLayer.SKY ? MAX_LEVEL : this.blockLight.get(pos.asLong());
     }
 
     /**
@@ -144,7 +144,7 @@ public class StructureLighting
 
                 for (Direction direction : DIRECTIONS)
                 {
-                    target.set(source, direction);
+                    target.setWithOffset(source, direction);
 
                     long targetPacked = target.asLong();
 

@@ -1,6 +1,6 @@
 # BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
 
-**Client compile errors: 243** (`./gradlew compileClientJava`). Server side: 0.
+**Client compile errors: 235** (`./gradlew compileClientJava`). Server side: 0.
 Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fsport`.
 
 ## How to work (rules that were learned the hard way)
@@ -49,7 +49,11 @@ deleted (its injection surface no longer exists). Recovery order and per-family 
 0. `forms/renderers/utils/RecolorVertexConsumer` — **done** (26.3 `VertexConsumer` uses
    `addVertex`/`setColor`/`setUv*`/`setNormal`/`setLineWidth`, and packs overlay+light into one int;
    `overlay(u,v)`/`light(u,v)` are kept as packing helpers for existing callers).
-1. `client/render/ScreenQuadPass` (8) — **carry, render-pass family** (see CARRY: no `mapBuffer`,
+1. `forms/structure/StructureWand` + `StructureLighting` — **done**: `Minecraft.hitResult`,
+   `Entity.getEyePosition/getViewVector`, `BlockPos.containing`, `mc.gui.hud.isHidden()`
+   (`Options.hudHidden` is gone), `LightType` -> real `LightLayer` (import was already sitting
+   unused in the file), `MutableBlockPos.setWithOffset`.  243 -> 235.
+2. `client/render/ScreenQuadPass` (8) — **carry, render-pass family** (see CARRY: no `mapBuffer`,
    `MappedView` gone, `setPipeline` takes `CompiledRenderPipeline`, `drawIndexed` is 5-arg). One fix
    for the whole family, not this file alone.
 2. `client/renderer/ItemUseEffects` — **done**: `Level.getRandom()`, `Mth.nextFloat`,
