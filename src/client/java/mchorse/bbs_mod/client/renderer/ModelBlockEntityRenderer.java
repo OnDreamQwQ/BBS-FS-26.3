@@ -441,7 +441,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         for (int i = 0; i < 4; i++)
         {
             consumer.vertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
-                .color(255, 255, 255, 255)
+                .setColor(255, 255, 255, 255)
                 .withTexture(0F, 0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light)

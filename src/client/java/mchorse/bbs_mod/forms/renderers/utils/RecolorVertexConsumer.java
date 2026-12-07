@@ -98,7 +98,7 @@ public class RecolorVertexConsumer implements VertexConsumer
         int green = (argb >> 8) & 0xFF;
         int blue = argb & 0xFF;
 
-        return this.color(red, green, blue, alpha);
+        return this.setColor(red, green, blue, alpha);
     }
 
     
