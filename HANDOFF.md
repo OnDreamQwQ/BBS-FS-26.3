@@ -1,6 +1,6 @@
 # BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
 
-**Client compile errors: 250** (`./gradlew compileClientJava`). Server side: 0.
+**Client compile errors: 243** (`./gradlew compileClientJava`). Server side: 0.
 Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fsport`.
 
 ## How to work (rules that were learned the hard way)
@@ -49,10 +49,14 @@ deleted (its injection surface no longer exists). Recovery order and per-family 
 0. `forms/renderers/utils/RecolorVertexConsumer` — **done** (26.3 `VertexConsumer` uses
    `addVertex`/`setColor`/`setUv*`/`setNormal`/`setLineWidth`, and packs overlay+light into one int;
    `overlay(u,v)`/`light(u,v)` are kept as packing helpers for existing callers).
-1. `client/render/ScreenQuadPass` (8) — `GpuBuffer.mapBuffer(GpuBuffer,boolean,boolean)`/`MappedView`
-   moved into renderpearl; `RenderPipeline` vs `CompiledRenderPipeline`; `RenderPass.drawIndexed` shape.
-2. `client/renderer/ItemUseEffects` (7) — `Level.random` is protected now, `RandomSource.nextBetween`
-   and `Vector3f.rotateX` moved, `ConsumableSoundProvider` gone.
+1. `client/render/ScreenQuadPass` (8) — **carry, render-pass family** (see CARRY: no `mapBuffer`,
+   `MappedView` gone, `setPipeline` takes `CompiledRenderPipeline`, `drawIndexed` is 5-arg). One fix
+   for the whole family, not this file alone.
+2. `client/renderer/ItemUseEffects` — **done**: `Level.getRandom()`, `Mth.nextFloat`,
+   `Vec3.xRot/yRot`, `ItemParticleOption(.., stack.getItem())`, `Level.addParticle`, and a local
+   `triangular(...)` for the removed `RandomSource.nextTriangular`. `ConsumableSoundProvider` is gone
+   with no successor: the sound is the component's own `Holder<SoundEvent>` now, so the entity-override
+   branch was removed (documented in code — a custom sound must live on the CONSUMABLE component).
 3. `ui/.../UIUnifiedPickOverlayPanel` — leftover 6: `:94` `keySet()` now yields `Identifier`;
    `:167` `EntityType` has no `getHoverName` (it is not `Entity`); `:193` `SpawnEggItem.forEntity`
    gone (eggs are data-driven); `:351` `CompoundTag nbt` parse; `:607` `StateDefinition`

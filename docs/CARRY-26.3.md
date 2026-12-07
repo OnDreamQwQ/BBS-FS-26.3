@@ -53,6 +53,23 @@ Rules for anyone picking these up:
 `StructureManager` (`ofUnlimitedBytes`) — each needs one `javap` on the surviving type; they are
 listed here so nobody re-derives them from scratch.
 
+
+### Render-pass family (one disease, one cure)
+
+`client/render/ScreenQuadPass` (8) is **not** a rename job. `javap` on the 26.3 backend:
+
+- `CommandEncoder` has **no `mapBuffer`** — only `transientMemory()` and
+  `writeToBuffer(GpuBufferSlice, ByteBuffer)`; the `GpuBuffer.MappedView` class is gone entirely.
+- `RenderPass#setPipeline` accepts only **`CompiledRenderPipeline`** (a real second type, produced by
+  compiling a `RenderPipeline` on the device), so a raw `RenderPipeline` can no longer be bound.
+- `RenderPass#drawIndexed` takes **five** ints; `createRenderPass`'s clear colour is
+  `Optional<Vector4fc>`, not the `OptionalInt` BBS still passes.
+
+Together that means "draw only inside a pass, with a compiled pipeline, uploading through transient
+memory" — the same shape as the GUI submit carries. Fix it once, in an adapter that owns a device +
+pass, and every call site (this file, the GUI chain, the form queues) comes along. Do not patch this
+file alone.
+
 ## 已决降级 (decided degradations)
 
 These were carried, then **closed by decision** — the old behaviour is not coming back and the
