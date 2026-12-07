@@ -100,7 +100,7 @@ public class VanillaParticleScene
             this.updateOrigin(mc, world);
         }
 
-        Particle particle = ((ParticleManagerInvoker) mc.particleManager).bbs$createParticle(effect,
+        Particle particle = ((ParticleManagerInvoker) mc.particleEngine).bbs$createParticle(effect,
             this.origin.x + x, this.origin.y + y, this.origin.z + z,
             velocityX, velocityY, velocityZ
         );
