@@ -39,6 +39,8 @@ public class ExtraFormSection extends FormSection
     private FormCategory extra;
     private List<FormCategory> categories;
 
+    private static boolean pendingStickDefault;
+
     private static boolean demoDefaultsApplied;
 
     public ExtraFormSection(FormCategories parent)
@@ -75,8 +77,29 @@ public class ExtraFormSection extends FormSection
         {
             demoDefaultsApplied = true;
 
+            /* 26.3 binds item components later than CLIENT_STARTED (the crash report shows
+             * Holder.Reference.components() still unbound at that point), so retry on the first
+             * client tick that succeeds instead of guessing a lifecycle point. */
             net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
-                client -> item.stack.set(new ItemStack(Items.STICK)));
+                client -> pendingStickDefault = true);
+            net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
+                client ->
+                {
+                    if (!pendingStickDefault)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        item.stack.set(new ItemStack(Items.STICK));
+                        pendingStickDefault = false;
+                    }
+                    catch (NullPointerException e)
+                    {
+                        /* "Components not bound yet" - try again next tick. */
+                    }
+                });
         }
 
         extra.addForm(anchor);

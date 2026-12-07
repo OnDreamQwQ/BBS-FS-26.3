@@ -16,11 +16,13 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.LevelRenderer;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import mchorse.bbs_mod.graphics.Framebuffer;
 
@@ -29,7 +31,7 @@ public class WorldRendererMixin
 {
     /* 1.21.11 renamed and privatized the outlines framebuffer field. */
     @Shadow
-    private Framebuffer entityOutlineTarget;
+    private com.mojang.blaze3d.pipeline.RenderTarget entityOutlineTarget;
 
     /* Deferred form translucency spans the frame: forms enqueue their translucent pass while
      * entities render, and the queue flushes at the end of LevelRenderEvents.AFTER_ENTITIES (see
@@ -99,16 +101,15 @@ private void onResized(CallbackInfo info)
      * renders with is substituted separately in {@code GameRendererMixin#onSetWorldProjection}
      * (the UBO upload) and {@code GameRendererMixin#onRenderProjectionArg} (Sodium's chunk capture).
      */
-    @ModifyArg(
-        method = "render",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/WorldRenderer;setupFrustum(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lnet/minecraft/util/math/Vec3;)Lnet/minecraft/client/render/Frustum;"
-        ),
+    @ModifyVariable(
+        method = {"prepareChunkRenders", "prepareChunkRendersIndirect"},
+        at = @At("HEAD"),
+        argsOnly = true,
         index = 1
     )
-    private Matrix4f onSetupFrustumProjection(Matrix4f projection)
+    private Matrix4fc onSetupFrustumProjection(Matrix4fc projection)
     {
-        return BBSRendering.getOrthoProjection(Minecraft.getInstance().gameRenderer, projection, 20F);
+        return BBSRendering.getOrthoProjection(
+            Minecraft.getInstance().gameRenderer, new Matrix4f(projection), 20F);
     }
 }

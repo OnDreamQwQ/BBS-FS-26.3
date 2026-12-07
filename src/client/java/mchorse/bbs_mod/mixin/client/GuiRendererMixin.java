@@ -68,15 +68,6 @@ public class GuiRendererMixin
      * so its own box blur with the live radius runs in the slot; frames without a BBS mark
      * (vanilla screens, pause menu) keep vanilla's blur.
      */
-    @Redirect(method = "renderPreparedDraws", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/GameRenderer;renderBlur()V"))
-    private void bbs$interfaceBlur(GameRenderer renderer)
-    {
-        if (!InterfaceBlur.render())
-        {
-            /* TODO(26.3): renderer.renderBlur(); */
-        }
-    }
-
     @Inject(method = "enableScissor", at = @At("HEAD"), cancellable = true)
     private void bbs$fractionalScissor(ScreenRectangle rect, RenderPass pass, CallbackInfo info)
     {

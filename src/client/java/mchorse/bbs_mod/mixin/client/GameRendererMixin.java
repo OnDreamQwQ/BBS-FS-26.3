@@ -24,6 +24,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
+import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -40,7 +41,7 @@ public class GameRendererMixin
     /**
      * This injection cancels bobbing when camera controller takes over
      */
-    @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
+    /* BBS 26.3 CARRY: bobView 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
     public void onBob(CallbackInfo ci)
     {
         if (BBSModClient.getCameraController().getCurrent() != null)
@@ -52,7 +53,7 @@ public class GameRendererMixin
     /**
      * This injection replaces the camera FOV when camera controller takes over
      */
-    @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
+    /* BBS 26.3 CARRY: getFov 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
     public void onGetFov(CallbackInfo info)
     {
         GunZoom gunZoom = BBSModClient.getGunZoom();
@@ -75,7 +76,7 @@ public class GameRendererMixin
     /**
      * This injection replaces the camera roll when camera controller takes over
      */
-    @Inject(method = "tiltViewWhenHurt", at = @At("HEAD"), cancellable = true)
+    /* BBS 26.3 CARRY: tiltViewWhenHurt 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
     public void onTiltViewWhenHurt(PoseStack matrices, float tickDelta, CallbackInfo info)
     {
         CameraController controller = BBSModClient.getCameraController();
@@ -88,7 +89,7 @@ public class GameRendererMixin
         }
     }
 
-    @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
+    /* BBS 26.3 CARRY: renderHand 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
     public void onRenderHand(CallbackInfo info)
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
@@ -207,7 +208,7 @@ private void onWorldRenderEnd(CallbackInfo callbackInfo)
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/Gui;render(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/DeltaTracker;)V", ordinal = 0), require = 0)
-    private void onBeforeHudRendering(DeltaTracker tickCounter, boolean tick, CallbackInfo info)
+    private void onBeforeHudRendering(CallbackInfo info)
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
@@ -222,9 +223,19 @@ private void onWorldRenderEnd(CallbackInfo callbackInfo)
      * snapshot back until here so the hotbar and the rest of the HUD end up in the file, the way they did on
      * 1.21.1 when Gui.render still drew instead of recording into a GuiRenderState.
      */
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V", shift = At.Shift.AFTER))
-    private void onAfterInterfaceRendering(DeltaTracker tickCounter, boolean tick, CallbackInfo info)
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.AFTER))
+    private void onAfterInterfaceRendering(CallbackInfo info)
     {
         BBSRendering.onRenderAfterInterface();
+    }
+
+    @Inject(method = "processBlurEffect", at = @At("HEAD"), cancellable = true)
+    private void bbs$interfaceBlur(CallbackInfo info)
+    {
+        if (InterfaceBlur.render())
+        {
+            /* BBS already blurred the marked layer range; skip vanilla's full-screen blur. */
+            info.cancel();
+        }
     }
 }
