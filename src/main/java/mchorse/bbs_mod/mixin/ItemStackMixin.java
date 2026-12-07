@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.mixin;
+
 import net.minecraft.world.item.ItemStack;
 import mchorse.bbs_mod.BBSCommands;
 
@@ -16,6 +17,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/**
+ * Records item use into the action system.
+ *
+ * <p>26.3 renamed {@code ItemStack#useOnBlock(UseOnContext)} to {@code useOn(UseOnContext)}.
+ * The old name compiled and never fired: block placements simply stopped being recorded,
+ * with nothing in the log.
+ */
 @Mixin(ItemStack.class)
 public class ItemStackMixin
 {
@@ -36,7 +44,7 @@ public class ItemStackMixin
         }
     }
 
-    @Inject(method = "useOnBlock", at = @At("HEAD"))
+    @Inject(method = "useOn", at = @At("HEAD"))
     public void onUseOnBlock(UseOnContext context, CallbackInfo info)
     {
         if (context.getPlayer() instanceof ServerPlayer player)

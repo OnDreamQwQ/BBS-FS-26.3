@@ -1,0 +1,55 @@
+name: verify
+
+on:
+  push:
+    branches: [ fs-line, cml-base ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  mixin-targets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Compiling populates the loom cache with minecraft-client.jar, which is the artifact
+      # both checks resolve names against; it also means a broken build fails this job first.
+      - name: Compile against 26.3
+        run: |
+          chmod +x ./gradlew
+          ./gradlew compileClientJava --no-daemon --console=plain
+
+      - name: Source / mixin-entry consistency (HEAD)
+        run: python3 tools/check-source-sync.py
+
+      # Target names inside @Inject/@Redirect/@Accessor are strings: javac cannot see a typo,
+      # and the failure only shows up as InvalidInjectionException at startup. The budget file
+      # is a ratchet -- the tolerated count only goes down.
+      - name: Mixin targets exist in the 26.3 jar
+        run: |
+          JAR=$(find "$HOME/.gradle/caches/fabric-loom" -name 'minecraft-client*.jar' -path '*26.3*' | head -1)
+          if [ -z "$JAR" ]; then
+            echo "::error::minecraft-client.jar not found in the loom cache"
+            exit 2
+          fi
+          python3 tools/check-mixin-targets.py \
+            --jar "$JAR" \
+            --javap "${JAVA_HOME}/bin/javap" \
+            --report mixin-targets.md
+
+      - name: Upload mixin target report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mixin-target-report
+          path: mixin-targets.md
+          if-no-files-found: ignore

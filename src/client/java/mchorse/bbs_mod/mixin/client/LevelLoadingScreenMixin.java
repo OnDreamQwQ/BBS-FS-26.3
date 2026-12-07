@@ -8,10 +8,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/**
+ * 26.3 renamed {@code Screen#close()} to {@code onClose()}; the hook is otherwise unchanged.
+ */
 @Mixin(LevelLoadingScreen.class)
 public class LevelLoadingScreenMixin
 {
-    @Inject(method = "close", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "onClose", at = @At("HEAD"), cancellable = true)
     private void waitForDashboard(CallbackInfo ci)
     {
         /* Keep rendering the loading screen between build steps. Finishing synchronously
