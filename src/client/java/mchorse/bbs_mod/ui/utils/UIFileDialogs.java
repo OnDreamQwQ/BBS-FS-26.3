@@ -5,7 +5,6 @@ import mchorse.bbs_mod.utils.OS;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import java.io.File;
 import java.util.concurrent.atomic.AtomicBoolean;

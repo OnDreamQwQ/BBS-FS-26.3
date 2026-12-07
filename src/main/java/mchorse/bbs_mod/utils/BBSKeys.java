@@ -87,6 +87,24 @@ public final class BBSKeys
     public static final int GLFW_KEY_Y = 89;
     public static final int GLFW_KEY_Z = 90;
 
+    /* 26.3: GLFW 动作/鼠标键常量（GLFW 标准值）。LWJGL 的 glfw 库不再是客户端依赖，
+     * 这些值原本由 org.lwjgl.glfw.GLFW 提供，这里就地给出，避免任何 lwjgl 引用。 */
+    public static final int GLFW_RELEASE = 0;
+    public static final int GLFW_PRESS = 1;
+    public static final int GLFW_REPEAT = 2;
+    public static final int GLFW_MOUSE_BUTTON_LEFT = 0;
+    public static final int GLFW_MOUSE_BUTTON_RIGHT = 1;
+    public static final int GLFW_MOUSE_BUTTON_MIDDLE = 2;
+    public static final int GLFW_MOUSE_BUTTON_LAST = 7;
+
+    /** 兼容旧写法 {@code BBSKeys.GLFW.GLFW_PRESS}。 */
+    public static final class GLFW
+    {
+        public static final int GLFW_RELEASE = 0;
+        public static final int GLFW_PRESS = 1;
+        public static final int GLFW_REPEAT = 2;
+    }
+
     /* 26.3: 光标形状常量（GLFW 标准值） */
     public static final int GLFW_ARROW_CURSOR = 0x00036001;
     public static final int GLFW_IBEAM_CURSOR = 0x00036002;
