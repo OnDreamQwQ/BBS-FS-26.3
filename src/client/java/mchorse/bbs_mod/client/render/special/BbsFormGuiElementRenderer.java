@@ -108,11 +108,11 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
         /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
 
         /* Composite THIS form's texture into the cell (V-flipped 0,1,1,0 + premultiplied alpha, exactly like
-         * the base's renderElement). The pose carries the list's scroll translate. addSimpleElementToCurrentLayer
+         * the base's renderElement). The pose carries the list's scroll translate. addBlitToCurrentLayer
          * adds directly to the current layer. */
-        guiState.addSimpleElementToCurrentLayer(new BlitRenderState(
+        guiState.addBlitToCurrentLayer(new BlitRenderState(
             RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-            TextureSetup.of(target.colorView, RenderSystem.getSamplerCache().getRepeated(FilterMode.NEAREST)),
+            TextureSetup.of(target.colorView, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
             state.pose(),
             state.x1(), state.y1(), state.x2(), state.y2(),
             0.0F, 1.0F, 1.0F, 0.0F,
