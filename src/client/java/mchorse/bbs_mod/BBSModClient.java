@@ -33,6 +33,7 @@ import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.ItemModelsAccess;
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
 import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
 import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
@@ -555,13 +556,13 @@ public class BBSModClient implements ClientModInitializer
             @Override
             public boolean isOwnThread()
             {
-                return Minecraft.getInstance().isOnThread();
+                return Minecraft.getInstance().isSameThread();
             }
         });
 
         /* Every resource reload: the pack list changed, or the user pressed F3+T. It fires before the
          * client has started too, which reloadFromResourcePacks sits out. */
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
         {
             @Override
             public Identifier getFabricId()
@@ -569,8 +570,8 @@ public class BBSModClient implements ClientModInitializer
                 return Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "resource_pack_models");
             }
 
-            
-            public void reload(ResourceManager manager)
+            @Override
+            public void onResourceManagerReload(ResourceManager manager)
             {
                 reloadFromResourcePacks();
             }
@@ -632,7 +633,7 @@ public class BBSModClient implements ClientModInitializer
 
             Minecraft mc = Minecraft.getInstance();
 
-            return mc.player != null && mc.player.getMainHandItem().isOf(BBSMod.MODEL_BLOCK_ITEM);
+            return mc.player != null && mc.player.getMainHandItem().getItem() == BBSMod.MODEL_BLOCK_ITEM;
         };
 
         URLRepository repository = new URLRepository(new File(parentFile, "url_cache"));
@@ -787,7 +788,10 @@ public class BBSModClient implements ClientModInitializer
 
         /* TODO(26.3): LevelRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass()); */
 
-        LevelRenderEvents.AFTER_ENTITIES.register((context) ->
+        /* 26.3 has no AFTER_ENTITIES phase. AFTER_SOLID_FEATURES is the terminal "solid geometry is in,
+         * the model-view stack is still valid" hook it kept, and it is where the parallel cml26 branch
+         * renders this exact form pass; picking it keeps parity instead of inventing new timing. */
+        LevelRenderEvents.AFTER_SOLID_FEATURES.register((context) ->
         {
             StructureWand.renderWorld(context);
 
@@ -918,7 +922,7 @@ public class BBSModClient implements ClientModInitializer
             getFormCategories().getUserForms().flush();
         });
 
-        ClientTickEvents.END_WORLD_TICK.register((client) ->
+        ClientTickEvents.END_LEVEL_TICK.register((client) ->
         {
             Minecraft mc = Minecraft.getInstance();
 
@@ -1037,8 +1041,8 @@ public class BBSModClient implements ClientModInitializer
          * SpecialModelRenderer. The queue defers every draw, so the renderer captures the
          * form's immediate pipeline (FormRenderCapture, hooked into RenderLayer#draw) and
          * replays it into queue commands — one mechanism for hand, ground and GUI. */
-        SpecialModelTypes.ID_MAPPER.put(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.CODEC);
-        SpecialModelTypes.ID_MAPPER.put(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.CODEC);
+        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.CODEC);
+        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.CODEC);
 
         /* Create folders */
         BBSMod.getAudioFolder().mkdirs();
@@ -1071,9 +1075,9 @@ public class BBSModClient implements ClientModInitializer
 
     private KeyMapping createKey(String id, int key)
     {
-        return KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputUtil.Type.KEYSYM,
+            InputConstants.Type.KEYBOARD,
             key,
             KEY_CATEGORY
         ));
@@ -1081,9 +1085,9 @@ public class BBSModClient implements ClientModInitializer
 
     private KeyMapping createKeyMouse(String id, int button)
     {
-        return KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputUtil.Type.MOUSE,
+            InputConstants.Type.MOUSE,
             button,
             KEY_CATEGORY
         ));

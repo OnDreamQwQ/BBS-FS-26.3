@@ -5,11 +5,11 @@ import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 
 import mchorse.bbs_mod.client.PixelArt;
-import net.minecraft.client.renderer.state.gui.GlyphGuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GlyphRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Where a glyph of BBS's interface gets the seam-smoothing shader instead of vanilla's.
@@ -20,17 +20,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * that composite ({@code GuiRenderer}), so there is nothing earlier to mark, which is why
  * {@link PixelArt#getTextPipeline} judges by the open screen rather than by a flag.</p>
  */
-@Mixin(GlyphGuiElementRenderState.class)
+@Mixin(GlyphRenderState.class)
 public class GlyphGuiElementRenderStateMixin
 {
     @Inject(method = "pipeline", at = @At("RETURN"), cancellable = true)
-    private void bbs$pixelArtText(CallbackInfo info)
+    private void bbs$pixelArtText(CallbackInfoReturnable<RenderPipeline> info)
     {
         RenderPipeline pipeline = PixelArt.getTextPipeline(info.getReturnValue());
 
         if (pipeline != null)
         {
-            /* TODO(26.3): info.setReturnValue(pipeline); */
+            info.setReturnValue(pipeline);
         }
     }
 }

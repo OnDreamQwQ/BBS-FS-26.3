@@ -48,7 +48,7 @@ public class LivePlayerItemUse
         ItemUsePose.Use active = mainUse == null ? offUse : mainUse;
         InteractionHand activeHand = mainUse == null ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
 
-        if (active == null || player.getStackInHand(activeHand).isEmpty())
+        if (active == null || player.getItemInHand(activeHand).isEmpty())
         {
             clear();
 
@@ -91,7 +91,7 @@ public class LivePlayerItemUse
     {
         LivingEntity player = Minecraft.getInstance().player;
 
-        return player == null ? ItemStack.EMPTY : player.getStackInHand(hand);
+        return player == null ? ItemStack.EMPTY : player.getItemInHand(hand);
     }
 
     /**

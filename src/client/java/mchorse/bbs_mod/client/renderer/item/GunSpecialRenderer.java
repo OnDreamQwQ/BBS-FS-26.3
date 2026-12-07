@@ -27,6 +27,10 @@ import net.minecraft.world.item.Item;
  */
 public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRenderer.Key>
 {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/item");
+
+    private boolean contextGapWarned;
+
     private static int generation;
 
     /**
@@ -38,7 +42,7 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
     {}
 
     
-    public Key getData(ItemStack stack)
+    public Key extractArgument(ItemStack stack)  /* 26.3 接口名：原 getData */
     {
         GunItemRenderer.Item item = BBSModClient.getGunItemRenderer().get(stack);
 
@@ -94,23 +98,46 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
     }
 
     
-    public void collectVertices(Consumer<Vector3fc> consumer)
+    public void getExtents(Consumer<Vector3fc> consumer)  /* 26.3 接口名：原 collectVertices */
     {
         FormRenderCapture.collectItemBounds(consumer);
     }
 
-    public static class Unbaked implements SpecialModelRenderer.Unbaked
+    /**
+     * 26.3 的 {@code SpecialModelRenderer.submit} 签名里没有 {@code ItemDisplayContext}
+     * （旧 render(Key, ItemDisplayContext, ...) 的第二个参数没了）。上下文现在只存在于
+     * {@code ItemStackRenderState.displayContext}（包私有），没有传到 renderer 里来。
+     *
+     * <p>本类的 form/transform 都按 context 分支取值，这里若猜一个默认值硬画，
+     * 就是"静默错渲染"（GUI 里画成手持形态之类），比不画更难查。所以 submit 目前
+     * 只把缺口显式记录一次，不做猜测。</p>
+     *
+     * TODO(26.3): 上下文取到后改为
+     * {@code render(key, context, matrices, queue, light, overlay, glint, outlineColor);}
+     */
+    @Override
+    public void submit(Key key, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
+    {
+        if (!this.contextGapWarned)
+        {
+            this.contextGapWarned = true;
+
+            LOGGER.warn("BBS: {} 未接线 —— 26.3 的 SpecialModelRenderer.submit 不携带 ItemDisplayContext，item 暂不绘制", "GunSpecialRenderer");
+        }
+    }
+
+    public static class Unbaked implements SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>
     {
         public static final MapCodec<GunSpecialRenderer.Unbaked> CODEC = MapCodec.unit(new GunSpecialRenderer.Unbaked());
 
         @Override
-        public SpecialModelRenderer<?> bake(SpecialModelRenderer.BakingContext context)
+        public SpecialModelRenderer<GunSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext context)
         {
             return new GunSpecialRenderer();
         }
 
         
-        public MapCodec<? extends SpecialModelRenderer.Unbaked> getCodec()
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>> type()  /* 26.3 接口名：原 getCodec */
         {
             return CODEC;
         }

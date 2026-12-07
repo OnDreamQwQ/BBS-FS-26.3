@@ -3,7 +3,7 @@ import com.mojang.renderpearl.backend.opengl.GlProgram;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexSorting;
 /**
  * Hit-testing the film preview: the scene is drawn again into an off-screen buffer where every
  * pickable thing writes its id instead of its colour, and the pixel under the cursor says what

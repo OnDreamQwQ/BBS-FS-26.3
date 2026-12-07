@@ -100,7 +100,7 @@ public class VanillaParticleScene
             this.updateOrigin(mc, world);
         }
 
-        Particle particle = ((ParticleManagerInvoker) mc.particleManager).bbs$createParticle(effect,
+        Particle particle = ((ParticleManagerInvoker) mc.particleEngine).bbs$createParticle(effect,
             this.origin.x + x, this.origin.y + y, this.origin.z + z,
             velocityX, velocityY, velocityZ
         );
@@ -120,7 +120,7 @@ public class VanillaParticleScene
         /* Above the ceiling there are no blocks to collide with, while the
          * chunk underneath is still loaded, so the particles tick normally.
          * 1.21.9: Level.getTopY() (exclusive ceiling) -> HeightLimitView.getTopYInclusive(). */
-        this.origin.set(x, world.getTopYInclusive() + 1 + ORIGIN_HEIGHT, z);
+        this.origin.set(x, world.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(x), (int) Math.floor(z)) + ORIGIN_HEIGHT, z);
     }
 
     public void tick()

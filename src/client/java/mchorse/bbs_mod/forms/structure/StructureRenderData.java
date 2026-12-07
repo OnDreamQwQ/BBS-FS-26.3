@@ -95,7 +95,7 @@ public class StructureRenderData
          * the empty/default value is that guard now, so the reads below keep their old outcome on a
          * malformed structure file. */
         ListTag sizeList = root.getListOrEmpty("size");
-        Vec3i size = new Vec3i(sizeList.getInt(0, 0), sizeList.getInt(1, 0), sizeList.getInt(2, 0));
+        Vec3i size = new Vec3i(sizeList.getIntOr(0, 0), sizeList.getIntOr(1, 0), sizeList.getIntOr(2, 0));
 
         ListTag paletteNbt;
 
@@ -126,7 +126,7 @@ public class StructureRenderData
         for (int i = 0; i < blocksNbt.size(); i++)
         {
             CompoundTag block = blocksNbt.getCompoundOrEmpty(i);
-            int stateIndex = block.getInt("state", 0);
+            int stateIndex = block.getIntOr("state", 0);
 
             if (stateIndex < 0 || stateIndex >= palette.length)
             {
@@ -135,13 +135,13 @@ public class StructureRenderData
 
             BlockState state = palette[stateIndex];
 
-            if (state.isAir() || state.isOf(Blocks.STRUCTURE_VOID))
+            if (state.isAir() || state.getBlock() == Blocks.STRUCTURE_VOID)
             {
                 continue;
             }
 
             ListTag posList = block.getListOrEmpty("pos");
-            BlockPos pos = new BlockPos(posList.getInt(0, 0), posList.getInt(1, 0), posList.getInt(2, 0));
+            BlockPos pos = new BlockPos(posList.getIntOr(0, 0), posList.getIntOr(1, 0), posList.getIntOr(2, 0));
 
             blocks.put(pos, state);
 

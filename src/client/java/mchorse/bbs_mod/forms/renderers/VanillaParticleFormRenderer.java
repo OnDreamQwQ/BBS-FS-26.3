@@ -148,10 +148,10 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
              * getTickProgress(false) came out CONSTANT WITHIN A TICK here (probe: the τ-keyed
              * dedupe admitted exactly ~20 renders/sec), which both froze the lerp and starved the
              * redraw — the field is the real per-frame interpolant. */
-            com.mojang.blaze3d.vertex.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
+            net.minecraft.client.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
             float transition = counter instanceof mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor accessor
                 ? accessor.bbs$getTickDelta()
-                : counter.getTickProgress(false);
+                : counter.getGameTimeDeltaPartialTick(false);
 
             /* Second gate: only under the preview FBO override. A render3D call without it would
              * put the quads into whatever framebuffer is current — black quads in the world. */
@@ -379,12 +379,12 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
             if (bareId && type == ParticleTypes.BLOCK)
             {
-                return new BlockParticleOption(ParticleTypes.BLOCK, BuiltInRegistries.BLOCK.get(Identifier.parse(args)).defaultBlockState());
+                return new BlockParticleOption(ParticleTypes.BLOCK, BuiltInRegistries.BLOCK.get(Identifier.parse(args)).orElseThrow().value().defaultBlockState());
             }
 
             if (bareId && type == ParticleTypes.ITEM)
             {
-                return new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(BuiltInRegistries.ITEM.get(Identifier.parse(args))));
+                return new ItemParticleOption(ParticleTypes.ITEM, BuiltInRegistries.ITEM.get(Identifier.parse(args)).orElseThrow().value());
             }
 
             StringReader reader = new StringReader(settings.particle.toString() + args);

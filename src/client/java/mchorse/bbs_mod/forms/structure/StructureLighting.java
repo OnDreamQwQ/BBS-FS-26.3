@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.chunk.light.ChunkLightProvider;
 
 import java.util.Map;
 
@@ -69,9 +68,9 @@ public class StructureLighting
     }
 
     /** Full sun overhead; block light is whatever the structure's own emitters flooded into this cell. */
-    public int getLightLevel(LightType type, BlockPos pos)
+    public int getLightLevel(LightLayer type, BlockPos pos)
     {
-        return type == LightType.SKY ? MAX_LEVEL : this.blockLight.get(pos.asLong());
+        return type == LightLayer.SKY ? MAX_LEVEL : this.blockLight.get(pos.asLong());
     }
 
     /**
@@ -145,7 +144,7 @@ public class StructureLighting
 
                 for (Direction direction : DIRECTIONS)
                 {
-                    target.set(source, direction);
+                    target.setWithOffset(source, direction);
 
                     long targetPacked = target.asLong();
 

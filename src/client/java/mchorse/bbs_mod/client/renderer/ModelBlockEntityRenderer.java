@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.client.renderer;
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -32,11 +33,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.client.Camera;
-import com.mojang.blaze3d.vertex.OverlayVertexConsumer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -78,8 +79,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return;
         }
 
-        /* TODO(26.3): Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(); */
-        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.squaredDistanceTo(x, y, z));
+        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.distanceToSqr(x, y, z));
 
         if (pieces.isEmpty())
         {
@@ -89,7 +90,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         matrices.pushPose();
         matrices.translate(tx, ty, tz);
 
-        /* TODO(26.3): FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F)); */
+        FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F));
 
         matrices.popPose();
     }
@@ -111,7 +112,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         return headYawBase * (1F - t);
     }
 
-    public ModelBlockEntityRenderer(BlockEntityRendererFactory.Context ctx)
+    public ModelBlockEntityRenderer(BlockEntityRendererProvider.Context ctx)
     {}
 
     @Override
@@ -121,9 +122,9 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void updateRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.render.command.ModelCommandRenderer.CrumblingOverlayCommand crumblingOverlay)
+    public void extractRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumblingOverlay)
     {
-        BlockEntityRenderer.super.updateRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
+        BlockEntityRenderer.super.extractRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
 
         state.entity = blockEntity;
         state.tickDelta = tickDelta;
@@ -138,7 +139,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void render(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    public void submit(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
         ModelBlockEntity entity = state.entity;
 
@@ -167,7 +168,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
 
         float tickDelta = state.tickDelta;
-        int overlay = net.minecraft.client.renderer.OverlayTexture.NO_OVERLAY;
+        int overlay = OverlayTexture.NO_OVERLAY;
         Minecraft mc = Minecraft.getInstance();
         ModelProperties properties = entity.getProperties();
         Transform transform = properties.getTransform();
@@ -227,7 +228,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             modelBlockPanel.renderWorldGizmo(matrices, entity);
         }
 
-        if (mc.getDebugHud().shouldShowDebugHud())
+        if (mc.getDebugOverlay().showDebugScreen())
         {
             Draw.renderBox(matrices, -0.5D, 0, -0.5D, 1, 1, 1, 0, 0.5F, 1F, 0.5F);
         }
@@ -249,8 +250,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             if (world != null)
             {
-                /* TODO(26.3): Vec3 cameraPos = mc.gameRenderer.mainCamera().getCameraPos(); */
-                /* TODO(26.3): List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.squaredDistanceTo(x, y, z)); */
+                Vec3 cameraPos = mc.gameRenderer.mainCamera().position();
+                List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.distanceToSqr(x, y, z));
 
                 if (!pieces.isEmpty())
                 {
@@ -270,7 +271,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         Transform transform = properties.getTransform();
         Camera camera = mc.gameRenderer.mainCamera();
         Vec3 position = !mc.options.getCameraType().isFirstPerson() && mc.player != null
-            ? mc.player.getCameraPosVec(tickDelta)
+            ? mc.player.getEyePosition(tickDelta)
             : camera.position();
 
         BlockPos pos = entity.getBlockPos();
@@ -398,11 +399,11 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      * the block model) has nothing to draw on — instead the cracks go onto the
      * body's shape here, through the same decal machinery vanilla uses: the
      * per-stage block-breaking layers on the effect buffers, UVs projected
-     * from positions by {@link OverlayVertexConsumer}.
+     * from positions by {@code OverlayVertexConsumer} (blaze3d 里已无此类, 26.3 用 SheetedDecalTextureGenerator).
      */
     private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
     {
-        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
+        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.levelRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
 
         if (infos == null || infos.isEmpty())
         {
@@ -417,10 +418,10 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         }
 
         PoseStack.Pose entry = matrices.last();
-        VertexConsumer consumer = new OverlayVertexConsumer(
-            mc.getBufferBuilders().getEffectVertexConsumers().getBuffer(ModelBakery.DESTROY_TYPES.get(stage)),
-            entry, 1F
-        );
+
+        /* TODO(26.3): block-destroy overlay parked -- every quad(...) below is commented out and 26.3
+         * submits break progress through the submit-node path; see docs/GUI-SUBMIT-TODO-26.3.md */
+        GuiSubmitStub.noop("block destroy overlay");
 
         /* TODO(26.3): AABB box = entity.getBoundingBox(); */
         /* TODO(26.3): int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos()); */
@@ -440,9 +441,9 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
         for (int i = 0; i < 4; i++)
         {
-            consumer.vertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
-                .color(255, 255, 255, 255)
-                .withTexture(0F, 0F)
+            consumer.addVertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
+                .setColor(255, 255, 255, 255)
+                .setUv(0F, 0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light)
                 .setNormal(entry, nx, ny, nz);

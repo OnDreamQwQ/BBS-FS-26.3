@@ -54,6 +54,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.player.LocalPlayer;
 public abstract class BaseFilmController
 {
     public final Film film;
@@ -311,7 +312,7 @@ public abstract class BaseFilmController
                             /* TODO(1.21.11 render): first person teleports the player from keyframes instead of
                              * walking it, so vanilla's view-bobbing amplitude is computed from a zero velocity and
                              * stays flat. On 1.21.1 this was fixed by re-deriving strideDistance from the per-tick
-                             * displacement, but 1.21.11 moved that value off ClientPlayerEntity into the entity
+                             * displacement, but 1.21.11 moved that value off LocalPlayer into the entity
                              * render state, so there is no field to write. Re-do it against the render-state
                              * pipeline (the rest of the walk effects — sprinting particles, grounded — still work). */
 
@@ -320,12 +321,12 @@ public abstract class BaseFilmController
                                 accessor.bbs$setIsSneakingPose(sneaking);
                             }
 
-                            if (player instanceof ClientPlayerEntity playerEntity)
+                            if (player instanceof LocalPlayer playerEntity)
                             {
                                 /* 1.21.11: Input holds a PlayerInput record, not loose booleans. */
-                                net.minecraft.util.PlayerInput held = playerEntity.input.playerInput;
+                                net.minecraft.world.entity.player.Input held = playerEntity.input.keyPresses;
 
-                                playerEntity.input.playerInput = new net.minecraft.util.PlayerInput(
+                                playerEntity.input.keyPresses = new net.minecraft.world.entity.player.Input(
                                     held.forward(), held.backward(), held.left(), held.right(), held.jump(), sneaking, held.sprint());
                             }
 
@@ -608,7 +609,7 @@ public abstract class BaseFilmController
         {
             BBSModClient.getFilms().markActorDrawn(entityId);
 
-            if (Minecraft.getInstance().level.getEntityById(entityId) instanceof ActorEntity actor)
+            if (Minecraft.getInstance().level.getEntity(entityId) instanceof ActorEntity actor)
             {
                 /* The higher of the recorded flash and the one being taken right now, so a replay
                  * that carries a damage track keeps it while its shell can still be hit. Read from

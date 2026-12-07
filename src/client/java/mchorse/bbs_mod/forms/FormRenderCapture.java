@@ -70,7 +70,7 @@ public class FormRenderCapture
     /** Draw-mode pairs already complained about, so the per-frame path logs each one once. */
     private static final Set<String> reported = new HashSet<>();
 
-    public record Captured(MeshData.DrawParameters params, ByteBuffer data)
+    public record Captured(MeshData.DrawState params, ByteBuffer data)
     {}
 
     public static boolean isActive()
@@ -166,18 +166,18 @@ public class FormRenderCapture
      */
     public static Captured copy(MeshData buffer)
     {
-        MeshData.DrawParameters params = buffer.getDrawParameters();
+        MeshData.DrawState params = buffer.drawState();
         /* ByteBuffer.duplicate() does NOT inherit byte order — the duplicate is always BIG_ENDIAN,
          * while BufferBuilder wrote the vertex data in native (little-endian) order. Reading floats
          * through a big-endian view turns 1.0f into 4.6e-41: every position collapses to ~0 and the
          * whole capture rasterises to nothing. Restore native order explicitly on every view. */
-        /* TODO(26.3): ByteBuffer source = buffer.getBuffer().duplicate().order(ByteOrder.nativeOrder()); */
+        ByteBuffer source = buffer.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
 
-        /* TODO(26.3): source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize())); */
+        source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize()));
 
         ByteBuffer copy = ByteBuffer.allocate(source.remaining()).order(ByteOrder.nativeOrder());
 
-        /* TODO(26.3): copy.put(source); */
+        copy.put(source);
         copy.flip();
 
         return new Captured(params, copy);
@@ -268,8 +268,8 @@ public class FormRenderCapture
      */
     public static void emit(Captured captured, PrimitiveTopology target, VertexConsumer consumer)
     {
-        MeshData.DrawParameters params = captured.params();
-        PrimitiveTopology source = params.mode();
+        MeshData.DrawState params = captured.params();
+        PrimitiveTopology source = params.primitiveTopology();
         int count = params.vertexCount();
 
         if (source == target)
@@ -324,28 +324,21 @@ public class FormRenderCapture
 
         for (VertexFormatElement element : format.getElements())
         {
-            int offset = 0;
+            /* 26.3: VertexFormatElement is a record (name, offset, GpuFormat) — the usage enum is
+             * gone, and each element carries its own byte offset, so the base offset of the vertex
+             * must be added here. (The 1.21.1 code kept offset = 0, which read every vertex from
+             * vertex 0 — silent garbage; the record API makes the right thing natural.) */
+            int offset = base + element.offset();
+            String name = element.name().toLowerCase(java.util.Locale.ROOT);
 
-            switch (element.usage())
+            switch (name)
             {
-                case POSITION -> consumer.addVertex(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));
-                case COLOR -> consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
-                case UV ->
-                {
-                    if (format.getElements().indexOf(element) == 0)
-                    {
-                        /* TODO(26.3): consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4)); */
-                    }
-                    else if (format.getElements().indexOf(element) == 1)
-                    {
-                        /* TODO(26.3): consumer.setOverlay(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
-                    }
-                    else if (format.getElements().indexOf(element) == 2)
-                    {
-                        /* TODO(26.3): consumer.setLight(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
-                    }
-                }
-                case NORMAL -> consumer.normal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);
+                case "position" -> consumer.addVertex(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));
+                case "color" -> consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
+                case "uv0" -> consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4));
+                case "uv1" -> consumer.setUv1(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                case "uv2" -> consumer.setUv2(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                case "normal" -> consumer.setNormal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);
                 default ->
                 {}
             }

@@ -9,7 +9,6 @@ import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.world.level.pathfinder.Target;
-import com.mojang.blaze3d.shaders.Program;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.vertex.VertexFormat;

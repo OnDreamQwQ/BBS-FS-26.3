@@ -410,6 +410,11 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
             /* TODO(26.3): Vec3 pos = new Vec3(x, top, z); */
             /* TODO(26.3): BlockHitResult result = RayTracing.rayTrace(world, pos, new Vec3(0D, -1D, 0D), top - world.getBottomY() + 5D); */
 
+            /* 原实现靠上面那行 raycast 提供 result；它被注释掉后 `result` 落到父类
+             * UIConfirmOverlayPanel 的 private boolean 上（4 条 error）。此处显式补一个
+             * null 局部量：y 仍为 NaN，与注释态语义相同；raycast 恢复时删掉这行即可。 */
+            BlockHitResult result = null;
+
             double y = Double.NaN;
 
             if (result != null && result.getType() != HitResult.Type.MISS)

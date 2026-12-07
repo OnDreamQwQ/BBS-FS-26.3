@@ -9,7 +9,7 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.item.component.ConsumableComponent;
+import net.minecraft.world.item.component.Consumable;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -114,12 +114,12 @@ public class ItemUseEffects
             return;
         }
 
-        RandomSource random = world.random;
+        RandomSource random = world.getRandom();
         double x = entity.getX();
         double y = entity.getY() + entity.getEyeHeight();
         double z = entity.getZ();
 
-        ConsumableComponent consumable = stack.get(DataComponents.CONSUMABLE);
+        Consumable consumable = stack.get(DataComponents.CONSUMABLE);
 
         /* 1.21.4+ folded the eating and drinking sounds, and the "does it even make crumbs"
          * answer, into the consumable component - getEatSound/getDrinkSound are gone. */
@@ -130,7 +130,7 @@ public class ItemUseEffects
 
         if (action == ItemUseAnimation.DRINK)
         {
-            playSound(world, x, y, z, consumeSound(entity, consumable, stack), 0.5F, Mth.nextBetween(random, 0.9F, 1F));
+            playSound(world, x, y, z, consumeSound(entity, consumable, stack), 0.5F, Mth.nextFloat(random, 0.9F, 1F));
 
             return;
         }
@@ -141,19 +141,19 @@ public class ItemUseEffects
         for (int i = 0; i < count; i++)
         {
             Vec3 velocity = new Vec3((random.nextFloat() - 0.5D) * 0.1D, Math.random() * 0.1D + 0.1D, 0D)
-                .rotateX(pitch)
-                .rotateY(yaw);
+                .xRot(pitch)
+                .yRot(yaw);
             Vec3 position = new Vec3((random.nextFloat() - 0.5D) * 0.3D, -random.nextFloat() * 0.6D - 0.3D, 0.6D)
-                .rotateX(pitch)
-                .rotateY(yaw)
+                .xRot(pitch)
+                .yRot(yaw)
                 .add(x, y, z);
 
-            world.addParticleClient(new ItemParticleOption(ParticleTypes.ITEM, stack), position.x, position.y, position.z, velocity.x, velocity.y + 0.05D, velocity.z);
+            world.addParticle(new ItemParticleOption(ParticleTypes.ITEM, stack.getItem()), position.x, position.y, position.z, velocity.x, velocity.y + 0.05D, velocity.z);
         }
 
         playSound(world, x, y, z, consumeSound(entity, consumable, stack),
             random.nextBoolean() ? 0.5F : 1F,
-            random.nextTriangular(1F, 0.2F));
+            triangular(random, 1F, 0.2F));
     }
 
     /**
@@ -161,16 +161,23 @@ public class ItemUseEffects
      * (ConsumableSoundProvider - vanilla asks the entity, not the item), and the component's
      * own sound otherwise.
      */
-    private static SoundEvent consumeSound(IEntity entity, ConsumableComponent consumable, ItemStack stack)
+    private static SoundEvent consumeSound(IEntity entity, Consumable consumable, ItemStack stack)
     {
-        LivingEntity living = ItemUsePose.livingOf(entity);
-
-        if (living instanceof ConsumableComponent.ConsumableSoundProvider provider)
-        {
-            return provider.getConsumeSound(stack);
-        }
-
+        /* 26.3: Consumable.ConsumableSoundProvider is gone - an entity can no longer answer for
+         * itself, the sound is the component's own Holder<SoundEvent>. Dropping the override branch
+         * is therefore the model the game now uses, not a silent loss: a custom sound must be put on
+         * the stack's CONSUMABLE component (data pack / builder), which the fallback already reads. */
         return consumable == null ? null : consumable.sound().value();
+    }
+
+    /**
+     * 26.3 dropped {@code RandomSource#nextTriangular(mode, deviation)}. Vanilla's old body was
+     * {@code (nextFloat() - nextFloat()) * deviation + mode} - the same two-uniform difference, kept
+     * here so the scattered particles keep their spread instead of collapsing onto one radius.
+     */
+    private static float triangular(RandomSource random, float mode, float deviation)
+    {
+        return (random.nextFloat() - random.nextFloat()) * deviation + mode;
     }
 
     /**

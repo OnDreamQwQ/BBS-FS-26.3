@@ -300,7 +300,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         }
 
         BlockEntityRenderDispatcher manager = mc.getBlockEntityRenderDispatcher();
-        BlockEntityRenderer renderer = manager.get(this.blockEntity);
+        BlockEntityRenderer renderer = manager.getRenderer(this.blockEntity);
 
         if (renderer == null)
         {

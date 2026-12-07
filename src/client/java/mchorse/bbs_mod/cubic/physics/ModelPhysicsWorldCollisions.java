@@ -277,7 +277,7 @@ public final class ModelPhysicsWorldCollisions
                 {
                     mutable.set(x, y, z);
 
-                    if (!world.isChunkLoaded(mutable))
+                    if (!world.isLoaded(mutable))
                     {
                         continue;
                     }
@@ -289,13 +289,13 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    if (state.isFullCube(world, mutable))
+                    if (state.isCollisionShapeFullBlock(world, mutable))
                     {
                         boxes.add(new float[] {x, y, z, x + 1F, y + 1F, z + 1F});
                         continue;
                     }
 
-                    VoxelShape shape = state.getCollisionShape(world, mutable, CollisionContext.absent());
+                    VoxelShape shape = state.getCollisionShape(world, mutable, CollisionContext.empty());
 
                     if (shape.isEmpty())
                     {
@@ -331,7 +331,7 @@ public final class ModelPhysicsWorldCollisions
                 {
                     mutable.set(x, y, z);
 
-                    if (!world.isChunkLoaded(mutable))
+                    if (!world.isLoaded(mutable))
                     {
                         continue;
                     }
@@ -343,12 +343,12 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    if (block.isFullCube(world, mutable))
+                    if (block.isCollisionShapeFullBlock(world, mutable))
                     {
                         return true;
                     }
 
-                    if (!block.getCollisionShape(world, mutable, CollisionContext.absent()).isEmpty())
+                    if (!block.getCollisionShape(world, mutable, CollisionContext.empty()).isEmpty())
                     {
                         return true;
                     }

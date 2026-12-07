@@ -110,7 +110,7 @@ public class CemSourcePack implements ISourcePack
         Map<String, Map<String, Identifier>> layers = new TreeMap<>();
         Textures textures = this.textures();
 
-        for (Identifier jem : this.manager.findResources(CEM, (id) -> isMinecraft(id) && id.getPath().endsWith(".jem")).keySet())
+        for (Identifier jem : this.manager.listResources(CEM, (id) -> isMinecraft(id) && id.getPath().endsWith(".jem")).keySet())
         {
             /* The path under the CEM folder without its extension: "cow", or "boat/bamboo" for the
              * ones a pack files away in a subfolder. The last segment names the model's folder, and
@@ -369,7 +369,7 @@ public class CemSourcePack implements ISourcePack
         Textures textures = new Textures();
 
         /* Sorted, so a name two packs both answer resolves the same way twice. */
-        for (Identifier id : new TreeMap<>(this.manager.findResources(TEXTURES, (l) -> isMinecraft(l) && l.getPath().endsWith(".png"))).keySet())
+        for (Identifier id : new TreeMap<>(this.manager.listResources(TEXTURES, (l) -> isMinecraft(l) && l.getPath().endsWith(".png"))).keySet())
         {
             String path = id.getPath().substring(TEXTURES.length() + 1);
             String name = path.substring(path.lastIndexOf('/') + 1, path.length() - 4);

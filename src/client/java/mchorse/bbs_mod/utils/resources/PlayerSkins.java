@@ -14,7 +14,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.ClientPlayNetworkHandler;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 
 
 import javax.imageio.ImageIO;
@@ -42,6 +42,8 @@ import java.util.regex.Pattern;
 
 import net.minecraft.client.User;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 /**
  * Skins by nickname, behind the <code>player:</code> source: <code>player:Notch</code> is
  * that player's skin, wherever a texture link is accepted.
@@ -354,14 +356,14 @@ public class PlayerSkins
     {
         try
         {
-            ClientPlayNetworkHandler handler = Minecraft.getInstance().getNetworkHandler();
+            ClientPacketListener handler = Minecraft.getInstance().getConnection();
 
             if (handler == null)
             {
                 return null;
             }
 
-            for (PlayerListEntry entry : handler.getPlayerList())
+            for (PlayerInfo entry : handler.getListedOnlinePlayers())
             {
                 GameProfile profile = entry.getProfile();
 

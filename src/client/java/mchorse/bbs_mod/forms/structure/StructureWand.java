@@ -37,7 +37,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.Formatting;
+import net.minecraft.ChatFormatting;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -126,11 +126,11 @@ public class StructureWand
          * it belongs on the client with the rest of the wand anyway */
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) ->
         {
-            if (stack.isOf(BBSMod.STRUCTURE_WAND_ITEM))
+            if (stack.getItem() == BBSMod.STRUCTURE_WAND_ITEM)
             {
                 for (String line : TOOLTIP)
                 {
-                    /* TODO(26.3): lines.add(Text.translatable(line).formatted(Formatting.GRAY)); */
+                    /* TODO(26.3): lines.add(Text.translatable(line).formatted(ChatFormatting.GRAY)); */
                 }
             }
         });
@@ -229,7 +229,7 @@ public class StructureWand
      */
     private static BlockPos pick(Minecraft mc)
     {
-        HitResult hit = mc.crosshairTarget;
+        HitResult hit = mc.hitResult;
 
         if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK)
         {
@@ -237,17 +237,17 @@ public class StructureWand
         }
 
         float tickDelta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Vec3 eye = mc.player.getCameraPosVec(tickDelta);
-        Vec3 look = mc.player.getRotationVec(tickDelta);
+        Vec3 eye = mc.player.getEyePosition(tickDelta);
+        Vec3 look = mc.player.getViewVector(tickDelta);
         /* Since 1.21.1 the reach is an attribute of the player, not the interaction manager */
         double reach = 0D;
 
-        return BlockPos.ofFloored(eye.add(look.scale(reach)));
+        return BlockPos.containing(eye.add(look.scale(reach)));
     }
 
     private static boolean isHolding(Player player, InteractionHand hand)
     {
-        return player.getStackInHand(hand).isOf(BBSMod.STRUCTURE_WAND_ITEM);
+        return player.getItemInHand(hand).getItem() == BBSMod.STRUCTURE_WAND_ITEM;
     }
 
     private static boolean isHolding(Player player)
@@ -355,7 +355,7 @@ public class StructureWand
         AABB box = StructureSelection.getBox();
 
         pick = pick(mc);
-        /* TODO(26.3): face = box == null ? null : findFace(mc.player.getCameraPosVec(tickDelta), mc.player.getRotationVec(tickDelta), box); */
+        /* TODO(26.3): face = box == null ? null : findFace(mc.player.getEyePosition(tickDelta), mc.player.getViewVector(tickDelta), box); */
 
         PoseStack stack = context.poseStack();
 
@@ -602,7 +602,7 @@ public class StructureWand
     {
         Minecraft mc = Minecraft.getInstance();
 
-        if (mc.player == null || mc.gui.screen() != null || mc.options.hudHidden || !isHolding(mc.player))
+        if (mc.player == null || mc.gui.screen() != null || mc.gui.hud.isHidden() || !isHolding(mc.player))
         {
             return;
         }

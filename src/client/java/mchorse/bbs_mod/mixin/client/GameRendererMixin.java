@@ -33,6 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import com.mojang.blaze3d.vertex.VertexSorting;
 @Mixin(GameRenderer.class)
 public class GameRendererMixin
 {
@@ -187,7 +188,7 @@ public class GameRendererMixin
 
     /**
      * Ortho projection, sorter half: the world upload pairs the UBO slice with a ProjectionType whose
-     * VertexSorter orders translucent geometry — keep it consistent with the substituted matrix.
+     * VertexSorting orders translucent geometry — keep it consistent with the substituted matrix.
      * Ordinal 0 is the world upload; the later setProjectionMatrix in renderWorld (hand/HUD, built
      * from ProjectionMatrix3) stays untouched.
      */

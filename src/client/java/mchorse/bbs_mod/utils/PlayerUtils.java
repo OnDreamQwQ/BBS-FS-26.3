@@ -29,7 +29,7 @@ public class PlayerUtils
             ClientNetwork.sendTeleport(x, y, z, yaw, yBodyRot, pitch);
             player.setYRot(yaw);
             /* TODO(26.3): player.setHeadYaw(yaw); */
-            /* TODO(26.3): player.setBodyYaw(yBodyRot); */
+            /* TODO(26.3): player.setYBodyRot(yBodyRot); */
             player.setXRot(pitch);
         }
     }
@@ -51,7 +51,7 @@ public class PlayerUtils
      */
     public static Vector3d teleportToReplay(Replay replay, int tick)
     {
-        ClientPlayerEntity player = Minecraft.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         ReplayKeyframes keyframes = replay == null ? null : replay.keyframes;
 
         if (player == null || keyframes == null || (keyframes.x.isEmpty() && keyframes.y.isEmpty() && keyframes.z.isEmpty()))
@@ -73,8 +73,8 @@ public class PlayerUtils
         teleport(x, y, z, headYaw, pitch);
 
         player.setYRot(yaw);
-        player.setHeadYaw(headYaw);
-        player.setBodyYaw(yBodyRot);
+        player.setYHeadRot(headYaw);
+        player.setYBodyRot(yBodyRot);
         player.setXRot(pitch);
 
         return new Vector3d(x, y, z);
