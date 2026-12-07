@@ -12,12 +12,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeKeys;
 import net.minecraft.world.level.ColorResolver;
-import net.minecraft.world.level.chunk.ChunkProvider;
-import net.minecraft.world.level.chunk.light.LightSourceView;
-import net.minecraft.world.level.chunk.light.LightingProvider;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.level.BlockGetter;
@@ -33,30 +31,12 @@ public class StructureRenderWorld implements BlockAndTintGetter
 {
     private final StructureRenderData data;
     private final Biome biome;
-    private final LightingProvider lighting;
 
     public StructureRenderWorld(StructureRenderData data, String biomeId)
     {
         this.data = data;
         this.biome = resolveBiome(biomeId);
 
-        /* Never queried for actual light (getLightLevel is overridden), but BlockAndTintGetter
-         * requires a non-null provider for default methods */
-        this.lighting = new LightingProvider(new ChunkProvider()
-        {
-            @Nullable
-            
-            public LightSourceView getChunk(int chunkX, int chunkZ)
-            {
-                return null;
-            }
-
-            
-            public net.minecraft.world.level.BlockGetter getWorld()
-            {
-                return StructureRenderWorld.this;
-            }
-        }, false, false);
     }
 
     private static Biome resolveBiome(String id)
@@ -72,7 +52,7 @@ public class StructureRenderWorld implements BlockAndTintGetter
          * (the biome registry is always present on a loaded client world). */
         Registry<Biome> registry = mc.level.registryAccess().lookupOrThrow(Registries.BIOME);
         Identifier identifier = Identifier.tryParse(id == null ? "" : id);
-        Biome biome = identifier == null ? null : registry.get(identifier);
+        Biome biome = identifier == null ? null : registry.getValue(identifier);
 
         if (biome == null)
         {
@@ -97,13 +77,22 @@ public class StructureRenderWorld implements BlockAndTintGetter
     }
 
     
-    public LightingProvider getLightingProvider()
+    public LevelLightEngine getLightEngine()
     {
-        return this.lighting;
+        /* The structure never consults the vanilla light engine: getLightLevel is overridden and
+         * StructureLighting supplies the values. EMPTY keeps the interface contract without
+         * building a light engine over a virtual world. */
+        return LevelLightEngine.EMPTY;
+    }
+
+    @Override
+    public CardinalLighting cardinalLighting()
+    {
+        return CardinalLighting.DEFAULT;
     }
 
     
-    public int getColor(BlockPos pos, ColorResolver colorResolver)
+    public int getBlockTint(BlockPos pos, ColorResolver colorResolver)
     {
         if (this.biome == null)
         {
@@ -146,6 +135,12 @@ public class StructureRenderWorld implements BlockAndTintGetter
 
     
     public int getBottomY()
+    {
+        return 0;
+    }
+
+    @Override
+    public int getMinY()
     {
         return 0;
     }

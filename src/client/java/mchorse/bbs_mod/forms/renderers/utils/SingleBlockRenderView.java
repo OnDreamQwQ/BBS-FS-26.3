@@ -12,8 +12,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.ColorResolver;
-import net.minecraft.world.level.chunk.light.LightingProvider;
 
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.world.level.block.RenderShape;
@@ -85,11 +86,18 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     }
 
     
-    public LightingProvider getLightingProvider()
+    public LevelLightEngine getLightEngine()
     {
-        /* Never reached: both light lookups below are overridden, and they are the only
-         * things that would go through a lighting provider. */
-        return null;
+        /* Never reached: both light lookups are overridden, and they are the only things that
+         * would consult a light engine. EMPTY rather than null so a stray default-method call
+         * degrades to "no light" instead of throwing. */
+        return LevelLightEngine.EMPTY;
+    }
+
+    @Override
+    public CardinalLighting cardinalLighting()
+    {
+        return CardinalLighting.DEFAULT;
     }
 
     
@@ -105,7 +113,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     }
 
     
-    public int getColor(BlockPos pos, ColorResolver colorResolver)
+    public int getBlockTint(BlockPos pos, ColorResolver colorResolver)
     {
         ClientLevel world = Minecraft.getInstance().level;
 
@@ -123,6 +131,12 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     public int getHeight()
     {
         return 384;
+    }
+
+    @Override
+    public int getMinY()
+    {
+        return 0;
     }
 
     
