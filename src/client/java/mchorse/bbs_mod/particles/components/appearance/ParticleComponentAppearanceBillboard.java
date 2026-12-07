@@ -451,7 +451,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
             }
         }
 
-        if (format != DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT)
+        if (format != DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
         {
             this.n.set(0F, 0F, 1F);
 
@@ -528,9 +528,9 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
 
     private void writeVertex(BufferBuilder builder, VertexFormat format, Matrix4f matrix, Vector4f vertex, float u, float v, int overlay, Particle particle)
     {
-        if (format == DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT)
+        if (format == DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
         {
-            /* DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT */
+            /* DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR */
             builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
                 .setUv(u, v)
                 .setColor(particle.r, particle.g, particle.b, particle.a)
@@ -539,7 +539,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         }
         else
         {
-            /* DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL */
+            /* DefaultVertexFormat.ENTITY */
             builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
                 .setColor(particle.r, particle.g, particle.b, particle.a)
                 .setUv(u, v)

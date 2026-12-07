@@ -318,7 +318,7 @@ public class BOBJModelVAO
     /** The same draw with a colour overlay on it (null = none); see {@code FormOverlay}. */
     public void render(PoseStack stack, float r, float g, float b, float a, StencilMap stencilMap, int light, int overlay, boolean cull, Color tint)
     {
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
 
         Matrix4f position = stack.last().pose();
         Matrix3f normalMatrix = stack.last().normal();

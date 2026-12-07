@@ -13,7 +13,7 @@ public class IrisFormPipelines
 {
     public static boolean isEntityFormat(VertexFormat format)
     {
-        return format == IrisDefaultVertexFormat.ENTITY;
+        return format == IrisDefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL;
     }
 
     public static void register(RenderPipeline pipeline, RenderPipeline source)

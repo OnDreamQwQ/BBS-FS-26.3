@@ -247,7 +247,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
          * GPU to drop the side facing away — drawn without culling the back lands on equal depth,
          * LEQUAL lets it through, and the two sides double-blend and shimmer with the viewpoint. */
         boolean packed = BBSRendering.isIrisWorldForms();
-        /* TODO(26.3): VertexFormat format = packed ? DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL : DefaultVertexFormat.POSITION_TEXTURE_COLOR; */
+        /* TODO(26.3): VertexFormat format = packed ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEXTURE_COLOR; */
 
         stack.pushPose();
 

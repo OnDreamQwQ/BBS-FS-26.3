@@ -140,7 +140,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
          * PARTICLE format), blending by the scheme's material as in 1.21.1. */
         RenderType layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
 
-        /* TODO(26.3): this.emitter.render(DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT, layer, stack, OverlayTexture.DEFAULT_UV, context.getTransition()); */
+        /* TODO(26.3): this.emitter.render(DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR, layer, stack, OverlayTexture.DEFAULT_UV, context.getTransition()); */
 
         stack.popPose();
 
