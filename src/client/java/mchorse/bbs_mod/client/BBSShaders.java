@@ -814,19 +814,24 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/selection");
 
-        RenderPipeline.Builder builder = null;
+        RenderPipeline.Builder builder = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/selection"))
+            .withVertexShader(shader)
+            .withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            /* Blend off: the fragment shader discards or writes an opaque checker texel (see the javadoc). */
+            .withUnusedColorTargetState(0)
+            /* No depth: this is a flat overlay into its own target. ALWAYS_PASS + writeDepth=false is the
+             * 26.3 spelling of "disabled" (there is no NO_DEPTH_TEST constant): the test never rejects
+             * the quad and the pass never writes depth, so it neither occludes nor gets occluded. */
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+            .withCull(false)
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
+            /* SelectionInfo (Phase, Scale) is the BBS-specific block the fragment shader imports. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("SelectionInfo", UniformType.UNIFORM_BUFFER).build());
 
-
-
-
-
-
-
-
-
-
-
-
+        return builder.build();
     }
 
     /**

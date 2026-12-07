@@ -48,7 +48,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import java.util.Map;
-import net.minecraft.client.renderer.MultiBufferSource;
+/* 26.3: MultiBufferSource is BBS's own provider now (it implements the shared BufferSource). */
+import mchorse.bbs_mod.client.renderer.MultiBufferSource;
 
 /**
  * Drawing one replay's actor into the world: its form, the gizmo axes when it is the one

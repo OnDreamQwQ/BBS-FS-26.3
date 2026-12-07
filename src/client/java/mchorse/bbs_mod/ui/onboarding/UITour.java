@@ -64,10 +64,10 @@ public class UITour extends UIElement
         this.chapter = chapter;
         this.onFinished = onFinished;
 
-        /* TODO(26.3): this.title = UI.label(IKey.EMPTY, 16); */
+        this.title = UI.label(IKey.EMPTY, 16);
         this.title.labelAnchor(0F, 0.5F);
         this.text = new UIText().color(DIMMED, false).lineHeight(12);
-        /* TODO(26.3): this.counter = UI.label(IKey.EMPTY, UIConstants.CONTROL_HEIGHT).color(MUTED); */
+        this.counter = UI.label(IKey.EMPTY, UIConstants.CONTROL_HEIGHT).color(MUTED);
         this.counter.labelAnchor(0F, 0.5F);
 
         UIIcon close = new UIIcon(Icons.CLOSE, (b) -> this.finish());

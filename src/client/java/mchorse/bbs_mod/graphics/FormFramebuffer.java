@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.graphics;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -44,8 +45,9 @@ public class FormFramebuffer implements AutoCloseable
 
         this.width = width;
         this.height = height;
-        /* TODO(26.3): this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, TextureFormat.RGBA8, width, height, 1, 1); */
-        /* TODO(26.3): this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, width, height, 1, 1); */
+        /* 26.3: createTexture(Supplier<String>, usage, GpuFormat, w, h, depth, mipLevels). */
+        this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+        this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT, GpuFormat.D32_FLOAT, width, height, 1, 1);
         this.colorView = device.createTextureView(this.color);
         this.depthView = device.createTextureView(this.depth);
     }

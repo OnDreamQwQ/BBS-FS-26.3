@@ -149,9 +149,9 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
              * dedupe admitted exactly ~20 renders/sec), which both froze the lerp and starved the
              * redraw — the field is the real per-frame interpolant. */
             net.minecraft.client.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
-            float transition = counter instanceof mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor accessor
-                ? accessor.bbs$getTickDelta()
-                : counter.getGameTimeDeltaPartialTick(false);
+            /* The bbs$getTickDelta accessor no longer exists; DeltaTracker.getGameTimeDeltaPartialTick
+             * is the same field read through the public interface. */
+            float transition = counter.getGameTimeDeltaPartialTick(false);
 
             /* Second gate: only under the preview FBO override. A render3D call without it would
              * put the quads into whatever framebuffer is current — black quads in the world. */

@@ -1406,7 +1406,7 @@ public class UIPixelsEditor extends UICanvasEditor
         if (drawn)
         {
             /* v1=h, v2=0: the blit V-flip every off-screen target blit in this codebase uses. */
-            context.batcher.texturedBox(this.selectionTarget.glId(), Colors.WHITE, ax, ay, aw, ah, 0, ah, aw, 0, aw, ah);
+            context.batcher.texturedBox(this.selectionTarget.getGlId(), Colors.WHITE, ax, ay, aw, ah, 0, ah, aw, 0, aw, ah);
         }
     }
 

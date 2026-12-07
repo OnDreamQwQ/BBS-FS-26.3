@@ -29,7 +29,8 @@ public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implement
     }
 
     
-    public void push(MemoryStack memoryStack, long pointer, int count, VertexFormat vertexFormat)
+    /* 26.3 Sodium renamed the intrinsic entry point; the vertex block is still patched here. */
+    public void sodium$push(MemoryStack memoryStack, long pointer, int count, VertexFormat vertexFormat)
     {
         if (!(this.consumer instanceof VertexBufferWriter writer))
         {

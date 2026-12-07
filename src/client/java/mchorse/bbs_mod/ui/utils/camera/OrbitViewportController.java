@@ -374,7 +374,9 @@ public abstract class OrbitViewportController implements ICameraController
         Area viewport = this.getViewport();
         Vector3d vector = new Vector3d();
         Vector3f originOffset = new Vector3f();
-        /* TODO(26.3): Vector3f direction = this.panState.camera.getMouseRay(context.mouseX, context.mouseY, viewport.x, viewport.y, viewport.w, viewport.h, originOffset); */
+        /* BBS's Camera owns this: getMouseDirection() is the ray the removed getMouseRay built.
+         * The orbit camera sits at the eye, so the ray origin needs no extra offset. */
+        Vector3f direction = this.panState.camera.getMouseDirection(context.mouseX, context.mouseY, viewport.x, viewport.y, viewport.w, viewport.h);
         Vector3d origin = new Vector3d(this.panState.camera.position)
             .add(originOffset.x, originOffset.y, originOffset.z)
             .sub(this.panState.pivot.x, this.panState.pivot.y, this.panState.pivot.z);

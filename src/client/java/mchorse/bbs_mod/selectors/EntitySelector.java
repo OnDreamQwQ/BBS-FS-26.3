@@ -99,7 +99,8 @@ public class EntitySelector implements IMapSerializable
         {
             try
             {
-                /* TODO(26.3): this.nbt = TagParser.readCompound(data.getString("nbt")); */
+                /* 26.3: TagParser.readCompound became the static parseCompoundFully. */
+                this.nbt = TagParser.parseCompoundFully(data.getString("nbt"));
             }
             catch (CommandSyntaxException e)
             {

@@ -325,4 +325,13 @@ public class Texture
 
         return false;
     }
+
+    /**
+     * Legacy name kept as a bridge: callers that predate the id field still ask for the GL
+     * name this texture uploads to. Same integer, so this is a rename, not a wrapper.
+     */
+    public int glId()
+    {
+        return this.id;
+    }
 }

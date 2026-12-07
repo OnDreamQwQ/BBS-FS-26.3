@@ -111,6 +111,7 @@ public class LivePlayerItemUse
     {
         /* The hand being drawn is the client player's own, and 1.21.1 asks the
          * holder for the max use time (the stack's enchantments read its Random). */
-        return Math.max(0, getStack().getMaxUseTime(Minecraft.getInstance().player) - (int) Math.floor(use.elapsed()) - 1);
+        return Math.max(0, /* 26.3: getMaxUseTime(LivingEntity) became getUseDuration(LivingEntity). */
+            getStack().getUseDuration(Minecraft.getInstance().player) - (int) Math.floor(use.elapsed()) - 1);
     }
 }

@@ -522,7 +522,7 @@ public abstract class UIModelRenderer extends UIElement
 
         try (MemoryStack stack = MemoryStack.stackPush())
         {
-            ByteBuffer data = Std140Builder.onStack(stack, DiffuseLighting.UBO_SIZE)
+            ByteBuffer data = Std140Builder.onStack(stack, Lighting.UBO_SIZE)
                 .putVec3(this.lightDirA)
                 .putVec3(this.lightDirB)
                 .get();

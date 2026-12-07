@@ -61,7 +61,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LEQUAL_DEPTH_TEST, true))
+            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(false)
             .build()
     );
@@ -113,7 +113,8 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         int color = this.form.color.get().getARGBColor();
         String text = StringUtils.processColoredText(this.form.text.get());
         /* The interface draws a unit of the layout over as many pixels as it is scaled by. */
-        /* TODO(26.3): FontRenderer font = this.getFont((float) Minecraft.getInstance().getWindow().getScaleFactor()); */
+        /* 26.3: BBS owns the scale (Window.getScaleFactor() is an int again), so ask BBSModClient. */
+        FontRenderer font = this.getFont(BBSModClient.getGUIScale());
         FontRenderer previous = context.batcher.setFont(font);
 
         try
@@ -209,7 +210,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
     private void renderString(FormRenderingContext context, CustomVertexConsumerProvider consumers, FontRenderer font, int light)
     {
-        Font renderer = font.getRenderer();
+        FontRenderer renderer = font;
         String content = StringUtils.processColoredText(this.form.text.get());
         float transition = context.getTransition();
         /* TODO(26.3): int w = renderer.getWidth(content) - 1; */
@@ -264,13 +265,14 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
     private void renderLimitedString(FormRenderingContext context, CustomVertexConsumerProvider consumers, FontRenderer font, int light)
     {
-        Font renderer = font.getRenderer();
+        FontRenderer renderer = font;
         int lineHeight = this.getLineHeight(font);
         float transition = context.getTransition();
         int w = 0;
         int h = font.getHeight();
         String content = StringUtils.processColoredText(this.form.text.get());
-        List<String> lines = FontRenderer.wrap(renderer, content, this.form.max.get());
+        /* The static wrap() still takes the vanilla font; the layout is ours, the measuring is its. */
+        List<String> lines = FontRenderer.wrap(renderer.getRenderer(), content, this.form.max.get());
 
         if (lines.size() <= 1)
         {

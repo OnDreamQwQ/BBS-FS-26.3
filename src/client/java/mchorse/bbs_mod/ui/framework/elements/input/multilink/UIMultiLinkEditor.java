@@ -275,7 +275,7 @@ public class UIMultiLinkEditor extends UICanvasEditor
 
                     if (drawn)
                     {
-                        context.batcher.texturedBox(target.glId(), child.color, area.x, area.y, area.w, area.h, 0, area.h, area.w, 0, area.w, area.h);
+                        context.batcher.texturedBox(target.getGlId(), child.color, area.x, area.y, area.w, area.h, 0, area.h, area.w, 0, area.w, area.h);
                     }
                 }
                 else

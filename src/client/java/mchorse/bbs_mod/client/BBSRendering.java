@@ -647,11 +647,9 @@ public class BBSRendering
             GlStateManager._disableScissorTest();
         }
 
-        /* PORT-CARRY(26.3): GlStateManager._colorMask(boolean x4) is gone — 26.3 keeps only the packed
-         * int form (_colorMask(int)), so this call cannot be shimmed back into a per-channel boolean API
-         * without inventing a contract. Left uncompiled on purpose; the successor is _colorMask(int) and
-         * the caller has to decide the packed mask. */
-        GlStateManager._colorMask(true, true, true, true);
+        /* 26.3 keeps only the packed int form; the bytecode packs bit0=red, bit1=green, bit2=blue,
+         * bit3=alpha, so "all channels on" is 15. */
+        GlStateManager._colorMask(15);
 
         /* GL_LINEAR only where it actually resamples: at 1:1 — every display that is not HiDPI — a nearest
          * blit is the same copy the snapshot has always been. */
@@ -662,7 +660,8 @@ public class BBSRendering
             sourceWidth == w && sourceHeight == h ? GL11.GL_NEAREST : GL11.GL_LINEAR
         );
 
-        GlStateManager._colorMask(mask[0], mask[1], mask[2], mask[3]);
+        GlStateManager._colorMask((mask[0] ? 1 : 0) | (mask[1] ? 2 : 0)
+            | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0));
 
         if (scissor)
         {

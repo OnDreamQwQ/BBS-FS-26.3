@@ -1,6 +1,10 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.font.TextRenderable;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import org.joml.Matrix4f;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.Component;
 
@@ -102,6 +106,43 @@ public class FontRenderer
     public Font getRenderer()
     {
         return this.renderer;
+    }
+
+    /**
+     * 26.3 has no TextRenderer: text is prepared by Font.prepareText and the resulting
+     * PreparedText hands out TextRenderables, each rendering itself into the VertexConsumer of
+     * its own render type. This bridges that back to the old call shape the codebase uses.
+     */
+    public void draw(String text, float x, float y, int color, boolean shadow, Matrix4f pose,
+        CustomVertexConsumerProvider consumers, Font.DisplayMode mode, int backgroundColor, int packedLight)
+    {
+        Font.PreparedText prepared = this.renderer.prepareText(text, x, y, color, shadow, backgroundColor);
+
+        prepared.visit(new Font.GlyphVisitor()
+        {
+            public void acceptRenderable(TextRenderable renderable)
+            {
+                VertexConsumer buffer = consumers.getBuffer(renderable.renderType(mode));
+
+                renderable.render(pose, buffer, packedLight, false);
+            }
+
+            public void acceptGlyph(TextRenderable.Styled glyph)
+            {
+                this.acceptRenderable(glyph);
+            }
+
+            public void acceptEffect(TextRenderable effect)
+            {
+                this.acceptRenderable(effect);
+            }
+        });
+    }
+
+    public void draw(String text, int x, int y, int color, boolean shadow, Matrix4f pose,
+        CustomVertexConsumerProvider consumers, Font.DisplayMode mode, int backgroundColor, int packedLight)
+    {
+        this.draw(text, (float) x, (float) y, color, shadow, pose, consumers, mode, backgroundColor, packedLight);
     }
 
     public int getWidth(String string)

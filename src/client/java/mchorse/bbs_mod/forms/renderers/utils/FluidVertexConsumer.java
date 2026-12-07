@@ -34,8 +34,9 @@ public class FluidVertexConsumer implements VertexConsumer
     public FluidVertexConsumer(VertexConsumer consumer, PoseStack.Pose entry, int overlay)
     {
         this.consumer = consumer;
-        /* TODO(26.3): this.position = entry.getPositionMatrix(); */
-        /* TODO(26.3): this.normal = entry.getNormalMatrix(); */
+        /* 26.3: getPositionMatrix/getNormalMatrix became the pose()/normal() accessors. */
+        this.position = entry.pose();
+        this.normal = entry.normal();
         this.overlay = overlay;
     }
 
