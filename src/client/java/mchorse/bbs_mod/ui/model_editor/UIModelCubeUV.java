@@ -79,9 +79,9 @@ public class UIModelCubeUV extends UIElement
         /* Six sides as six arrows, the way a weld names one: they all fit, and the lit one says
          * which side is being worked on without a dropdown to open. It heads the pane, over the
          * picture as a tab bar would, since the picture and the rows under it both follow it. */
-        this.faces = new UIIcons((b) -> this.pickFace(ModelFaces.ALL_PERMISSIONS.get(b.getValue())));
+        this.faces = new UIIcons((b) -> this.pickFace(ModelFaces.ALL.get(b.getValue())));
 
-        for (CubeFace face : ModelFaces.ALL_PERMISSIONS)
+        for (CubeFace face : ModelFaces.ALL)
         {
             this.faces.add(ModelFaces.icon(face), ModelFaces.label(face));
         }
@@ -446,7 +446,7 @@ public class UIModelCubeUV extends UIElement
         float rotation = uv.rotation;
         List<ModelUV> others = new ArrayList<>();
 
-        for (CubeFace face : ModelFaces.ALL_PERMISSIONS)
+        for (CubeFace face : ModelFaces.ALL)
         {
             ModelUV other = cube.getUV(face);
 
@@ -500,7 +500,7 @@ public class UIModelCubeUV extends UIElement
         {
             List<CubeFace> hidden = new ArrayList<>();
 
-            for (CubeFace face : ModelFaces.ALL_PERMISSIONS)
+            for (CubeFace face : ModelFaces.ALL)
             {
                 if (cube.getUV(face) == null)
                 {

@@ -301,7 +301,7 @@ public class UIModelUVEditor extends UICanvasEditor
         int hoveredCorner = hovering ? this.handleAt(uv, context.mouseX, context.mouseY) : -1;
         CubeFace hovered = !hovering ? null : hoveredCorner >= 0 ? picked : this.faceAt(context.mouseX, context.mouseY);
 
-        for (CubeFace face : ModelFaces.ALL_PERMISSIONS)
+        for (CubeFace face : ModelFaces.ALL)
         {
             ModelUV other = this.cube.getUV(face);
 

@@ -16,7 +16,7 @@ import java.util.List;
 public final class ModelFaces
 {
     /** The sides in the enum's own order, for a picker to walk. */
-    public static final List<CubeFace> ALL_PERMISSIONS = List.of(CubeFace.values());
+    public static final List<CubeFace> ALL = List.of(CubeFace.values());
 
     private static final Icon[] ICONS = {Icons.FORWARD, Icons.BACKWARD, Icons.ARROW_RIGHT, Icons.ARROW_LEFT, Icons.ARROW_UP, Icons.ARROW_DOWN};
     private static final IKey[] LABELS = {

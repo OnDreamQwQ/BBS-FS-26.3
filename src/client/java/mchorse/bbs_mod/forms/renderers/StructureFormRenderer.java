@@ -254,7 +254,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
         for (BlockEntity blockEntity : this.blockEntities)
         {
-            BlockPos pos = blockEntity.position();
+            BlockPos pos = blockEntity.getBlockPos();
 
             if (this.erroredBlockEntities.contains(pos))
             {

@@ -18,7 +18,7 @@ import java.util.List;
  */
 public class LayoutPresets
 {
-    public static final List<Preset> ALL_PERMISSIONS = List.of(
+    public static final List<Preset> ALL = List.of(
         new Preset("default", UIKeys.ONBOARDING_LAYOUT_DEFAULT, UIKeys.ONBOARDING_LAYOUT_DEFAULT_DESCRIPTION),
         new Preset("bbs_old", UIKeys.ONBOARDING_LAYOUT_BBS_OLD, UIKeys.ONBOARDING_LAYOUT_BBS_OLD_DESCRIPTION),
         new Preset("mini", UIKeys.ONBOARDING_LAYOUT_MINI, UIKeys.ONBOARDING_LAYOUT_MINI_DESCRIPTION),
