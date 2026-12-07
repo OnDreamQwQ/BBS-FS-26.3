@@ -26,3 +26,20 @@
 - `mchorse.bbs_mod.graphics.RenderPipeline` 在本 port 中**从未存在**（非误删，git 无历史），
   唯一使用点是 `BBSRendering.assignIrisPipeline` 的形参，调用方传的都是 API 的 `RenderPipeline`，
   故直接用 `com.mojang.renderpearl.api.pipeline.RenderPipeline`，不重建 wrapper。
+
+## 事故记录：全量 sed 污染嵌套类名（第二次同类）
+
+**症状**：`cannot find symbol`，且报错的符号**就定义在同一个文件里**（如
+`BbsFormGuiElementRenderer:103` 报 `getYOffset(int,int)` 找不到，而该方法就在同文件 `:223`）。
+
+**根因**：全量 sed 把**嵌套类名**当外部类替换/补 import。本例 `Target` 是本文件末尾的
+`private static final class Target { GpuTexture color; ... }`，被加上了
+`import net.minecraft.world.level.pathfinder.Target;`。遮蔽后整个类的成员解析链断裂，
+于是同文件内的方法也一律"找不到"——报错位置离真因很远，极易误判成"26.3 删了这个方法"。
+
+**判据**：改名前先 `grep -n 'class <Name>\b' <file>`（以及同目录/同文件的嵌套类），
+**确认它是外部引用再替换**；若本文件已定义同名嵌套类，唯一动作是删掉那行 import。
+
+**同类前科**：`getInputStream → open`（同样是名字撞车，而非 API 改名）。
+
+**配套铁律**：批量 sed 必须带类名限定 `\bFoo\.ALL\b`，禁止裸单词替换。
