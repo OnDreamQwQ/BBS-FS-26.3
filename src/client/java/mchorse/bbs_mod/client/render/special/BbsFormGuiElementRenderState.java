@@ -51,7 +51,7 @@ public record BbsFormGuiElementRenderState(
          * once the scroll exceeds the cell height, culling the thumbnail entirely (crop-then-vanish on scroll).
          * Shift the cell by the pose translate so bounds, scissor and the drawn geometry share one screen space. */
         this(renderer, angle, transition, pose, x1, y1, x2, y2, scale, scissorArea,
-            PictureInPictureRenderState.createBounds(
+            PictureInPictureRenderState.getBounds(
                 x1 + (int) pose.m20(), y1 + (int) pose.m21(),
                 x2 + (int) pose.m20(), y2 + (int) pose.m21(), scissorArea));
     }

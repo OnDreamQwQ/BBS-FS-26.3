@@ -6,7 +6,6 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import net.minecraft.world.level.pathfinder.Target;
 import java.util.HashMap;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
@@ -16,12 +15,14 @@ import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import mchorse.bbs_mod.client.renderer.ImmediateBufferSource;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import com.mojang.blaze3d.platform.Lighting;
 import org.joml.Matrix4f;
 
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
@@ -50,7 +51,25 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
     /* TODO(strip): throttled diagnostic so a failing renderUIPreview is visible in the log instead of silent. */
     private static int errorLog;
 
-    private final Matrix4f projection = new Matrix4f("PIP - bbs form", -1000.0F, 1000.0F, true);
+    /* 2.7: new ProjectionMatrix2("PIP - bbs form", -1000, 1000, true) + set(w,h)。
+     * 26.3 无 ProjectionMatrix2；改用 joml 正交矩阵，y 轴翻转（bottom=h, top=0）等价于 invertY=true。 */
+    private final Matrix4f projection = new Matrix4f();
+    private final ProjectionMatrixBuffer projectionBuffer = new ProjectionMatrixBuffer("BBS form preview projection");
+
+    /* ------------------------------------------------------------------------------------------
+     * WHY THIS POOL MUST NOT BE REPLACED BY THE BASE CLASS'S SINGLE FBO (conclusion, not style)
+     * ------------------------------------------------------------------------------------------
+     * PictureInPictureRenderer keeps exactly ONE off-screen colour/depth texture per renderer
+     * INSTANCE, and its composite quad samples that texture lazily in the deferred GUI draw.
+     * Vanilla is safe with that because it submits at most one element per renderer type per frame
+     * (one inventory player, one loom result). The BBS form LIST submits N thumbnails through a
+     * SINGLE renderer instance, so a shared texture makes every deferred quad in the list sample
+     * whichever model was rendered LAST -> the whole list shows the same thumbnail. That is a
+     * functional regression, not an optimisation opportunity. Do not "simplify" this into
+     * this.texture / blitTexture(): it compiles, it looks cleaner, and it breaks the list.
+     * The only base-compatible alternative is one renderer per form, which is impossible because
+     * GuiRenderer's List<PictureInPictureRenderer<?>> is frozen at startup.
+     * ------------------------------------------------------------------------------------------ */
 
     /* Per-form (and per-size) persistent off-screen targets. Keyed by renderer identity + dimensions so the
      * same form shown at two sizes (e.g. toolbar 40x40 and grid 60x80) doesn't thrash one texture. The deferred
@@ -64,9 +83,9 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
     private GpuBuffer lightsBuffer;
     private GpuBufferSlice lights;
 
-    public BbsFormGuiElementRenderer(Immediate vertexConsumers)
+    public BbsFormGuiElementRenderer(ImmediateBufferSource vertexConsumers)
     {
-        super(vertexConsumers);
+        super();
     }
 
     @Override
@@ -95,8 +114,9 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
 
         /* TODO(26.3): RenderSystem.outputColorTextureOverride = target.colorView; */
         /* TODO(26.3): RenderSystem.outputDepthTextureOverride = target.depthView; */
-        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.color, 0, target.depth, 1.0);
-        RenderSystem.setProjectionMatrix(this.projection.set(w, h), ProjectionType.ORTHOGRAPHIC);
+        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.color, new org.joml.Vector4f(0F, 0F, 0F, 0F), target.depth, 1.0);
+        this.projection.identity().setOrtho(0F, (float) w, (float) h, 0F, -1000.0F, 1000.0F, false);
+        RenderSystem.setProjectionMatrix(this.projectionBuffer.getBuffer(this.projection), ProjectionType.ORTHOGRAPHIC);
 
         PoseStack matrices = new PoseStack();
 
@@ -117,7 +137,7 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
          * adds directly to the current layer. */
         guiState.addBlitToCurrentLayer(new BlitRenderState(
             RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-            TextureSetup.of(target.colorView, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
+            TextureSetup.singleTexture(target.colorView, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
             state.pose(),
             state.x1(), state.y1(), state.x2(), state.y2(),
             0.0F, 1.0F, 1.0F, 0.0F,
@@ -181,7 +201,7 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
 
             try (MemoryStack stack = MemoryStack.stackPush())
             {
-                ByteBuffer data = Std140Builder.onStack(stack, DiffuseLighting.UBO_SIZE)
+                ByteBuffer data = Std140Builder.onStack(stack, Lighting.UBO_SIZE)
                     .putVec3(lightA)
                     .putVec3(lightB)
                     .get();
@@ -247,6 +267,7 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         }
 
         this.targets.clear();
+        this.projectionBuffer.close();
         /* TODO(26.3): this.projection.close(); */
 
         if (this.lightsBuffer != null)
