@@ -122,7 +122,7 @@ public class FormShadows
             return;
         }
 
-        if (!state.isFullCube(chunk, down))
+        if (!state.canOcclude() /* 原 isFullCube: 26.3 无该方法; 阴影遮挡语义对应 canOcclude(), 碰撞形状未验 */)
         {
             return;
         }

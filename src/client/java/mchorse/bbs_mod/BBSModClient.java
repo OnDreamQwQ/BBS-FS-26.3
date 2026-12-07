@@ -632,7 +632,7 @@ public class BBSModClient implements ClientModInitializer
 
             Minecraft mc = Minecraft.getInstance();
 
-            return mc.player != null && mc.player.getMainHandItem().isOf(BBSMod.MODEL_BLOCK_ITEM);
+            return mc.player != null && mc.player.getMainHandItem().getItem() == BBSMod.MODEL_BLOCK_ITEM;
         };
 
         URLRepository repository = new URLRepository(new File(parentFile, "url_cache"));

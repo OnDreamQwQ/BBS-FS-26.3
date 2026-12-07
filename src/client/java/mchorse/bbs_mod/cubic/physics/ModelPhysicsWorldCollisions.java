@@ -289,7 +289,7 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    if (state.isFullCube(world, mutable))
+                    if (state.isCollisionShapeFullBlock(world, mutable))
                     {
                         boxes.add(new float[] {x, y, z, x + 1F, y + 1F, z + 1F});
                         continue;
@@ -343,7 +343,7 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    if (block.isFullCube(world, mutable))
+                    if (block.isCollisionShapeFullBlock(world, mutable))
                     {
                         return true;
                     }

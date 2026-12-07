@@ -126,7 +126,7 @@ public class StructureWand
          * it belongs on the client with the rest of the wand anyway */
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) ->
         {
-            if (stack.isOf(BBSMod.STRUCTURE_WAND_ITEM))
+            if (stack.getItem() == BBSMod.STRUCTURE_WAND_ITEM)
             {
                 for (String line : TOOLTIP)
                 {
@@ -247,7 +247,7 @@ public class StructureWand
 
     private static boolean isHolding(Player player, InteractionHand hand)
     {
-        return player.getItemInHand(hand).isOf(BBSMod.STRUCTURE_WAND_ITEM);
+        return player.getItemInHand(hand).getItem() == BBSMod.STRUCTURE_WAND_ITEM;
     }
 
     private static boolean isHolding(Player player)

@@ -135,7 +135,7 @@ public class StructureRenderData
 
             BlockState state = palette[stateIndex];
 
-            if (state.isAir() || state.isOf(Blocks.STRUCTURE_VOID))
+            if (state.isAir() || state.getBlock() == Blocks.STRUCTURE_VOID)
             {
                 continue;
             }
