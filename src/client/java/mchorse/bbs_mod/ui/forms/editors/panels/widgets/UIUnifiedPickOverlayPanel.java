@@ -91,7 +91,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             BLOCK_IDS.add(key.toString());
         }
 
-        for (ResourceKey<EntityType<?>> key : BuiltInRegistries.ENTITY_TYPE.keySet())
+        /* 26.3: Registry.keySet() now hands out Identifiers; the ResourceKey set is registryKeySet().
+         * The block loop above already iterates Identifiers for the same reason. */
+        for (net.minecraft.resources.Identifier key : BuiltInRegistries.ENTITY_TYPE.keySet())
         {
             MOB_IDS.add(key.toString());
         }
@@ -164,7 +166,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getName().getString();
+                /* 26.3: EntityType.getName() is gone; the human name is getDescription(). */
+                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getDescription().getString();
             }
             catch (Exception e)
             {
@@ -190,9 +193,11 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 {
                     /* Only the spawnable ones have an egg; arrows, boats and the player fall back
                      * to the morph icon in the list (see RegistryIdList). */
-                    SpawnEggItem egg = SpawnEggItem.forEntity(BuiltInRegistries.ENTITY_TYPE.getValue(rid));
-
-                    return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
+                    /* 26.3: SpawnEggItem.forEntity(type) became byId(type) returning an
+                     * Optional<Holder<Item>> (items are holders now), so absence is empty(). */
+                    return SpawnEggItem.byId(BuiltInRegistries.ENTITY_TYPE.getValue(rid))
+                        .map(ItemStack::new)
+                        .orElse(ItemStack.EMPTY);
                 }
 
                 Block block = BuiltInRegistries.BLOCK.getValue(rid);
@@ -347,7 +352,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             try
             {
-                /* TODO(26.3): CompoundTag nbt = TagParser.readCompound(v.toString()); */
+                /* 26.3: TagParser is generic and readCompound is parseCompoundFully. */
+                CompoundTag nbt = TagParser.parseCompoundFully(v.toString());
                 ItemStack parsed = ItemStack.CODEC.parse(GameRegistries.nbtOps(), nbt).result().orElse(ItemStack.EMPTY);
 
                 this.acceptItem(parsed);
@@ -604,7 +610,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             }
         };
 
-        for (Object value : property.getAllValues())
+        for (Object value : property.getPossibleValues())
         {
             IKey key = IKey.constant(value.toString());
 
@@ -706,7 +712,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             for (int i = 0; i < SLOTS; i++)
             {
                 int x = startX + i * (SLOT_SIZE + SLOT_GAP);
-                /* TODO(26.3): ItemStack stack = inventory.getStack(i); */
+                /* 26.3: Inventory.getStack(i) is getItem(i); the slot contents are needed for the
+                 * isEmpty() test below even while the icon draw itself is still TODO. */
+                ItemStack stack = inventory.getItem(i);
                 int border = i == inventory.getSelectedSlot() ? Colors.A100 | BBSSettings.primaryColor.get() : Colors.LIGHTER_GRAY;
 
                 context.batcher.box(x, y, x + SLOT_SIZE, y + SLOT_SIZE, border);
