@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.forms;
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.commands.Commands;
 
 import mchorse.bbs_mod.BBSSettings;
@@ -205,7 +206,8 @@ public class FormTranslucentQueue
              * the replay. */
             RenderType opaque = layer(variant.withPass(PASS_OPAQUE).withDepthWrite(true), tinted);
 
-            opaque.draw(built);
+            /* TODO(26.3): opaque.draw(built) -- immediate RenderType draw removed; see docs/GUI-SUBMIT-TODO-26.3.md */
+            GuiSubmitStub.noop("form opaque draw (immediate)");
             add(new BufferCommand(deferred, captured, origin).setOverlay(overlay));
         }
         else if (needsWholeDefer(stencilMap, alpha))

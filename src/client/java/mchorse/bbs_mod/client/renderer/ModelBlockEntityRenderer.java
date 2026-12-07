@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.client.renderer;
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -111,7 +112,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         return headYawBase * (1F - t);
     }
 
-    public ModelBlockEntityRenderer(BlockEntityRendererFactory.Context ctx)
+    public ModelBlockEntityRenderer(BlockEntityRendererProvider.Context ctx)
     {}
 
     @Override
@@ -121,9 +122,9 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void updateRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.render.command.ModelCommandRenderer.CrumblingOverlayCommand crumblingOverlay)
+    public void extractRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumblingOverlay)
     {
-        BlockEntityRenderer.super.updateRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
+        BlockEntityRenderer.super.extractRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
 
         state.entity = blockEntity;
         state.tickDelta = tickDelta;
@@ -138,7 +139,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void render(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    public void submit(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
         ModelBlockEntity entity = state.entity;
 
@@ -417,10 +418,10 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         }
 
         PoseStack.Pose entry = matrices.last();
-        VertexConsumer consumer = new OverlayVertexConsumer(
-            mc.getBufferBuilders().getEffectVertexConsumers().getBuffer(ModelBakery.DESTROY_TYPES.get(stage)),
-            entry, 1F
-        );
+
+        /* TODO(26.3): block-destroy overlay parked -- every quad(...) below is commented out and 26.3
+         * submits break progress through the submit-node path; see docs/GUI-SUBMIT-TODO-26.3.md */
+        GuiSubmitStub.noop("block destroy overlay");
 
         /* TODO(26.3): AABB box = entity.getBoundingBox(); */
         /* TODO(26.3): int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos()); */
