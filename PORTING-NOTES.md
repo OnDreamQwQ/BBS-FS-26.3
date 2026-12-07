@@ -1,0 +1,28 @@
+# BBS FS 2.7 → Minecraft 26.3 移植笔记
+
+## 铁律：改名顺序必须是「先 import 全行，再用法 token」
+
+错误做法（踩过）：先 `\bFoo\b → Bar` 全局改名，再改 `import ...Foo;` 行。
+后果：import 行已被第一步改成 `import net.minecraft.client.model.Bar;`，
+第二步用来匹配旧名的正则再也匹配不到，于是**包名停留在旧包**，
+造出 `net.minecraft.client.model.ModelLayerLocation` 这种根本不存在的路径。
+报错长得像「没导入」，实际是「包错了」，靠 `cannot find symbol` 很难反查。
+
+正确顺序：
+
+1. 先重写整条 import：`import OLD_PKG.Old;` → `import NEW_PKG.New;`
+2. 再改写用法 token（带词边界）
+3. 若类同名但包迁移，只做第 1 步 + 在文件顶部补齐 import，**不要碰 token**
+
+## 其他已确认事实
+
+- `RenderType.create` 是私有静态工厂；26.4 若改签名，`RenderTypeFactory` 会第一时间编译失败（反射点留了注释）。
+- `MeshData.DrawState(VertexFormat,int,int,PrimitiveTopology,IndexType)` 是唯一取法；
+  `mode()` 已改名 `primitiveTopology()`；`DrawParameters` 不存在（曾经的臆造名）。
+- `RenderSetup.textures` 是包私有 `Map<String, RenderSetup$TextureBinding>`；
+  外部只能走 `prepare()` → `PreparedRenderType$Texture(String, GpuTextureView, GpuSampler)`。
+- 26.3 的 `com.mojang.blaze3d.buffers.*` / `com.mojang.blaze3d.pipeline.RenderPipeline`
+  已迁到 `com.mojang.renderpearl.api.buffers.*` / `com.mojang.renderpearl.api.pipeline.*`。
+- `mchorse.bbs_mod.graphics.RenderPipeline` 在本 port 中**从未存在**（非误删，git 无历史），
+  唯一使用点是 `BBSRendering.assignIrisPipeline` 的形参，调用方传的都是 API 的 `RenderPipeline`，
+  故直接用 `com.mojang.renderpearl.api.pipeline.RenderPipeline`，不重建 wrapper。
