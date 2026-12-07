@@ -104,7 +104,7 @@ public class PickingReplay
 
         AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
 
-        return new RenderSetup.Texture(atlas.getGlTextureView(), atlas.getSampler());
+        return new RenderSetup.Texture(atlas.getTextureView(), atlas.getSampler());
     }
 
     /** Re-emit one captured buffer as QUADS, doubling the last vertex of each triangle. */

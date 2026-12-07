@@ -268,8 +268,8 @@ public class UIMultiLinkEditor extends UICanvasEditor
                     boolean drawn = ScreenQuadPass.draw("bbs:multilink_filter", new ScreenQuadPass.Quad(BBSShaders.getMultilinkProgram(), view, area.w, area.h)
                         .rect(0, 0, area.w, area.h)
                         .uv(0F, 0F, 1F, 1F)
-                        .texture(adopted.getGlTextureView(), ScreenQuadPass.nearest())
-                        .texture3("Sampler3", adoptedAtlas.getGlTextureView(), ScreenQuadPass.nearest())
+                        .texture(adopted.getTextureView(), ScreenQuadPass.nearest())
+                        .texture3("Sampler3", adoptedAtlas.getTextureView(), ScreenQuadPass.nearest())
                         .ubo("MultilinkInfo", info)
                         .clear());
 

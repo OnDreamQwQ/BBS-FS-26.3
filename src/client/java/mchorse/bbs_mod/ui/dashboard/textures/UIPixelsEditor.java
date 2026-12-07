@@ -1399,7 +1399,7 @@ public class UIPixelsEditor extends UICanvasEditor
         boolean drawn = ScreenQuadPass.draw("bbs:selection_ants", new ScreenQuadPass.Quad(BBSShaders.getSelectionProgram(), target, aw, ah)
             .rect(0, 0, aw, ah)
             .uv(0F, 0F, 1F, 1F)
-            .texture(mask.getGlTextureView(), ScreenQuadPass.nearest())
+            .texture(mask.getTextureView(), ScreenQuadPass.nearest())
             .ubo("SelectionInfo", info)
             .clear());
 
