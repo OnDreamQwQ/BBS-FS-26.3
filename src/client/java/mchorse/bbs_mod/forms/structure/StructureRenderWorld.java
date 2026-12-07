@@ -70,7 +70,7 @@ public class StructureRenderWorld implements BlockAndTintGetter
 
         /* 1.21.11: DynamicRegistryManager.get() is gone; getOrThrow is the direct replacement here
          * (the biome registry is always present on a loaded client world). */
-        Registry<Biome> registry = mc.level.registryAccess().getOrThrow(Registries.BIOME);
+        Registry<Biome> registry = mc.level.registryAccess().lookupOrThrow(Registries.BIOME);
         Identifier identifier = Identifier.tryParse(id == null ? "" : id);
         Biome biome = identifier == null ? null : registry.get(identifier);
 

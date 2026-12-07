@@ -154,7 +154,7 @@ public class UIVanillaSoundList extends UIStringList
 
             Registry<SoundEvent> soundRegistry = BuiltInRegistries.SOUND_EVENT;
 
-            for (Identifier soundId : soundRegistry.getIds())
+            for (Identifier soundId : soundRegistry.keySet())
             {
                 if (soundId.getNamespace().equals("minecraft"))
                 {

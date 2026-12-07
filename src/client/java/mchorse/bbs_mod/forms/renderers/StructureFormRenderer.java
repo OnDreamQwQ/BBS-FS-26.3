@@ -225,7 +225,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             {
                 try
                 {
-                    BlockEntity blockEntity = BlockEntity.createFromNbt(e.getKey(), this.data.getBlockState(e.getKey()), e.getValue(), client.getRegistryManager());
+                    BlockEntity blockEntity = BlockEntity.loadStatic(e.getKey(), this.data.getBlockState(e.getKey()), e.getValue(), client.registryAccess());
 
                     if (blockEntity != null)
                     {

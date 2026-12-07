@@ -549,7 +549,7 @@ public class BBSModClient implements ClientModInitializer
             {
                 ClientPacketListener handler = Minecraft.getInstance().getConnection();
 
-                return handler == null ? null : handler.getRegistryManager();
+                return handler == null ? null : handler.registryAccess();
             }
 
             @Override

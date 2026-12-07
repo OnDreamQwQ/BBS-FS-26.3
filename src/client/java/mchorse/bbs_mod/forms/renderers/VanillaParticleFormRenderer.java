@@ -21,7 +21,7 @@ import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
-import net.minecraft.commands.arguments.coordinates.ParticleEffectArgumentType;
+import net.minecraft.commands.arguments.ParticleArgument;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ItemParticleOption;
@@ -389,7 +389,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
             StringReader reader = new StringReader(settings.particle.toString() + args);
 
-            return ParticleEffectArgumentType.readParameters(reader, world.getRegistryManager());
+            return ParticleArgument.readParticle(reader, world.registryAccess());
         }
         catch (Exception e)
         {

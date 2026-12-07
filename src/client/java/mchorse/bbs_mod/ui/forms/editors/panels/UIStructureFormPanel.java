@@ -109,7 +109,7 @@ public class UIStructureFormPanel extends UIFormPanel<StructureForm>
         if (world != null)
         {
             /* 1.21.11: DynamicRegistryManager.get() is gone — getOrThrow is the direct replacement. */
-            for (Identifier id : world.getRegistryManager().getOrThrow(Registries.BIOME).getIds())
+            for (Identifier id : world.registryAccess().lookupOrThrow(Registries.BIOME).keySet())
             {
                 ids.add(id.toString());
             }
