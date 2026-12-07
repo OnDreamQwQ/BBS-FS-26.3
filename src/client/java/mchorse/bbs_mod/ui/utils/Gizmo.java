@@ -26,7 +26,6 @@ import net.minecraft.util.filefix.operations.Move;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.pathfinder.Target;
 import net.minecraft.server.dedicated.Settings;
-import com.mojang.blaze3d.shaders.Program;
 import net.minecraft.world.level.Level;
 
 import com.mojang.blaze3d.buffers.Std140Builder;

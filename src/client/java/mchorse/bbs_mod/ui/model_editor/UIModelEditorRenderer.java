@@ -4,7 +4,6 @@ import mchorse.bbs_mod.client.render.BBSLight;
 import net.minecraft.util.filefix.operations.Move;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.item.ItemStack;
-import com.mojang.blaze3d.shaders.Program;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
