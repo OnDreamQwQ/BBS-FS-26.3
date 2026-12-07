@@ -834,7 +834,12 @@ public class BBSModClient implements ClientModInitializer
                      * Matrix note (1.21.11): the context stack is identity and the view rotation lives in the
                      * global RenderSystem modelview, so the camera rotation is composed ONTO the stack to
                      * cancel it (the BaseFilmController "relative" idiom) — the quad stays screen-fixed. */
-                    PoseStack stack = context.matrices();
+                    /* 26.3: LevelRenderContext exposes poseStack() (matrices() is gone).
+                     * NOTE(26.3): this chroma-sky billboard is a no-op today - the camera-rotation
+                     * cancel and the FOV-derived size below are still TODO, so dd stays 0 and the quad
+                     * is degenerate. Kept compiling so the placement (AFTER_SOLID_FEATURES) stays
+                     * wired; finish it when PoseStack's rotation entry point is ported. */
+                    PoseStack stack = context.poseStack();
                     Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
                     Integer fromCurve = BBSRendering.getChromaSkyColorArgb();
                     Color color = Colors.COLOR.set(fromCurve != null ? fromCurve : BBSSettings.chromaSkyColor.get());

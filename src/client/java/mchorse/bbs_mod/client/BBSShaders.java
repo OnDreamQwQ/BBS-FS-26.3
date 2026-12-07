@@ -698,22 +698,24 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath("minecraft", "core/position_tex_color");
 
-        RenderPipeline.Builder builder = null;
+        /* TODO(26.3 verify): the builder chain below was lost in an earlier bulk edit that left only
+         * "builder = null; ... return pipeline;" behind. Rebuilt from the javadoc above (cull ON,
+         * unlit) and from the shape of modelPipeline(): same std140 blocks minus Lighting, blend on
+         * because billboards are drawn with alpha. If the in-game billboard comes out too bright or
+         * wrongly depth-tested, this is the place to look. */
+        RenderPipeline.Builder builder = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/billboard"))
+            .withVertexShader(shader)
+            .withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withColorTargetState(new ColorTargetState(BLEND))
+            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
+            .withCull(true)
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build());
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-        return pipeline;
+        return builder.build();
     }
 
     /**
@@ -873,7 +875,9 @@ public class BBSShaders
             .withCull(false)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER);
+            /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
+             * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build());
 
         return builder.build();
     }

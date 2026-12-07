@@ -23,7 +23,7 @@ public final class RenderPipelineUtils
     {
         /* Vanilla 26.2 uses reverse Z; BBS preview projections still use forward Z.
          * Both perspective and orthographic projections encode the direction in m22. */
-        return BBSRendering.getProjectionMatrix().m22() >= 0F;
+        return BBSRendering.getWorldProjection().m22() >= 0F;
     }
 
     public static double depthClearValue()
@@ -66,7 +66,7 @@ public final class RenderPipelineUtils
                 -depth.depthBiasScaleFactor(), -depth.depthBiasConstant()));
             DEPTH_VARIANTS.put(source, variant);
 
-            if (BBSRendering.isIrisLoaded())
+            if (BBSRendering.isIrisShadersEnabled())
             {
                 IrisFormPipelines.register(variant, source);
             }
