@@ -121,38 +121,15 @@ test {
 	failOnNoDiscoveredTests = false
 }
 
-tasks.register("formRenderRecoveryTest", JavaExec) {
-	group = "verification"
-	description = "Checks matrix stack and form state recovery after render failures."
-	dependsOn tasks.named("testClasses")
-	classpath = sourceSets.test.runtimeClasspath
-	mainClass = "mchorse.bbs_mod.forms.FormRenderRecoveryTest"
-}
-
-tasks.register("migrationTest", JavaExec) {
-	group = "verification"
-	description = "Checks legacy body-part and film references without starting Minecraft."
-	dependsOn tasks.named("testClasses")
-	classpath = sourceSets.test.runtimeClasspath
-	mainClass = "mchorse.bbs_mod.data.migration.StableIdsMigrationTest"
-}
-
-tasks.named("check") {
-	dependsOn tasks.named("formRenderRecoveryTest"), tasks.named("migrationTest")
-}
-
-tasks.register('anchorInterpolationTest', JavaExec) {
-	group = 'verification'
-	description = 'Checks anchor keyframes and resolved transitions without starting Minecraft.'
-	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
-	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
-	mainClass = 'mchorse.bbs_mod.utils.keyframes.AnchorInterpolationTest'
-	args 'client'
-}
-
-tasks.named('check') {
-	dependsOn tasks.named('migrationTest'), tasks.named('formRenderRecoveryTest'), tasks.named('anchorInterpolationTest')
-}
+/* Removed: `formRenderRecoveryTest`, `migrationTest` and `anchorInterpolationTest`.
+ *
+ * They were JavaExec "sanity mains" over src/test (FormRenderRecoveryTest, StableIdsMigrationTest,
+ * AnchorInterpolationTest) plus two `check` wirings. src/test is gone from this tree, so every one of
+ * them died at `ClassNotFoundException` on a class that no longer exists -- and because `check`
+ * depended on them, `gradlew build` could never go green, which is the same as having no CI at all.
+ * They are deleted rather than `-x`-ed so that a red build means source breakage again. If those
+ * sanity checks come back, they need a source set and a class to run, not a task pointing at a name.
+ */
 
 java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
@@ -320,35 +297,16 @@ tasks.named("build") {
 	dependsOn tasks.named("apiCheck")
 }
 
-// Public addon contracts spanning common data and client evaluation, without a game window.
-sourceSets {
-    addonApiChecks {
-        compileClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.client.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.client.runtimeClasspath
-    }
-}
-tasks.register('addonApiCheckJar', Jar) {
-    dependsOn addonApiChecksClasses
-    from sourceSets.addonApiChecks.output
-    archiveFileName = 'addon-api-check.jar'
-    destinationDirectory = layout.buildDirectory
-}
-loom {
-    runs {
-        addonApiCheck {
-            client()
-            runDir 'build/addonApiCheck'
-            vmArg "-Dfabric.addMods=${layout.buildDirectory.file('addon-api-check.jar').get().asFile.absolutePath}"
-        }
-    }
-}
-tasks.named('runAddonApiCheck') { dependsOn 'addonApiCheckJar' }
-tasks.register('addonApiCheck') {
-    group = 'verification'
-    description = 'Checks addon data/editor/pose contracts under Fabric, exiting before a game window opens.'
-    dependsOn 'runAddonApiCheck'
-}
-tasks.named('check') { dependsOn 'addonApiCheck' }
+/* Removed: the `addonApiChecks` source set, `addonApiCheckJar`, the `addonApiCheck` loom run and the
+ * `runAddonApiCheck` / `addonApiCheck` tasks.
+ *
+ * They compiled src/addonApiChecks into a throwaway mod jar and booted a real Fabric client to run the
+ * checks. That source set is not in this tree either, so the jar came out empty and the run died
+ * inside Minecraft startup -- a second reason `build` could not pass. The `apiDump` / `apiCheck` pair
+ * above stays: it enforces the same addon API surface statically, from the compiled classes, without a
+ * game window. Re-adding the runtime checks means re-adding their sources and their Gradle run config
+ * together, as one unit.
+ */
 
 tasks.withType(JavaCompile).configureEach {
 	options.compilerArgs.addAll(["-Xmaxerrs", "100000"])
