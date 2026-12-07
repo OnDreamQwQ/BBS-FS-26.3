@@ -76,7 +76,7 @@ public class ModelPreviewRenderer
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("bbs_model_preview");
 
     /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */
-    private com.mojang.blaze3d.buffers.GpuBufferSlice previousLights;
+    private com.mojang.renderpearl.api.buffers.GpuBufferSlice previousLights;
 
     private GpuTexture color;
     private GpuTexture depth;

@@ -127,7 +127,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
          * NOT the vanilla ENTITY_IN_UI (inventory) preset which lights from below. Snapshot + restore: the
          * same leak class as ModelPreviewRenderer's — whatever draws after this cell in the prepare pass
          * must not inherit the thumbnail profile. */
-        com.mojang.blaze3d.buffers.GpuBufferSlice previousLights = RenderSystem.getShaderLights();
+        com.mojang.renderpearl.api.buffers.GpuBufferSlice previousLights = RenderSystem.getShaderLights();
 
         RenderSystem.setShaderLights(this.lights());
 

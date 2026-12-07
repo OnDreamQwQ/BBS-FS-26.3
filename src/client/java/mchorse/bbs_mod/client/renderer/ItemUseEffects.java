@@ -9,7 +9,7 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.item.component.ConsumableComponent;
+import net.minecraft.world.item.component.Consumable;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -119,7 +119,7 @@ public class ItemUseEffects
         double y = entity.getY() + entity.getEyeHeight();
         double z = entity.getZ();
 
-        ConsumableComponent consumable = stack.get(DataComponents.CONSUMABLE);
+        Consumable consumable = stack.get(DataComponents.CONSUMABLE);
 
         /* 1.21.4+ folded the eating and drinking sounds, and the "does it even make crumbs"
          * answer, into the consumable component - getEatSound/getDrinkSound are gone. */
@@ -161,11 +161,11 @@ public class ItemUseEffects
      * (ConsumableSoundProvider - vanilla asks the entity, not the item), and the component's
      * own sound otherwise.
      */
-    private static SoundEvent consumeSound(IEntity entity, ConsumableComponent consumable, ItemStack stack)
+    private static SoundEvent consumeSound(IEntity entity, Consumable consumable, ItemStack stack)
     {
         LivingEntity living = ItemUsePose.livingOf(entity);
 
-        if (living instanceof ConsumableComponent.ConsumableSoundProvider provider)
+        if (living instanceof Consumable.ConsumableSoundProvider provider)
         {
             return provider.getConsumeSound(stack);
         }

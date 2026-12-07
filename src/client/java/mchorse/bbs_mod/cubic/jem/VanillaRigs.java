@@ -5,13 +5,15 @@ import net.minecraft.resources.Identifier;
 import mchorse.bbs_mod.forms.renderers.mob.IBBSModelPart;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.TexturedModelData;
-import net.minecraft.client.model.EntityModelLayer;
-import net.minecraft.client.model.EntityModels;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.EntityModelSet;
 import org.joml.Vector3f;
 
 import java.util.WeakHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.EntityModelSet;
 
 /**
  * The part hierarchy of Minecraft's own entity models, read straight off the game.
@@ -21,12 +23,12 @@ import java.util.Map;
  * nothing about it. Without that, forty-two of Fresh Animations' hundred and twenty-eight models
  * come apart: the head of every humanoid drives geometry that lives in parts of its own.</p>
  *
- * <p>{@link EntityModels#getModels()} hands over every model the game knows as a
+ * <p>{@link EntityModelSet#getModels()} hands over every model the game knows as a
  * {@link TexturedModelData}, built by plain code — no resources, no world, no OpenGL, no waiting for
  * anything to be ready — and {@link TexturedModelData#createModel()} turns one into a fresh tree of
  * its own, so nothing here touches the parts a renderer is drawing with. Walking it is free too:
  * {@code ModelPartMixin} already teaches every part its name and its parent. The layer an entity's
- * own model sits under is {@code new EntityModelLayer(new Identifier("cow"), "main")}, so the
+ * own model sits under is {@code new ModelLayerLocation(new Identifier("cow"), "main")}, so the
  * entity's name is the key with no table to write.</p>
  *
  * <p>The rotation points come along too, but they are for the parts a pack leaves <em>empty</em> (see
@@ -71,9 +73,9 @@ public class VanillaRigs
     {
         Map<String, CemHierarchy> rigs = new WeakHashMap<>();
 
-        for (Map.Entry<EntityModelLayer, TexturedModelData> entry : EntityModels.getModels().entrySet())
+        for (Map.Entry<ModelLayerLocation, TexturedModelData> entry : EntityModelSet.getModels().entrySet())
         {
-            EntityModelLayer layer = entry.getKey();
+            ModelLayerLocation layer = entry.getKey();
 
             if (!layer.name().equals(MAIN))
             {

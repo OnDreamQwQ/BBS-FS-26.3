@@ -1137,7 +1137,7 @@ public class BBSRendering
      *       opaque form under a pack while a 1% fade slipped through. See {@link IrisUtils#copyPipeline}.</li>
      * </ul>
      */
-    public static void mirrorIrisPipeline(com.mojang.blaze3d.pipeline.RenderPipeline pipeline, com.mojang.blaze3d.pipeline.RenderPipeline prototype)
+    public static void mirrorIrisPipeline(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline prototype)
     {
         if (!iris || pipeline == null || prototype == null)
         {

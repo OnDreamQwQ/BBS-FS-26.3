@@ -51,7 +51,7 @@ public class PlayerUtils
      */
     public static Vector3d teleportToReplay(Replay replay, int tick)
     {
-        ClientPlayerEntity player = Minecraft.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         ReplayKeyframes keyframes = replay == null ? null : replay.keyframes;
 
         if (player == null || keyframes == null || (keyframes.x.isEmpty() && keyframes.y.isEmpty() && keyframes.z.isEmpty()))

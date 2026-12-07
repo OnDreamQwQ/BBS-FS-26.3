@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 public class ItemFormRenderer extends FormRenderer<ItemForm>
 {
     /* Reused per render to avoid per-frame allocation; the form renderers run single-threaded on the
