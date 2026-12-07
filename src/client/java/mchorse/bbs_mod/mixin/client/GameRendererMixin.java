@@ -42,7 +42,8 @@ public class GameRendererMixin
      * This injection cancels bobbing when camera controller takes over
      */
     /* BBS 26.3 CARRY: bobView 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
-    public void onBob(CallbackInfo ci)
+    @Inject(method = "bobView(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true)
+    public void onBob(net.minecraft.client.renderer.state.level.CameraRenderState cameraState, PoseStack pose, CallbackInfo ci)
     {
         if (BBSModClient.getCameraController().getCurrent() != null)
         {
@@ -60,7 +61,8 @@ public class GameRendererMixin
      * This injection replaces the camera roll when camera controller takes over
      */
     /* BBS 26.3 CARRY: tiltViewWhenHurt 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
-    public void onTiltViewWhenHurt(PoseStack matrices, float tickDelta, CallbackInfo info)
+    @Inject(method = "bobHurt(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true)
+    public void onTiltViewWhenHurt(net.minecraft.client.renderer.state.level.CameraRenderState cameraState, PoseStack matrices, CallbackInfo info)
     {
         CameraController controller = BBSModClient.getCameraController();
 
