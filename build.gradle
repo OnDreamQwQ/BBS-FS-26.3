@@ -12,7 +12,6 @@ base {
 
 repositories {
 	maven { url = 'https://maven.aliyun.com/repository/public' }
-	maven { url = 'https://maven.aliyun.com/repository/gradle-plugin' }
 	// Add repositories to retrieve artifacts from in here.
 	// You should only use this when depending on other mods because
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
@@ -45,11 +44,32 @@ loom {
 		}
 	}
 
-	accessWidenerPath.set(getRootProject().file("src/main/resources/bbs.accesswidener"))
+	/* AW 接线（2026-12 实测）：此处必须是 official 命名空间文件。指向 named 的 bbs.accesswidener 会让 loom 直接失败：
+	 * "Failed to process jar ... Expected official namespace for access widener entry, found: named"。
+	 * 现状 bbs.aw.min 只有一行头部、零条目。有效性探针结果：仅 RenderType.create 实际被放宽，
+	 * RenderSetup.pipeline/textures/useLightmap 均不可访问，LivingEntity.activeItemStack 已不存在（死条目）。
+	 * 结论：不要把新方案建立在 AW 上；需要包内访问时改用本包反射/构造替代。 */
+	accessWidenerPath.set(getRootProject().file("src/main/resources/bbs.aw.min"))
 
 	runs {
 		client {
-			vmArgs "-Dorg.lwjgl.openal.libname=${project.file('resources/audio/soft_oal.dll').absolutePath}"
+			// An exception thrown every frame (e.g. from a render path) gets recompiled by HotSpot
+			// into a pre-allocated throw with NO stack trace, so the log shows a bare
+			// "java.lang.NullPointerException" and the cause is unfindable. Keep traces in dev.
+			vmArg "-XX:-OmitStackTraceInFastThrow"
+		}
+	}
+}
+
+/* Windows Java can fail to connect its selector's Unix-domain socket in the user temp
+ * directory (PipeImpl: Invalid argument: connect). Keep these short-lived sockets local
+ * to the development checkout; this also covers the integrated server started by the client. */
+tasks.named('runClient', JavaExec) {
+	if (System.getProperty('os.name').startsWith('Windows')) {
+		def socketDir = layout.projectDirectory.dir('.gradle/sockets').asFile
+		systemProperty 'jdk.net.unixdomain.tmpdir', socketDir.absolutePath
+		doFirst {
+			socketDir.mkdirs()
 		}
 	}
 }
@@ -61,38 +81,77 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-	implementation("dev.lambdaurora:spruceui:${project.spruceui_version}")
-	implementation "dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:${project.lambdynamiclights_api_version}"
-	implementation "dev.lambdaurora.lambdynamiclights:lambdynamiclights-runtime:${project.lambdynamiclights_runtime_version}"
+	compileOnly "org.lwjgl:lwjgl-glfw:3.4.3"
+	clientCompileOnly "org.lwjgl:lwjgl-glfw:3.4.3"
 	
-	// Uncomment the following line to enable the deprecated Fabric API modules. 
+	// Uncomment the following line to enable the deprecated Fabric API modules.
 	// These are included in the Fabric API production distribution and allow you to update your mod to the latest modules at a later more convenient time.
 
-	// modImplementation "net.fabricmc.fabric-api:fabric-api-deprecated:${project.fabric_version}"
-	implementation "maven.modrinth:sodium:mc26.3-0.9.2-fabric"
-	implementation "maven.modrinth:iris:1.11.6+26.3-fabric"
-	implementation "maven.modrinth:watermedia:3.0.0.23"
-	implementation "maven.modrinth:watermedia-binaries:3.0.4"
-	implementation "maven.modrinth:lambdynamiclights:4.13.0+26.3"
-	
+	// implementation "net.fabricmc.fabric-api:fabric-api-deprecated:${project.fabric_version}"
+	// Sodium/Iris on the dev (runClient) classpath. Code-level integration is currently
+	// decoupled (BBSRendering keeps iris/sodium = false), so these are present for runtime
+	// testing and to enable re-coupling shader-mod compat later. Pinned to the known-good
+	// 1.21.11 pairing (Iris 1.10.7 declares Sodium 0.8.7 as its required dependency).
+	implementation "maven.modrinth:sodium:mc26.3-0.9.3-fabric"
+	implementation "maven.modrinth:iris:1.11.7+26.3-fabric"
+
+	// Iris needs jcpp + glsl-transformer at RUNTIME for shaderpack compile. In the Loom dev
+	// (runClient) env, Iris's nested JiJ copies are NOT put on the classpath, so we declare
+	// them explicitly — pinned to the EXACT versions Iris 1.10.7 bundles (glsl-transformer
+	// 3.0.0-pre3 + jcpp 1.4.14) to avoid a version clash. (The old 2.0.0-pre13 lacked
+	// ParsingCacheStrategy.TWO_TIER and crashed Iris.)
 	implementation "org.anarres:jcpp:1.4.14"
 	implementation "io.github.douira:glsl-transformer:3.0.0-pre3"
 }
 
 processResources {
-    def replaceProperties = [
-            "version": project.version
-    ]
+	inputs.property "version", project.version
 
-    inputs.properties replaceProperties
-
-    filesMatching("fabric.mod.json") {
-        expand replaceProperties
-    }
+	filesMatching("fabric.mod.json") {
+		expand "version": project.version
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = 21
+}
+
+// src/test holds manual sanity mains (no JUnit); they are compiled, not discovered as tests.
+test {
+	failOnNoDiscoveredTests = false
+}
+
+tasks.register("formRenderRecoveryTest", JavaExec) {
+	group = "verification"
+	description = "Checks matrix stack and form state recovery after render failures."
+	dependsOn tasks.named("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "mchorse.bbs_mod.forms.FormRenderRecoveryTest"
+}
+
+tasks.register("migrationTest", JavaExec) {
+	group = "verification"
+	description = "Checks legacy body-part and film references without starting Minecraft."
+	dependsOn tasks.named("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "mchorse.bbs_mod.data.migration.StableIdsMigrationTest"
+}
+
+tasks.named("check") {
+	dependsOn tasks.named("formRenderRecoveryTest"), tasks.named("migrationTest")
+}
+
+tasks.register('anchorInterpolationTest', JavaExec) {
+	group = 'verification'
+	description = 'Checks anchor keyframes and resolved transitions without starting Minecraft.'
+	dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+	classpath = sourceSets.test.runtimeClasspath + sourceSets.client.runtimeClasspath
+	mainClass = 'mchorse.bbs_mod.utils.keyframes.AnchorInterpolationTest'
+	args 'client'
+}
+
+tasks.named('check') {
+	dependsOn tasks.named('migrationTest'), tasks.named('formRenderRecoveryTest'), tasks.named('anchorInterpolationTest')
 }
 
 java {
@@ -101,12 +160,8 @@ java {
 	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(25)
-	}
-
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
 }
 
 jar {
@@ -119,6 +174,10 @@ jar {
 publishing {
 	publications {
 		mavenJava(MavenPublication) {
+			/* The project's name has a space in it, and Maven coordinates can't, so the
+			 * artifact id is taken from the archives name instead of the default. */
+			artifactId = project.base.archivesName.get()
+
 			from components.java
 		}
 	}
@@ -130,4 +189,167 @@ publishing {
 		// The repositories here will be used for publishing your artifact, not for
 		// retrieving dependencies.
 	}
+}
+
+/* Addon API snapshot.
+ *
+ * The API's promise is only as good as the ability to notice it being broken, and nothing about a
+ * Java signature says "an addon depends on this". So the whole public surface of
+ * mchorse.bbs_mod.api is dumped into api/bbs-api.txt, which lives in the repository: a change to
+ * it shows up in the diff of the commit that made it, and an accidental one is caught by apiCheck
+ * before it ever reaches an addon. See ADDONS.md. */
+def apiSnapshotFile = rootProject.file("api/bbs-api.txt")
+
+def collectApiSignatures = {
+	def dirs = []
+
+	dirs.addAll(sourceSets.main.output.classesDirs.files)
+	dirs.addAll(sourceSets.client.output.classesDirs.files)
+
+	/* javap rather than a bytecode library: it comes with the JDK that is already running the
+	 * build, and Gradle 9 took Project.exec away, so this is plain ProcessBuilder. */
+	def javap = new File(new File(System.getProperty("java.home"), "bin"), "javap")
+	def entries = [:]
+
+	dirs.findAll { it.exists() }.each { dir ->
+		def root = new File(dir, "mchorse/bbs_mod/api")
+
+		if (!root.exists()) {
+			return
+		}
+
+		def names = []
+
+		root.eachFileRecurse { file ->
+			if (file.name.endsWith(".class")) {
+				names << dir.toPath().relativize(file.toPath()).toString()
+					.replace(File.separator, "/")
+					.replaceAll(/\.class$/, "")
+					.replace("/", ".")
+			}
+		}
+
+		if (names.isEmpty()) {
+			return
+		}
+
+		def process = new ProcessBuilder([javap.absolutePath, "-protected", "-classpath", dir.absolutePath] + names.sort())
+			.redirectErrorStream(true)
+			.start()
+		def output = process.inputStream.getText("UTF-8")
+
+		if (process.waitFor() != 0) {
+			throw new GradleException("javap failed while reading the addon API:\n" + output)
+		}
+
+		def header = null
+		def members = null
+
+		output.eachLine { line ->
+			def trimmed = line.trim()
+
+			if (trimmed.isEmpty() || trimmed.startsWith("Compiled from")) {
+				return
+			}
+
+			if (trimmed == "}") {
+				if (header != null) {
+					entries.put(header, members.sort())
+				}
+
+				header = null
+				members = null
+			}
+			else if (header == null) {
+				header = trimmed
+				members = []
+			}
+			else {
+				members << trimmed
+			}
+		}
+	}
+
+	def builder = new StringBuilder()
+
+	entries.keySet().sort().each { key ->
+		builder.append(key).append("\n")
+		entries.get(key).each { member -> builder.append("    ").append(member).append("\n") }
+		builder.append("}\n\n")
+	}
+
+	return builder.toString()
+}
+
+tasks.register("apiDump") {
+	group = "verification"
+	description = "Writes the signatures of the addon API into api/bbs-api.txt."
+
+	dependsOn tasks.named("classes"), tasks.named("clientClasses")
+
+	doLast {
+		apiSnapshotFile.parentFile.mkdirs()
+		apiSnapshotFile.setText(collectApiSignatures(), "UTF-8")
+
+		logger.lifecycle("Addon API snapshot written to ${apiSnapshotFile}")
+	}
+}
+
+tasks.register("apiCheck") {
+	group = "verification"
+	description = "Fails when the addon API drifts from the snapshot in api/bbs-api.txt."
+
+	dependsOn tasks.named("classes"), tasks.named("clientClasses")
+
+	doLast {
+		def current = collectApiSignatures()
+
+		if (!apiSnapshotFile.exists()) {
+			throw new GradleException("There is no addon API snapshot at ${apiSnapshotFile}. Run `gradlew apiDump` and commit it.")
+		}
+
+		def stored = apiSnapshotFile.getText("UTF-8").replace("\r\n", "\n")
+
+		if (stored != current) {
+			throw new GradleException("The addon API no longer matches api/bbs-api.txt. If the change is intended, run `gradlew apiDump` and commit the snapshot along with it; if it is not, this is an addon-breaking change that slipped in.")
+		}
+	}
+}
+
+tasks.named("build") {
+	dependsOn tasks.named("apiCheck")
+}
+
+// Public addon contracts spanning common data and client evaluation, without a game window.
+sourceSets {
+    addonApiChecks {
+        compileClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.client.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.client.runtimeClasspath
+    }
+}
+tasks.register('addonApiCheckJar', Jar) {
+    dependsOn addonApiChecksClasses
+    from sourceSets.addonApiChecks.output
+    archiveFileName = 'addon-api-check.jar'
+    destinationDirectory = layout.buildDirectory
+}
+loom {
+    runs {
+        addonApiCheck {
+            client()
+            runDir 'build/addonApiCheck'
+            vmArg "-Dfabric.addMods=${layout.buildDirectory.file('addon-api-check.jar').get().asFile.absolutePath}"
+        }
+    }
+}
+tasks.named('runAddonApiCheck') { dependsOn 'addonApiCheckJar' }
+tasks.register('addonApiCheck') {
+    group = 'verification'
+    description = 'Checks addon data/editor/pose contracts under Fabric, exiting before a game window opens.'
+    dependsOn 'runAddonApiCheck'
+}
+tasks.named('check') { dependsOn 'addonApiCheck' }
+
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs.addAll(["-Xmaxerrs", "100000"])
 }
