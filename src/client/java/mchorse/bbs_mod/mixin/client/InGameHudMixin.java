@@ -16,7 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Gui.class)
 public class InGameHudMixin
 {
-public void render(GuiGraphicsExtractor drawContext, DeltaTracker tickCounter, CallbackInfo info)
+    /**
+     * 26.3 deleted {@code Gui#render(GuiGraphicsExtractor, DeltaTracker)} and replaced the immediate
+     * HUD draw with state extraction ({@code extractRenderState}) feeding {@code Hud}, which the GUI
+     * renderer replays later. Cancelling extraction is the equivalent of cancelling the old render:
+     * no HUD elements are collected for this frame.
+     */
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V", at = @At("HEAD"), cancellable = true)
+    public void render(DeltaTracker tickCounter, boolean bl, boolean bl2, CallbackInfo info)
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
@@ -28,7 +35,8 @@ public void render(GuiGraphicsExtractor drawContext, DeltaTracker tickCounter, C
         }
     }
 
-public void onRenderEnd(CallbackInfo info)
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V", at = @At("RETURN"))
+    public void onRenderEnd(DeltaTracker tickCounter, boolean bl, boolean bl2, CallbackInfo info)
     {
         BBSRendering.onRenderBeforeScreen();
     }
