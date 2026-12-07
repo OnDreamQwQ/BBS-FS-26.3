@@ -43,3 +43,35 @@
 **同类前科**：`getInputStream → open`（同样是名字撞车，而非 API 改名）。
 
 **配套铁律**：批量 sed 必须带类名限定 `\bFoo\.ALL\b`，禁止裸单词替换。
+
+
+# PORTING-NOTES — 被证据推翻的判断（保留过程，不只是结论）
+
+## 1) `VertexConsumer.setLight`：以为要拆包，实际必须打包
+
+判断（错误）：26.3 可能已把 `setLight(int)` 改成 `setLight(int,int)`（U/V 分离），或反之需要把打包值塞进第一个参数。
+证据：`javap com.mojang.blaze3d.vertex.VertexConsumer` 在 26.3 仍是
+
+```
+public default VertexConsumer setLight(int);
+public default VertexConsumer setOverlay(int);
+```
+
+而 BBS 侧报错是 `required: int / found: int,int`——**BBS 在传两个 int**。
+结论：单参未变，必须本地打包 `(u & 0xFFFF) << 16 | (v & 0xFFFF)`（u 高 16 位、v 低 16 位）。
+教训：报错方向要看 `required/found` 谁多谁少，不能凭"新版本一般会拆"推断。
+
+## 2) `LightmapTextureManager`：不是改名成 `LightTexture`，是整类消失
+
+判断（错误）：以为 `LightmapTextureManager` → `LightTexture`，换个类名即可。
+证据：
+- `minecraft-client.jar` 里**没有** `LightTexture.class`；
+- lightmap 相关只剩 `Lightmap` / `UiLightmap` / `LightmapRenderState` / `LightmapRenderStateExtractor`；
+- 在 `Lightmap`、`UiLightmap` 上都查不到 `FULL_BRIGHT` / `MAX_LIGHT_COORDINATE` / `pack`（`javap -p -constants` 逐个核过）。
+
+结论：类整体消失，但**打包约定还活着**（`setLight(int)` 仍收打包值）。因此新建
+`mchorse/bbs_mod/client/render/BBSLight.java` 重建约定：
+`pack(block, sky) = (block & 0xF) << 4 | (sky & 0xF) << 20`，`FULL_BRIGHT = 0xF000F0`。
+唯一未验风险：位序若在 26.3 变过，所有受光面会整体偏暗/偏亮——进游戏看粒子与模型亮度即可判定。
+
+教训：**类名像不等于类还在**。先 `unzip -l minecraft-client.jar | grep` 确认类存在，再谈改名。
