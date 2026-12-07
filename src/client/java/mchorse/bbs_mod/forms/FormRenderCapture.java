@@ -333,15 +333,15 @@ public class FormRenderCapture
                 case COLOR -> consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
                 case UV ->
                 {
-                    if (element.index() == 0)
+                    if (format.getElements().indexOf(element) == 0)
                     {
                         /* TODO(26.3): consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4)); */
                     }
-                    else if (element.index() == 1)
+                    else if (format.getElements().indexOf(element) == 1)
                     {
                         /* TODO(26.3): consumer.setOverlay(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
                     }
-                    else if (element.index() == 2)
+                    else if (format.getElements().indexOf(element) == 2)
                     {
                         /* TODO(26.3): consumer.setLight(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
                     }

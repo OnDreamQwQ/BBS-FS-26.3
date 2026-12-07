@@ -162,12 +162,12 @@ public class PickingReplay
                 }
                 case UV ->
                 {
-                    if (element.index() == 0)
+                    if (format.getElements().indexOf(element) == 0)
                     {
                         /* TODO(26.3): u = data.getFloat(offset); */
                         /* TODO(26.3): v = data.getFloat(offset + 4); */
                     }
-                    else if (element.index() == 2)
+                    else if (format.getElements().indexOf(element) == 2)
                     {
                         /* The light channel, where a mob form's parts wrote their bone ids (see
                          * MobRenderContext.partLight) — dropping it would flatten every bone back
