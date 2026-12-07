@@ -8,6 +8,7 @@ import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
 import mchorse.bbs_mod.actions.types.chat.CommandActionClip;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
@@ -18,7 +19,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -28,7 +28,7 @@ public class ServerPlayNetworkHandlerMixin
     @Shadow
     public ServerPlayer player;
 
-    @Inject(method = "parse", at = @At("HEAD"))
+    @Inject(method = "parseCommand", at = @At("HEAD"))
     public void onParse(String command, CallbackInfoReturnable<ParseResults<CommandSourceStack>> info)
     {
         BBSMod.getActions().addAction(this.player, () ->
@@ -41,19 +41,18 @@ public class ServerPlayNetworkHandlerMixin
         });
     }
 
-    @Redirect(method = "onPlayerInteractBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerPlayerInteractionManager;interactBlock(Lnet/minecraft/server/network/ServerPlayer;Lnet/minecraft/world/Level;Lnet/minecraft/item/ItemStack;Lnet/minecraft/util/Hand;Lnet/minecraft/util/hit/BlockHitResult;)Lnet/minecraft/util/ActionResult;"))
-    private InteractionResult redirectOnBlockInteract(ServerPlayerGameMode manager, ServerPlayer player, Level world, ItemStack stack, InteractionHand hand, BlockHitResult hitResult)
+    @Inject(method = "handleUseItemOn", at = @At("HEAD"))
+    private void bbsOnUseItemOn(ServerboundUseItemOnPacket packet, CallbackInfo info)
     {
         BBSMod.getActions().addAction(this.player, () ->
         {
             InteractBlockActionClip clip = new InteractBlockActionClip();
 
-            clip.hit.setHitResult(hitResult);
-            clip.hand.set(hand == InteractionHand.MAIN_HAND);
+            clip.hit.setHitResult(packet.hitResult());
+            clip.hand.set(packet.hand() == InteractionHand.MAIN_HAND);
 
             return clip;
         });
-
-        return manager.useItemOn(player, world, stack, hand, hitResult);
     }
+
 }

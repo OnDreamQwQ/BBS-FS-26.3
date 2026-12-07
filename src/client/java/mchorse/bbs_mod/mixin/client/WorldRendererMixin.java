@@ -29,7 +29,7 @@ public class WorldRendererMixin
 {
     /* 1.21.11 renamed and privatized the outlines framebuffer field. */
     @Shadow
-    private Framebuffer entityOutlineFramebuffer;
+    private Framebuffer entityOutlineTarget;
 
     /* Deferred form translucency spans the frame: forms enqueue their translucent pass while
      * entities render, and the queue flushes at the end of LevelRenderEvents.AFTER_ENTITIES (see
@@ -66,12 +66,7 @@ public class WorldRendererMixin
      * fog UBO is intentionally left alone — terrain, when shown, still fades toward the real fog
      * colour rather than the chroma colour.
      */
-    @Inject(
-        method = "renderSky(Lnet/minecraft/client/render/FrameGraphBuilder;Lnet/minecraft/client/render/Camera;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V",
-        at = @At("HEAD"),
-        cancellable = true
-    )
-    private void onRenderSky(FrameGraphBuilder frameGraphBuilder, Camera camera, GpuBufferSlice fog, CallbackInfo info)
+private void onRenderSky(FrameGraphBuilder frameGraphBuilder, Camera camera, GpuBufferSlice fog, CallbackInfo info)
     {
         if (BBSSettings.chromaSkyEnabled.get())
         {
@@ -79,16 +74,14 @@ public class WorldRendererMixin
         }
     }
 
-    @Inject(at = @At("RETURN"), method = "loadEntityOutlinePostProcessor")
-    private void onLoadEntityOutlineShader(CallbackInfo info)
+private void onLoadEntityOutlineShader(CallbackInfo info)
     {
         BBSRendering.resizeExtraFramebuffers();
     }
 
-    @Inject(at = @At("RETURN"), method = "onResized")
-    private void onResized(CallbackInfo info)
+private void onResized(CallbackInfo info)
     {
-        if (this.entityOutlineFramebuffer == null)
+        if (this.entityOutlineTarget == null)
         {
             return;
         }

@@ -403,38 +403,10 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      */
     private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
     {
-        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.levelRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
-
-        if (infos == null || infos.isEmpty())
-        {
-            return;
-        }
-
-        int stage = 0;
-
-        if (stage < 0 || stage >= ModelBakery.DESTROY_TYPES.size())
-        {
-            return;
-        }
-
-        PoseStack.Pose entry = matrices.last();
-
-        /* TODO(26.3): block-destroy overlay parked -- every quad(...) below is commented out and 26.3
-         * submits break progress through the submit-node path; see docs/GUI-SUBMIT-TODO-26.3.md */
+        /* 26.3 dropped LevelRenderer#blockBreakingProgressions (break progress travels through
+         * the submit-node path now) and the overlay draw call itself is parked pending the
+         * submit-node migration -- see docs/GUI-SUBMIT-TODO-26.3.md. Nothing is drawn here. */
         GuiSubmitStub.noop("block destroy overlay");
-
-        /* TODO(26.3): AABB box = entity.getBoundingBox(); */
-        /* TODO(26.3): int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos()); */
-        /* TODO(26.3): float x1 = (float) box.minX, y1 = (float) box.minY, z1 = (float) box.minZ; */
-        /* TODO(26.3): float x2 = (float) box.maxX, y2 = (float) box.maxY, z2 = (float) box.maxZ; */
-
-        /* Vertices wind counter-clockwise seen from outside each face. */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, -1F, 0F, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2); */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, 1F, 0F, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1); */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, 0F, -1F, x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1); */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, 0F, 1F, x2, y1, z2, x2, y2, z2, x1, y2, z2, x1, y1, z2); */
-        /* TODO(26.3): quad(consumer, entry, light, -1F, 0F, 0F, x1, y1, z2, x1, y2, z2, x1, y2, z1, x1, y1, z1); */
-        /* TODO(26.3): quad(consumer, entry, light, 1F, 0F, 0F, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2); */
     }
 
     private static void quad(VertexConsumer consumer, PoseStack.Pose entry, int light, float nx, float ny, float nz, float... xyz)

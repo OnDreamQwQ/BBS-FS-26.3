@@ -16,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Gui.class)
 public class InGameHudMixin
 {
-    @Inject(method = "render", at = @At(value = "HEAD"), cancellable = true)
-    public void render(GuiGraphicsExtractor drawContext, DeltaTracker tickCounter, CallbackInfo info)
+public void render(GuiGraphicsExtractor drawContext, DeltaTracker tickCounter, CallbackInfo info)
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
@@ -29,8 +28,7 @@ public class InGameHudMixin
         }
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
-    public void onRenderEnd(CallbackInfo info)
+public void onRenderEnd(CallbackInfo info)
     {
         BBSRendering.onRenderBeforeScreen();
     }

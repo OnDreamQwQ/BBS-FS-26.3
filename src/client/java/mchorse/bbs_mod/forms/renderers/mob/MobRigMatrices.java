@@ -101,7 +101,7 @@ public class MobRigMatrices
                 return;
             }
 
-            float animationProgress = invoker.bbs$getAnimationCounter(state);
+            float animationProgress = state.ageInTicks;
 
             MobPoseApplier.apply(rig, MobPoseApplier.merge(pose, poseOverlay), saved);
 

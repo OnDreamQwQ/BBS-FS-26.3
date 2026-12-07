@@ -12,8 +12,6 @@ import java.util.SortedSet;
 @Mixin(LevelRenderer.class)
 public interface WorldRendererAccessor
 {
-    @Accessor("blockBreakingProgressions")
-    public Long2ObjectMap<SortedSet<BlockDestructionProgress>> bbs$getBlockBreakingProgressions();
 
     /** {@code LevelRenderer.renderBuffers} is private; the 26.3 FeatureRenderDispatcher needs it. */
     @Accessor("renderBuffers")

@@ -30,7 +30,7 @@ public abstract class TextureTransformMixin
     @Unique
     private static long recordingGlintAnchor;
 
-    @ModifyExpressionValue(method = "getGlintTransformation", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;getMeasuringTimeMs()J"))
+    @ModifyExpressionValue(method = "setupGlintTexturing", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;getMillis()J"))
     private static long onGetGlintTransformation(long timeMs)
     {
         VideoRecorder videoRecorder = BBSModClient.getVideoRecorder();

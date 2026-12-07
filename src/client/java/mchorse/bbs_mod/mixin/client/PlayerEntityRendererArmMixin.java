@@ -38,8 +38,7 @@ import net.minecraft.client.model.geom.ModelPart;
 @Mixin(AvatarRenderer.class)
 public class PlayerEntityRendererArmMixin
 {
-    @Inject(method = "renderRightArm", at = @At("HEAD"), cancellable = true)
-    private void bbs$onRenderRightArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
+private void bbs$onRenderRightArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
     {
         if (bbs$renderMorphArm(matrices, light, InteractionHand.MAIN_HAND))
         {
@@ -47,8 +46,7 @@ public class PlayerEntityRendererArmMixin
         }
     }
 
-    @Inject(method = "renderLeftArm", at = @At("HEAD"), cancellable = true)
-    private void bbs$onRenderLeftArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
+private void bbs$onRenderLeftArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
     {
         if (bbs$renderMorphArm(matrices, light, InteractionHand.OFF_HAND))
         {

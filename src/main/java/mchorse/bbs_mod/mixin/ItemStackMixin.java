@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Records item use into the action system.
@@ -28,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ItemStackMixin
 {
     @Inject(method = "use", at = @At("HEAD"))
-    public void onUse(Level world, Player user, InteractionHand hand, CallbackInfo info)
+    public void onUse(Level world, Player user, InteractionHand hand, CallbackInfoReturnable<InteractionResult> info)
     {
         if (user instanceof ServerPlayer player)
         {
@@ -45,7 +46,7 @@ public class ItemStackMixin
     }
 
     @Inject(method = "useOn", at = @At("HEAD"))
-    public void onUseOnBlock(UseOnContext context, CallbackInfo info)
+    public void onUseOnBlock(UseOnContext context, CallbackInfoReturnable<InteractionResult> info)
     {
         if (context.getPlayer() instanceof ServerPlayer player)
         {

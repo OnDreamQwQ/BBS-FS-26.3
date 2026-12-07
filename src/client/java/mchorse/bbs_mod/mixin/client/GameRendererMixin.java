@@ -99,8 +99,7 @@ public class GameRendererMixin
         }
     }
 
-    @Inject(at = @At("HEAD"), method = "renderWorld")
-    private void onWorldRenderBegin(CallbackInfo callbackInfo)
+private void onWorldRenderBegin(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderBegin();
     }
@@ -125,12 +124,7 @@ public class GameRendererMixin
      * i.e. the world view — verified against {@code GameRenderer.renderWorld}'s bytecode. Recorded, not
      * modified; the value is returned untouched.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/DeltaTracker;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"),
-        index = 4
-    )
-    private Matrix4f onRenderView(Matrix4f view)
+private Matrix4f onRenderView(Matrix4f view)
     {
         BBSRendering.camera.set(view);
 
@@ -146,14 +140,7 @@ public class GameRendererMixin
      * ortho frame real; the culling matrix gets its own (loose) substitution in
      * {@code WorldRendererMixin#onSetupFrustumProjection}.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/ProjectionMatrixBuffer;set(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"
-        )
-    )
-    private Matrix4f onSetWorldProjection(Matrix4f projection)
+private Matrix4f onSetWorldProjection(Matrix4f projection)
     {
         Matrix4f result = BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projection, 0F);
 
@@ -176,12 +163,7 @@ public class GameRendererMixin
      * Sodium's occlusion culling is unaffected: it derives from the vanilla Frustum, which
      * WorldRendererMixin#onSetupFrustumProjection already feeds the loose ortho.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/DeltaTracker;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"),
-        index = 5
-    )
-    private Matrix4f onRenderProjectionArg(Matrix4f projection)
+private Matrix4f onRenderProjectionArg(Matrix4f projection)
     {
         return BBSRendering.isOrthoActive() ? new Matrix4f(BBSRendering.getWorldProjection()) : projection;
     }
@@ -192,16 +174,7 @@ public class GameRendererMixin
      * Ordinal 0 is the world upload; the later setProjectionMatrix in renderWorld (hand/HUD, built
      * from ProjectionMatrix3) stays untouched.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/systems/ProjectionType;)V",
-            ordinal = 0
-        ),
-        index = 1
-    )
-    private ProjectionType onSetWorldProjectionType(ProjectionType type)
+private ProjectionType onSetWorldProjectionType(ProjectionType type)
     {
         return BBSRendering.isOrthoActive() ? ProjectionType.ORTHOGRAPHIC : type;
     }
@@ -214,15 +187,7 @@ public class GameRendererMixin
      * sky pass that would paint over it is cancelled in {@code WorldRendererMixin#onRenderSky},
      * and the fog UBO (a separate argument) is left untouched.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/DeltaTracker;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"
-        ),
-        index = 8
-    )
-    private Vector4f onRenderSkyColor(Vector4f skyColor)
+private Vector4f onRenderSkyColor(Vector4f skyColor)
     {
         if (BBSSettings.chromaSkyEnabled.get())
         {
@@ -236,8 +201,7 @@ public class GameRendererMixin
         return skyColor;
     }
 
-    @Inject(at = @At("RETURN"), method = "renderWorld")
-    private void onWorldRenderEnd(CallbackInfo callbackInfo)
+private void onWorldRenderEnd(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderEnd();
     }
