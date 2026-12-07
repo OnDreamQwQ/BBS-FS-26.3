@@ -7,6 +7,7 @@
   - jar sha256 `6284a9e834e785ffa028989a14f3924e165413a6eaf6e38c46555fe13645b9af`
   - 已同步到 `D:\Minecraft\_packs\bbsfs\bbs-26.3-final.jar`（同一字节）（Fabric 26.3 + Fabric API 0.168.0），按下面「进游戏后 5 分钟自检清单」走一遍；崩溃就把 `logs/latest.log` 发回来，不用先猜
 - 建议下一步：先跑自检清单确认这 12 条真的"画出来"了（编译通过 + 接线正确 ≠ 画面正确），再决定要不要动剩下的硬族（`getFramebuffer` / `getGlTextureView` / `draw` / `RenderType`）
+- **已知缺口清单**：`docs/KNOWN-GAPS-26.3.md` —— 全仓扫完（`UnsupportedOperationException` 4 处、"降级/暂时"注释 18 处）归成三类：主动降级 3 条（冻结时间 / 服务端时间覆写 / 半透明表单捕获重放）、fail-loud 3 处（其中 `FogRendererAccessor` 的 throw 是 `@Accessor` 正常桩，不是 bug）、其余 18 条注释均无害。**没有第四类静默降级。**
 
 ### 进游戏后 5 分钟自检清单
 
