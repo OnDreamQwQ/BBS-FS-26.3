@@ -126,18 +126,18 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
         }
     }
 
-    public static class Unbaked implements SpecialModelRenderer.Unbaked
+    public static class Unbaked implements SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>
     {
         public static final MapCodec<GunSpecialRenderer.Unbaked> CODEC = MapCodec.unit(new GunSpecialRenderer.Unbaked());
 
         @Override
-        public SpecialModelRenderer<?> bake(SpecialModelRenderer.BakingContext context)
+        public SpecialModelRenderer<GunSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext context)
         {
             return new GunSpecialRenderer();
         }
 
         
-        public MapCodec<? extends SpecialModelRenderer.Unbaked> type()  /* 26.3 接口名：原 getCodec */
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>> type()  /* 26.3 接口名：原 getCodec */
         {
             return CODEC;
         }

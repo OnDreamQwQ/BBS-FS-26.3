@@ -115,18 +115,18 @@ public class ModelBlockSpecialRenderer implements SpecialModelRenderer<ModelBloc
         }
     }
 
-    public static class Unbaked implements SpecialModelRenderer.Unbaked
+    public static class Unbaked implements SpecialModelRenderer.Unbaked<ModelBlockSpecialRenderer.Key>
     {
         public static final MapCodec<ModelBlockSpecialRenderer.Unbaked> CODEC = MapCodec.unit(new ModelBlockSpecialRenderer.Unbaked());
 
         @Override
-        public SpecialModelRenderer<?> bake(SpecialModelRenderer.BakingContext context)
+        public SpecialModelRenderer<ModelBlockSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext context)
         {
             return new ModelBlockSpecialRenderer();
         }
 
         
-        public MapCodec<? extends SpecialModelRenderer.Unbaked> type()  /* 26.3 接口名：原 getCodec */
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<ModelBlockSpecialRenderer.Key>> type()  /* 26.3 接口名：原 getCodec */
         {
             return CODEC;
         }
