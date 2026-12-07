@@ -45,7 +45,7 @@ import java.util.Map;
  * last-rendered model. So we keep a per-form texture pool: each cell renders into its own persistent texture
  * and its composite quad samples that — otherwise the framing/draw mirrors the base exactly.</p>
  */
-public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsFormGuiElementRenderState>
+public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormGuiElementRenderState>
 {
     /* TODO(strip): throttled diagnostic so a failing renderUIPreview is visible in the log instead of silent. */
     private static int errorLog;
@@ -69,8 +69,13 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
         super(vertexConsumers);
     }
 
-    
-    public Class<BbsFormGuiElementRenderState> getElementClass()
+    @Override
+    protected String getTextureLabel()
+    {
+        return "bbs_form";
+    }
+
+    public Class<BbsFormGuiElementRenderState> getRenderStateClass()
     {
         return BbsFormGuiElementRenderState.class;
     }
@@ -101,7 +106,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
 
         matrices.scale(f, f, -f);
 
-        this.render(state, matrices);
+        this.renderToTexture(state, matrices, null);
         /* TODO(26.3): this.vertexConsumers.draw(); */
 
         /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
@@ -121,7 +126,7 @@ public class BbsFormGuiElementRenderer extends SpecialGuiElementRenderer<BbsForm
     }
 
     
-    protected void render(BbsFormGuiElementRenderState state, PoseStack matrices)
+    protected void renderToTexture(BbsFormGuiElementRenderState state, PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector collector)
     {
         /* 1:1 with the original: bind the same two diffuse-light directions setupLevelDiffuseLighting used,
          * NOT the vanilla ENTITY_IN_UI (inventory) preset which lights from below. Snapshot + restore: the

@@ -9,6 +9,7 @@ import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import net.minecraft.client.Minecraft;
 
 import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
@@ -27,7 +28,7 @@ import java.util.List;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 /**
  * Inject BBS's own {@link SpecialGuiElementRenderer} into the otherwise-CLOSED special-element registry.
- * Vanilla freezes the {@code List<SpecialGuiElementRenderer<?>>} constructor argument into an ImmutableMap
+ * Vanilla freezes the {@code List<PictureInPictureRenderer<?>>} constructor argument into an ImmutableMap
  * keyed by {@code getElementClass()} ({@code GuiRenderer.<init>}), with no Fabric hook. We widen the
  * (immutable) {@code List.of(...)} into a mutable copy at HEAD of the constructor and append our renderer,
  * built from the shared {@code VertexConsumerProvider.Immediate} — the same instance vanilla passes to every
@@ -38,7 +39,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 public class GuiRendererMixin
 {
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
-    private static List<SpecialGuiElementRenderer<?>> bbs$addBbsRenderers(List<SpecialGuiElementRenderer<?>> original)
+    private static List<PictureInPictureRenderer<?>> bbs$addBbsRenderers(List<PictureInPictureRenderer<?>> original)
     {
         return original;
     }

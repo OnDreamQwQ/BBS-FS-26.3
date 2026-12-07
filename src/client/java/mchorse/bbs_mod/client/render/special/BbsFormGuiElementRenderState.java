@@ -33,8 +33,15 @@ public record BbsFormGuiElementRenderState(
     float scale,
     @Nullable ScreenRectangle scissorArea,
     @Nullable ScreenRectangle bounds
-) implements SpecialGuiElementRenderState
+) implements net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState
 {
+    /* 26.3 PiP 坐标语义（x0,y0)-(x1,y1) 与 BBS 记录分量 (x1,y1)-(x2,y2) 错位，必须显式映射，
+     * 不能依赖 record 分量自动匹配 —— 否则会静默画反。 */
+    @Override public int x0() { return this.x1; }
+    @Override public int y0() { return this.y1; }
+    @Override public int x1() { return this.x2; }
+    @Override public int y1() { return this.y2; }
+
     public BbsFormGuiElementRenderState(FormRenderer<?> renderer, float angle, float transition, Matrix3x2f pose, int x1, int y1, int x2, int y2, float scale, @Nullable ScreenRectangle scissorArea)
     {
         /* The cell rect (x1..y2) is unscrolled content space; the composite quad is placed on-screen by `pose`
