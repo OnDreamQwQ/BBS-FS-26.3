@@ -77,7 +77,10 @@ public class FormOverlay
     private static final int NEUTRAL_UV = OverlayTexture.NO_OVERLAY;
 
     /** The swatch texel {@link #NEUTRAL_UV} addresses, which the palette must never hand out. */
-    private static final int NEUTRAL_INDEX = SubmitNodeCollector.getV(false) * SIZE + SubmitNodeCollector.getU(0F);
+    /* 26.3: the pack helpers moved onto OverlayTexture itself (u(float) / v(boolean)); they used to hang
+     * off SubmitNodeCollector. NEUTRAL_UV is OverlayTexture.NO_OVERLAY = pack(0, 10), so this still
+     * resolves to texel (0, 10) of the 16x16 overlay sheet. */
+    private static final int NEUTRAL_INDEX = OverlayTexture.v(false) * SIZE + OverlayTexture.u(0F);
 
     private static Texture texture;
 

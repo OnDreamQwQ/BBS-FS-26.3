@@ -88,7 +88,8 @@ public class FramebufferDebug
             last = now;
             LOGGER.info("[BBS FB] ===== frame {} ===== pack={} graphics={} mainColor={} window={}x{}",
                 frame, staticCall("net.irisshaders.iris.Iris", "getCurrentPackName"),
-                mc.options.getPreset().getValue(), "n/a(26.3)",
+                /* OptionInstance exposes get() in 26.3 (getValue was the 1.20 name). */
+                mc.options.graphicsPreset().get(), "n/a(26.3)",
                 mc.getWindow().getWidth(), mc.getWindow().getHeight());
         }
     }
@@ -156,12 +157,11 @@ public class FramebufferDebug
             return;
         }
 
-        GpuTextureView target = RenderSystem.outputColorTextureOverride;
-
-        if (target != null)
-        {
-            /* TODO(26.3): readTexture(tag, target.texture(), target.baseMipLevel()); */
-        }
+        /* 26.3 removed RenderSystem.outputColorTextureOverride: there is no global "the colour target I am
+         * drawing into" any more, every encoder call names its target explicitly (Minecraft exposes only
+         * windowSurface()). We cannot recover the bound target from here, so this debug-only readback stays
+         * disabled instead of guessing a texture - the draw sites that own a target call readTexture directly. */
+        log(tag, "readback unavailable: 26.3 has no RenderSystem.outputColorTextureOverride");
     }
 
     public static void log(String tag, String line)

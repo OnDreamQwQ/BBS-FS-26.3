@@ -71,7 +71,8 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .withColorTargetState(0, new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.NO_DEPTH_TEST, false))
+            .withDepthStencilState(/* 26.3: NO_DEPTH_TEST is gone; ALWAYS_PASS is the enum member that ignores the depth buffer. */
+            new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(false)
             .build()
     );
@@ -251,7 +252,13 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
          * GPU to drop the side facing away — drawn without culling the back lands on equal depth,
          * LEQUAL lets it through, and the two sides double-blend and shimmer with the viewpoint. */
         boolean packed = BBSRendering.isIrisWorldForms();
-        /* TODO(26.3): VertexFormat format = packed ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEXTURE_COLOR; */
+        /* 26.3: VertexFormat moved to com.mojang.renderpearl.api.vertex, the constants live on
+         * com.mojang.blaze3d.vertex.DefaultVertexFormat, and POSITION_TEXTURE_COLOR is now
+         * POSITION_TEX_COLOR. Same two formats as before: packed = full entity layout for the shader
+         * pack path, vanilla position+uv+colour otherwise. */
+        com.mojang.renderpearl.api.vertex.VertexFormat format = packed
+            ? com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY
+            : com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR;
 
         stack.pushPose();
 
