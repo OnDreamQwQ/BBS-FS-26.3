@@ -60,23 +60,6 @@ public class GuiRendererMixin
         return BBSModClient.getCustomGUIScale() > 0F ? BBSModClient.getGUIScale() : 0F;
     }
 
-    @Redirect(
-        method = "renderPreparedDraws",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Matrix4f;set(FF)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;")
-    )
-    private GpuBufferSlice bbs$guiProjection(Matrix4f matrix, float width, float height)
-    {
-        float scale = bbs$scale();
-
-        if (scale <= 0F)
-        {
-            return matrix.set(width, height);
-        }
-
-        Window window = Minecraft.getInstance().getWindow();
-
-        return matrix.set(window.getWidth() / scale, window.getHeight() / scale);
-    }
 
     /**
      * The blur slot of the deferred GUI: vanilla composites the layers up to the one
@@ -110,8 +93,8 @@ public class GuiRendererMixin
         /* Vanilla's own arithmetic with a float scale: bottom-left origin, and a rect that rounds down
          * to nothing still clamps to zero rather than going negative. */
         pass.enableScissor(
-            (int) (rect.getLeft() * scale),
-            (int) (height - rect.getBottom() * scale),
+            (int) (rect.position().x() * scale),
+            (int) (height - (rect.position().y() + rect.height()) * scale),
             Math.max(0, (int) (rect.width() * scale)),
             Math.max(0, (int) (rect.height() * scale)));
 

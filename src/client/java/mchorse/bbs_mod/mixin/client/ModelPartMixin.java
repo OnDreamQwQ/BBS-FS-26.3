@@ -85,7 +85,7 @@ public abstract class ModelPartMixin implements IBBSModelPart
      * a handful of entries per part, once per resource reload.
      */
     @Inject(method = "<init>", at = @At("RETURN"))
-    private void bbs$nameChildren(List<ModelPart.Cuboid> cuboids, Map<String, ModelPart> children, CallbackInfo info)
+    private void bbs$nameChildren(List<ModelPart.Cube> cuboids, Map<String, ModelPart> children, CallbackInfo info)
     {
         for (Map.Entry<String, ModelPart> entry : children.entrySet())
         {

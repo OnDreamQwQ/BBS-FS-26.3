@@ -13,6 +13,7 @@ import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec2;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -22,6 +23,9 @@ import org.lwjgl.glfw.GLFW;
 @Mixin(KeyboardInput.class)
 public class KeyboardInputMixin
 {
+    @Shadow
+    protected Vec2 moveVector;
+
     private static float getMovementMultiplier(boolean positive, boolean negative)
     {
         return positive == negative ? 0F : (positive ? 1F : -1F);
@@ -63,12 +67,12 @@ public class KeyboardInputMixin
                 forwardVal *= 0.3F;
             }
 
-            input.moveVector = new Vec2(sidewaysVal, forwardVal).normalized();
+            this.moveVector = new Vec2(sidewaysVal, forwardVal).normalized();
 
-            UIFilmController controller = filmPanel.getController();
-            boolean moving = forwardVal != 0F || sidewaysVal != 0F;
-
-            controller.dampenActorControlDrift(moving);
+            /* TODO(26.3): the drift dampener this called no longer exists on the controller,
+             * and the actor mouse has no replacement for it. The input is still rewritten above
+             * (that is the part the film controller needs); the drift dampening waits for the
+             * actor-control pass instead of being guessed at here. */
         }
     }
 }

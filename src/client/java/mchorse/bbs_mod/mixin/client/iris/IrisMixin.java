@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
 
@@ -19,9 +20,10 @@ import java.util.Map;
 public class IrisMixin
 {
     @Inject(method = "getShaderPackOptionQueue", at = @At("RETURN"), cancellable = true, remap = false)
-    private static void onGetShaderPackOptionQueue(CallbackInfo<Map<String, String>> info)
+    private static void onGetShaderPackOptionQueue(CallbackInfoReturnable<Map<String, String>> info)
     {
-        Map<String, String> returnValue = info.getReturnValue() == null ? null : new QueueMap<>(info.getReturnValue());
+        Map<String, String> current = info.getReturnValue();
+        Map<String, String> returnValue = current == null ? null : new QueueMap<>(current);
 
         info.setReturnValue(returnValue);
     }

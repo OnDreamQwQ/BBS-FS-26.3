@@ -39,7 +39,7 @@ public class KeyboardMixin
     {
         if (UIScreen.getCurrentMenu() == null)
         {
-            profile.toggleF3Enabled();
+            profile.toggleDebugOverlay();
         }
     }
 

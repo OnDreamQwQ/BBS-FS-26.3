@@ -247,7 +247,7 @@ public class GameRendererMixin
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
-        if (Minecraft.getInstance().options.hudHidden && current == null)
+        if (Minecraft.getInstance().gui.hud.isHidden() && current == null)
         {
             BBSRendering.onRenderBeforeScreen();
         }
