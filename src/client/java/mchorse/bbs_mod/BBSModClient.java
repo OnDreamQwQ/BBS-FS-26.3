@@ -1073,7 +1073,7 @@ public class BBSModClient implements ClientModInitializer
     {
         return KeyBindingHelper.registerKeyBinding(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputUtil.Type.KEYSYM,
+            InputConstants.Type.KEYBOARD,
             key,
             KEY_CATEGORY
         ));
@@ -1083,7 +1083,7 @@ public class BBSModClient implements ClientModInitializer
     {
         return KeyBindingHelper.registerKeyBinding(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputUtil.Type.MOUSE,
+            InputConstants.Type.MOUSE,
             button,
             KEY_CATEGORY
         ));
