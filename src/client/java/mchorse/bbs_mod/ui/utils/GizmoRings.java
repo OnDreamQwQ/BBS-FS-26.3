@@ -285,7 +285,7 @@ public class GizmoRings
         if (toCamera.lengthSquared() > 1.0E-8F)
         {
             toCamera.normalize();
-            stack.mulPose(new Quaternionf().rotationTo(0F, 1F, 0F, toCamera.x, toCamera.y, toCamera.z));
+            stack.rotate(new Quaternionf().rotationTo(0F, 1F, 0F, toCamera.x, toCamera.y, toCamera.z));
         }
 
         stack.scale(VIEW_RING_SCALE, VIEW_RING_SCALE, VIEW_RING_SCALE);

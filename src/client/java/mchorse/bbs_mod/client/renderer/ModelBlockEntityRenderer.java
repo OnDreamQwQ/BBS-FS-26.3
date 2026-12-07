@@ -269,7 +269,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
         Transform transform = properties.getTransform();
         Camera camera = mc.gameRenderer.mainCamera();
-        Vec3 position = !mc.options.getPerspective().isFirstPerson() && mc.player != null
+        Vec3 position = !mc.options.getCameraType().isFirstPerson() && mc.player != null
             ? mc.player.getCameraPosVec(tickDelta)
             : camera.position();
 

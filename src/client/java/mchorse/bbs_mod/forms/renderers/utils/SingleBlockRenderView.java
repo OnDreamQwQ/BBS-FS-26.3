@@ -113,7 +113,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
         {
             /* The form has no place in the world of its own — biome tint comes from where
              * the camera is, so a water form matches the water it stands next to. */
-            return world.getColor(BlockPos.ofFloored(Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos()), colorResolver);
+            return world.getColor(BlockPos.ofFloored(Minecraft.getInstance().gameRenderer.mainCamera().position()), colorResolver);
         }
 
         return DEFAULT_TINT;
