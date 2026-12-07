@@ -3,7 +3,7 @@
 | mixin                                                         | class                                                      | member                           | status      | note                                                 |
 |---------------------------------------------------------------|------------------------------------------------------------|----------------------------------|-------------|------------------------------------------------------|
 | mchorse.bbs_mod.mixin.BlockItemMixin                          | net.minecraft.world.item.BlockItem                         | place                            | SIG_CHANGED | Inject -> real: InteractionResult(BlockPlaceContext) |
-| mchorse.bbs_mod.mixin.EntityInvoker                           | net.minecraft.world.entity.Entity                          | setFlag                          | MISSING     | Invoker target vanished                              |
+| mchorse.bbs_mod.mixin.EntityInvoker                           | net.minecraft.world.entity.Entity                          | setSharedFlag                    | OK*         | Invoker, name only (no descriptor)                   |
 | mchorse.bbs_mod.mixin.ItemStackMixin                          | net.minecraft.world.item.ItemStack                         | use                              | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.ItemStackMixin                          | net.minecraft.world.item.ItemStack                         | useOnBlock                       | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.LevelPropertiesAccessor                 | net.minecraft.world.level.storage.PrimaryLevelData         | settings                         | OK          | Accessor field: LevelSettings                        |
@@ -24,13 +24,14 @@
 | mchorse.bbs_mod.mixin.ServerPlayNetworkHandlerMixin           | net.minecraft.server.network.ServerGamePacketListenerImpl  | onPlayerInteractBlock            | MISSING     | Redirect target vanished                             |
 | mchorse.bbs_mod.mixin.ServerPlayNetworkHandlerMixin           | net.minecraft.server.network.ServerGamePacketListenerImpl  | player                           | OK          | ShadowField field: ServerPlayer                      |
 | mchorse.bbs_mod.mixin.ServerPlayerEntityMixin                 | net.minecraft.server.level.ServerPlayer                    | drop                             | OK          | Inject, 3 params                                     |
+| mchorse.bbs_mod.mixin.ServerPlayerEntityMixin                 | net.minecraft.server.level.ServerPlayer                    | drop                             | ARITY       | handler 0 args vs target 3                           |
 | mchorse.bbs_mod.mixin.ServerWorldMixin                        | net.minecraft.server.level.ServerLevel                     | setBlockBreakingInfo             | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.ServerWorldMixin                        | net.minecraft.server.level.ServerLevel                     | spawnEntity                      | MISSING     | Inject target vanished                               |
-| mchorse.bbs_mod.mixin.client.CameraInvoker                    | net.minecraft.client.Camera                                | setPos                           | MISSING     | Invoker target vanished                              |
+| mchorse.bbs_mod.mixin.client.CameraInvoker                    | net.minecraft.client.Camera                                | setPosition                      | OK*         | Invoker, name only (no descriptor)                   |
 | mchorse.bbs_mod.mixin.client.CameraInvoker                    | net.minecraft.client.Camera                                | setRotation                      | OK*         | Invoker, name only (no descriptor)                   |
 | mchorse.bbs_mod.mixin.client.CameraMixin                      | net.minecraft.client.Camera                                | update                           | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.CameraMixin                      | net.minecraft.client.Camera                                | setRotation                      | OK*         | ShadowMethod, name only (no descriptor)              |
-| mchorse.bbs_mod.mixin.client.CameraMixin                      | net.minecraft.client.Camera                                | setPos                           | MISSING     | ShadowMethod target vanished                         |
+| mchorse.bbs_mod.mixin.client.CameraMixin                      | net.minecraft.client.Camera                                | setPosition                      | OK*         | ShadowMethod, name only (no descriptor)              |
 | mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor       | net.minecraft.client.player.LocalPlayer                    | inSneakingPose                   | MISSING     | Accessor field vanished                              |
 | mchorse.bbs_mod.mixin.client.ClientPlayerEntityFilmSneakMixin | net.minecraft.client.player.LocalPlayer                    | isSneaking                       | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.ClientPlayerEntityFilmSneakMixin | net.minecraft.client.player.LocalPlayer                    | isInSneakingPose                 | MISSING     | Inject target vanished                               |
@@ -74,21 +75,21 @@
 | mchorse.bbs_mod.mixin.client.LivingEntityRendererInvoker      | net.minecraft.client.renderer.entity.LivingEntityRenderer  | scale                            | OK*         | Invoker, name only (no descriptor)                   |
 | mchorse.bbs_mod.mixin.client.LivingEntityRendererMorphMixin   | net.minecraft.client.renderer.entity.LivingEntityRenderer  | render                           | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.LivingEntityUpdateMixin          | net.minecraft.world.entity.LivingEntity                    | baseTick                         | OK*         | Inject, name only (no descriptor)                    |
-| mchorse.bbs_mod.mixin.client.MinecraftClientMixin             | net.minecraft.client.Minecraft                             | doAttack                         | MISSING     | Inject target vanished                               |
-| mchorse.bbs_mod.mixin.client.MinecraftClientMixin             | net.minecraft.client.Minecraft                             | doItemUse                        | MISSING     | Inject target vanished                               |
+| mchorse.bbs_mod.mixin.client.MinecraftClientMixin             | net.minecraft.client.Minecraft                             | startAttack                      | OK*         | Inject, name only (no descriptor)                    |
+| mchorse.bbs_mod.mixin.client.MinecraftClientMixin             | net.minecraft.client.Minecraft                             | startUseItem                     | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.ModelPartMixin                   | net.minecraft.client.model.geom.ModelPart                  | <init>                           | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.ModelPartMixin                   | net.minecraft.client.model.geom.ModelPart                  | render                           | OK          | ModifyVariable, 5 params                             |
 | mchorse.bbs_mod.mixin.client.ModelPartMixin                   | net.minecraft.client.model.geom.ModelPart                  | children                         | OK          | ShadowField field: ModelPart>                        |
-| mchorse.bbs_mod.mixin.client.MouseMixin                       | net.minecraft.client.MouseHandler                          | onMouseScroll                    | MISSING     | Inject target vanished                               |
-| mchorse.bbs_mod.mixin.client.MouseMixin                       | net.minecraft.client.MouseHandler                          | onMouseScroll                    | MISSING     | Inject target vanished                               |
+| mchorse.bbs_mod.mixin.client.MouseMixin                       | net.minecraft.client.MouseHandler                          | onScroll                         | OK*         | Inject, name only (no descriptor)                    |
+| mchorse.bbs_mod.mixin.client.MouseMixin                       | net.minecraft.client.MouseHandler                          | onScroll                         | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.ParticleManagerInvoker           | net.minecraft.client.particle.ParticleEngine               | createParticle                   | OK*         | Invoker, name only (no descriptor)                   |
-| mchorse.bbs_mod.mixin.client.ParticleMixin                    | net.minecraft.client.particle.Particle                     | getBrightness                    | MISSING     | Inject target vanished                               |
+| mchorse.bbs_mod.mixin.client.ParticleMixin                    | net.minecraft.client.particle.Particle                     | getLightCoords                   | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.PlayerEntityFilmPoseMixin        | net.minecraft.world.entity.player.Player                   | updatePose                       | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.PlayerEntityRendererArmMixin     | net.minecraft.client.renderer.entity.player.AvatarRenderer | renderRightArm                   | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.PlayerEntityRendererArmMixin     | net.minecraft.client.renderer.entity.player.AvatarRenderer | renderLeftArm                    | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.RenderLayerMixin                 | net.minecraft.client.renderer.rendertype.RenderType        | draw                             | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.ResourceReloadLoggerMixin        | net.minecraft.client.ResourceLoadStateTracker              | finishReload                     | OK*         | Inject, name only (no descriptor)                    |
-| mchorse.bbs_mod.mixin.client.SimpleOptionMixin                | net.minecraft.client.OptionInstance                        | getValue                         | MISSING     | Inject target vanished                               |
+| mchorse.bbs_mod.mixin.client.SimpleOptionMixin                | net.minecraft.client.OptionInstance                        | get                              | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.WindowMixin                      | com.mojang.blaze3d.platform.Window                         | setScaleFactor                   | MISSING     | Inject target vanished                               |
 | mchorse.bbs_mod.mixin.client.WindowMixin                      | com.mojang.blaze3d.platform.Window                         | getWidth                         | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.WindowMixin                      | com.mojang.blaze3d.platform.Window                         | getHeight                        | OK*         | Inject, name only (no descriptor)                    |
@@ -104,7 +105,7 @@
 | mchorse.bbs_mod.mixin.client.WindowMixin                      | com.mojang.blaze3d.platform.Window                         | scaledWidth                      | MISSING     | ShadowField field vanished                           |
 | mchorse.bbs_mod.mixin.client.WindowMixin                      | com.mojang.blaze3d.platform.Window                         | scaledHeight                     | MISSING     | ShadowField field vanished                           |
 | mchorse.bbs_mod.mixin.client.WindowMixin                      | com.mojang.blaze3d.platform.Window                         | scaleFactor                      | MISSING     | ShadowField field vanished                           |
-| mchorse.bbs_mod.mixin.client.WorldMixin                       | net.minecraft.world.level.Level                            | getRainGradient                  | MISSING     | Inject target vanished                               |
+| mchorse.bbs_mod.mixin.client.WorldMixin                       | net.minecraft.world.level.Level                            | getRainLevel                     | OK*         | Inject, name only (no descriptor)                    |
 | mchorse.bbs_mod.mixin.client.WorldRendererAccessor            | net.minecraft.client.renderer.LevelRenderer                | blockBreakingProgressions        | MISSING     | Accessor field vanished                              |
 | mchorse.bbs_mod.mixin.client.WorldRendererAccessor            | net.minecraft.client.renderer.LevelRenderer                | renderBuffers                    | OK          | Accessor field: RenderBuffers                        |
 | mchorse.bbs_mod.mixin.client.WorldRendererMixin               | net.minecraft.client.renderer.LevelRenderer                | render                           | OK*         | Inject, name only (no descriptor)                    |
@@ -129,14 +130,13 @@
 | mchorse.bbs_mod.mixin.client.iris.SliderElementWidgetMixin    | SliderElementWidget                                        | whileDragging                    | EXTERNAL    | Inject, outside minecraft-client.jar                 |
 | mchorse.bbs_mod.mixin.client.iris.StringElementWidgetInvoker  | StringElementWidget                                        | queue                            | EXTERNAL    | Invoker, outside minecraft-client.jar                |
 
-mixin classes: 61, member targets: 126
+mixin classes: 61, member targets: 127
 
-status: EXTERNAL=14, MISSING=76, OK=13, OK*=22, SIG_CHANGED=1
+status: ARITY=1, EXTERNAL=14, MISSING=66, OK=13, OK*=32, SIG_CHANGED=1
 
 ## Problems
 
 - mchorse.bbs_mod.mixin.BlockItemMixin -> net.minecraft.world.item.BlockItem.place SIG_CHANGED (InteractionResult(BlockPlaceContext))
-- mchorse.bbs_mod.mixin.EntityInvoker -> net.minecraft.world.entity.Entity.setFlag (Invoker) MISSING
 - mchorse.bbs_mod.mixin.ItemStackMixin -> net.minecraft.world.item.ItemStack.useOnBlock (Inject) MISSING
 - mchorse.bbs_mod.mixin.LimbAnimatorAccessor -> net.minecraft.world.entity.WalkAnimationState.lastSpeed (Accessor) MISSING
 - mchorse.bbs_mod.mixin.LimbAnimatorAccessor -> net.minecraft.world.entity.WalkAnimationState.lastSpeed (Accessor) MISSING
@@ -150,10 +150,9 @@ status: EXTERNAL=14, MISSING=76, OK=13, OK*=22, SIG_CHANGED=1
 - mchorse.bbs_mod.mixin.PlayerEntityMixin -> net.minecraft.world.entity.player.Player.readCustomData (Inject) MISSING
 - mchorse.bbs_mod.mixin.ServerPlayNetworkHandlerMixin -> net.minecraft.server.network.ServerGamePacketListenerImpl.parse (Inject) MISSING
 - mchorse.bbs_mod.mixin.ServerPlayNetworkHandlerMixin -> net.minecraft.server.network.ServerGamePacketListenerImpl.onPlayerInteractBlock (Redirect) MISSING
+- mchorse.bbs_mod.mixin.ServerPlayerEntityMixin -> net.minecraft.server.level.ServerPlayer.drop ARITY (handler 0, target 3)
 - mchorse.bbs_mod.mixin.ServerWorldMixin -> net.minecraft.server.level.ServerLevel.setBlockBreakingInfo (Inject) MISSING
 - mchorse.bbs_mod.mixin.ServerWorldMixin -> net.minecraft.server.level.ServerLevel.spawnEntity (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.CameraInvoker -> net.minecraft.client.Camera.setPos (Invoker) MISSING
-- mchorse.bbs_mod.mixin.client.CameraMixin -> net.minecraft.client.Camera.setPos (ShadowMethod) MISSING
 - mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor -> net.minecraft.client.player.LocalPlayer.inSneakingPose (Accessor) MISSING
 - mchorse.bbs_mod.mixin.client.ClientPlayerEntityFilmSneakMixin -> net.minecraft.client.player.LocalPlayer.isSneaking (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.ClientPlayerEntityFilmSneakMixin -> net.minecraft.client.player.LocalPlayer.isInSneakingPose (Inject) MISSING
@@ -186,17 +185,11 @@ status: EXTERNAL=14, MISSING=76, OK=13, OK*=22, SIG_CHANGED=1
 - mchorse.bbs_mod.mixin.client.LivingEntityRendererInvoker -> net.minecraft.client.renderer.entity.LivingEntityRenderer.getAnimationCounter (Invoker) MISSING
 - mchorse.bbs_mod.mixin.client.LivingEntityRendererInvoker -> net.minecraft.client.renderer.entity.LivingEntityRenderer.setupTransforms (Invoker) MISSING
 - mchorse.bbs_mod.mixin.client.LivingEntityRendererMorphMixin -> net.minecraft.client.renderer.entity.LivingEntityRenderer.render (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.MinecraftClientMixin -> net.minecraft.client.Minecraft.doAttack (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.MinecraftClientMixin -> net.minecraft.client.Minecraft.doItemUse (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.ModelPartMixin -> net.minecraft.client.model.geom.ModelPart.<init> (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.MouseMixin -> net.minecraft.client.MouseHandler.onMouseScroll (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.MouseMixin -> net.minecraft.client.MouseHandler.onMouseScroll (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.ParticleMixin -> net.minecraft.client.particle.Particle.getBrightness (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.PlayerEntityFilmPoseMixin -> net.minecraft.world.entity.player.Player.updatePose (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.PlayerEntityRendererArmMixin -> net.minecraft.client.renderer.entity.player.AvatarRenderer.renderRightArm (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.PlayerEntityRendererArmMixin -> net.minecraft.client.renderer.entity.player.AvatarRenderer.renderLeftArm (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.RenderLayerMixin -> net.minecraft.client.renderer.rendertype.RenderType.draw (Inject) MISSING
-- mchorse.bbs_mod.mixin.client.SimpleOptionMixin -> net.minecraft.client.OptionInstance.getValue (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.WindowMixin -> com.mojang.blaze3d.platform.Window.setScaleFactor (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.WindowMixin -> com.mojang.blaze3d.platform.Window.getFramebufferWidth (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.WindowMixin -> com.mojang.blaze3d.platform.Window.getFramebufferHeight (Inject) MISSING
@@ -206,7 +199,6 @@ status: EXTERNAL=14, MISSING=76, OK=13, OK*=22, SIG_CHANGED=1
 - mchorse.bbs_mod.mixin.client.WindowMixin -> com.mojang.blaze3d.platform.Window.scaledWidth (ShadowField) MISSING
 - mchorse.bbs_mod.mixin.client.WindowMixin -> com.mojang.blaze3d.platform.Window.scaledHeight (ShadowField) MISSING
 - mchorse.bbs_mod.mixin.client.WindowMixin -> com.mojang.blaze3d.platform.Window.scaleFactor (ShadowField) MISSING
-- mchorse.bbs_mod.mixin.client.WorldMixin -> net.minecraft.world.level.Level.getRainGradient (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.WorldRendererAccessor -> net.minecraft.client.renderer.LevelRenderer.blockBreakingProgressions (Accessor) MISSING
 - mchorse.bbs_mod.mixin.client.WorldRendererMixin -> net.minecraft.client.renderer.LevelRenderer.renderSky (Inject) MISSING
 - mchorse.bbs_mod.mixin.client.WorldRendererMixin -> net.minecraft.client.renderer.LevelRenderer.loadEntityOutlinePostProcessor (Inject) MISSING

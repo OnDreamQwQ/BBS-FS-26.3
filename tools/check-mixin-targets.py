@@ -358,26 +358,32 @@ def main():
             for m in re.finditer(r'@%s\s*\(' % ann, text):
                 open_paren = text.index('(', m.start())
                 close = balanced(text, open_paren)
+                body = body_after(text, close)
+                handler = re.match(r'\s*(?:public|private|protected|static|\s)*[\w$.<>,?\[\]]+\s+\w+\s*\(([^)]*)\)',
+                                   text[close:])
+                hcount = None
+                if handler:
+                    parts = [p for p in handler.group(1).split(',') if p.strip()]
+                    hcount = len([p for p in parts if 'CallbackInfo' not in p])
                 for spec in re.findall(r'method\s*=\s*"([^"]*)"', text[open_paren:close]):
-                    body = body_after(text, close)
-                    specs.append((ann, spec, body))
+                    specs.append((ann, spec, body, hcount))
                 block = re.search(r'method\s*=\s*\{([^}]*)\}', text[open_paren:close])
                 if block:
                     for spec in re.findall(r'"([^"]*)"', block.group(1)):
-                        specs.append((ann, spec, body_after(text, close)))
+                        specs.append((ann, spec, body, hcount))
         for m in re.finditer(r'@(Accessor|Invoker)\s*\(\s*(?:value\s*=\s*)?"([^"]+)"', text):
-            specs.append((m.group(1), m.group(2), ''))
+            specs.append((m.group(1), m.group(2), '', None))
         for m in re.finditer(r'@Shadow\b', text):
             tail = text[m.end():m.end() + 400]
             decl = re.search(r'([\w$.<>\[\]]+)\s+(\w+)\s*([;(])', tail)
             if decl:
                 specs.append(('ShadowField' if decl.group(3) == ';' else 'ShadowMethod',
-                              decl.group(2), ''))
+                              decl.group(2), '', None))
         for cls in targets:
-            for kind, spec, body in specs:
-                collected.append((name, cls, kind, spec, body, path, None))
+            for kind, spec, body, hcount in specs:
+                collected.append((name, cls, kind, spec, body, path, hcount))
 
-    for name, cls, kind, spec, body, path, _ in collected:
+    for name, cls, kind, spec, body, path, hcount in collected:
         if cls is None:
             rows.append((name, '-', '-', 'NO_TARGET', 'source or @Mixin target missing'))
             problems.append('%s: no source / target' % name)
@@ -428,6 +434,16 @@ def main():
                 rows.append((name, cls, member, 'SIG_CHANGED', '%s -> real: %s' % (kind, sigs[:90])))
                 problems.append('%s -> %s.%s SIG_CHANGED (%s)' % (name, cls, member, sigs))
                 bad = match
+
+        # A handler must mirror the target's parameter list (minus the callback object).
+        # Mixin matches by name and arity, so a stale signature after a vanilla refactor
+        # is an InvalidInjectionException at class load -- the same crash as a missing name,
+        # just one step later.
+        if kind == 'Inject' and hcount is not None and params is not None and hcount != len(params):
+            rows.append((name, cls, member, 'ARITY',
+                         'handler %d args vs target %d' % (hcount, len(params))))
+            problems.append('%s -> %s.%s ARITY (handler %d, target %d)'
+                            % (name, cls, member, hcount, len(params)))
 
         # cancellable + non-void target must set the return value explicitly, otherwise
         # the vanilla method silently returns its default.
