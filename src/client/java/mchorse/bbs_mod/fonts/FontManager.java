@@ -10,13 +10,14 @@ import mchorse.bbs_mod.utils.watchdog.IWatchDogListener;
 import mchorse.bbs_mod.utils.watchdog.WatchDogEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.FontFilterType;
 import net.minecraft.client.gui.font.providers.FreeTypeUtil;
 import net.minecraft.client.gui.font.glyphs.EffectGlyph;
 import net.minecraft.client.gui.font.FontSet;
 import net.minecraft.client.gui.font.GlyphStitcher;
 import com.mojang.blaze3d.font.TrueTypeGlyphProvider;
-import net.minecraft.network.chat.StyleSpriteSource;
+import net.minecraft.client.gui.GlyphSource;
+import net.minecraft.client.gui.font.FontOption;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.util.freetype.FT_Face;
 import org.lwjgl.util.freetype.FreeType;
@@ -218,13 +219,14 @@ public class FontManager implements IWatchDogListener
 
             /* Since 1.21.1 the game rasterizes with FreeType, not stb: the face is built the
              * same way vanilla's own TrueTypeFontLoader builds it, under FreeType's lock. */
-            synchronized (FreeTypeUtil.LOCK)
+            synchronized (FreeTypeUtil.LIBRARY_LOCK)
             {
                 try (MemoryStack stack = MemoryStack.stackPush())
                 {
                     PointerBuffer pointer = stack.mallocPointer(1);
 
-                    /* TODO(26.3): FreeTypeUtil.checkFatalError(FreeType.FT_New_Memory_Face(FreeTypeUtil.initialize(), buffer, 0L, pointer), "Initializing font face"); */
+                    /* 26.3: initialize() is getLibrary() and checkFatalError() is assertError(int,String). */
+                    FreeTypeUtil.assertError(FreeType.FT_New_Memory_Face(FreeTypeUtil.getLibrary(), buffer, 0L, pointer), "Initializing font face");
 
                     face = FT_Face.create(pointer.get());
                 }
@@ -234,11 +236,13 @@ public class FontManager implements IWatchDogListener
                     throw new IllegalArgumentException("Not a TrueType font: " + key.link);
                 }
 
-                /* TODO(26.3): FreeTypeUtil.checkFatalError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap"); */
+                FreeTypeUtil.assertError(FreeType.FT_Select_Charmap(face, FreeType.FT_ENCODING_UNICODE), "Find unicode charmap");
             }
 
             FontMetrics metrics = FontMetrics.read(face, key.size);
-            TrueTypeFont ttf = new TrueTypeFont(buffer, face, key.size, key.oversample, 0F, 0F, "");
+            /* 26.3: the glyph source is no longer a Font subclass; it is a plain GlyphProvider
+             * with the same seven-argument face constructor. */
+            TrueTypeGlyphProvider ttf = new TrueTypeGlyphProvider(buffer, face, key.size, key.oversample, 0F, 0F, "");
 
             adopted = true;
 
@@ -247,7 +251,9 @@ public class FontManager implements IWatchDogListener
              * so the FontEntry still owns everything through the one storage it holds. */
             FontSet storage = new FontSet(new GlyphStitcher(Minecraft.getInstance().getTextureManager(), this.getStorageId(key)));
 
-            storage.setFonts(Collections.singletonList(new Font.FontFilterPair(ttf, FontFilterType.FilterMap.NO_FILTER)), Collections.emptySet());
+            /* 26.3: filters moved from the font onto the provider — GlyphProvider.Conditional wraps
+             * one, and FontOption.Filter.ALWAYS_PASS is what NO_FILTER used to mean. */
+            storage.reload(Collections.singletonList(new GlyphProvider.Conditional(ttf, FontOption.Filter.ALWAYS_PASS)), Collections.emptySet());
 
             FontRenderer font = new FontRenderer();
 
@@ -257,20 +263,24 @@ public class FontManager implements IWatchDogListener
              * The (Function<Identifier, FontSet>, validateAdvance) pair the constructor used to
              * take is a GlyphsProvider now, and the flag moved onto getGlyphs — false being the
              * plain renderer, as before (vanilla's advance-validating one passes true). */
-            font.setRenderer(new TextRenderer(new TextRenderer.GlyphsProvider()
+            /* 26.3: TextRenderer is gone — layout and drawing are prepared by Font itself, which is
+             * built from a Provider that answers "glyphs for this font description" and "effect glyph".
+             * BBS still owns the metrics: Font.lineHeight is a hard-baked 9, while our (height,
+             * lineHeight) below come from the face's own FontMetrics at the requested size. */
+            Font mcFont = new Font(new Font.Provider()
             {
-                
-                public GlyphProvider getGlyphs(StyleSpriteSource source)
+                public GlyphSource glyphs(FontDescription description)
                 {
-                    return storage.getGlyphs(false);
+                    return storage.source(false);
                 }
 
-                
-                public EffectGlyph getRectangleGlyph()
+                public EffectGlyph effect()
                 {
-                    return storage.getRectangleBakedGlyph();
+                    return storage.whiteGlyph();
                 }
-            }), metrics.height, metrics.lineHeight);
+            });
+
+            font.setRenderer(mcFont, metrics.height, metrics.lineHeight);
 
             return new FontEntry(font, storage);
         }
@@ -282,7 +292,7 @@ public class FontManager implements IWatchDogListener
             {
                 if (face != null)
                 {
-                    synchronized (FreeTypeUtil.LOCK)
+                    synchronized (FreeTypeUtil.LIBRARY_LOCK)
                     {
                         FreeType.FT_Done_Face(face);
                     }
