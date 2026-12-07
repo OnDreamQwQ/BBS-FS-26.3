@@ -266,7 +266,7 @@ public class VanillaParticleScene
 
                 String name = key.textureAtlasLocation().getPath().replace('/', '_') + (key ? "_translucent" : "_opaque");
 
-                return RenderType.of(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
+                return RenderType.create(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
             });
         }
     }

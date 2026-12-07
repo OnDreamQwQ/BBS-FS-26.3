@@ -70,7 +70,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
     {
         if (shadowLayer == null)
         {
-            shadowLayer = RenderType.of(BBSMod.MOD_ID + "_label_shadow",
+            shadowLayer = RenderType.create(BBSMod.MOD_ID + "_label_shadow",
                 /* TODO(26.3): RenderSetup.builder(SHADOW_PIPELINE).build()); */
         /* TODO(26.3): } */
 

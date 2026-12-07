@@ -266,7 +266,7 @@ public class Gizmo
     {
         if (gizmoLayer == null)
         {
-            gizmoLayer = RenderType.of(BBSMod.MOD_ID + "_gizmo_position_color",
+            gizmoLayer = RenderType.create(BBSMod.MOD_ID + "_gizmo_position_color",
                 /* TODO(26.3): RenderSetup.builder(GIZMO_PIPELINE).build()); */
         /* TODO(26.3): } */
 

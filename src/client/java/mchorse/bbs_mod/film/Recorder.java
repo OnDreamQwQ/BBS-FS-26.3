@@ -87,7 +87,7 @@ public class Recorder extends WorldFilmController
     {
         if (cameraPreviewLayer == null)
         {
-            /* TODO(26.3): cameraPreviewLayer = RenderType.of(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build()); */
+            /* TODO(26.3): cameraPreviewLayer = RenderType.create(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build()); */
         }
 
         return cameraPreviewLayer;

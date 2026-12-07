@@ -91,7 +91,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     {
         if (axesLayer == null)
         {
-            axesLayer = RenderType.of(BBSMod.MOD_ID + "_trail_axes",
+            axesLayer = RenderType.create(BBSMod.MOD_ID + "_trail_axes",
                 /* TODO(26.3): RenderSetup.builder(AXES_PIPELINE).build()); */
         /* TODO(26.3): } */
 

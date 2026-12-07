@@ -67,7 +67,7 @@ public class Draw
      * original did via RenderSystem.depthFunc(GL_LEQUAL). */
     private static final RenderPipeline POSITION_COLOR_LINES = RenderPipelines.WIREFRAME;
 
-    private static final RenderType OUTLINE_LAYER = RenderType.of(BBSMod.MOD_ID + "_draw_outline",
+    private static final RenderType OUTLINE_LAYER = RenderType.create(BBSMod.MOD_ID + "_draw_outline",
         RenderSetup.builder(POSITION_COLOR_OUTLINE).createRenderSetup());
 
     private static RenderType positionColorLayer;
@@ -78,7 +78,7 @@ public class Draw
     {
         if (positionColorLayer == null)
         {
-            positionColorLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color",
+            positionColorLayer = RenderType.create(BBSMod.MOD_ID + "_draw_position_color",
                 RenderSetup.builder(POSITION_COLOR_TRIS).createRenderSetup());
         }
 
@@ -89,7 +89,7 @@ public class Draw
     {
         if (positionColorNoDepthLayer == null)
         {
-            positionColorNoDepthLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color_no_depth",
+            positionColorNoDepthLayer = RenderType.create(BBSMod.MOD_ID + "_draw_position_color_no_depth",
                 RenderSetup.builder(POSITION_COLOR_TRIS_NO_DEPTH).createRenderSetup());
         }
 
@@ -100,7 +100,7 @@ public class Draw
     {
         if (positionColorLinesLayer == null)
         {
-            positionColorLinesLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color_lines",
+            positionColorLinesLayer = RenderType.create(BBSMod.MOD_ID + "_draw_position_color_lines",
                 RenderSetup.builder(POSITION_COLOR_LINES).createRenderSetup());
         }
 
