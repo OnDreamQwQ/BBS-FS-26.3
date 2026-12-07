@@ -33,7 +33,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.client.Camera;
-import com.mojang.blaze3d.vertex.OverlayVertexConsumer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.renderer.LevelRenderer;
@@ -229,7 +228,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             modelBlockPanel.renderWorldGizmo(matrices, entity);
         }
 
-        if (mc.getDebugHud().shouldShowDebugHud())
+        if (mc.getDebugOverlay().showDebugScreen())
         {
             Draw.renderBox(matrices, -0.5D, 0, -0.5D, 1, 1, 1, 0, 0.5F, 1F, 0.5F);
         }
@@ -400,11 +399,11 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      * the block model) has nothing to draw on — instead the cracks go onto the
      * body's shape here, through the same decal machinery vanilla uses: the
      * per-stage block-breaking layers on the effect buffers, UVs projected
-     * from positions by {@link OverlayVertexConsumer}.
+     * from positions by {@code OverlayVertexConsumer} (blaze3d 里已无此类, 26.3 用 SheetedDecalTextureGenerator).
      */
     private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
     {
-        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
+        SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.levelRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong());
 
         if (infos == null || infos.isEmpty())
         {
@@ -442,9 +441,9 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
         for (int i = 0; i < 4; i++)
         {
-            consumer.vertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
+            consumer.addVertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
                 .setColor(255, 255, 255, 255)
-                .withTexture(0F, 0F)
+                .setUv(0F, 0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light)
                 .setNormal(entry, nx, ny, nz);

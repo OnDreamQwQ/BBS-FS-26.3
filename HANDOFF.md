@@ -1,6 +1,6 @@
 # BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
 
-**Client compile errors: 222** (`./gradlew compileClientJava`). Server side: 0.
+**Client compile errors: 218** (`./gradlew compileClientJava`). Server side: 0.
 Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fsport`.
 
 ## How to work (rules that were learned the hard way)
