@@ -207,6 +207,11 @@ class Jar:
                 if len(bits) < 2:
                     continue
                 ret, name = bits[-2], bits[-1]
+                # javap prints constructors as `public pkg.Cls(args)`: one name token whose last
+                # segment equals the simple class name. Register them as <init> so @Inject(target=
+                # "<init>") resolves instead of reporting a false MISSING.
+                if (len(bits) == 2 and bits[-1].split('.')[-1] == cls.split('.')[-1]):
+                    ret, name = cls.split('.')[-1], '<init>'
                 if ret in ('public', 'private', 'protected', 'static', 'final', 'abstract'):
                     continue
                 params = line[:-1].split('(', 1)[1].rsplit(')', 1)[0]

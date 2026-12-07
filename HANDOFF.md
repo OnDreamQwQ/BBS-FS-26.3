@@ -1,16 +1,15 @@
 # BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
 
-**Client compile errors: 0** (`./gradlew compileClientJava`). Server side: 0.
-Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fl3`.
-
-**Milestone — both source sets green.** `compileJava` (server) and `compileClientJava` are
-clean; `./gradlew jar` writes `build/libs/bbs-2.7-26.3port-26.3.jar` (2023 classes; copy kept at
-`/tmp/bbs-26.3-port-zero.jar`, sha256 7659d4c9...). `./gradlew build` itself still fails, but only on
-four ad-hoc JavaExec/api checks registered in `build.gradle` whose main classes no longer exist
-(`formRenderRecoveryTest`, `anchorInterpolationTest`, `apiCheck`, `runAddonApiCheck`) — stale build
-scripting, not source breakage; skip with `-x`. **Compiling is not the milestone: the jar has never
-been run.** The first launch is where the carried contracts (GUI submit chain, font atlas, sound
-capture, form framebuffers) get their verdict.
+## 2026-12-08 晨报
+- **现在数字**：mixin MISSING **0**（`tools/check-mixin-targets.py`：`MISSING=0, SIG_CHANGED=0, SILENT_RETURN=0`，OK=7 + OK*=82 + EXTERNAL=10，budget=0）/ 编译 **0** 错误（`compileClientJava`、`compileJava`）。
+- **runClient 能到哪一步**：**主菜单**（截图 `/tmp/shot2.png`，标题 `Minecraft 26.3 (Modded)`，主菜单下方出现三个 BBS 按钮）。证据行：`[23:41:18] [Render thread/INFO] (Minecraft) OpenAL initialized on device No Output` → `Sound engine started` → 各 `Created: ...-atlas`；随后 420 秒无崩溃、无 `Mixin apply for mod bbs failed`（`/tmp/rc_s29.log`、`/tmp/rc_bg3.log`）。
+- **今晚修掉的批**（全部 `compileClientJava` 0 错误 + runClient 失败点后推才提交）：
+  - `a6d45f8` 目标审计 39 → 8：服务端/玩家/小族重定向（`destroyBlockProgress`、`addFreshEntity`、`parseCommand`、`handleUseItemOn`、`ItemStack.use` CIR、`getUsedItemHand`、`isShiftKeyDown`、`crouching`、`placeBlock`、`LevelChunk#setBlockState` 描述符），迁移 `entityOutlineTarget` / `setupRotations` / `ageInTicks` / `submit` / `extractRenderState`。
+  - `a3e6936` 目标审计 8 → 0：`WorldRendererMixin` 阴影视图字段换成 `RenderTarget`；`setupFrustum` 消失 → `prepareChunkRenders(Matrix4fc,boolean)` 的 `@ModifyVariable`；`LivingEntityRenderer#submit` 26.3 描述符；`GuiRenderer#renderPreparedDraws` 消失 → `GameRenderer#processBlurEffect` 头注入（`InterfaceBlur`）；`GuiEntityRenderer#render` → `renderToTexture(state,PoseStack,SubmitNodeCollector)`；`IntegratedServer#tick` → `tickServer`；`ModelPart#render` 描述符换代；`ExtraFormSection` 默认木棍改在首个 `END_CLIENT_TICK` 重试（`Components not bound yet`）。
+  - `GameRendererMixin` 的 `bobView` / `getFov` / `tiltViewWhenHurt` / `renderHand` 四个目标 26.3 已不存在，注解已摘除、方法体保留（见 CARRY）。
+- **仍然 don't-work 的功能**（详见 `CARRY-26.3.md`）：名字牌/实体标签；方块破坏裂纹；天空与实体描边后处理；第一人称手臂 morph；HUD 覆盖层两处注入；相机抖动/受伤倾斜/视场改写；第一人称手部渲染抑制；GUI 模糊（已接线，行为待验证）。
+- **用户要做的事**：装 jar（`/tmp/bbs-26.3-mixin0-*.jar`）→ 进主菜单确认标题为 `Minecraft 26.3 (Modded)` → 开单人世界，看 F3+T 重载后 BBS 模型是否刷新、form 阴影是否还在；不需要改配置。
+- **建议下一步**：把 CARRY 里"编辑器可见"的三条（名字牌、方块裂纹、第一人称手臂）按承继者逐个接线；GUI 模糊与阴影进游戏点一遍；`checkMixinTargets` 已随 `build` 通过，可开 `-PmixinStrict`。
 
 ## How to work (rules that were learned the hard way)
 

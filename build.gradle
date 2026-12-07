@@ -317,7 +317,15 @@ def checkMixinTargets = tasks.register("checkMixinTargets", Exec) {
 	description = "Statically check every @Inject/@Redirect/... target against the 26.3 client jar."
 	dependsOn tasks.named("clientClasses")
 	onlyIf { pythonForChecks != null }
-	def checkArgs = ["tools/check-mixin-targets.py", "--jar", "auto",
+	// javap comes from the JVM running Gradle; CI images keep the JDK off PATH, which made the
+	// task exit 2 with FileNotFoundError: javap.
+	def checkJavap = new File(System.getProperty("java.home"), "bin/javap").absolutePath
+	// The checker defaults to ~/.gradle; this build runs with GRADLE_USER_HOME=/tmp/gh, so the
+	// loom cache that actually holds minecraft-client.jar has to be passed in explicitly.
+	def loomJar = new File(gradle.gradleUserHomeDir,
+						"caches/fabric-loom/26.3/minecraft-client.jar").absolutePath
+	def checkArgs = ["tools/check-mixin-targets.py", "--jar", loomJar,
+						"--javap", checkJavap,
 						"--report", "build/mixin-targets.md"]
 	// -PmixinStrict turns the advisory list into a red build. Off by default so a port in
 	// progress can still package a jar; flip it in CI once the table is empty.
