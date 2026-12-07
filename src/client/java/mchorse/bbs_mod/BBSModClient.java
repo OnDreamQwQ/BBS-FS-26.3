@@ -562,7 +562,7 @@ public class BBSModClient implements ClientModInitializer
 
         /* Every resource reload: the pack list changed, or the user pressed F3+T. It fires before the
          * client has started too, which reloadFromResourcePacks sits out. */
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
         {
             @Override
             public Identifier getFabricId()
@@ -570,8 +570,8 @@ public class BBSModClient implements ClientModInitializer
                 return Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "resource_pack_models");
             }
 
-            
-            public void reload(ResourceManager manager)
+            @Override
+            public void onResourceManagerReload(ResourceManager manager)
             {
                 reloadFromResourcePacks();
             }
@@ -788,7 +788,10 @@ public class BBSModClient implements ClientModInitializer
 
         /* TODO(26.3): LevelRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass()); */
 
-        LevelRenderEvents.AFTER_ENTITIES.register((context) ->
+        /* 26.3 has no AFTER_ENTITIES phase. AFTER_SOLID_FEATURES is the terminal "solid geometry is in,
+         * the model-view stack is still valid" hook it kept, and it is where the parallel cml26 branch
+         * renders this exact form pass; picking it keeps parity instead of inventing new timing. */
+        LevelRenderEvents.AFTER_SOLID_FEATURES.register((context) ->
         {
             StructureWand.renderWorld(context);
 
