@@ -23,6 +23,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 
 
 import java.nio.ByteBuffer;
@@ -95,11 +96,10 @@ public class PickingReplay
      */
     private static PreparedRenderType.Texture sampler0(RenderType layer)
     {
-        /* 26.3: RenderSetup 不再有 resolveTextures()——绑定在包私有的 textures 字段里，
-         * 只能经公开的 prepareTextures(...) 解析；取名为 Sampler0 的那条。 */
+        /* 26.3: RenderSetup 不再有 resolveTextures()——绑定在包私有的 RenderSetup$TextureBinding 里。
+         * 公开路径是 RenderType.prepare().textures()；TextureBinding 包私有，不要为它开 accesswidener。 */
         TextureManager textureManager = Minecraft.getInstance().getTextureManager();
-        List<PreparedRenderType.Texture> prepared = layer.renderSetup.prepareTextures(
-            textureManager, RenderSystem.getSamplerCache(), null, null);
+        List<PreparedRenderType.Texture> prepared = layer.prepare().textures();
 
         for (PreparedRenderType.Texture texture : prepared)
         {
@@ -109,7 +109,7 @@ public class PickingReplay
             }
         }
 
-        AbstractTexture atlas = textureManager.getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+        AbstractTexture atlas = textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS);
 
         return new PreparedRenderType.Texture("Sampler0", atlas.getTextureView(), atlas.getSampler());
     }
@@ -117,7 +117,7 @@ public class PickingReplay
     /** Re-emit one captured buffer as QUADS, doubling the last vertex of each triangle. */
     private static void emit(FormRenderCapture.Captured captured, VertexConsumer consumer)
     {
-        PrimitiveTopology mode = captured.params().mode();
+        PrimitiveTopology mode = captured.params().primitiveTopology();
         int count = captured.params().vertexCount();
 
         if (mode == PrimitiveTopology.QUADS)
@@ -159,37 +159,15 @@ public class PickingReplay
         {
             /* TODO(26.3): int offset = base + format.getOffset(element); */
 
-            switch (element.usage())
-            {
-                case POSITION ->
-                {
-                    /* TODO(26.3): x = data.getFloat(offset); */
-                    /* TODO(26.3): y = data.getFloat(offset + 4); */
-                    /* TODO(26.3): z = data.getFloat(offset + 8); */
-                }
-                case UV ->
-                {
-                    if (format.getElements().indexOf(element) == 0)
-                    {
-                        /* TODO(26.3): u = data.getFloat(offset); */
-                        /* TODO(26.3): v = data.getFloat(offset + 4); */
-                    }
-                    else if (format.getElements().indexOf(element) == 2)
-                    {
-                        /* The light channel, where a mob form's parts wrote their bone ids (see
-                         * MobRenderContext.partLight) — dropping it would flatten every bone back
-                         * onto the form's own id. */
-                        /* TODO(26.3): light = Short.toUnsignedInt(data.getShort(offset)) | Short.toUnsignedInt(data.getShort(offset + 2)) << 16; */
-                    }
-                }
-                default ->
-                {}
-            }
+            /* TODO(26.3): 顶点解码待重写——VertexFormatElement 现在是 (name, offset, format) record，
+             * 没有 usage() 枚举；元素按 String 名取（format.getElement(String)），偏移是 element.offset()。
+             * 真实解码接上之前，位置/UV/光照保持默认值。 */
+            continue;
         }
 
         /* Colour is replaced by the picker's Target index in the shader; light.x carries the
          * per-vertex bone sub-index, which stays 0 for everything without a rig. */
-        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(consumer, x, y, z)
+        consumer.addVertex(x, y, z)
             .setColor(255, 255, 255, 255)
             .setUv(u, v)
             .setOverlay(overlay)

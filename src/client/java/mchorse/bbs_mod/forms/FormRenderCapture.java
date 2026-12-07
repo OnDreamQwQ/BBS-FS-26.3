@@ -166,7 +166,7 @@ public class FormRenderCapture
      */
     public static Captured copy(MeshData buffer)
     {
-        MeshData.DrawParameters params = buffer.getDrawParameters();
+        MeshData.DrawState params = buffer.drawState();
         /* ByteBuffer.duplicate() does NOT inherit byte order — the duplicate is always BIG_ENDIAN,
          * while BufferBuilder wrote the vertex data in native (little-endian) order. Reading floats
          * through a big-endian view turns 1.0f into 4.6e-41: every position collapses to ~0 and the
@@ -268,8 +268,8 @@ public class FormRenderCapture
      */
     public static void emit(Captured captured, PrimitiveTopology target, VertexConsumer consumer)
     {
-        MeshData.DrawParameters params = captured.params();
-        PrimitiveTopology source = params.mode();
+        MeshData.DrawState params = captured.params();
+        PrimitiveTopology source = params.primitiveTopology();
         int count = params.vertexCount();
 
         if (source == target)
