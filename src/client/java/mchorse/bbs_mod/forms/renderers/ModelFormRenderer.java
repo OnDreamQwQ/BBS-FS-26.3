@@ -1,31 +1,48 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.Target;
+import java.util.HashMap;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+
+import mchorse.bbs_mod.api.client.events.FormPoseEvents;
+
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.bobj.BOBJBone;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.client.ItemUseRenderState;
-import mchorse.bbs_mod.client.render.ItemRenderHelper;
-import mchorse.bbs_mod.client.renderer.LightTexture;
+import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
+import mchorse.bbs_mod.client.renderer.ItemPredicateDonor;
+import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
 import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
-import mchorse.bbs_mod.cubic.IModel;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
+import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.cubic.animation.ActionsConfig;
 import mchorse.bbs_mod.cubic.animation.Animator;
 import mchorse.bbs_mod.cubic.animation.IAnimator;
+import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.cubic.animation.ProceduralAnimator;
-import mchorse.bbs_mod.cubic.constraints.JointLimitEnforcer;
-import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
-import mchorse.bbs_mod.cubic.ik.LimbConstraintProcessor;
+import mchorse.bbs_mod.cubic.ik.ModelIKRuntime;
+import mchorse.bbs_mod.cubic.jem.CemAnimator;
+import mchorse.bbs_mod.cubic.jem.CemVanillaStage;
+import mchorse.bbs_mod.cubic.constraints.ModelConstraintsRuntime;
+import mchorse.bbs_mod.cubic.physics.ModelPhysicsRuntime;
 import mchorse.bbs_mod.cubic.model.ArmorSlot;
 import mchorse.bbs_mod.cubic.model.ArmorType;
-import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
-import mchorse.bbs_mod.cubic.physics.DynamicBoneOrchestrator;
-import mchorse.bbs_mod.cubic.render.ShapeKeyGlowPass;
-import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -34,96 +51,71 @@ import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransform;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransformMath;
-import mchorse.bbs_mod.forms.forms.utils.GlowSettings;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.forms.forms.utils.TextureBlend;
-import mchorse.bbs_mod.forms.renderers.utils.BbsHeadItemSpace;
-import mchorse.bbs_mod.forms.renderers.utils.FormColorEffects;
-import mchorse.bbs_mod.forms.renderers.utils.FormOutlinePass;
-import mchorse.bbs_mod.forms.renderers.utils.FormOutlineRenderer;
+import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
+import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
+import mchorse.bbs_mod.forms.renderers.utils.FormPbr;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.ui.utils.pose.PoseBones;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
-import mchorse.bbs_mod.obj.shapes.ShapeKeys;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
+import mchorse.bbs_mod.math.Operation;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
-import mchorse.bbs_mod.ui.framework.elements.utils.UILoader;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.iris.FormColorGradePatch;
-import mchorse.bbs_mod.utils.iris.IrisArmorHooks;
-import mchorse.bbs_mod.utils.iris.ShaderOpacityPatch;
+import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
-import mchorse.bbs_mod.utils.resources.LinkUtils;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.equipment.Equippable;
-import net.minecraft.world.level.block.AbstractSkullBlock;
-
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
-import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.InteractionHand;
 import com.mojang.math.Axis;
-import com.mojang.renderpearl.backend.opengl.GlProgram;
-
-import org.lwjgl.opengl.GL11;
+import org.joml.Vector3f;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
 public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable
 {
     private static Matrix4f uiMatrix = new Matrix4f();
-    private static final ThreadLocal<Float> UI_ANGLE_OVERRIDE = new ThreadLocal<>();
 
+    public ModelForm getForm()
+    {
+        return this.form;
+    }
 
     private MatrixCache bones = new MatrixCache();
 
     private ActionsConfig lastConfigs;
     private IAnimator animator;
     private ModelInstance lastModel;
-    /** Per-form live copy so pose/IK/physics do not mutate the shared ModelManager instance. */
-    private ModelInstance cachedModel;
-    private String cachedModelId;
-    /** Global manager instance the cache was built from; replaced on model editor save/reload. */
-    private ModelInstance cachedGlobalSource;
-    private boolean ikAppliedThisRender;
-    private boolean physicsAppliedThisRender;
-    private boolean constraintsAppliedThisRender;
-
-    private int lastAge = -1;
-    private int lastUiAnimTick = Integer.MIN_VALUE;
+    private boolean renderingArm;
 
     private IEntity entity = new StubEntity();
+
+    /**
+     * Render the bind pose alone — no actions, no default pose, no form pose: what the model editor
+     * edits the model's geometry against.
+     */
+    private boolean rest;
 
     @Override
     protected void applyTransforms(PoseStack stack, boolean origin, float transition)
@@ -134,7 +126,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         if (model != null)
         {
-            stack.scale(model.scale.x, model.scale.y, model.scale.z);
+            Vector3f scale = model.getScale();
+
+            stack.scale(scale.x, scale.y, scale.z);
         }
     }
 
@@ -147,23 +141,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         if (model != null)
         {
-            matrix.scale(model.scale.x, model.scale.y, model.scale.z);
-        }
-    }
+            Vector3f scale = model.getScale();
 
-    /**
-     * When non-null, {@link #getUIMatrix} uses this yaw so FormUIPreviewCache
-     * scratch-FBO fills match the intended orbit bucket instead of screen mouseX.
-     */
-    public static void setUIAngleOverride(Float angleRadians)
-    {
-        if (angleRadians == null)
-        {
-            UI_ANGLE_OVERRIDE.remove();
-        }
-        else
-        {
-            UI_ANGLE_OVERRIDE.set(angleRadians);
+            matrix.scale(scale.x, scale.y, scale.z);
         }
     }
 
@@ -172,22 +152,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         float scale = (y2 - y1) / 2.5F;
         int x = x1 + (x2 - x1) / 2;
         float y = y1 + (y2 - y1) * 0.85F;
-        Float override = UI_ANGLE_OVERRIDE.get();
-        float angle;
+        float angle = MathUtils.toRad(context.mouseX - (x1 + x2) / 2) + MathUtils.PI;
 
-        if (override != null)
+        if (BBSSettings.freezeModels.get())
         {
-            angle = override;
-        }
-        else
-        {
-            /* +PI aligns model north toward the UI camera (same as world render flip). */
-            angle = MathUtils.toRad(context.mouseX - (x1 + x2) / 2) + MathUtils.PI;
-
-            if (BBSSettings.freezeModels.get())
-            {
-                angle = -MathUtils.PI + MathUtils.PI / 8F;
-            }
+            angle = -MathUtils.PI + MathUtils.PI / 8;
         }
 
         uiMatrix.identity();
@@ -204,18 +173,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         return BBSModClient.getModels().getModel(form.model.get());
     }
 
-    public static boolean isBobjModel(ModelForm form)
-    {
-        ModelInstance instance = getModel(form);
-
-        return instance != null && instance.model instanceof BOBJModel;
-    }
-
-    public static boolean isBobjModel(IModel model)
-    {
-        return model instanceof BOBJModel;
-    }
-
     public ModelFormRenderer(ModelForm form)
     {
         super(form);
@@ -226,82 +183,26 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         return this.animator;
     }
 
-    public void invalidateCachedModel()
-    {
-        if (this.cachedModel != null)
-        {
-            this.cachedModel.delete();
-            this.cachedModel = null;
-        }
-
-        this.cachedModelId = null;
-        this.cachedGlobalSource = null;
-        this.lastModel = null;
-        this.animator = null;
-        this.lastConfigs = null;
-    }
-
     public ModelInstance getModel()
     {
-        String modelId = this.form.model.get();
+        return getModel(this.form);
+    }
 
-        if (modelId == null || modelId.isEmpty())
-        {
-            this.invalidateCachedModel();
+    @Override
+    public IBoneHierarchy getBoneHierarchy()
+    {
+        ModelInstance model = this.getModel();
 
-            return null;
-        }
-
-        ModelInstance global = BBSModClient.getModels().getModel(modelId);
-
-        if (global == null)
-        {
-            this.invalidateCachedModel();
-
-            return null;
-        }
-
-        /* ModelManager.loadModel() replaces the global instance (and deletes its VAOs).
-         * Keep the cache only while that same instance is still current. */
-        if (this.cachedModel != null && modelId.equals(this.cachedModelId) && global == this.cachedGlobalSource)
-        {
-            return this.cachedModel;
-        }
-
-        this.invalidateCachedModel();
-
-        /* Deep-copy CPU/pose graph; borrow GPU VAOs from the manager instance. */
-        this.cachedModel = global.copy();
-        this.cachedModelId = modelId;
-        this.cachedGlobalSource = global;
-
-        if (global.model instanceof BOBJModel)
-        {
-            /* BOBJModel.copy() already builds its own armature VAO. */
-        }
-        else if (global.isVAORendered())
-        {
-            this.cachedModel.borrowVaosFrom(global);
-        }
-        else if (!global.hasShapeKeys())
-        {
-            this.cachedModel.setup();
-        }
-
-        return this.cachedModel;
+        return model == null ? null : model.model;
     }
 
     public Pose getPose()
     {
+        this.form.syncOverlayTracks();
+        BBSProfiler.count(BBSProfiler.Section.POSE_COPY);
+
         Pose pose = this.form.pose.get().copy();
         Pose overlay = this.form.poseOverlay.get();
-
-        ModelInstance model = this.getModel();
-
-        if (model != null)
-        {
-            this.applyPose(pose, model.parts);
-        }
 
         this.applyPose(pose, overlay);
 
@@ -317,57 +218,21 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     {
         for (Map.Entry<String, PoseTransform> entry : pose.transforms.entrySet())
         {
-            PoseTransform poseTransform = targetPose.get(entry.getKey());
+            PoseTransform poseTransform = targetPose.getOrCreate(entry.getKey());
             PoseTransform value = entry.getValue();
+            poseTransform.visible &= value.visible;
 
-            if (value.fix != 0)
+            if (!Operation.equals(value.fix, 0))
             {
-                poseTransform.fix = value.fix;
                 poseTransform.translate.lerp(value.translate, value.fix);
                 poseTransform.scale.lerp(value.scale, value.fix);
-                poseTransform.rotate.lerp(value.rotate, value.fix);
-                poseTransform.rotate2.lerp(value.rotate2, value.fix);
-                poseTransform.pivot.lerp(value.pivot, value.fix);
+                poseTransform.lerpRotation(value, value.fix);
             }
             else
             {
                 poseTransform.translate.add(value.translate);
                 poseTransform.scale.add(value.scale).sub(1, 1, 1);
-                poseTransform.rotate.add(value.rotate);
-                poseTransform.rotate2.add(value.rotate2);
-                poseTransform.pivot.add(value.pivot);
-            }
-
-            if (value.fix != 0)
-            {
-                poseTransform.color.lerp(value.color, value.fix);
-                poseTransform.paintColor.lerp(value.paintColor, value.fix);
-                poseTransform.glowingColor.lerp(value.glowingColor, value.fix);
-                poseTransform.glowIntensity = Lerps.lerp(poseTransform.glowIntensity, value.glowIntensity, value.fix);
-                poseTransform.glowRadius = Lerps.lerp(poseTransform.glowRadius, value.glowRadius, value.fix);
-                poseTransform.lighting = Lerps.lerp(poseTransform.lighting, value.lighting, value.fix);
-                poseTransform.noshadingOpacity = value.fix >= 0.5F ? value.noshadingOpacity : poseTransform.noshadingOpacity;
-            }
-            else
-            {
-                poseTransform.color.mul(value.color);
-                /* Do not use paintColor.a as the lerp factor — negative intensity (darken)
-                 * would extrapolate RGB and flip alpha positive. Active paint replaces. */
-                if (value.paintColor.a != 0F)
-                {
-                    poseTransform.paintColor.copy(value.paintColor);
-                }
-                poseTransform.glowingColor.lerp(value.glowingColor, Math.abs(value.glowIntensity));
-                poseTransform.glowIntensity = Lerps.lerp(poseTransform.glowIntensity, value.glowIntensity, Math.abs(value.glowIntensity));
-                poseTransform.glowRadius = Lerps.lerp(poseTransform.glowRadius, value.glowRadius, Math.abs(value.glowRadius) > 0F ? Math.abs(value.glowRadius) : 1F);
-                poseTransform.lighting += value.lighting;
-                poseTransform.noshadingOpacity = poseTransform.noshadingOpacity || value.noshadingOpacity;
-            }
-
-            if (value.texture != null)
-            {
-                poseTransform.texture = LinkUtils.copy(value.texture);
-                poseTransform.textureBlend = value.textureBlend;
+                poseTransform.addRotation(value);
             }
         }
     }
@@ -378,30 +243,84 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         this.lastModel = null;
     }
 
-    private void applyPBRTextureIntensity()
+    public void setRest(boolean rest)
     {
-        BBSRendering.setPBRTextureIntensity(this.form.pbrNormalIntensity.get(), this.form.pbrSpecularIntensity.get());
+        this.rest = rest;
     }
 
-    private void clearPBRTextureIntensity()
+    /**
+     * The channels phase of the bone pipeline (rest &rarr; actions &rarr; pose): resets every bone
+     * to its bind pose, applies the animator's actions, then the form's pose stack. After this the
+     * channels are the FK truth; the constraint stages (IK &rarr; physics &rarr; limits) run on top
+     * of it separately (render: the apply* trio; matrix capture: its explicit IK solve) and
+     * write only evaluated orientations, never the channels.
+     */
+    private void evaluateChannels(IEntity entity, ModelInstance model, float transition)
     {
-        BBSRendering.clearPBRTextureIntensity();
+        /* The asset already holds this exact evaluation (same form, entity, transition, frame
+         * and pose version) — every render pass of a frame used to redo it: the main render,
+         * the shadow displacement's two samples, the stencil pass, the Iris shadow pass.
+         * Skipping rewinds the constraint stack's orient/offset writes to the channels-phase
+         * snapshot, because IK/physics blend FROM the evaluated state and must not stack on
+         * their own previous output. Both skeleton flavours keep such a snapshot. */
+        if (this.rest)
+        {
+            /* Nothing stamped: the cached evaluation is of the posed model, and leaving rest must not restore it. */
+            model.model.resetPose();
+            model.clearChannels();
+
+            return;
+        }
+
+        boolean cacheable = this.form != null && model.model != null && RenderFrame.isEnabled();
+
+        if (cacheable && model.matchesChannels(this.form, entity, transition, RenderFrame.getEpoch(), this.form.getPoseVersion()))
+        {
+            BBSProfiler.count(BBSProfiler.Section.CHANNELS_SKIPPED);
+
+            model.model.restoreChannels();
+
+            return;
+        }
+
+        BBSProfiler.count(BBSProfiler.Section.EVALUATE_CHANNELS);
+
+        model.model.resetPose();
+
+        /* The states a CEM pack asks about that only the form can answer — sitting, tamed, angry. Read
+         * here rather than kept in sync, so a keyframe on one of them lands the frame it changes. */
+        if (this.animator instanceof CemAnimator cem)
+        {
+            cem.status.read(this.form);
+        }
+
+        this.animator.applyActions(entity, model, transition);
+
+        /* The config's default pose sits under the form's, the same additive layer: the posture the
+         * model has before anything of the form is applied, whichever animator drove it. */
+        model.model.applyPose(model.getDefaultPose());
+        model.model.applyPose(this.getPose());
+
+        if (cacheable)
+        {
+            model.model.snapshotChannels();
+            model.stampChannels(this.form, entity, transition, RenderFrame.getEpoch(), this.form.getPoseVersion());
+        }
+        else
+        {
+            model.clearChannels();
+        }
     }
 
     public void ensureAnimator(float transition)
     {
         ModelInstance model = this.getModel();
-        ActionsConfig actionsConfig = this.resolveActionsConfig(model);
+        ActionsConfig actionsConfig = this.form.actions.get();
 
-        if (model == null)
-        {
-            return;
-        }
-
-        if (this.lastModel == model && this.animator != null)
+        if (model == null || this.lastModel == model)
         {
             /* Update the config */
-            if (!Objects.equals(actionsConfig, this.lastConfigs))
+            if (this.animator != null && !Objects.equals(actionsConfig, this.lastConfigs))
             {
                 this.animator.setup(model, actionsConfig, true);
 
@@ -412,7 +331,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             return;
         }
 
-        this.animator = model.procedural ? new ProceduralAnimator() : new Animator();
+        this.animator = createAnimator(model);
         this.animator.setup(model, actionsConfig, false);
 
         this.lastConfigs = new ActionsConfig();
@@ -420,32 +339,27 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         this.lastModel = model;
     }
 
-    private ActionsConfig resolveActionsConfig(ModelInstance model)
+    /**
+     * The animator stage for a model: a .jem's live CEM program drives it, otherwise the config's
+     * choice between vanilla-like procedural and keyframe actions.
+     */
+    private static IAnimator createAnimator(ModelInstance model)
     {
-        ActionsConfig output = new ActionsConfig();
-        ActionsConfig formActions = this.form.actions.get();
-
-        if (formActions != null)
+        if (model.cemAnimation != null)
         {
-            output.copy(formActions);
-        }
-
-        if (model == null || model.actions == null)
-        {
-            return output;
-        }
-
-        if (output.geckoAnimations.isDefault() && !model.actions.geckoAnimations.isDefault())
-        {
-            output.geckoAnimations.copy(model.actions.geckoAnimations);
-
-            if ((output.geckoAnimationsJavascript == null || output.geckoAnimationsJavascript.isBlank()) && model.actions.geckoAnimationsJavascript != null)
+            if (model.config.cemAnimation.get())
             {
-                output.geckoAnimationsJavascript = model.actions.geckoAnimationsJavascript;
+                return new CemAnimator(model.cemAnimation, new CemVanillaStage(model.cemAnimation.jem));
+            }
+
+            /* CEM drove the bones' visibility and nothing else resets it: switched off, every bone shows again. */
+            for (ModelGroup group : model.model.getAllGroups())
+            {
+                group.visible = true;
             }
         }
 
-        return output;
+        return model.isProcedural() ? new ProceduralAnimator() : new Animator();
     }
 
     @Override
@@ -453,2860 +367,338 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     {
         ModelInstance model = this.getModel();
 
-        return model == null ? Collections.emptyList() : new ArrayList<>(model.model.getAllGroupKeys());
+        if (model == null)
+        {
+            return Collections.emptyList();
+        }
+
+        List<String> bones = new ArrayList<>(model.model.getGroupKeysInHierarchyOrder());
+        bones.removeIf((bone) -> PoseBones.isHidden(model.getDisabledBones(), bone));
+
+        return bones;
     }
 
     @Override
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        context.batcher.flush();
-
-        this.ensureAnimator(context.getTransition());
-
-        ModelInstance model = this.getModel();
-
-        if (this.animator != null && model != null)
-        {
-            PoseStack stack = new PoseStack();
-
-            stack.pushPose();
-
-            Matrix4f uiMatrix = getUIMatrix(context, x1, y1, x2, y2);
-
-            this.applyTransforms(uiMatrix, context.getTransition());
-
-            Link link = this.form.texture.get();
-            Link texture = link == null ? model.texture : link;
-            Color color = Color.white();
-
-            if (this.shouldBakeFormColor(model))
-            {
-                color.mul(this.resolveBakeFormColor(model, true));
-            }
-            else
-            {
-                Color storedFormColor = this.form.color.get();
-
-                if (storedFormColor != null)
-                {
-                    color.a *= storedFormColor.a;
-                }
-            }
-
-            this.form.applyFormOpacity(color);
-
-            float scale = this.form.uiScale.get() * model.uiScale;
-
-            model.model.resetPose();
-
-            /* Morph / form-list thumbnails stay on bind pose until the form is selected
-             * (clicked); then idle plays. Mouse orbit is separate. */
-            if (FormUtilsClient.isUIPreviewAnimate() && this.animator != null)
-            {
-                Minecraft client = Minecraft.getInstance();
-                int tick = client.level != null ? (int) (client.level.getGameTime() & 0x7FFFFFFF) : this.lastUiAnimTick + 1;
-
-                /* Advance animator once per game tick — apply every frame for smooth blend. */
-                if (tick != this.lastUiAnimTick)
-                {
-                    this.lastUiAnimTick = tick;
-
-                    /* Recent / applied forms often share this renderer with the world tick.
-                     * Sync movement tracking so UI never inherits a fake "running" action. */
-                    if (this.animator instanceof Animator keyframeAnimator)
-                    {
-                        keyframeAnimator.syncUIPreviewEntity(this.entity);
-                    }
-
-                    this.entity.update();
-                    this.animator.update(this.entity);
-                }
-
-                this.animator.applyActions(null, model, context.getTransition());
-            }
-
-            model.model.applyPose(this.getPose());
-
-            MatrixStackUtils.multiply(stack, uiMatrix);
-            stack.scale(scale, scale, scale);
-
-            this.applyPBRTextureIntensity();
-            BBSModClient.getTextures().bindTexture(texture);
-            this.clearPBRTextureIntensity();
-            BBSRendering.depthFunc(GL11.GL_LEQUAL);
-
-            BBSRendering.setupLevelLighting();
-
-            Supplier<GlProgram> mainShader = (BBSRendering.isIrisShadersEnabled() && BBSRendering.isRenderingWorld()) || !model.isVAORendered()
-                ? BBSRendering::getEntityTranslucentProgram
-                : BBSShaders::getModel;
-
-            this.renderModel(this.entity, mainShader, stack, model, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, color, true, null, context.getTransition(), true, null, null);
-
-            /* Render body parts */
-            stack.pushPose();
-            MatrixStackUtils.invertUiNormalY(stack);
-
-            this.renderBodyParts(new FormRenderingContext()
-                .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
-                .inUI());
-
-            stack.popPose();
-            stack.popPose();
-
-            BBSRendering.depthFunc(GL11.GL_ALWAYS);
-        }
-        else
-        {
-            String modelId = this.form.model.get();
-            if (modelId != null && BBSModClient.getModels().isLoading(modelId))
-            {
-                float cx = x1 + (x2 - x1) / 2.0F;
-                float cy = y1 + (y2 - y1) / 2.0F;
-                UILoader.draw(context, cx, cy, 1.25F, null);
-            }
-        }
-    }
-
-    private void renderModel(IEntity target, Supplier<GlProgram> program, PoseStack stack, ModelInstance model, int light, int overlay, Color color, boolean ui, StencilMap stencilMap, float transition, boolean renderEquipment, PoseStack world, FormRenderingContext renderContext)
-    {
-        this.ikAppliedThisRender = false;
-        this.physicsAppliedThisRender = false;
-        this.constraintsAppliedThisRender = false;
-
-        if (!model.culling)
-        {
-            BBSRendering.disableCull();
-        }
-
-        BBSRendering.enableBlend();
-        BBSRendering.defaultBlendFunc();
-        BBSRendering.enableDepthTest();
-        GameRenderer gameRenderer = Minecraft.getInstance().gameRenderer;
-
-        PoseStack newStack = new PoseStack();
-
-        MatrixStackUtils.multiply(newStack, stack.last().pose());
-        newStack.last().normal().set(stack.last().normal());
-
-        if (ui)
-        {
-            MatrixStackUtils.invertUiNormalY(newStack);
-        }
-
-        Matrix4f baseTransform = ui ? null : new Matrix4f((world != null ? world : stack).last().pose());
-
-        this.ikAppliedThisRender = false;
-        this.physicsAppliedThisRender = false;
-        this.constraintsAppliedThisRender = false;
-        this.applyIKOnce(model, baseTransform);
-        this.applyPhysicsOnce(target, model, transition, baseTransform);
-        this.applyConstraintsOnce(model);
-
-        /* Pass form-level texture so VAO renderer can respect it */
-        Link link = this.form.texture.get();
-        Link defaultTexture = link == null ? model.texture : link;
-
-        if (renderContext != null && renderContext.textureOverride != null)
-        {
-            defaultTexture = renderContext.textureOverride;
-        }
-
-        TextureBlend textureBlend = this.form.textureBlend;
-
-        if (renderContext != null && renderContext.textureBlendOverride != null)
-        {
-            textureBlend = renderContext.textureBlendOverride;
-        }
-
-        this.applyPBRTextureIntensity();
-
-        if (stencilMap != null)
-        {
-            Color stencilFormColor = this.form.color.get().copyBakingColorGrade();
-            boolean stencilColorTransformActive = this.canApplyColorTransformMask(model);
-
-            try
-            {
-                if (stencilColorTransformActive)
-                {
-                    Vector3f colorMaskHalf = new Vector3f();
-
-                    EffectTransformMath.resolveModelMaskHalfExtents(stencilFormColor.transform, colorMaskHalf);
-                    ModelVAORenderer.setColorEffectTransform(new Matrix4f(), stencilFormColor.transform, colorMaskHalf);
-                    ModelVAORenderer.setFormColorTint(stencilFormColor.r, stencilFormColor.g, stencilFormColor.b, stencilFormColor.a);
-                }
-
-                /* Picking must write depth so the closest limb along the cursor ray wins.
-                 * Glow/paint passes can leave depthMask false; without this, later-drawn
-                 * bones (often torso) overwrite nearer ones (head) in the pick FBO.
-                 * Body-part meshes draw after the host and win where they are in front —
-                 * do not exclude host bones or anchors with parts become unpickable. */
-                BBSRendering.enableDepthTest();
-                BBSRendering.depthFunc(GL11.GL_LEQUAL);
-                BBSRendering.depthMask(true);
-
-                ModelVAORenderer.clearPaint();
-                ModelVAORenderer.clearGlowing();
-                this.renderModelGeometry(newStack, program, model, light, overlay, stencilMap, color, defaultTexture, textureBlend);
-            }
-            finally
-            {
-                this.clearPBRTextureIntensity();
-                ModelVAORenderer.clearColorEffectTransform();
-                ModelVAORenderer.clearFormColorTint();
-                ModelVAORenderer.clearPaint();
-                ModelVAORenderer.clearGlowing();
-            }
-
-            BBSRendering.disableBlend();
-            BBSRendering.defaultBlendFunc();
-
-            if (!model.culling)
-            {
-                BBSRendering.enableCull();
-            }
-
-            this.captureMatrices(model);
-
-            if (!ui && BBSRendering.isRenderingWorld())
-            {
-                BBSRendering.restoreWorldRenderState();
-            }
-
-            return;
-        }
-
-        PaintSettings paint = this.form.paintSettings.get();
-        Color legacyPaint = this.form.paintColor.get();
-        Color paintColor = new Color();
-
-        paint.resolveColor(legacyPaint, paintColor);
-
-        float paintStrength = paint.resolveIntensity(legacyPaint);
-
-        paintColor.a = paintStrength;
-        GlowSettings glow = this.form.glowSettings.get();
-        Color legacyGlow = this.form.glowingColor.get();
-        Color glowColor = new Color();
-
-        glow.resolveColor(legacyGlow, glowColor);
-
-        ModelVAORenderer.setGlow(glow, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-
-        boolean shadowPass = (renderContext != null && renderContext.isShadowPass) || BBSRendering.isIrisShadowPass();
-        /* Orbit UI, form/model-block pickable preview, and inventory GUI items: draw live.
-         * World post-deferred / Iris queues are never flushed for those passes — soft limbs
-         * and translucent forms would vanish (inventory slots draw after world flush). */
-        boolean localPreview = ui || (renderContext != null && renderContext.isLocalPreview());
-        boolean irisWorldPaintDeferral = BBSRendering.isIrisWorldPaintDeferral();
-        boolean paintActive = this.hasAnyPaint(model);
-        boolean hasPositivePaint = this.hasPositivePaint(model, paintStrength);
-        boolean bbsModelShader = this.usesBbsModelShader(model);
-        Color storedFormColor = this.form.color.get();
-        boolean hasBoneColorGrade = this.hasAnyBoneColorGrade(model);
-        boolean hasColorAdjustments = (storedFormColor != null && storedFormColor.hasColorAdjustments()) || hasBoneColorGrade;
-        /* Iris entity shaders have no ColorEffect uniforms — keep the live Iris lighting pass
-         * and multiply FormColorTint via a BBS color-tint overlay (same idea as paint overlay). */
-        boolean colorTransformWanted = this.canApplyColorTransformMask(model);
-        boolean hasGlow = this.hasAnyGlow(model);
-        boolean syncedGlow = hasGlow && glow.resolveSync();
-        boolean paintOnlyGlow = glow.resolvePaintOnly();
-        boolean hasEmissiveGlow = hasGlow && !paintOnlyGlow && FormColorEffects.hasPositiveGlow(glow, legacyGlow);
-        /* Do not gate on supportsBbsModelShaderEffects — Iris entity_translucent discards
-         * below alphaTestRef (~0.1); deferred BBS redraw is Iris-only (no-shader models keep
-         * the normal BBS path so mesh depth / shading stay correct). */
-        /* Positive glow stays on the Iris entity pass for pack emission/bloom.
-         * Gates use form × softest-bone alpha so limb-only fades enter the same
-         * deferred / post-deferred paths as form-wide opacity. Draw tint keeps
-         * form alpha only — CubicVAORenderer still multiplies group.color.a once. */
-        float formOpacityAlpha = color.a;
-        float boneOpacityAlpha = this.getMinBoneOpacityAlpha(model);
-        boolean hasInvisibleBones = this.hasFullyTransparentDrawableBones(model);
-        /* Limb-only soft: keep opaque bones on the live path; soft bones are drawn sorted.
-         * World + film (ENTITY): post-deferred queue so soft depth stamps land after
-         * translucent terrain/clouds (immediate soft in AFTER_ENTITIES erased them).
-         * UI / form / model-block edit preview: immediate sorted draws (queues never flush). */
-        boolean hasPerBoneNoshading = !this.form.noshadingOpacity.get() && this.hasAnyBoneNoshadingOpacity(model);
-        boolean limbOnlySoftCapable = !shadowPass
-            && formOpacityAlpha >= ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA
-            && (boneOpacityAlpha < ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA || hasPerBoneNoshading);
-        boolean limbOnlySoftImmediate = limbOnlySoftCapable && localPreview;
-        boolean limbOnlySoftDeferred = limbOnlySoftCapable && !localPreview;
-        boolean limbOnlySoft = limbOnlySoftImmediate || limbOnlySoftDeferred;
-        float opacityAlpha = limbOnlySoft ? formOpacityAlpha : formOpacityAlpha * boneOpacityAlpha;
-        Map<ModelGroup, Boolean> limbVisibilitySave = null;
-
-        /* Hide fully transparent bones always (alpha 0 must not depth-stamp). Soft bones are
-         * hidden on the live pass and redrawn post-deferred below. */
-        if (!shadowPass && (limbOnlySoft || hasInvisibleBones))
-        {
-            limbVisibilitySave = this.saveGroupVisibility(model);
-
-            if (limbOnlySoft)
-            {
-                this.applyLimbSoftVisibility(model, false, true);
-            }
-            else
-            {
-                this.hideFullyTransparentBones(model);
-            }
-        }
-
-        boolean lowAlphaDefer = !localPreview && !shadowPass && BBSRendering.needsIrisTranslucentModelDeferral(opacityAlpha);
-        boolean noshadingOpacityDefer = !localPreview && !shadowPass
-            && BBSRendering.needsIrisNoshadingOpacityDeferral(opacityAlpha,
-                this.form.noshadingOpacity.get() || (!limbOnlySoft && this.hasAnyBoneNoshadingOpacity(model)));
-        boolean opacityDefer = lowAlphaDefer || noshadingOpacityDefer;
-
-        boolean deferTranslucentModel = opacityDefer;
-        /* Soft Opacity + Noshading off stays on Iris post-deferred (pack body shadows).
-         * Frame-end color-tint overlays use DST_COLOR and ignore form alpha (opaque mask).
-         * Bake Blend into vertex RGB on that path instead; Noshading still uses the BBS queue. */
-        boolean softOpacityIrisPath = !localPreview && !shadowPass
-            && irisWorldPaintDeferral
-            && opacityAlpha > 0.001F
-            && opacityAlpha < ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA
-            && !deferTranslucentModel;
-        /* Iris live: ColorGradeOverlay keeps pack lighting. No-shader / UI / deferred BBS:
-         * FormColorGrade in model.fsh after texture sample (same as Billboard). Never bake
-         * form grade into vertex tint — contrast/hue on white (#fff, intensity 0) is a no-op. */
-        boolean formHasGrade = storedFormColor != null && storedFormColor.hasColorAdjustments();
-        boolean useColorGradeOverlay = hasColorAdjustments
-            && !shadowPass
-            && !deferTranslucentModel
-            && irisWorldPaintDeferral
-            && model.supportsBbsModelShaderEffects();
-        /* useColorGradeOverlay already covers Iris live; any other VAO draw uses model.fsh. */
-        boolean uploadFormGradeToShader = formHasGrade
-            && !useColorGradeOverlay
-            && !shadowPass
-            && model.supportsBbsModelShaderEffects();
-        boolean uploadGrade = (uploadFormGradeToShader || hasBoneColorGrade)
-            && !useColorGradeOverlay
-            && !shadowPass
-            && model.supportsBbsModelShaderEffects();
-        Color formColor = (uploadFormGradeToShader || useColorGradeOverlay)
-            ? storedFormColor.copyDeferringColorGrade()
-            : storedFormColor.copyBakingColorGrade();
-        /* Multiply tint for color spatial mask only — Color Grade uses FormColorGrade / overlay. */
-        boolean deferColorTintToOverlay = colorTransformWanted && irisWorldPaintDeferral && !deferTranslucentModel;
-        boolean colorTransformActive = colorTransformWanted && (bbsModelShader || deferTranslucentModel || deferColorTintToOverlay);
-
-        EffectTransform glowEffectTransform = this.resolveGlowEffectTransform(glow, legacyGlow);
-        boolean hasGlowTransform = (glowEffectTransform != null && glowEffectTransform.isActive()) || this.hasAnyBoneGlowTransform(model);
-        boolean glowHasSpatialMask = hasGlowTransform;
-
-        /* Positive paint stays on the Iris frame-end overlay (keeps pack body shadows).
-         * Negative paint (darken) must stay on the live/main path — Iris entity shaders ignore
-         * PaintColor uniforms, so limb darkening is baked into vertex tint (same as Billboard).
-         * Do not redraw soft+paint with model.fsh on the Iris post-deferred path — wrong MVP
-         * made actors fully invisible. Overlay outAlpha already multiplies form vertex alpha. */
-        boolean deferPaintToOverlay = model.supportsBbsModelShaderEffects() && hasPositivePaint && irisWorldPaintDeferral && !deferTranslucentModel;
-        /* Negative form paint is baked into vertex tint (Iris entity shaders have no PaintColor).
-         * Positive form paint uses uniforms / Iris overlay. */
-        float mainPassPaintStrength = (paintStrength > 0F && !deferPaintToOverlay) ? paintStrength : 0F;
-
-        if (paintStrength < 0F)
-        {
-            FormColorEffects.applyPaintBlend(color, paintColor, paintStrength);
-        }
-
-        boolean shaderOverlay = model.supportsBbsModelShaderEffects() && irisWorldPaintDeferral && (syncedGlow || glowHasSpatialMask) && !paintActive && !deferTranslucentModel;
-
-        /* Low-alpha Iris redraw: albedo deferred; additive overlay if somehow deferred with glow. */
-        boolean emitGlowAfterDeferred = deferTranslucentModel && model.supportsBbsModelShaderEffects() && hasEmissiveGlow;
-        boolean deferGlowToOverlay = shaderOverlay || (irisWorldPaintDeferral && glowHasSpatialMask && model.supportsBbsModelShaderEffects());
-        boolean shapeKeyPositiveOverlay = false;
-        boolean glowDeferredToOverlay = deferGlowToOverlay || emitGlowAfterDeferred || (deferPaintToOverlay && hasGlow && !paintOnlyGlow);
-        boolean stripMainPassGlow = deferGlowToOverlay || emitGlowAfterDeferred || (deferPaintToOverlay && hasGlow && paintOnlyGlow);
-        GlowSettings mainPassGlow = this.resolveMainPassGlow(glow, legacyGlow, stripMainPassGlow, false);
-        /* Opacity defer replaces the live Iris mesh. Color-grade overlay keeps Iris live. */
-        boolean drawIrisLive = !deferTranslucentModel;
-
-        if (!deferTranslucentModel && !localPreview && !shadowPass)
-        {
-            color.a = BBSRendering.easeIrisModelAlpha(formOpacityAlpha);
-        }
-
-        if (irisWorldPaintDeferral && hasEmissiveGlow && !deferTranslucentModel && !glowHasSpatialMask)
-        {
-            /* Must hit the Iris entity/gbuffer pass — post-composite BBS additive never blooms. */
-            FormColorEffects.blendFormGlowBrighten(color, glow, legacyGlow);
-        }
-        else if (!bbsModelShader && !shaderOverlay && !deferPaintToOverlay && !paintOnlyGlow && !deferTranslucentModel && !glowHasSpatialMask)
-        {
-            FormColorEffects.blendFormGlowBrighten(color, glow, legacyGlow);
-        }
-
-        /* Position attributes are already in form/model space; camera/UI matrices must not
-         * be baked into FormRootInverse or paint masks break in the orbit editor. */
-        Matrix4f formRootInverse = new Matrix4f();
-        Vector3f paintMaskHalf = new Vector3f();
-        Vector3f colorMaskHalf = new Vector3f();
-        Vector3f glowMaskHalf = new Vector3f();
-
-        EffectTransformMath.resolveModelMaskHalfExtents(paint.transform, paintMaskHalf);
-        EffectTransformMath.resolveModelMaskHalfExtents(formColor.transform, colorMaskHalf);
-        EffectTransformMath.resolveModelMaskHalfExtents(glowEffectTransform, glowMaskHalf);
-
-        EffectTransform paintTransformSnapshot = paint.transform.copy();
-        Vector3f paintMaskHalfSnapshot = new Vector3f(paintMaskHalf);
-        EffectTransform colorTransformSnapshot = formColor.transform.copy();
-        Vector3f colorMaskHalfSnapshot = new Vector3f(colorMaskHalf);
-        EffectTransform glowTransformSnapshot = glowEffectTransform.copy();
-        Vector3f glowMaskHalfSnapshot = new Vector3f(glowMaskHalf);
-        Color formColorSnapshot = formColor.copy();
-        /* Deferred BBS redraws only — Iris live uploads via setFormColorGrade above. */
-        boolean gradeActiveSnapshot = uploadFormGradeToShader;
-        float gradeBrightnessSnapshot = storedFormColor.brightness;
-        float gradeContrastSnapshot = storedFormColor.contrast;
-        float gradeHueSnapshot = storedFormColor.hue;
-        float gradeSaturationSnapshot = storedFormColor.saturation;
-        EffectTransform gradeBrightnessTransformSnapshot = storedFormColor.brightnessTransform == null ? new EffectTransform() : storedFormColor.brightnessTransform.copy();
-        EffectTransform gradeContrastTransformSnapshot = storedFormColor.contrastTransform == null ? new EffectTransform() : storedFormColor.contrastTransform.copy();
-        EffectTransform gradeHueTransformSnapshot = storedFormColor.hueTransform == null ? new EffectTransform() : storedFormColor.hueTransform.copy();
-        EffectTransform gradeSaturationTransformSnapshot = storedFormColor.saturationTransform == null ? new EffectTransform() : storedFormColor.saturationTransform.copy();
-
-        boolean uploadMainPassEffectUniforms = this.usesMainPassModelEffectUniforms(model, deferTranslucentModel);
-
-        if (paintActive && uploadMainPassEffectUniforms && !deferPaintToOverlay)
-        {
-            ModelVAORenderer.setPaintEffectTransform(formRootInverse, paint.transform, paintMaskHalf);
-        }
-        else if (!deferPaintToOverlay)
-        {
-            ModelVAORenderer.clearPaintEffectTransform();
-        }
-
-        if (hasGlow && uploadMainPassEffectUniforms && !deferGlowToOverlay)
-        {
-            ModelVAORenderer.setGlowEffectTransform(formRootInverse, glowEffectTransform, glowMaskHalf);
-        }
-        else if (!deferGlowToOverlay)
-        {
-            ModelVAORenderer.clearGlowEffectTransform();
-        }
-
-        /* Apply ColorEffect only on BBS model draws. Iris live uses a multiply overlay instead. */
-        if (colorTransformWanted && uploadMainPassEffectUniforms && !deferColorTintToOverlay)
-        {
-            ModelVAORenderer.setColorEffectTransform(formRootInverse, formColor.transform, colorMaskHalf);
-            ModelVAORenderer.setFormColorTint(formColor.r, formColor.g, formColor.b, formColor.a);
-        }
-        else if (!deferColorTintToOverlay)
-        {
-            ModelVAORenderer.clearColorEffectTransform();
-            ModelVAORenderer.clearFormColorTint();
-        }
-
-        if (uploadGrade)
-        {
-            if (uploadFormGradeToShader)
-            {
-                ModelVAORenderer.setFormColorGrade(
-                    storedFormColor.brightness,
-                    storedFormColor.contrast,
-                    storedFormColor.hue,
-                    storedFormColor.saturation
-                );
-                ModelVAORenderer.setGradeEffectTransforms(storedFormColor);
-            }
-            else
-            {
-                /* Form grade via ColorGradeOverlay; keep base neutral so only bone grades apply. */
-                ModelVAORenderer.setFormColorGrade(0F, 0F, 0F, 0F);
-                ModelVAORenderer.setGradeEffectTransforms((Color) null);
-            }
-        }
-        else
-        {
-            ModelVAORenderer.clearFormColorGrade();
-        }
-
-        try
-        {
-            TextureBlend textureBlendSnapshot = textureBlend == null ? null : new TextureBlend(textureBlend.from, textureBlend.to, textureBlend.blend);
-
-            if (deferTranslucentModel)
-            {
-                /* Soft opacity: no depth stamp so water/lava/portals stay visible.
-                 * Self X-ray on soft fades is preferable to punching fluids. */
-                Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                Color colorSnapshot = color.copy();
-
-                /* Keep form alpha for the redraw — bone alpha is applied per group.
-                 * Only ease / black-handoff when the *form* itself is below Iris discard. */
-                if (lowAlphaDefer && formOpacityAlpha < BBSRendering.TRANSLUCENT_ALPHA_DISCARD_REF)
-                {
-                    colorSnapshot.a = BBSRendering.easeDeferredModelAlpha(formOpacityAlpha);
-                }
-                else
-                {
-                    colorSnapshot.a = formOpacityAlpha;
-                }
-
-                /* Noshading opacity keeps user RGB (white). Auto low-alpha handoff may still
-                 * remap when the toggle is off (form-driven ultra-low alpha only). */
-                if (lowAlphaDefer && !noshadingOpacityDefer && formOpacityAlpha < BBSRendering.TRANSLUCENT_ALPHA_DISCARD_REF)
-                {
-                    BBSRendering.applyDeferredModelHandoffRgb(colorSnapshot);
-                }
-
-                Color paintSnapshot = paintColor.copy();
-                Pose poseSnapshot = this.getPose().copy();
-                float transitionSnapshot = transition;
-                int overlayLight = light;
-                int overlayOverlay = overlay;
-                Link defaultTextureSnapshot = defaultTexture;
-                TextureBlend textureBlendSnapshotFinal = textureBlendSnapshot;
-                boolean paintActiveSnapshot = paintActive;
-                boolean hasGlowSnapshot = hasGlow;
-                boolean emitGlowSnapshot = emitGlowAfterDeferred;
-                GlowSettings albedoGlow = emitGlowAfterDeferred ? mainPassGlow : glow;
-                /* Soft opacity redraw (frame-end / noshading): write depth so limbs do not X-ray.
-                 * Noshading soft forms share this queue with paint; flushPaintOverlayQueue sorts
-                 * paint overlays before fullModel so depth write does not clip paint behind. */
-                boolean deferredDepthWrite = ShaderOpacityPatch.shouldWriteDepthForOpacity(opacityAlpha);
-
-                if (colorSnapshot.a > 0.001F)
-                {
-                    ModelVAORenderer.submitDeferredTranslucentModel(() ->
-                    {
-                        this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                        try
-                        {
-                            if (colorTransformActive)
-                            {
-                                ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                                ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-                            }
-
-                            if (gradeActiveSnapshot)
-                            {
-                                ModelVAORenderer.setFormColorGrade(gradeBrightnessSnapshot, gradeContrastSnapshot, gradeHueSnapshot, gradeSaturationSnapshot);
-                                ModelVAORenderer.setGradeEffectTransforms(gradeBrightnessTransformSnapshot, gradeContrastTransformSnapshot, gradeHueTransformSnapshot, gradeSaturationTransformSnapshot);
-                            }
-
-                            if (paintActiveSnapshot)
-                            {
-                                ModelVAORenderer.setPaintEffectTransform(new Matrix4f().identity(), paintTransformSnapshot, paintMaskHalfSnapshot);
-                                ModelVAORenderer.setPaint(paintSnapshot.r, paintSnapshot.g, paintSnapshot.b, paintSnapshot.a);
-                            }
-                            else
-                            {
-                                ModelVAORenderer.setPaint(0F, 0F, 0F, 0F);
-                            }
-
-                            if (hasGlowSnapshot)
-                            {
-                                ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-                                ModelVAORenderer.setGlow(albedoGlow, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-                            }
-                            else
-                            {
-                                ModelVAORenderer.clearGlowing();
-                            }
-
-                            /* Iris may leave a non-skin Sampler0 bound after composite; rebind before geometry. */
-                            if (defaultTextureSnapshot != null)
-                            {
-                                BBSModClient.getTextures().bindTexture(defaultTextureSnapshot);
-                            }
-
-                            PoseStack overlayStack = new PoseStack();
-
-                            overlayStack.last().pose().set(positionMatrix);
-                            overlayStack.last().normal().set(normalMatrix);
-
-                            this.renderSoftTransparencyGeometry(overlayStack, BBSShaders::getModel, model, overlayLight, overlayOverlay, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshotFinal, albedoGlow, glowColor, legacyGlow, paintSnapshot, true, positionMatrix);
-                        }
-                        finally
-                        {
-                            ModelVAORenderer.clearColorEffectTransform();
-                            ModelVAORenderer.clearFormColorTint();
-                            ModelVAORenderer.clearFormColorGrade();
-                            ModelVAORenderer.clearPaintEffectTransform();
-                            ModelVAORenderer.clearGlowEffectTransform();
-                            ModelVAORenderer.clearPaint();
-                            ModelVAORenderer.clearGlowing();
-                        }
-                    }, deferredDepthWrite);
-
-                    if (emitGlowSnapshot)
-                    {
-                        ModelVAORenderer.submitPaintOverlay(false, () ->
-                        {
-                            this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                            try
-                            {
-                                if (colorTransformActive)
-                                {
-                                    ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                                    ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-                                }
-
-                                ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-
-                                PoseStack overlayStack = new PoseStack();
-
-                                overlayStack.last().pose().set(positionMatrix);
-                                overlayStack.last().normal().set(normalMatrix);
-
-                                this.renderDeferredGlowEmission(overlayStack, model, overlayLight, overlayOverlay, null, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshotFinal, glow, glowColor, legacyGlow);
-                            }
-                            finally
-                            {
-                                ModelVAORenderer.clearColorEffectTransform();
-                                ModelVAORenderer.clearFormColorTint();
-                                ModelVAORenderer.clearGlowEffectTransform();
-                                ModelVAORenderer.clearPaint();
-                                ModelVAORenderer.clearGlowing();
-                            }
-                        });
-                    }
-                }
-            }
-            else if (deferPaintToOverlay)
-            {
-                /* Iris base pass uses the vanilla entity shader; paint is applied only in the
-                 * deferred BBS model overlay so the base pass cannot leak a root-origin pixel. */
-                ModelVAORenderer.setPaint(0F, 0F, 0F, 0F);
-            }
-            else if (paintActive)
-            {
-                ModelVAORenderer.setPaint(paintColor.r, paintColor.g, paintColor.b, mainPassPaintStrength);
-            }
-            else
-            {
-                ModelVAORenderer.setPaint(0F, 0F, 0F, 0F);
-            }
-
-            if (drawIrisLive)
-            {
-                /* Complementary VL: soft opacity waits until after translucent terrain
-                 * (water/lava/portals). Near-opaque stays live with depth for pack shading.
-                 * Skip in local preview — post-deferred flush is world-only. */
-                if (!localPreview && ShaderOpacityPatch.shouldDelayUntilPostDeferred(opacityAlpha))
-                {
-                    /* Iris: entity-local matrices + restore camera ModelView.
-                     * No-shader: camera-baked matrices + identity ModelView (BBS path). */
-                    boolean irisCamera = BBSRendering.isIrisWorldModelPass() && !bbsModelShader;
-                    Matrix4f positionMatrix = irisCamera
-                        ? new Matrix4f(newStack.last().pose())
-                        : ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                    Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                    Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                    Color colorSnapshot = color.copy();
-                    Color paintSnapshot = paintColor.copy();
-                    Pose poseSnapshot = this.getPose().copy();
-                    float transitionSnapshot = transition;
-                    float paintStrengthSnapshot = mainPassPaintStrength;
-                    /* Iris soft mesh ignores PaintColor; only apply in-mesh when this draw is
-                     * BBS (e.g. grade) and paint is not already a frame-end overlay. */
-                    boolean paintInDeferredMeshSnapshot = mainPassPaintStrength > 0F && !deferPaintToOverlay;
-                    boolean stripGlowSnapshot = stripMainPassGlow || shapeKeyPositiveOverlay;
-                    boolean hasGlowSnapshot = hasGlow;
-                    boolean glowDeferredSnapshot = glowDeferredToOverlay;
-                    GlowSettings mainPassGlowSnapshot = mainPassGlow.copy();
-                    GlowSettings glowSnapshot = glow.copy();
-                    Color glowColorSnapshot = glowColor.copy();
-                    Color legacyGlowSnapshot = legacyGlow.copy();
-                    Link defaultTextureSnapshot = defaultTexture;
-                    TextureBlend textureBlendSnapshotFinal = textureBlendSnapshot;
-                    int overlayLight = light;
-                    int overlayOverlay = overlay;
-                    Supplier<GlProgram> programSnapshot = (irisCamera && !gradeActiveSnapshot)
-                        ? program
-                        : BBSShaders::getModel;
-                    EffectTransform paintTransformQueued = paintTransformSnapshot;
-                    Vector3f paintMaskHalfQueued = paintMaskHalfSnapshot;
-                    double distanceSq = 0D;
-
-                    if (renderContext != null && renderContext.entity != null)
-                    {
-                        double x = Lerps.lerp(renderContext.entity.getPrevX(), renderContext.entity.getX(), transition);
-                        double y = Lerps.lerp(renderContext.entity.getPrevY(), renderContext.entity.getY(), transition);
-                        double z = Lerps.lerp(renderContext.entity.getPrevZ(), renderContext.entity.getZ(), transition);
-                        double dx = x - renderContext.camera.position.x;
-                        double dy = y - renderContext.camera.position.y;
-                        double dz = z - renderContext.camera.position.z;
-
-                        distanceSq = dx * dx + dy * dy + dz * dz;
-                    }
-
-                    /* After fluids + depth write: water stays, limbs do not X-ray. */
-                    boolean depthWrite = ShaderOpacityPatch.shouldWriteDepthForOpacity(opacityAlpha);
-                    boolean afterFluids = ShaderOpacityPatch.shouldFlushAfterFluids(opacityAlpha);
-                    Runnable deferredDraw = () ->
-                    {
-                        /* Shared ModelInstance bones are overwritten by later draws — re-apply
-                         * the captured pose like other deferred Iris paths. */
-                        this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                        PoseStack overlayStack = new PoseStack();
-
-                        overlayStack.last().pose().set(positionMatrix);
-                        overlayStack.last().normal().set(normalMatrix);
-
-                        try
-                        {
-                            if (colorTransformActive)
-                            {
-                                ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                                ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-                            }
-
-                            /* Outer finally clears FormColorGrade before this post-deferred
-                             * redraw — re-upload so no-shader / BBS film actors stay graded. */
-                            if (gradeActiveSnapshot)
-                            {
-                                ModelVAORenderer.setFormColorGrade(gradeBrightnessSnapshot, gradeContrastSnapshot, gradeHueSnapshot, gradeSaturationSnapshot);
-                                ModelVAORenderer.setGradeEffectTransforms(gradeBrightnessTransformSnapshot, gradeContrastTransformSnapshot, gradeHueTransformSnapshot, gradeSaturationTransformSnapshot);
-                            }
-
-                            if (paintInDeferredMeshSnapshot)
-                            {
-                                ModelVAORenderer.setPaintEffectTransform(new Matrix4f().identity(), paintTransformQueued, paintMaskHalfQueued);
-                                ModelVAORenderer.setPaint(paintSnapshot.r, paintSnapshot.g, paintSnapshot.b, paintStrengthSnapshot);
-                            }
-                            else
-                            {
-                                ModelVAORenderer.setPaint(0F, 0F, 0F, 0F);
-                            }
-
-                            if (stripGlowSnapshot)
-                            {
-                                ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-                                ModelVAORenderer.setGlow(mainPassGlowSnapshot, glowColorSnapshot.r, glowColorSnapshot.g, glowColorSnapshot.b, legacyGlowSnapshot);
-                            }
-                            else if (hasGlowSnapshot)
-                            {
-                                ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-                                ModelVAORenderer.setGlow(glowSnapshot, glowColorSnapshot.r, glowColorSnapshot.g, glowColorSnapshot.b, legacyGlowSnapshot);
-                            }
-                            else
-                            {
-                                ModelVAORenderer.clearGlowing();
-                            }
-
-                            if (defaultTextureSnapshot != null)
-                            {
-                                BBSModClient.getTextures().bindTexture(defaultTextureSnapshot);
-                            }
-
-                            this.renderSoftTransparencyGeometry(overlayStack, programSnapshot, model, overlayLight, overlayOverlay, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshotFinal, glowSnapshot, glowColorSnapshot, legacyGlowSnapshot, paintSnapshot, glowDeferredSnapshot, positionMatrix);
-                        }
-                        finally
-                        {
-                            ModelVAORenderer.clearColorEffectTransform();
-                            ModelVAORenderer.clearFormColorTint();
-                            ModelVAORenderer.clearFormColorGrade();
-                            ModelVAORenderer.clearPaintEffectTransform();
-                            ModelVAORenderer.clearGlowEffectTransform();
-                            ModelVAORenderer.clearPaint();
-                            ModelVAORenderer.clearGlowing();
-                        }
-                    };
-
-                    if (irisCamera)
-                    {
-                        ShaderOpacityPatch.submitPostDeferredForm(0D, distanceSq, depthWrite, afterFluids, deferredDraw);
-                    }
-                    else
-                    {
-                        ShaderOpacityPatch.submitPostDeferredBbsForm(0D, distanceSq, depthWrite, afterFluids, deferredDraw);
-                    }
-
-                    ModelVAORenderer.clearPaintEffectTransform();
-                    ModelVAORenderer.clearGlowEffectTransform();
-                    ModelVAORenderer.clearPaint();
-                    ModelVAORenderer.clearGlowing();
-                }
-                else
-                {
-                    if (stripMainPassGlow || shapeKeyPositiveOverlay)
-                    {
-                        ModelVAORenderer.setGlow(mainPassGlow, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-                    }
-                    else if (hasGlow)
-                    {
-                        ModelVAORenderer.setGlow(glow, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-                    }
-
-                    /* Live near-opaque only. Translucents were queued post-deferred above. */
-                    boolean forceDepth = ShaderOpacityPatch.shouldForceLiveDepthWrite(opacityAlpha);
-                    boolean suppressDepth = ShaderOpacityPatch.shouldSuppressDepthWrite(opacityAlpha);
-                    boolean savedDepthMask = false;
-
-                    if (forceDepth || suppressDepth)
-                    {
-                        savedDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-                        BBSRendering.enableDepthTest();
-
-                        if (forceDepth)
-                        {
-                            ShaderOpacityPatch.setForceLiveDepthWrite(true);
-                            BBSRendering.depthMask(true);
-                        }
-                        else
-                        {
-                            ShaderOpacityPatch.setSuppressLiveDepthWrite(true);
-                            BBSRendering.depthMask(false);
-                        }
-                    }
-
-                    try
-                    {
-                        /* Color Grade is applied in model.fsh — never draw graded models with
-                         * vanilla entity_translucent (no FormColorGrade uniforms). */
-                        Supplier<GlProgram> geometryProgram = uploadFormGradeToShader
-                            ? BBSShaders::getModel
-                            : program;
-
-                        this.renderModelGeometryWithEmission(newStack, geometryProgram, model, light, overlay, stencilMap, color, defaultTexture, textureBlend, glow, glowColor, legacyGlow, paintColor, glowDeferredToOverlay);
-                    }
-                    finally
-                    {
-                        if (forceDepth)
-                        {
-                            ShaderOpacityPatch.setForceLiveDepthWrite(false);
-                            BBSRendering.depthMask(savedDepthMask);
-                        }
-                        else if (suppressDepth)
-                        {
-                            ShaderOpacityPatch.setSuppressLiveDepthWrite(false);
-                            BBSRendering.depthMask(savedDepthMask);
-                        }
-                    }
-                }
-            }
-
-            if (limbOnlySoft)
-            {
-                /* Soft bones only — one draw per soft bone, farther first. World: post-deferred
-                 * queue. UI/preview: run immediately (those passes never flush soft queues). */
-                List<ModelGroup> softBones = this.collectSoftDrawableBones(model);
-
-                if (!softBones.isEmpty())
-                {
-                    float softGateAlpha = formOpacityAlpha * boneOpacityAlpha;
-                    /* Capture both Iris (entity-local) and BBS (MV-baked) roots — mixed soft
-                     * limbs may split: noshading bones → BBS queue, others → Iris post-deferred. */
-                    Matrix4f softStackLocal = new Matrix4f(newStack.last().pose());
-                    Matrix4f softStackBbs = limbOnlySoftImmediate
-                        ? softStackLocal
-                        : ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                    Matrix3f softNormalMatrix = new Matrix3f(newStack.last().normal());
-                    boolean formNoshading = this.form.noshadingOpacity.get();
-                    boolean canIrisSoftPath = !limbOnlySoftImmediate
-                        && BBSRendering.isIrisWorldModelPass()
-                        && !bbsModelShader;
-                    /* Model blocks / preview: lengthSq on the entity draw stack.
-                     * Film ENTITY: look-axis depth in renderContext.world (absolute). */
-                    Matrix4f softSortMatrix = softStackLocal;
-                    boolean filmWorldSoftSort = !limbOnlySoftImmediate
-                        && renderContext != null
-                        && renderContext.type == FormRenderType.ENTITY
-                        && renderContext.world != null;
-                    Matrix4f filmWorldSortMatrix = filmWorldSoftSort
-                        ? new Matrix4f(renderContext.world.last().pose())
-                        : null;
-                    double cameraX = 0D;
-                    double cameraY = 0D;
-                    double cameraZ = 0D;
-                    Vector3f cameraLook = null;
-                    Matrix4f softBaseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                    Color softColorSnapshot = color.copy();
-                    Color softPaintSnapshot = paintColor.copy();
-                    Pose softPoseSnapshot = this.getPose().copy();
-                    float softTransitionSnapshot = transition;
-                    float softPaintStrengthSnapshot = mainPassPaintStrength;
-                    boolean softPaintInMesh = mainPassPaintStrength > 0F && !deferPaintToOverlay;
-                    boolean softStripGlow = stripMainPassGlow || shapeKeyPositiveOverlay;
-                    boolean softHasGlow = hasGlow;
-                    boolean softGlowDeferred = glowDeferredToOverlay;
-                    GlowSettings softMainPassGlow = mainPassGlow.copy();
-                    GlowSettings softGlow = glow.copy();
-                    Color softGlowColor = glowColor.copy();
-                    Color softLegacyGlow = legacyGlow.copy();
-                    Link softDefaultTexture = defaultTexture;
-                    TextureBlend softTextureBlend = textureBlendSnapshot;
-                    int softLight = light;
-                    int softOverlay = overlay;
-                    boolean softColorTransformActive = colorTransformActive;
-                    EffectTransform softColorEffectTransform = colorTransformSnapshot;
-                    Vector3f softColorMaskHalf = new Vector3f(colorMaskHalfSnapshot);
-                    Color softFormColor = formColorSnapshot.copy();
-                    boolean softGradeActive = gradeActiveSnapshot;
-                    float softGradeBrightness = gradeBrightnessSnapshot;
-                    float softGradeContrast = gradeContrastSnapshot;
-                    float softGradeHue = gradeHueSnapshot;
-                    float softGradeSaturation = gradeSaturationSnapshot;
-                    EffectTransform softGradeBrightnessTransform = gradeBrightnessTransformSnapshot;
-                    EffectTransform softGradeContrastTransform = gradeContrastTransformSnapshot;
-                    EffectTransform softGradeHueTransform = gradeHueTransformSnapshot;
-                    EffectTransform softGradeSaturationTransform = gradeSaturationTransformSnapshot;
-                    EffectTransform softPaintTransform = paintTransformSnapshot;
-                    Vector3f softPaintMaskHalf = new Vector3f(paintMaskHalfSnapshot);
-                    EffectTransform softGlowTransform = glowTransformSnapshot;
-                    Vector3f softGlowMaskHalf = new Vector3f(glowMaskHalfSnapshot);
-                    /* Soft limbs need a depth stamp for Iris fog/paint (noshading off). Multi
-                     * soft + depth-write in the color pass erases the far limb when film sort
-                     * is imperfect — batches color with depth-write off, then depth-only stamp. */
-                    boolean softDepthWrite = ShaderOpacityPatch.shouldWriteDepthForOpacity(softGateAlpha);
-                    boolean softAfterFluids = ShaderOpacityPatch.shouldFlushAfterFluids(softGateAlpha);
-                    Supplier<GlProgram> softIrisProgram = (!softGradeActive) ? program : BBSShaders::getModel;
-                    Supplier<GlProgram> softBbsProgram = BBSShaders::getModel;
-                    double entityDistanceSq = 0D;
-
-                    softColorSnapshot.a = formOpacityAlpha;
-
-                    if (renderContext != null)
-                    {
-                        cameraX = renderContext.camera.position.x;
-                        cameraY = renderContext.camera.position.y;
-                        cameraZ = renderContext.camera.position.z;
-                        /* Match Minecraft view forward (0,0,-1) through the camera rotation
-                         * matrix — more reliable than getLookDirection() pitch/yaw conventions. */
-                        cameraLook = new Vector3f(0F, 0F, -1F);
-                        renderContext.camera.view.transformDirection(cameraLook);
-
-                        if (renderContext.entity != null)
-                        {
-                            double x = Lerps.lerp(renderContext.entity.getPrevX(), renderContext.entity.getX(), transition);
-                            double y = Lerps.lerp(renderContext.entity.getPrevY(), renderContext.entity.getY(), transition);
-                            double z = Lerps.lerp(renderContext.entity.getPrevZ(), renderContext.entity.getZ(), transition);
-                            double dx = x - cameraX;
-                            double dy = y - cameraY;
-                            double dz = z - cameraZ;
-
-                            entityDistanceSq = dx * dx + dy * dy + dz * dz;
-                        }
-                    }
-
-                    /* Pose is already applied from the live opaque pass. Soft bones are hidden
-                     * for the live draw, so briefly show them for matrix capture (CubicRenderer
-                     * skips matrix write when visible=false); origins alone can still work. */
-                    Map<ModelGroup, Boolean> softMatrixVisibility = this.saveGroupVisibility(model);
-
-                    try
-                    {
-                        for (ModelGroup softBone : softBones)
-                        {
-                            softBone.visible = true;
-                        }
-
-                        this.captureMatrices(model);
-                    }
-                    finally
-                    {
-                        this.restoreGroupVisibility(softMatrixVisibility);
-                    }
-
-                    List<SoftBoneSubmit> softSubmits = new ArrayList<>(softBones.size());
-
-                    for (ModelGroup softBone : softBones)
-                    {
-                        double softDistanceSq = filmWorldSortMatrix != null
-                            ? this.softBoneWorldDepthKey(softBone.id, filmWorldSortMatrix, cameraX, cameraY, cameraZ, cameraLook, entityDistanceSq)
-                            : this.softBoneDistanceSq(softBone.id, softSortMatrix, entityDistanceSq);
-                        boolean boneNoshading = formNoshading || softBone.noshadingOpacity;
-                        float boneGateAlpha = formOpacityAlpha * (softBone.color == null ? 1F : softBone.color.a);
-                        boolean boneNoshadingQueue = canIrisSoftPath
-                            && BBSRendering.needsIrisNoshadingOpacityDeferral(boneGateAlpha, boneNoshading);
-                        boolean boneIrisCamera = canIrisSoftPath && !boneNoshadingQueue;
-
-                        softSubmits.add(new SoftBoneSubmit(softBone, softDistanceSq, boneNoshadingQueue, boneIrisCamera));
-                    }
-
-                    /* Farther first within each queue batch. */
-                    softSubmits.sort((a, b) -> Double.compare(b.distanceSq, a.distanceSq));
-
-                    SoftLimbDrawState softDraw = new SoftLimbDrawState();
-                    softDraw.target = target;
-                    softDraw.model = model;
-                    softDraw.transition = softTransitionSnapshot;
-                    softDraw.pose = softPoseSnapshot;
-                    softDraw.baseTransform = softBaseTransformSnapshot;
-                    softDraw.stackLocal = softStackLocal;
-                    softDraw.stackBbs = softStackBbs;
-                    softDraw.normalMatrix = softNormalMatrix;
-                    softDraw.irisProgram = softIrisProgram;
-                    softDraw.bbsProgram = softBbsProgram;
-                    softDraw.color = softColorSnapshot;
-                    softDraw.defaultTexture = softDefaultTexture;
-                    softDraw.textureBlend = softTextureBlend;
-                    softDraw.glow = softGlow;
-                    softDraw.glowColor = softGlowColor;
-                    softDraw.legacyGlow = softLegacyGlow;
-                    softDraw.paint = softPaintSnapshot;
-                    softDraw.glowDeferred = softGlowDeferred;
-                    softDraw.light = softLight;
-                    softDraw.overlay = softOverlay;
-                    softDraw.colorTransformActive = softColorTransformActive;
-                    softDraw.colorEffectTransform = softColorEffectTransform;
-                    softDraw.colorMaskHalf = softColorMaskHalf;
-                    softDraw.formColor = softFormColor;
-                    softDraw.gradeActive = softGradeActive;
-                    softDraw.gradeBrightness = softGradeBrightness;
-                    softDraw.gradeContrast = softGradeContrast;
-                    softDraw.gradeHue = softGradeHue;
-                    softDraw.gradeSaturation = softGradeSaturation;
-                    softDraw.gradeBrightnessTransform = softGradeBrightnessTransform;
-                    softDraw.gradeContrastTransform = softGradeContrastTransform;
-                    softDraw.gradeHueTransform = softGradeHueTransform;
-                    softDraw.gradeSaturationTransform = softGradeSaturationTransform;
-                    softDraw.paintInMesh = softPaintInMesh;
-                    softDraw.paintTransform = softPaintTransform;
-                    softDraw.paintMaskHalf = softPaintMaskHalf;
-                    softDraw.paintStrength = softPaintStrengthSnapshot;
-                    softDraw.hasGlow = softHasGlow;
-                    softDraw.stripGlow = softStripGlow;
-                    softDraw.mainPassGlow = softMainPassGlow;
-                    softDraw.glowTransform = softGlowTransform;
-                    softDraw.glowMaskHalf = softGlowMaskHalf;
-                    softDraw.depthWrite = softDepthWrite;
-                    softDraw.afterFluids = softAfterFluids;
-
-                    boolean softDepthMaskSaved = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-                    List<SoftBoneSubmit> immediateBatch = new ArrayList<>();
-                    List<SoftBoneSubmit> noshadingBatch = new ArrayList<>();
-                    List<SoftBoneSubmit> irisBatch = new ArrayList<>();
-                    List<SoftBoneSubmit> bbsBatch = new ArrayList<>();
-
-                    for (SoftBoneSubmit softSubmit : softSubmits)
-                    {
-                        if (limbOnlySoftImmediate)
-                        {
-                            immediateBatch.add(softSubmit);
-                        }
-                        else if (softSubmit.noshadingQueue)
-                        {
-                            noshadingBatch.add(softSubmit);
-                        }
-                        else if (softSubmit.irisCamera)
-                        {
-                            irisBatch.add(softSubmit);
-                        }
-                        else
-                        {
-                            bbsBatch.add(softSubmit);
-                        }
-                    }
-
-                    this.enqueueSoftLimbBatch(immediateBatch, SoftLimbQueue.IMMEDIATE, softDraw, softDepthMaskSaved);
-                    this.enqueueSoftLimbBatch(noshadingBatch, SoftLimbQueue.NOSHADING, softDraw, softDepthMaskSaved);
-                    this.enqueueSoftLimbBatch(irisBatch, SoftLimbQueue.IRIS, softDraw, softDepthMaskSaved);
-                    this.enqueueSoftLimbBatch(bbsBatch, SoftLimbQueue.BBS, softDraw, softDepthMaskSaved);
-                }
-            }
-
-            if (useColorGradeOverlay)
-            {
-                /* Regrade already-drawn albedo from a scene copy (Block-style). Works without
-                 * shaders immediately, and under Iris after composite via the paint queue. */
-                Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                Color colorSnapshot = color.copy();
-                Pose poseSnapshot = this.getPose().copy();
-                float transitionSnapshot = transition;
-                int overlayLight = light;
-                int overlayOverlay = overlay;
-                Link defaultTextureSnapshot = defaultTexture;
-
-                ModelVAORenderer.submitColorGradeOverlay(() ->
-                {
-                    this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                    try
-                    {
-                        ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                        ModelVAORenderer.setFormColorGrade(gradeBrightnessSnapshot, gradeContrastSnapshot, gradeHueSnapshot, gradeSaturationSnapshot);
-                        ModelVAORenderer.setGradeEffectTransforms(gradeBrightnessTransformSnapshot, gradeContrastTransformSnapshot, gradeHueTransformSnapshot, gradeSaturationTransformSnapshot);
-                        ModelVAORenderer.clearPaint();
-                        ModelVAORenderer.clearGlowing();
-
-                        if (defaultTextureSnapshot != null)
-                        {
-                            BBSModClient.getTextures().bindTexture(defaultTextureSnapshot);
-                        }
-
-                        PoseStack overlayStack = new PoseStack();
-
-                        overlayStack.last().pose().set(positionMatrix);
-                        overlayStack.last().normal().set(normalMatrix);
-
-                        this.renderModelGeometry(overlayStack, BBSShaders::getModel, model, overlayLight, overlayOverlay, null, colorSnapshot, defaultTextureSnapshot, null);
-                    }
-                    finally
-                    {
-                        ModelVAORenderer.clearColorEffectTransform();
-                        ModelVAORenderer.clearFormColorGrade();
-                        ModelVAORenderer.clearPaint();
-                        ModelVAORenderer.clearGlowing();
-                    }
-                });
-            }
-
-            if (deferColorTintToOverlay)
-            {
-                /* Iris already drew pack-lit albedo; multiply FormColorTint inside the mask so
-                 * changing Color transform numbers never leaves the Iris lighting path. */
-                Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                Color colorSnapshot = color.copy();
-                Pose poseSnapshot = this.getPose().copy();
-                float transitionSnapshot = transition;
-                int overlayLight = light;
-                int overlayOverlay = overlay;
-                Link defaultTextureSnapshot = defaultTexture;
-                TextureBlend textureBlendSnapshotFinal = textureBlendSnapshot;
-
-                ModelVAORenderer.submitColorTintOverlay(() ->
-                {
-                    this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                    try
-                    {
-                        ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                        ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-
-                        if (gradeActiveSnapshot)
-                        {
-                            ModelVAORenderer.setFormColorGrade(gradeBrightnessSnapshot, gradeContrastSnapshot, gradeHueSnapshot, gradeSaturationSnapshot);
-                            ModelVAORenderer.setGradeEffectTransforms(gradeBrightnessTransformSnapshot, gradeContrastTransformSnapshot, gradeHueTransformSnapshot, gradeSaturationTransformSnapshot);
-                        }
-
-                        ModelVAORenderer.clearPaint();
-                        ModelVAORenderer.clearGlowing();
-
-                        PoseStack overlayStack = new PoseStack();
-
-                        overlayStack.last().pose().set(positionMatrix);
-                        overlayStack.last().normal().set(normalMatrix);
-
-                        this.renderModelGeometry(overlayStack, BBSShaders::getModel, model, overlayLight, overlayOverlay, null, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshotFinal);
-                    }
-                    finally
-                    {
-                        ModelVAORenderer.clearColorEffectTransform();
-                        ModelVAORenderer.clearFormColorTint();
-                        ModelVAORenderer.clearFormColorGrade();
-                        ModelVAORenderer.clearPaint();
-                        ModelVAORenderer.clearGlowing();
-                    }
-                });
-            }
-
-            if (deferPaintToOverlay)
-            {
-                Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                Color colorSnapshot = color.copy();
-                Color paintSnapshot = paintColor.copy();
-                Pose poseSnapshot = this.getPose().copy();
-                float transitionSnapshot = transition;
-                int overlayLight = light;
-                int overlayOverlay = overlay;
-                Link defaultTextureSnapshot = defaultTexture;
-                TextureBlend textureBlendSnapshotFinal = textureBlendSnapshot;
-                boolean hasGlowSnapshot = hasGlow;
-                boolean paintOnlyGlowSnapshot = paintOnlyGlow;
-
-                ModelVAORenderer.submitPaintOverlay(false, () ->
-                {
-                    this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                    try
-                    {
-                        if (colorTransformActive && !deferColorTintToOverlay)
-                        {
-                            ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                            ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-                        }
-
-                        ModelVAORenderer.setPaintEffectTransform(new Matrix4f().identity(), paintTransformSnapshot, paintMaskHalfSnapshot);
-                        ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-
-                        PoseStack overlayStack = new PoseStack();
-
-                        overlayStack.last().pose().set(positionMatrix);
-                        overlayStack.last().normal().set(normalMatrix);
-
-                        ModelVAORenderer.setPaint(paintSnapshot.r, paintSnapshot.g, paintSnapshot.b, paintSnapshot.a);
-
-                        if (hasGlowSnapshot)
-                        {
-                            ModelVAORenderer.setGlow(glow, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-                        }
-                        else
-                        {
-                            GlowSettings glowOff = glow.copy();
-
-                            glowOff.intensity = 0F;
-                            ModelVAORenderer.setGlow(glowOff, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-                        }
-
-                        this.renderModelGeometry(overlayStack, BBSShaders::getModel, model, overlayLight, overlayOverlay, stencilMap, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshotFinal);
-                    }
-                    finally
-                    {
-                        ModelVAORenderer.clearColorEffectTransform();
-                        ModelVAORenderer.clearFormColorTint();
-                        ModelVAORenderer.clearPaintEffectTransform();
-                        ModelVAORenderer.clearGlowEffectTransform();
-                        ModelVAORenderer.clearPaint();
-                        ModelVAORenderer.clearGlowing();
-                    }
-                });
-
-                if (hasGlowSnapshot && !paintOnlyGlowSnapshot)
-                {
-                    ModelVAORenderer.submitPaintOverlay(false, () ->
-                    {
-                        this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                        try
-                        {
-                            if (colorTransformActive && !deferColorTintToOverlay)
-                            {
-                                ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                                ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-                            }
-
-                            ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-
-                            PoseStack overlayStack = new PoseStack();
-
-                            overlayStack.last().pose().set(positionMatrix);
-                            overlayStack.last().normal().set(normalMatrix);
-
-                            this.renderDeferredGlowEmission(overlayStack, model, overlayLight, overlayOverlay, stencilMap, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshotFinal, glow, glowColor, legacyGlow);
-                        }
-                        finally
-                        {
-                            ModelVAORenderer.clearColorEffectTransform();
-                            ModelVAORenderer.clearFormColorTint();
-                            ModelVAORenderer.clearGlowEffectTransform();
-                            ModelVAORenderer.clearPaint();
-                            ModelVAORenderer.clearGlowing();
-                        }
-                    });
-                }
-            }
-            else if (shaderOverlay)
-            {
-                Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                Color colorSnapshot = color.copy();
-                Pose poseSnapshot = this.getPose().copy();
-                float transitionSnapshot = transition;
-                int overlayLight = light;
-                int overlayOverlay = overlay;
-                boolean applyPoseSnapshot = syncedGlow || glowHasSpatialMask;
-                Link defaultTextureSnapshot = defaultTexture;
-
-                ModelVAORenderer.submitPaintOverlay(false, () ->
-                {
-                    if (applyPoseSnapshot)
-                    {
-                        this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-                    }
-
-                    try
-                    {
-                        if (colorTransformActive)
-                        {
-                            ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                            ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-                        }
-
-                        ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), glowTransformSnapshot, glowMaskHalfSnapshot);
-
-                        PoseStack overlayStack = new PoseStack();
-
-                        overlayStack.last().pose().set(positionMatrix);
-                        overlayStack.last().normal().set(normalMatrix);
-
-                        this.renderDeferredGlowEmission(overlayStack, model, overlayLight, overlayOverlay, stencilMap, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshot, glow, glowColor, legacyGlow);
-                    }
-                    finally
-                    {
-                        ModelVAORenderer.clearColorEffectTransform();
-                        ModelVAORenderer.clearFormColorTint();
-                        ModelVAORenderer.clearGlowEffectTransform();
-                        ModelVAORenderer.clearPaint();
-                        ModelVAORenderer.clearGlowing();
-                    }
-                });
-            }
-            else if (deferColorTintToOverlay)
-            {
-                Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(newStack.last().pose()));
-                Matrix3f normalMatrix = new Matrix3f(newStack.last().normal());
-                Matrix4f baseTransformSnapshot = baseTransform == null ? null : new Matrix4f(baseTransform);
-                Color colorSnapshot = color.copy();
-                Pose poseSnapshot = this.getPose().copy();
-                float transitionSnapshot = transition;
-                int overlayLight = light;
-                int overlayOverlay = overlay;
-                Link defaultTextureSnapshot = defaultTexture;
-
-                ModelVAORenderer.submitColorTintOverlay(() ->
-                {
-                    this.applyOverlayPosePipeline(target, model, transitionSnapshot, poseSnapshot, baseTransformSnapshot);
-
-                    try
-                    {
-                        ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), colorTransformSnapshot, colorMaskHalfSnapshot);
-                        ModelVAORenderer.setFormColorTint(formColorSnapshot.r, formColorSnapshot.g, formColorSnapshot.b, formColorSnapshot.a);
-
-                        PoseStack overlayStack = new PoseStack();
-
-                        overlayStack.last().pose().set(positionMatrix);
-                        overlayStack.last().normal().set(normalMatrix);
-
-                        this.renderModelGeometry(overlayStack, BBSShaders::getModel, model, overlayLight, overlayOverlay, stencilMap, colorSnapshot, defaultTextureSnapshot, textureBlendSnapshot);
-                    }
-                    finally
-                    {
-                        ModelVAORenderer.clearColorEffectTransform();
-                        ModelVAORenderer.clearFormColorTint();
-                    }
-                });
-            }
-        }
-        finally
-        {
-            if (limbVisibilitySave != null)
-            {
-                this.restoreGroupVisibility(limbVisibilitySave);
-            }
-
-            this.clearPBRTextureIntensity();
-            ModelVAORenderer.clearColorEffectTransform();
-            ModelVAORenderer.clearFormColorTint();
-            ModelVAORenderer.clearFormColorGrade();
-            FormColorGradePatch.uploadToCurrentProgram();
-            ModelVAORenderer.clearPaintEffectTransform();
-            ModelVAORenderer.clearGlowEffectTransform();
-            ModelVAORenderer.clearPaint();
-            ModelVAORenderer.clearGlowing();
-        }
-
-        BBSRendering.disableBlend();
-        BBSRendering.defaultBlendFunc();
-
-        if (!model.culling)
-        {
-            BBSRendering.enableCull();
-        }
-
-        /* Render items — restore vanilla entity lighting (diffuse + lightmap + overlay)
-         * like MobForm / ArmorFeatureRendererMixin so Iris pack shading matches player armor. */
-        this.captureMatrices(model);
-
-        if (stencilMap == null && renderEquipment)
-        {
-            /* World morphs + editor model-renderer previews (model block / form edit). Inventory
-             * morphs stay on InventoryScreen.method_34742 lights (no prepareVanilla here). */
-            boolean previewEquipment = renderContext != null && renderContext.modelRenderer;
-
-            if (!ui && (BBSRendering.isRenderingWorld() || previewEquipment))
-            {
-                BBSRendering.prepareVanillaEntityLighting();
-                BBSRendering.enableDepthTest();
-                BBSRendering.depthFunc(GL11.GL_LEQUAL);
-            }
-
-            this.renderItems(target, model, stack, EquipmentSlot.MAINHAND, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, model.itemsMain, model.itemsMainTransform, color, overlay, light);
-            this.renderItems(target, model, stack, EquipmentSlot.OFFHAND, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, model.itemsOff, model.itemsOffTransform, color, overlay, light);
-
-            for (Map.Entry<ArmorType, ArmorSlot> entry : model.armorSlots.entrySet())
-            {
-                this.renderArmor(target, stack, entry.getKey(), entry.getValue(), color, overlay, light);
-            }
-
-            /* Non-armor HEAD items (skulls, blocks/commands hats, etc.) — ArmorItem helmets
-             * stay on ArmorRenderer above, matching vanilla HeadFeatureRenderer. */
-            this.renderHeadSlotItem(target, model, stack, color, overlay, light);
-
-            this.resetPostEquipmentRenderState();
-        }
-
-        if (!ui && BBSRendering.isRenderingWorld())
-        {
-            BBSRendering.restoreWorldRenderState();
-        }
-    }
-
-    private void applyIKOnce(ModelInstance model, Matrix4f baseTransform)
-    {
-        if (this.ikAppliedThisRender)
-        {
-            return;
-        }
-
-        this.ikAppliedThisRender = true;
-        model.form = this.form;
-        LimbConstraintProcessor.process(model, null, null);
-    }
-
-    private void applyPhysicsOnce(IEntity target, ModelInstance model, float transition, Matrix4f baseTransform)
-    {
-        if (this.physicsAppliedThisRender)
-        {
-            return;
-        }
-
-        this.physicsAppliedThisRender = true;
-        model.lastBaseTransform = baseTransform;
-        model.form = this.form;
-        DynamicBoneOrchestrator.apply(target, model, transition, baseTransform);
-    }
-
-    private void applyConstraintsOnce(ModelInstance model)
-    {
-        if (this.constraintsAppliedThisRender)
-        {
-            return;
-        }
-
-        this.constraintsAppliedThisRender = true;
-        JointLimitEnforcer.enforce(model);
+        this.submitUIPreview(context, x1, y1, x2, y2);
     }
 
     /**
-     * Replays the same pose pipeline used before the base pass so deferred Iris paint/glow
-     * overlays match animated bones when the shared model instance was touched by other draws.
+     * Render this model form into the special-element off-screen FBO bound by {@code BbsFormGuiElementRenderer}
+     * (vanilla's 3D-in-GUI mechanism), for a form-list thumbnail. The base renderer has set an ORTHOGRAPHIC
+     * projection and pre-translated {@code stack} to the cell (origin at the horizontal centre, getYOffset =
+     * 0.85*height down). Here we apply the rest of the original {@link #getUIMatrix} framing (cell scale, 22.5°
+     * forward tilt, cursor-driven yaw), the form transform + uiScale, set the adopted model texture so
+     * {@link ModelInstance#render} takes the entityCutoutNoCull immediate branch, then draw. The caller manages
+     * {@code ModelPreviewRenderer.ACTIVE} + diffuse lighting + restore.
      */
-    private void applyAnimatedPoseForOverlay(IEntity target, ModelInstance model, float transition, Pose poseSnapshot)
+    public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
     {
+        this.ensureAnimator(transition);
+
+        ModelInstance model = this.getModel();
+
         if (this.animator == null || model == null)
         {
             return;
         }
 
-        model.model.resetPose();
-        this.animator.applyActions(target, model, transition);
-        model.model.applyPose(poseSnapshot);
-    }
-
-    private void applyOverlayPosePipeline(IEntity target, ModelInstance model, float transition, Pose poseSnapshot, Matrix4f baseTransform)
-    {
-        this.applyAnimatedPoseForOverlay(target, model, transition, poseSnapshot);
-
-        this.ikAppliedThisRender = false;
-        this.physicsAppliedThisRender = false;
-        this.constraintsAppliedThisRender = false;
-        this.applyIKOnce(model, baseTransform);
-        this.applyPhysicsOnce(target, model, transition, baseTransform);
-        this.applyConstraintsOnce(model);
-    }
-
-    private void renderDeferredGlowEmission(PoseStack stack, ModelInstance model, int light, int overlay, StencilMap stencilMap, Color color, Link defaultTexture, TextureBlend textureBlend, GlowSettings glow, Color glowColor, Color legacyGlow)
-    {
-        ModelVAORenderer.runGlowEmissionPass(() ->
-        {
-            ModelVAORenderer.setPaint(0F, 0F, 0F, 0F);
-            ModelVAORenderer.setGlow(glow, glowColor.r, glowColor.g, glowColor.b, legacyGlow);
-
-            Color emission = color.copy();
-
-            emission.r = 0F;
-            emission.g = 0F;
-            emission.b = 0F;
-
-            boolean savedDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-
-            BBSRendering.enableBlend();
-            BBSRendering.depthMask(false);
-            BBSRendering.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
-
-            try
-            {
-                this.renderModelGeometry(stack, BBSShaders::getModel, model, LightTexture.FULL_BRIGHT, overlay, stencilMap, emission, defaultTexture, textureBlend);
-            }
-            finally
-            {
-                BBSRendering.depthMask(savedDepthMask);
-                BBSRendering.defaultBlendFunc();
-            }
-        });
-    }
-
-    private void renderModelGeometryWithEmission(PoseStack stack, Supplier<GlProgram> program, ModelInstance model, int light, int overlay, StencilMap stencilMap, Color color, Link defaultTexture, TextureBlend textureBlend, GlowSettings glow, Color glowColor, Color legacyGlow, Color paint, boolean glowDeferredToOverlay)
-    {
-        boolean shapeKeyGlowOverlay = ShapeKeyGlowPass.shouldUseGlowOverlay(model, this.hasAnyPositiveGlow(model, glow, legacyGlow), glowDeferredToOverlay);
-
-        try
-        {
-            ModelVAORenderer.setSuppressShapeKeyMainPassGlow(shapeKeyGlowOverlay);
-
-            if (shapeKeyGlowOverlay)
-            {
-                this.renderModelGeometry(stack, program, model, light, overlay, stencilMap, color, defaultTexture, textureBlend);
-                this.renderShapeKeyGlowOverlay(stack, model, overlay, stencilMap, color, defaultTexture, textureBlend, glow, legacyGlow);
-
-                return;
-            }
-
-            this.renderModelGeometry(stack, program, model, light, overlay, stencilMap, color, defaultTexture, textureBlend);
-        }
-        finally
-        {
-            ModelVAORenderer.setSuppressShapeKeyMainPassGlow(false);
-        }
-    }
-
-    /**
-     * Soft-limb translucency: draw camera-away faces first, then camera-facing faces.
-     * A single {@code disableCull} pass uses mesh order, so interiors often composite on
-     * top of the outer shell and look more opaque than the front (especially in film).
-     */
-    private void renderSoftLimbGeometryTwoSided(PoseStack stack, Supplier<GlProgram> program, ModelInstance model, int light, int overlay, Color color, Link defaultTexture, TextureBlend textureBlend, GlowSettings glow, Color glowColor, Color legacyGlow, Color paint, boolean glowDeferredToOverlay, Matrix4f positionMatrix)
-    {
-        boolean cullWasEnabled = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        int savedCullFace = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
-        int savedFrontFace = GL11.glGetInteger(GL11.GL_FRONT_FACE);
-        /* Reflections / odd MV×entity stacks invert winding — keep GL_BACK = camera-facing.
-         * Use live ModelView (Iris restores it before this draw) × entity root. */
-        Matrix4f facingMatrix = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
-
-        if (positionMatrix != null)
-        {
-            facingMatrix.mul(positionMatrix);
-        }
-
-        boolean flipWinding = facingMatrix.determinant() < 0F;
-
-        BBSRendering.enableCull();
-        GL11.glFrontFace(flipWinding ? GL11.GL_CW : GL11.GL_CCW);
-
-        try
-        {
-            GL11.glCullFace(GL11.GL_FRONT);
-            this.renderModelGeometryWithEmission(stack, program, model, light, overlay, null, color, defaultTexture, textureBlend, glow, glowColor, legacyGlow, paint, glowDeferredToOverlay);
-
-            GL11.glCullFace(GL11.GL_BACK);
-            this.renderModelGeometryWithEmission(stack, program, model, light, overlay, null, color, defaultTexture, textureBlend, glow, glowColor, legacyGlow, paint, glowDeferredToOverlay);
-        }
-        finally
-        {
-            GL11.glCullFace(savedCullFace);
-            GL11.glFrontFace(savedFrontFace);
-
-            if (cullWasEnabled)
-            {
-                BBSRendering.enableCull();
-            }
-            else
-            {
-                BBSRendering.disableCull();
-            }
-        }
-    }
-
-    private void renderShapeKeyGlowOverlay(PoseStack stack, ModelInstance model, int overlay, StencilMap stencilMap, Color color, Link defaultTexture, TextureBlend textureBlend, GlowSettings glow, Color legacyGlow)
-    {
-        boolean formPositive = FormColorEffects.hasPositiveGlow(glow, legacyGlow);
-        boolean bonePositive = this.hasBonePositiveGlow(model);
-
-        if (!formPositive && !bonePositive)
-        {
-            return;
-        }
-
-        ShapeKeys shapeKeys = this.form.shapeKeys.get();
-
-        if (formPositive)
-        {
-            float formIntensity = glow.resolveIntensity(legacyGlow);
-
-            ShapeKeyGlowPass.renderOverlay(glow, legacyGlow, color.a, formIntensity, (glowLayerColor) ->
-            {
-                this.drawShapeKeyGlowOverlayLayer(stack, model, overlay, stencilMap, shapeKeys, defaultTexture, textureBlend, glowLayerColor, false, formIntensity, null, bonePositive);
-            });
-        }
-
-        if (bonePositive && model.getModel() != null)
-        {
-            for (ModelGroup group : model.getModel().getAllGroups())
-            {
-                if (group.glowIntensity <= 0F)
-                {
-                    continue;
-                }
-
-                float boneIntensity = group.glowIntensity;
-
-                ShapeKeyGlowPass.renderOverlay(glow, legacyGlow, color.a, boneIntensity, (glowLayerColor) ->
-                {
-                    this.drawShapeKeyGlowOverlayLayer(stack, model, overlay, stencilMap, shapeKeys, defaultTexture, textureBlend, glowLayerColor, true, boneIntensity, group.id, false);
-                });
-            }
-        }
-    }
-
-    private void drawShapeKeyGlowOverlayLayer(PoseStack stack, ModelInstance model, int overlay, StencilMap stencilMap, ShapeKeys shapeKeys, Link defaultTexture, TextureBlend textureBlend, Color glowLayerColor, boolean boneGlowOnly, float overlayIntensity, String targetGroupId, boolean skipBoneGlowGroups)
-    {
-        Link drawTexture = defaultTexture;
-
-        if (textureBlend != null)
-        {
-            float blend = textureBlend.blend;
-            Link fromTexture = textureBlend.from == null ? defaultTexture : textureBlend.from;
-            Link toTexture = textureBlend.to == null ? defaultTexture : textureBlend.to;
-
-            if (blend <= 0F)
-            {
-                drawTexture = fromTexture;
-            }
-            else if (blend >= 1F)
-            {
-                drawTexture = toTexture;
-            }
-            else
-            {
-                drawTexture = fromTexture;
-            }
-        }
-
-        model.renderShapeKeyGlowOverlay(stack, glowLayerColor, overlay, stencilMap, shapeKeys, drawTexture, boneGlowOnly, overlayIntensity, targetGroupId, skipBoneGlowGroups);
-    }
-
-    private boolean hasBonePositiveGlow(ModelInstance model)
-    {
-        if (model == null || model.getModel() == null)
-        {
-            return false;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (group.glowIntensity > 0F)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private GlowSettings resolveMainPassGlow(GlowSettings glow, Color legacyGlow, boolean stripDeferredGlow, boolean shapeKeyPositiveOverlay)
-    {
-        GlowSettings result = glow.copy();
-        float intensity = result.resolveIntensity(legacyGlow);
-
-        if (stripDeferredGlow)
-        {
-            result.intensity = 0F;
-
-            return result;
-        }
-
-        if (shapeKeyPositiveOverlay && intensity > 0F)
-        {
-            result.intensity = 0F;
-        }
-
-        return result;
-    }
-
-    private boolean hasAnyPositiveGlow(ModelInstance model, GlowSettings glow, Color legacyGlow)
-    {
-        if (FormColorEffects.hasPositiveGlow(glow, legacyGlow))
-        {
-            return true;
-        }
-
-        if (model != null && model.getModel() != null)
-        {
-            for (ModelGroup group : model.getModel().getAllGroups())
-            {
-                if (group.glowIntensity > 0F)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private void renderModelGeometry(PoseStack stack, Supplier<GlProgram> program, ModelInstance model, int light, int overlay, StencilMap stencilMap, Color color, Link defaultTexture, TextureBlend textureBlend)
-    {
-        ShapeKeys shapeKeys = this.form.shapeKeys.get();
-
-        if (textureBlend == null)
-        {
-            ModelVAORenderer.clearTextureBlend();
-            model.render(stack, program, color, light, overlay, stencilMap, shapeKeys, this.getTextureResolver(model, defaultTexture));
-
-            return;
-        }
-
-        float blend = textureBlend.blend;
-        Link fromTexture = textureBlend.from == null ? defaultTexture : textureBlend.from;
-        Link toTexture = textureBlend.to == null ? defaultTexture : textureBlend.to;
-
-        if (blend <= 0F)
-        {
-            ModelVAORenderer.clearTextureBlend();
-            model.render(stack, program, color, light, overlay, stencilMap, shapeKeys, this.getTextureResolver(model, fromTexture));
-        }
-        else if (blend >= 1F)
-        {
-            ModelVAORenderer.clearTextureBlend();
-            model.render(stack, program, color, light, overlay, stencilMap, shapeKeys, this.getTextureResolver(model, toTexture));
-        }
-        else if ((stencilMap != null || ModelVAORenderer.isPaintOverlayPass() || ModelVAORenderer.isColorGradeOverlayPass())
-            && model.supportsBbsModelShaderEffects() && (program.get() == BBSShaders.getModel() || ModelVAORenderer.isPaintOverlayPass()))
-        {
-            /* Single-pass shader blend: per-pixel alpha crossfade avoids two-pass holes when both skins are opaque.
-             * Iris world pass uses vanilla two-pass below; BBS blend is allowed during paint overlay redraws. */
-            Supplier<GlProgram> blendProgram = BBSShaders::getModel;
-
-            ModelVAORenderer.setTextureBlend(toTexture, blend);
-
-            try
-            {
-                                model.render(stack, blendProgram, color, light, overlay, stencilMap, shapeKeys, this.getTextureResolver(model, fromTexture));
-            }
-            finally
-            {
-                ModelVAORenderer.clearTextureBlend();
-            }
-        }
-        else
-        {
-            /* Iris VAO + cube mesh: vanilla shader has no texture-blend uniforms. */
-            ModelVAORenderer.clearTextureBlend();
-
-            Color colorFrom = color.copy();
-
-            colorFrom.a *= 1F - blend;
-            model.render(stack, program, colorFrom, light, overlay, stencilMap, shapeKeys, this.getTextureResolver(model, fromTexture));
-
-            Color colorTo = color.copy();
-
-            colorTo.a *= blend;
-            model.render(stack, program, colorTo, light, overlay, stencilMap, shapeKeys, this.getTextureResolver(model, toTexture));
-        }
-    }
-
-    private Function<String, Link> getTextureResolver(ModelInstance model, Link defaultTexture)
-    {
-        final Link materialFallback = model.materials.isEmpty() ? defaultTexture : model.texture;
-
-        return (material) ->
-        {
-            Link override = this.form.materialTextureOverrides.get(material);
-
-            if (override != null)
-            {
-                return override;
-            }
-
-            Link picked = this.form.materialTextures.getLink(material);
-
-            if (picked != null)
-            {
-                return picked;
-            }
-
-            return model.getMaterialTexture(material, materialFallback);
-        };
-    }
-
-    private Supplier<GlProgram> getModelShader(ModelInstance model)
-    {
-        /* FramebufferForm albedo bake must use model.vsh Unlit — not Iris entity programs. */
-        if (BBSRendering.isFramebufferContentUnlit() && model.supportsBbsModelShaderEffects())
-        {
-            return BBSShaders::getModel;
-        }
-
-        if (!model.supportsBbsModelShaderEffects())
-        {
-            return BBSRendering::getEntityTranslucentProgram;
-        }
-
-        if (this.hasAnyBoneTextureBlend(model))
-        {
-            return BBSShaders::getModel;
-        }
-
-        /* FormColorGrade / bone grades need model.fsh; do not stay on Iris entity for those. */
+        Link link = this.form.texture.get();
+        Link texture = link == null ? model.getTexture() : link;
+        Color contextColor = Color.white();
         Color formColor = this.form.color.get();
-        boolean needsBbsGrade = (formColor != null && formColor.hasColorAdjustments())
-            || this.hasAnyBoneColorGrade(model);
+        float scale = this.form.uiScale.get() * model.getUiScale();
 
-        if (needsBbsGrade && !BBSRendering.isIrisWorldModelPass())
-        {
-            return BBSShaders::getModel;
-        }
+        /* Route cubic geometry through the BBS model layer keyed on the bound texture, exactly like
+         * render3D — the flag is what makes ModelInstance.render take the preview branch, and the bind
+         * is what that branch resolves its layer from (per material, once the model has several). */
+        BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
-        if (BBSRendering.isIrisWorldModelPass())
-        {
-            return BBSRendering::getEntityTranslucentProgram;
-        }
+        ModelPreviewRenderer.TEXTURE = AdoptedTexture.identifier(BBSModClient.getTextures().getTexture(texture));
 
-        return BBSShaders::getModel;
+        model.model.resetPose();
+        this.animator.applyActions(null, model, transition);
+        model.model.applyPose(this.getPose());
+
+        /* The base already did translate(width/2, 0.85*height, 0) + scale(wsf, wsf, -wsf); reproduce the rest
+         * of getUIMatrix in logical-pixel space. The original used scale(s, -s, s); the base's extra -Z means
+         * we flip Z here to preserve the original handedness (Y/Z signs are the empirical knob if flipped). */
+        float cellScale = (y2 - y1) / 2.5F;
+
+        Matrix4f uiMatrix = new Matrix4f();
+
+        uiMatrix.scale(cellScale, -cellScale, -cellScale);
+        uiMatrix.rotateX(MathUtils.PI / 8F);
+        uiMatrix.rotateY(angle);
+
+        this.applyTransforms(uiMatrix, transition);
+
+        stack.pushPose();
+
+        MatrixStackUtils.scale(stack, uiMatrix);
+        stack.scale(scale, scale, scale);
+
+        boolean additive = this.form.additiveColor.get();
+
+        this.renderModel(this.entity, stack, model,
+            LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY,
+            contextColor, formColor, additive, true, null, transition, null);
+
+        /* The attached body parts, on the model that was just drawn. They ride the world path through
+         * FormRenderer#render, which the thumbnail never goes through — it calls renderUIPreview
+         * directly — so without this a cell shows the bare form and none of what is pinned to it.
+         *
+         * The normal matrix takes the same Y flip the model's own draw does (see renderModel's ui
+         * branch): the preview frame is mirrored in Y, and a part drawn without it is lit from the
+         * wrong side. */
+        stack.pushPose();
+        stack.last().normal().getScale(Vectors.EMPTY_3F);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+
+        this.renderBodyParts(new FormRenderingContext()
+            .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
+            .inUI());
+
+        stack.popPose();
+
+        stack.popPose();
     }
 
-    private boolean hasAnyBoneTextureBlend(ModelInstance model)
+    private void renderModel(IEntity target, PoseStack stack, ModelInstance model, int light, int overlay, Color contextColor, Color formColor, boolean additive, boolean ui, StencilMap stencilMap, float transition, PoseStack world)
     {
-        if (model == null || model.model == null)
+        Color finalColor = contextColor.copy();
+        FormColorBlend.blend(finalColor, formColor);
+
+        /* The GL state this method used to set around the draw is encoded per-pipeline now: blend and
+         * the lightmap/overlay samplers by the model RenderType, and model.culling by the choice
+         * between the culled and non-culled layer variant, made where the draw happens
+         * (ModelInstance.render / BOBJModelVAO.render). */
+
+        PoseStack newStack = new PoseStack();
+
+        MatrixStackUtils.scale(newStack, stack.last().pose());
+        /* TODO(26.3): newStack.last().normal().set(stack.last().getNormalMatrix()); */
+
+        if (ui)
         {
-            return false;
+            newStack.last().normal().getScale(Vectors.EMPTY_3F);
+            newStack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
         }
 
-        if (model.model instanceof Model cubic)
+        /* Strictly the world frame: it's what places the model in the world for the simulating subsystems
+         * (bone physics resolves gravity, wind and its collisions against it), so falling back to the render
+         * stack when there is no world stack — the first person arm — resolved them against the camera
+         * instead, and gravity pulled toward the bottom of the screen. Without a world frame there is no
+         * honest answer, so they run model-local, as they do in the UI. */
+        Matrix4f baseTransform = ui || world == null ? null : new Matrix4f(world.last().pose());
+
+        this.applyIK(model, baseTransform);
+        this.applyPhysics(target, model, transition, baseTransform);
+        this.applyConstraints(model);
+
+        /* Default texture for materials without their own: the form's texture override, else the
+         * model's default. Per-material textures (folder defaults now, animation tracks later)
+         * layer on top via the resolver. */
+        Link defaultTexture = this.form.texture.get();
+
+        if (defaultTexture == null)
         {
-            for (ModelGroup group : cubic.getAllGroups())
+            defaultTexture = model.getTexture();
+        }
+
+        final Link resolvedDefault = defaultTexture;
+
+        /* A model with at most one material ignores the material system entirely: a single texture
+         * (form.texture, else the model's base texture) covers the whole model, regardless of any
+         * per-material folder/Kd default, editor pick, or animation track. Only with multiple materials
+         * is the Default ambiguous - it's hidden in the editor then and must not affect them here either,
+         * so they fall back to the model base texture. */
+        final boolean ignoreMaterials = model.materials.size() <= 1;
+        final Link materialFallback = ignoreMaterials ? resolvedDefault : model.getTexture();
+
+        model.render(newStack, finalColor, light, overlay, stencilMap, this.form.shapeKeys.get(), (material) ->
+        {
+            return this.albedo(material, this.materialLink(model, material, ignoreMaterials, resolvedDefault, materialFallback));
+        });
+
+        if (stencilMap == null && !this.renderingArm && this.form != null)
+        {
+            /* 26.3 port: debug overlay retired. */
+        }
+
+        /* Same debug-layer path the IK overlay above already rides (the 1.21.1 lightmap/overlay/
+         * blend/cull teardown is pipeline-encoded now, nothing to tear down). */
+        if (stencilMap == null && !this.renderingArm && this.form != null)
+        {
+            /* 26.3 port: debug overlay retired. */
+        }
+
+        /* Render items. The capture allocates ~4 matrices per bone, and its only readers here
+         * are the item/armor block right below (skipped in the picking pass entirely) and
+         * renderBodyParts afterwards - so a model with neither pays for neither. */
+        boolean hasEquipment = !model.getItemsMain().isEmpty() || !model.getItemsOff().isEmpty() || !model.getArmorSlots().isEmpty();
+        boolean hasBodyParts = this.form != null && !this.form.parts.getAllTyped().isEmpty();
+
+        if (hasBodyParts || (stencilMap == null && hasEquipment))
+        {
+            this.captureMatrices(model);
+        }
+
+        if (stencilMap == null && hasEquipment)
+        {
+            this.renderItems(target, model, stack, EquipmentSlot.MAINHAND, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, model.getItemsMain(), finalColor, overlay, light);
+            this.renderItems(target, model, stack, EquipmentSlot.OFFHAND, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, model.getItemsOff(), finalColor, overlay, light);
+
+            for (Map.Entry<ArmorType, ArmorSlot> entry : model.getArmorSlots().entrySet())
             {
-                if (group.textureOverride != null && group.textureBlend > 0F && group.textureBlend < 1F)
-                {
-                    return true;
-                }
-            }
-        }
-        else if (model.model instanceof BOBJModel bobj)
-        {
-            for (BOBJBone bone : bobj.getArmature().orderedBones)
-            {
-                if (bone.texture != null && bone.textureBlend > 0F && bone.textureBlend < 1F)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private boolean usesBbsModelShader(ModelInstance model)
-    {
-        if (model == null || !model.supportsBbsModelShaderEffects())
-        {
-            return false;
-        }
-
-        return !BBSRendering.isIrisWorldModelPass();
-    }
-
-    /**
-     * Upload spatial paint/glow/color mask uniforms on the live draw when it already runs
-     * {@link BBSShaders#getModel()}. On Iris, {@link #usesBbsModelShader} is false even if
-     * {@link #getModelShader} picked model.fsh (bone texture blend on BOBJ/OBJ/VAO paths) —
-     * without this, masks never reach the shader on that pass.
-     */
-    private boolean usesMainPassModelEffectUniforms(ModelInstance model, boolean deferTranslucentModel)
-    {
-        if (model == null || !model.supportsBbsModelShaderEffects())
-        {
-            return false;
-        }
-
-        if (deferTranslucentModel)
-        {
-            return true;
-        }
-
-        if (!BBSRendering.isIrisWorldPaintDeferral())
-        {
-            return true;
-        }
-
-        return this.hasAnyBoneTextureBlend(model)
-            || this.hasAnyBoneColorTransform(model)
-            || this.hasAnyBoneGlowTransform(model)
-            || this.hasAnyBoneColorGrade(model)
-            || this.hasBonePaint(model);
-    }
-
-    /**
-     * Form color tint uses the BBS tint / Iris multiply-overlay path whenever RGB is tinted or a
-     * spatial transform is active — same lighting-safe path as moving Transform numbers.
-     */
-    private boolean canApplyColorTransformMask(ModelInstance model)
-    {
-        if (model == null || !model.supportsBbsModelShaderEffects())
-        {
-            return false;
-        }
-
-        if (this.hasAnyBoneColorTransform(model))
-        {
-            return true;
-        }
-
-        Color color = this.form.color.get();
-
-        /* Plain RGB without a spatial transform bakes into vertex tint. */
-        return color != null && color.hasActiveTransform();
-    }
-
-    /**
-     * Bake form color into vertex tint only when no spatial mask will be applied in-shader.
-     */
-    private boolean shouldBakeFormColor(ModelInstance model)
-    {
-        return !this.canApplyColorTransformMask(model);
-    }
-
-    /**
-     * Vertex bake for form color / Color Grade. Color Grade always runs in FormColorGrade /
-     * ColorGradeOverlay after the texture sample — baking contrast onto white tint is invisible.
-     */
-    private Color resolveBakeFormColor(ModelInstance model, boolean ui)
-    {
-        Color stored = this.form.color.get();
-
-        if (!stored.hasColorAdjustments())
-        {
-            return stored.copyBakingColorGrade();
-        }
-
-        if (model != null && model.supportsBbsModelShaderEffects())
-        {
-            return stored.copyDeferringColorGrade();
-        }
-
-        /* Non-VAO fallback: no FormColorGrade uniforms available. */
-        return stored.copyBakingColorGrade();
-    }
-
-    private boolean hasFullyTransparentDrawableBones(ModelInstance model)
-    {
-        if (model == null || model.getModel() == null)
-        {
-            return false;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (!this.groupHasDrawableGeometry(model, group) || group.color == null)
-            {
-                continue;
-            }
-
-            if (group.color.a <= 0.001F)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private void hideFullyTransparentBones(ModelInstance model)
-    {
-        if (model == null || model.getModel() == null)
-        {
-            return;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (!this.groupHasDrawableGeometry(model, group))
-            {
-                continue;
-            }
-
-            if (group.color != null && group.color.a <= 0.001F)
-            {
-                group.visible = false;
+                this.renderArmor(target, stack, entry.getKey(), entry.getValue(), finalColor, overlay, light);
             }
         }
     }
 
     /**
-     * Softest <em>visible</em> pose-bone alpha (1 if none). Fully transparent bones are
-     * ignored so empty anchors do not force opacityAlpha to 0 and skip post-deferred.
+     * The channels phase for a reader outside the render: poses the model for the entity the
+     * way the render does (rest &rarr; actions &rarr; pose) and leaves it there — the FK truth
+     * the constraint stack starts from. {@code null} when the form has no model. A reader's
+     * sample is never a repeat of the frame's evaluation, so the frame stamp is dropped first
+     * and the evaluation always runs.
      */
-    private float getMinBoneOpacityAlpha(ModelInstance model)
+    public ModelInstance evaluateChannels(IEntity entity, float transition)
     {
-        if (model == null || model.getModel() == null)
-        {
-            return 1F;
-        }
+        this.ensureAnimator(transition);
 
-        float min = 1F;
-        boolean found = false;
+        ModelInstance model = this.getModel();
 
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (!this.groupHasDrawableGeometry(model, group) || group.color == null)
-            {
-                continue;
-            }
-
-            float boneAlpha = group.color.a;
-
-            if (boneAlpha <= 0.001F)
-            {
-                continue;
-            }
-
-            found = true;
-            min = Math.min(min, boneAlpha);
-        }
-
-        return found ? min : 1F;
-    }
-
-    private boolean groupHasDrawableGeometry(ModelInstance model, ModelGroup group)
-    {
-        if (group == null)
-        {
-            return false;
-        }
-
-        if (!group.cubes.isEmpty() || !group.meshes.isEmpty())
-        {
-            return true;
-        }
-
-        return model != null && model.getVaos() != null && model.getVaos().get(group) != null;
-    }
-
-    private Map<ModelGroup, Boolean> saveGroupVisibility(ModelInstance model)
-    {
-        Map<ModelGroup, Boolean> saved = new HashMap<>();
-
-        if (model == null || model.getModel() == null)
-        {
-            return saved;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            saved.put(group, group.visible);
-        }
-
-        return saved;
-    }
-
-    private void restoreGroupVisibility(Map<ModelGroup, Boolean> saved)
-    {
-        if (saved == null)
-        {
-            return;
-        }
-
-        for (Map.Entry<ModelGroup, Boolean> entry : saved.entrySet())
-        {
-            entry.getKey().visible = entry.getValue();
-        }
-    }
-
-    /**
-     * Toggle drawable groups for limb-only soft split. Fully transparent bones stay hidden.
-     */
-    private void applyLimbSoftVisibility(ModelInstance model, boolean showSoft, boolean showOpaque)
-    {
-        if (model == null || model.getModel() == null)
-        {
-            return;
-        }
-
-        boolean formNoshading = this.form.noshadingOpacity.get();
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (!this.groupHasDrawableGeometry(model, group))
-            {
-                continue;
-            }
-
-            float boneAlpha = group.color == null ? 1F : group.color.a;
-
-            if (boneAlpha <= 0.001F)
-            {
-                group.visible = false;
-            }
-            else if (boneAlpha < ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA || (!formNoshading && group.noshadingOpacity))
-            {
-                group.visible = showSoft;
-            }
-            else
-            {
-                group.visible = showOpaque;
-            }
-        }
-    }
-
-    /**
-     * Soft drawable bones for per-bone post-deferred sort (limb-only soft path).
-     */
-    private List<ModelGroup> collectSoftDrawableBones(ModelInstance model)
-    {
-        List<ModelGroup> soft = new ArrayList<>();
-
-        if (model == null || model.getModel() == null)
-        {
-            return soft;
-        }
-
-        boolean formNoshading = this.form.noshadingOpacity.get();
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (!this.groupHasDrawableGeometry(model, group))
-            {
-                continue;
-            }
-
-            float boneAlpha = group.color == null ? 1F : group.color.a;
-
-            if (boneAlpha <= 0.001F)
-            {
-                continue;
-            }
-
-            if (boneAlpha < ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA || (!formNoshading && group.noshadingOpacity))
-            {
-                soft.add(group);
-            }
-        }
-
-        return soft;
-    }
-
-    /**
-     * Deferred soft draw: only {@code only} is visible among drawable groups.
-     */
-    private void applyOnlySoftBoneVisible(ModelInstance model, ModelGroup only)
-    {
-        if (model == null || model.getModel() == null)
-        {
-            return;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (!this.groupHasDrawableGeometry(model, group))
-            {
-                continue;
-            }
-
-            float boneAlpha = group.color == null ? 1F : group.color.a;
-
-            if (boneAlpha <= 0.001F)
-            {
-                group.visible = false;
-            }
-            else
-            {
-                group.visible = group == only;
-            }
-        }
-    }
-
-    /**
-     * Soft-limb queue batch: one or more soft bones sharing Iris / BBS / noshading / preview.
-     * Multi-bone batches paint with depth-write off (soft-vs-soft), then stamp depth only so
-     * Iris fog/paint still occlude (noshading off).
-     */
-    private void enqueueSoftLimbBatch(List<SoftBoneSubmit> batch, SoftLimbQueue queue, SoftLimbDrawState draw, boolean savedDepthMask)
-    {
-        if (batch == null || batch.isEmpty() || draw == null)
-        {
-            return;
-        }
-
-        boolean irisStyle = queue == SoftLimbQueue.IRIS;
-        boolean useLocalStack = queue == SoftLimbQueue.IRIS || queue == SoftLimbQueue.IMMEDIATE;
-        Matrix4f softPositionMatrix = useLocalStack ? draw.stackLocal : draw.stackBbs;
-        Supplier<GlProgram> softProgram = useLocalStack ? draw.irisProgram : draw.bbsProgram;
-        boolean multiSoft = batch.size() > 1;
-        boolean stampDepth = multiSoft && draw.depthWrite;
-        /* Queue entry depthWrite true when we stamp (or single-bone color writes depth). */
-        boolean entryDepthWrite = draw.depthWrite;
-        double batchDistanceSq = batch.get(0).distanceSq;
-        List<SoftBoneSubmit> batchSnapshot = new ArrayList<>(batch);
-        Runnable softDeferredDraw = () -> this.runSoftLimbBatchDraw(batchSnapshot, draw, softPositionMatrix, softProgram, irisStyle, stampDepth, !multiSoft && draw.depthWrite);
-
-        if (queue == SoftLimbQueue.IMMEDIATE)
-        {
-            BBSRendering.enableDepthTest();
-            BBSRendering.depthFunc(GL11.GL_LEQUAL);
-            BBSRendering.enableBlend();
-            BBSRendering.defaultBlendFunc();
-
-            try
-            {
-                softDeferredDraw.run();
-            }
-            finally
-            {
-                BBSRendering.depthMask(savedDepthMask);
-                BBSRendering.colorMask(true, true, true, true);
-            }
-
-            return;
-        }
-
-        if (queue == SoftLimbQueue.NOSHADING)
-        {
-            ModelVAORenderer.submitDeferredTranslucentModel(softDeferredDraw, entryDepthWrite);
-
-            return;
-        }
-
-        if (queue == SoftLimbQueue.IRIS)
-        {
-            ShaderOpacityPatch.submitPostDeferredForm(0D, batchDistanceSq, entryDepthWrite, draw.afterFluids, softDeferredDraw);
-
-            return;
-        }
-
-        ShaderOpacityPatch.submitPostDeferredBbsForm(0D, batchDistanceSq, entryDepthWrite, draw.afterFluids, softDeferredDraw);
-    }
-
-    private void runSoftLimbBatchDraw(List<SoftBoneSubmit> batch, SoftLimbDrawState draw, Matrix4f softPositionMatrix, Supplier<GlProgram> softProgram, boolean irisStyle, boolean stampDepth, boolean colorWritesDepth)
-    {
-        this.applyOverlayPosePipeline(draw.target, draw.model, draw.transition, draw.pose, draw.baseTransform);
-
-        Map<ModelGroup, Boolean> softVisibility = this.saveGroupVisibility(draw.model);
-
-        try
-        {
-            this.bindSoftLimbDrawState(draw);
-
-            PoseStack softStack = new PoseStack();
-
-            softStack.last().pose().set(softPositionMatrix);
-            softStack.last().normal().set(draw.normalMatrix);
-
-            BBSRendering.depthMask(colorWritesDepth);
-            this.drawSoftLimbBones(batch, draw, softStack, softProgram, softPositionMatrix);
-
-            if (stampDepth)
-            {
-                BBSRendering.colorMask(false, false, false, false);
-                BBSRendering.depthMask(true);
-                BBSRendering.disableBlend();
-                this.drawSoftLimbBones(batch, draw, softStack, softProgram, softPositionMatrix);
-                BBSRendering.enableBlend();
-                BBSRendering.defaultBlendFunc();
-                BBSRendering.colorMask(true, true, true, true);
-            }
-        }
-        finally
-        {
-            this.restoreGroupVisibility(softVisibility);
-            ModelVAORenderer.clearColorEffectTransform();
-            ModelVAORenderer.clearFormColorTint();
-            ModelVAORenderer.clearFormColorGrade();
-            ModelVAORenderer.clearPaintEffectTransform();
-            ModelVAORenderer.clearGlowEffectTransform();
-            ModelVAORenderer.clearPaint();
-            ModelVAORenderer.clearGlowing();
-            BBSRendering.colorMask(true, true, true, true);
-        }
-    }
-
-    private void bindSoftLimbDrawState(SoftLimbDrawState draw)
-    {
-        if (draw.colorTransformActive)
-        {
-            ModelVAORenderer.setColorEffectTransform(new Matrix4f().identity(), draw.colorEffectTransform, draw.colorMaskHalf);
-            ModelVAORenderer.setFormColorTint(draw.formColor.r, draw.formColor.g, draw.formColor.b, draw.formColor.a);
-        }
-
-        if (draw.gradeActive)
-        {
-            ModelVAORenderer.setFormColorGrade(draw.gradeBrightness, draw.gradeContrast, draw.gradeHue, draw.gradeSaturation);
-            ModelVAORenderer.setGradeEffectTransforms(draw.gradeBrightnessTransform, draw.gradeContrastTransform, draw.gradeHueTransform, draw.gradeSaturationTransform);
-        }
-
-        if (draw.paintInMesh)
-        {
-            ModelVAORenderer.setPaintEffectTransform(new Matrix4f().identity(), draw.paintTransform, draw.paintMaskHalf);
-            ModelVAORenderer.setPaint(draw.paint.r, draw.paint.g, draw.paint.b, draw.paintStrength);
-        }
-        else
-        {
-            ModelVAORenderer.setPaint(0F, 0F, 0F, 0F);
-        }
-
-        if (draw.hasGlow)
-        {
-            ModelVAORenderer.setGlowEffectTransform(new Matrix4f().identity(), draw.glowTransform, draw.glowMaskHalf);
-            ModelVAORenderer.setGlow(draw.stripGlow ? draw.mainPassGlow : draw.glow, draw.glowColor.r, draw.glowColor.g, draw.glowColor.b, draw.legacyGlow);
-        }
-        else
-        {
-            ModelVAORenderer.clearGlowing();
-        }
-
-        if (draw.defaultTexture != null)
-        {
-            BBSModClient.getTextures().bindTexture(draw.defaultTexture);
-        }
-    }
-
-    private void drawSoftLimbBones(List<SoftBoneSubmit> batch, SoftLimbDrawState draw, PoseStack softStack, Supplier<GlProgram> softProgram, Matrix4f softPositionMatrix)
-    {
-        for (SoftBoneSubmit softSubmit : batch)
-        {
-            this.applyOnlySoftBoneVisible(draw.model, softSubmit.group);
-
-            this.renderSoftTransparencyGeometry(softStack, softProgram, draw.model, softSubmit.group, draw.light, draw.overlay, draw.color, draw.defaultTexture, draw.textureBlend, draw.glow, draw.glowColor, draw.legacyGlow, draw.paint, draw.glowDeferred, softPositionMatrix);
-        }
-    }
-
-    /**
-     * Soft form / soft limb geometry only (call sites are soft-opacity paths).
-     * With Iris: {@link BBSSettings#softTransparencyBackfaces} (default ON = backfaces).
-     * Without shaders: {@code model.culling} (false = show backfaces).
-     */
-    private static boolean showSoftTransparencyBackfaces(ModelInstance model, ModelGroup group)
-    {
-        float boneAlpha = (group == null || group.color == null) ? 1F : group.color.a;
-
-        if (boneAlpha >= ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA)
-        {
-            return model != null && !model.culling;
-        }
-
-        if (BBSRendering.isIrisShadersEnabled())
-        {
-            return BBSSettings.softTransparencyBackfaces == null || BBSSettings.softTransparencyBackfaces.get();
-        }
-
-        return model != null && !model.culling;
-    }
-
-    private void renderSoftTransparencyGeometry(PoseStack stack, Supplier<GlProgram> program, ModelInstance model, int light, int overlay, Color color, Link defaultTexture, TextureBlend textureBlend, GlowSettings glow, Color glowColor, Color legacyGlow, Color paint, boolean glowDeferredToOverlay, Matrix4f positionMatrix)
-    {
-        this.renderSoftTransparencyGeometry(stack, program, model, null, light, overlay, color, defaultTexture, textureBlend, glow, glowColor, legacyGlow, paint, glowDeferredToOverlay, positionMatrix);
-    }
-
-    private void renderSoftTransparencyGeometry(PoseStack stack, Supplier<GlProgram> program, ModelInstance model, ModelGroup group, int light, int overlay, Color color, Link defaultTexture, TextureBlend textureBlend, GlowSettings glow, Color glowColor, Color legacyGlow, Color paint, boolean glowDeferredToOverlay, Matrix4f positionMatrix)
-    {
-        if (showSoftTransparencyBackfaces(model, group))
-        {
-            this.renderSoftLimbGeometryTwoSided(stack, program, model, light, overlay, color, defaultTexture, textureBlend, glow, glowColor, legacyGlow, paint, glowDeferredToOverlay, positionMatrix);
-
-            return;
-        }
-
-        boolean cullWasEnabled = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        int savedCullFace = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
-        int savedFrontFace = GL11.glGetInteger(GL11.GL_FRONT_FACE);
-        Matrix4f facingMatrix = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
-
-        if (positionMatrix != null)
-        {
-            facingMatrix.mul(positionMatrix);
-        }
-
-        boolean flipWinding = facingMatrix.determinant() < 0F;
-
-        BBSRendering.enableCull();
-        GL11.glFrontFace(flipWinding ? GL11.GL_CW : GL11.GL_CCW);
-        GL11.glCullFace(GL11.GL_BACK);
-
-        try
-        {
-            this.renderModelGeometryWithEmission(stack, program, model, light, overlay, null, color, defaultTexture, textureBlend, glow, glowColor, legacyGlow, paint, glowDeferredToOverlay);
-        }
-        finally
-        {
-            GL11.glCullFace(savedCullFace);
-            GL11.glFrontFace(savedFrontFace);
-
-            if (cullWasEnabled)
-            {
-                BBSRendering.enableCull();
-            }
-            else
-            {
-                BBSRendering.disableCull();
-            }
-        }
-    }
-
-    /**
-     * Camera-relative length-squared for model-block / preview soft-bone sorting
-     * (larger = farther). Uses bone mesh matrix × the draw root matrix.
-     */
-    private double softBoneDistanceSq(String boneId, Matrix4f rootMatrix, double fallbackDistanceSq)
-    {
-        Vector3f translation = this.softBoneTranslation(boneId, rootMatrix);
-
-        if (translation == null)
-        {
-            return fallbackDistanceSq;
-        }
-
-        return translation.lengthSquared();
-    }
-
-    /**
-     * Film ENTITY soft-bone sort key (larger = farther along the camera look axis).
-     * Bone sits in absolute {@code renderContext.world} space; depth is
-     * {@code (bone − camera) · look}. Falls back to Euclidean distance² if look is missing.
-     * Avoids view ±z sign flips from model Y180 / relative draw stacks.
-     */
-    private double softBoneWorldDepthKey(String boneId, Matrix4f worldRoot, double cameraX, double cameraY, double cameraZ, Vector3f cameraLook, double fallbackDistanceSq)
-    {
-        Vector3f translation = this.softBoneTranslation(boneId, worldRoot);
-
-        if (translation == null)
-        {
-            return fallbackDistanceSq;
-        }
-
-        double dx = translation.x - cameraX;
-        double dy = translation.y - cameraY;
-        double dz = translation.z - cameraZ;
-
-        if (cameraLook != null && cameraLook.lengthSquared() > 1.0E-8F)
-        {
-            return dx * cameraLook.x + dy * cameraLook.y + dz * cameraLook.z;
-        }
-
-        return dx * dx + dy * dy + dz * dz;
-    }
-
-    /**
-     * Bone position after {@code root ×} mesh matrix (preferred) or joint origin.
-     */
-    private Vector3f softBoneTranslation(String boneId, Matrix4f rootMatrix)
-    {
-        if (boneId == null || rootMatrix == null)
+        if (this.animator == null || model == null || model.model == null)
         {
             return null;
         }
 
-        MatrixCacheEntry entry = this.bones.get(boneId);
+        model.clearChannels();
+        this.evaluateChannels(entity, model, transition);
 
-        if (entry == null)
-        {
-            return null;
-        }
-
-        /* Mesh matrix tracks drawn limb centers better than joint origins for adjacent cubes. */
-        Matrix4f boneLocal = entry.matrix() != null ? entry.matrix() : entry.origin();
-
-        if (boneLocal == null)
-        {
-            return null;
-        }
-
-        Matrix4f combined = new Matrix4f(rootMatrix).mul(boneLocal);
-        Vector3f translation = new Vector3f();
-
-        combined.getTranslation(translation);
-
-        return translation;
-    }
-
-    private static final class SoftBoneSubmit
-    {
-        private final ModelGroup group;
-        private final double distanceSq;
-        private final boolean noshadingQueue;
-        private final boolean irisCamera;
-
-        private SoftBoneSubmit(ModelGroup group, double distanceSq, boolean noshadingQueue, boolean irisCamera)
-        {
-            this.group = group;
-            this.distanceSq = distanceSq;
-            this.noshadingQueue = noshadingQueue;
-            this.irisCamera = irisCamera;
-        }
-    }
-
-    private enum SoftLimbQueue
-    {
-        IMMEDIATE,
-        NOSHADING,
-        IRIS,
-        BBS
-    }
-
-    private static final class SoftLimbDrawState
-    {
-        private IEntity target;
-        private ModelInstance model;
-        private float transition;
-        private Pose pose;
-        private Matrix4f baseTransform;
-        private Matrix4f stackLocal;
-        private Matrix4f stackBbs;
-        private Matrix3f normalMatrix;
-        private Supplier<GlProgram> irisProgram;
-        private Supplier<GlProgram> bbsProgram;
-        private Color color;
-        private Link defaultTexture;
-        private TextureBlend textureBlend;
-        private GlowSettings glow;
-        private Color glowColor;
-        private Color legacyGlow;
-        private Color paint;
-        private boolean glowDeferred;
-        private int light;
-        private int overlay;
-        private boolean colorTransformActive;
-        private EffectTransform colorEffectTransform;
-        private Vector3f colorMaskHalf;
-        private Color formColor;
-        private boolean gradeActive;
-        private float gradeBrightness;
-        private float gradeContrast;
-        private float gradeHue;
-        private float gradeSaturation;
-        private EffectTransform gradeBrightnessTransform;
-        private EffectTransform gradeContrastTransform;
-        private EffectTransform gradeHueTransform;
-        private EffectTransform gradeSaturationTransform;
-        private boolean paintInMesh;
-        private EffectTransform paintTransform;
-        private Vector3f paintMaskHalf;
-        private float paintStrength;
-        private boolean hasGlow;
-        private boolean stripGlow;
-        private GlowSettings mainPassGlow;
-        private EffectTransform glowTransform;
-        private Vector3f glowMaskHalf;
-        private boolean depthWrite;
-        private boolean afterFluids;
-    }
-
-    private boolean hasAnyBoneNoshadingOpacity(ModelInstance model)
-    {
-        if (model == null || model.getModel() == null)
-        {
-            return false;
-        }
-
-        if (model.model instanceof BOBJModel bobj)
-        {
-            for (BOBJBone bone : bobj.getArmature().orderedBones)
-            {
-                if (bone.noshadingOpacity)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (group.noshadingOpacity)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return model;
     }
 
     /**
-     * Whether any pose bone currently has Color Grade adjustments (brightness / contrast /
-     * hue / saturation), so the FormColorGrade shader path can run even when the form-level
-     * Color Grade is neutral.
+     * The IK stage on the model as it stands (see {@link #evaluateChannels(IEntity, float)}):
+     * the form's chains solved onto the bones' orientations, exactly as the render does before
+     * drawing. {@code entityWorld} is the frame the film stands the entity in — what
+     * {@code FilmEntityRenderer} renders it under — so the film's world-space targets are brought
+     * into the model the way the render brings them; {@code null} solves against the model alone.
      */
-    private boolean hasAnyBoneColorGrade(ModelInstance model)
+    public void solveIK(ModelInstance model, Matrix4f entityWorld, float transition)
     {
-        if (model == null || model.getModel() == null)
+        Matrix4f base = null;
+
+        if (entityWorld != null)
         {
-            return false;
+            /* The model's frame as the render establishes it: the entity's, then the form's own
+             * transform and the model's scale, then the half turn every model renders under. */
+            base = new Matrix4f(entityWorld);
+
+            this.applyTransforms(base, transition);
+            base.rotateY(MathUtils.PI);
         }
 
-        if (model.model instanceof BOBJModel bobj)
-        {
-            for (BOBJBone bone : bobj.getArmature().orderedBones)
-            {
-                if (bone.color != null && bone.color.hasColorAdjustments())
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (group.color != null && group.color.hasColorAdjustments())
-            {
-                return true;
-            }
-        }
-
-        return false;
+        this.applyIK(model, base);
     }
 
-    /**
-     * Whether any pose bone has an active color spatial mask (shape / offset / scale / rotate).
-     */
-    private boolean hasAnyBoneColorTransform(ModelInstance model)
+    private void applyIK(ModelInstance model, Matrix4f baseTransform)
     {
-        if (model == null || model.getModel() == null)
+        model.form = this.form;
+
+        boolean hasOverrides = baseTransform != null && this.form != null
+            && (!this.form.ikTargetOverrides.isEmpty() || !this.form.poleTargetOverrides.isEmpty());
+
+        if (!hasOverrides)
         {
-            return false;
+            ModelIKRuntime.apply(model, null, null);
+            return;
         }
 
-        if (model.model instanceof BOBJModel bobj)
-        {
-            for (BOBJBone bone : bobj.getArmature().orderedBones)
-            {
-                if (bone.color != null && bone.color.hasActiveTransform())
-                {
-                    return true;
-                }
-            }
+        Matrix4f inv = new Matrix4f(baseTransform).invert();
+        Map<String, Vector3f> local = toModelSpace(this.form.ikTargetOverrides, inv);
+        Map<String, Vector3f> poleLocal = toModelSpace(this.form.poleTargetOverrides, inv);
 
-            return false;
+        if (local.isEmpty() && poleLocal.isEmpty())
+        {
+            ModelIKRuntime.apply(model, null, null);
+            return;
         }
 
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (group.color != null && group.color.hasActiveTransform())
-            {
-                return true;
-            }
-        }
-
-        return false;
+        ModelIKRuntime.apply(model, local.isEmpty() ? null : local, poleLocal.isEmpty() ? null : poleLocal);
     }
 
-    /**
-     * Whether any pose bone has an active glow spatial mask (shape / offset / scale / rotate).
-     */
-    private boolean hasAnyBoneGlowTransform(ModelInstance model)
+    /** Level-space target overrides into the model's local space (the space the solver and pivot frames use). */
+    private static Map<String, Vector3f> toModelSpace(Map<String, Vector3f> world, Matrix4f inv)
     {
-        if (model == null || model.getModel() == null)
-        {
-            return false;
-        }
+        Map<String, Vector3f> local = new HashMap<>(world.size() * 2);
 
-        if (model.model instanceof BOBJModel bobj)
+        for (Map.Entry<String, Vector3f> entry : world.entrySet())
         {
-            for (BOBJBone bone : bobj.getArmature().orderedBones)
+            String key = entry.getKey();
+            Vector3f worldPos = entry.getValue();
+
+            if (key == null || key.isEmpty() || worldPos == null)
             {
-                if (bone.glowingColor != null && bone.glowingColor.transform != null && bone.glowingColor.transform.isActive())
-                {
-                    return true;
-                }
+                continue;
             }
 
-            return false;
+            Vector3f pos = new Vector3f(worldPos);
+            inv.transformPosition(pos);
+            local.put(key, pos);
         }
 
-        for (ModelGroup group : model.getModel().getAllGroups())
-        {
-            if (group.glowingColor != null && group.glowingColor.transform != null && group.glowingColor.transform.isActive())
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return local;
     }
 
-    /**
-     * Form glow spatial mask: prefer {@link GlowSettings#transform}, fall back to legacy
-     * {@code glowingColor.transform} (older UI / pose dual-write).
-     */
-    private EffectTransform resolveGlowEffectTransform(GlowSettings glow, Color legacyGlow)
+    private void applyPhysics(IEntity target, ModelInstance model, float transition, Matrix4f baseTransform)
     {
-        if (glow != null && glow.transform != null && glow.transform.isActive())
-        {
-            return glow.transform;
-        }
-
-        if (legacyGlow != null && legacyGlow.hasActiveTransform())
-        {
-            return legacyGlow.transform;
-        }
-
-        if (glow != null && glow.transform != null)
-        {
-            return glow.transform;
-        }
-
-        if (legacyGlow != null && legacyGlow.transform != null)
-        {
-            return legacyGlow.transform;
-        }
-
-        return new EffectTransform();
+        FormPoseEvents.MODEL_POSE.invoker().apply(this.form, target, model, transition, baseTransform, FormPoseEvents.Pass.RENDER);
+        model.form = this.form;
+        ModelPhysicsRuntime.apply(target, model, transition, baseTransform);
     }
 
-    /**
-     * Whether glow intensity is active on the whole form or any bone.
-     */
-    private boolean hasAnyGlow(ModelInstance model)
+    private void applyConstraints(ModelInstance model)
     {
-        Color legacyGlow = this.form.glowingColor.get();
-
-        if (this.form.glowSettings.get().resolveIntensity(legacyGlow) != 0F)
-        {
-            return true;
-        }
-
-        if (model != null && model.getModel() != null)
-        {
-            for (ModelGroup group : model.getModel().getAllGroups())
-            {
-                if (group.glowIntensity != 0F)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Whether the whole-form paint or any bone (model group) paint is currently active, which decides
-     * if a deferred paint overlay pass should run after Iris world rendering.
-     */
-    private boolean hasAnyPaint(ModelInstance model)
-    {
-        PaintSettings paint = this.form.paintSettings.get();
-        Color legacyPaint = this.form.paintColor.get();
-
-        if (paint.resolveIntensity(legacyPaint) != 0F)
-        {
-            return true;
-        }
-
-        return this.hasBonePaint(model);
-    }
-
-    /**
-     * Positive paint (tint/override) is deferred to the Iris overlay. Negative paint is darkened
-     * via vertex bake on the live pass instead.
-     */
-    private boolean hasPositivePaint(ModelInstance model, float formPaintStrength)
-    {
-        if (formPaintStrength > 0F)
-        {
-            return true;
-        }
-
-        return this.hasPositiveBonePaint(model);
-    }
-
-    private boolean hasPositiveBonePaint(ModelInstance model)
-    {
-        if (model != null && model.getModel() != null)
-        {
-            if (model.model instanceof BOBJModel bobj)
-            {
-                for (BOBJBone bone : bobj.getArmature().orderedBones)
-                {
-                    if (bone.paintColor != null && bone.paintColor.a > 0F)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            for (ModelGroup group : model.getModel().getAllGroups())
-            {
-                if (group.paintColor != null && group.paintColor.a > 0F)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private boolean hasBonePaint(ModelInstance model)
-    {
-        if (model != null && model.getModel() != null)
-        {
-            if (model.model instanceof BOBJModel bobj)
-            {
-                for (BOBJBone bone : bobj.getArmature().orderedBones)
-                {
-                    if (bone.paintColor != null && bone.paintColor.a != 0F)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            for (ModelGroup group : model.getModel().getAllGroups())
-            {
-                if (group.paintColor != null && group.paintColor.a != 0F)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private void resetPostEquipmentRenderState()
-    {
-        BBSRendering.depthMask(true);
-        BBSRendering.colorMask(true, true, true, true);
-        BBSRendering.enableDepthTest();
-        BBSRendering.depthFunc(GL11.GL_LEQUAL);
-        BBSRendering.disableBlend();
-        BBSRendering.defaultBlendFunc();
-        BBSRendering.enableCull();
-        BBSRendering.setShaderColor(1F, 1F, 1F, 1F);
+        ModelConstraintsRuntime.apply(model);
     }
 
     private void renderArmor(IEntity target, PoseStack stack, ArmorType type, ArmorSlot armorSlot, Color color, int overlay, int light)
     {
-        Matrix4f matrix = this.bones.get(armorSlot.group.get()).matrix();
+        Matrix4f matrix = this.bones.get(armorSlot.group).matrix();
 
         if (matrix != null)
         {
             CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
             stack.pushPose();
-            MatrixStackUtils.multiply(stack, matrix);
+            MatrixStackUtils.scale(stack, matrix);
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-            stack.rotate(Axis.XP.rotationDegrees(180F));
+            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(180F)); */
 
-            CustomVertexConsumerProvider.hijackVertexFormat((l) -> BBSRendering.enableBlend());
+            /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
+            CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
 
-            ActorEntityRenderer.armorRenderer.renderArmorSlot(stack, consumers, target, type.slot, type, light);
+            /* Translucent armor layers ride the deferred sorted pass (see
+             * CustomVertexConsumerProvider#draw(RenderLayer)); only reached outside picking. */
+            Vector3f armorOrigin = stack.last().pose().getTranslation(new Vector3f());
+
+            FormTranslucentQueue.setSortOrigin(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).transformPosition(armorOrigin));
+
+            /* 26.3: equipment model layer replaced the per-slot armor path; armor rendering retired for now. */
             consumers.draw();
+            FormTranslucentQueue.setSortOrigin(null);
 
             CustomVertexConsumerProvider.clearRunnables();
 
             stack.popPose();
-
-            BBSRendering.enableBlend();
-            BBSRendering.enableDepthTest();
         }
     }
 
-    private void renderItems(IEntity target, ModelInstance model, PoseStack stack, EquipmentSlot slot, ItemDisplayContext mode, List<ArmorSlot> items, ArmorSlot globalTransform, Color color, int overlay, int light)
+    private void renderItems(IEntity target, ModelInstance model, PoseStack stack, EquipmentSlot slot, ItemDisplayContext mode, List<ArmorSlot> items, Color color, int overlay, int light)
     {
         ItemStack itemStack = target.getEquipmentStack(slot);
 
@@ -3315,230 +707,111 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             return;
         }
 
-        InteractionHand activeHand = target.getActiveHand();
-        EquipmentSlot activeSlot = activeHand == InteractionHand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
-
-        /* Vanilla keeps the arm posed to the eye while parenting the spyglass item to the
-         * head (clamped pitch) — that mismatch is the “slide through the hand” look. */
-        if (this.isActiveSpyglass(target, itemStack, slot, activeSlot)
-            && this.renderSpyglassOnHead(target, model, stack, slot, itemStack, color, overlay, light))
-        {
-            return;
-        }
+        /* The film's use state makes the vanilla item model predicates fire in
+         * the third person too: a drawn bow bends and shows its arrow, a shield
+         * blocks, a trident lifts. The donor must hold the very stack instance
+         * being rendered - the predicates compare by identity. */
+        ItemUsePose.Use use = ThirdPersonItemUse.get(target, slot == EquipmentSlot.MAINHAND);
+        LivingEntity holder = use == null ? liveHolder(target) : ItemPredicateDonor.get(itemStack, use);
 
         for (ArmorSlot armorSlot : items)
         {
-            Matrix4f matrix = this.bones.get(armorSlot.group.get()).matrix();
+            Matrix4f matrix = this.bones.get(armorSlot.group).matrix();
 
             if (matrix != null)
             {
                 CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
                 stack.pushPose();
-                MatrixStackUtils.multiply(stack, matrix);
-                stack.rotate(Axis.XP.rotationDegrees(90F));
-                stack.rotate(Axis.YP.rotationDegrees(180F));
+                MatrixStackUtils.scale(stack, matrix);
+                stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(90F));
+                stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(180F));
                 stack.translate(0F, 0.125F, 0F);
-
-                if (globalTransform != null)
-                {
-                    MatrixStackUtils.applyTransform(stack, globalTransform.transform);
-                }
-
                 MatrixStackUtils.applyTransform(stack, armorSlot.transform);
 
-                LivingEntity itemEntity = slot == activeSlot
-                    ? ItemUseRenderState.prepareProxy(target.getWorld(), target, slot, itemStack)
-                    : null;
+                /* TODO(1.21.11 render): blend state now pipeline-encoded; hijack hook left as a no-op. */
+                CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
 
-                CustomVertexConsumerProvider.hijackVertexFormat((l) -> BBSRendering.enableBlend());
+                /* Translucent item layers (potions, glass blocks in hand) ride the deferred
+                 * sorted pass; only reached outside picking. */
+                Vector3f itemOrigin = stack.last().pose().getTranslation(new Vector3f());
+
+                FormTranslucentQueue.setSortOrigin(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).transformPosition(itemOrigin));
 
                 consumers.setSubstitute(BBSRendering.getColorConsumer(color));
 
-                ItemRenderHelper.renderItem(itemStack, mode, stack, light, overlay, target.getWorld(), itemEntity, true);
+                /* The 1.21.1 entity-flavored ItemModelResolver.renderItem overload is gone; the shared replay in
+                 * ItemFormRenderer resolves the stack through the new item-model system and replays BOTH
+                 * vanilla item layers and BBS special-model custom commands into these consumers.
+                 * (Left-handedness rides inside the display context now. The 1.21.1-era 0-size OAK_BUTTON
+                 * Sodium workaround for BOBJ models is not restored — revisit if BOBJ held items misbehave.) */
+                ItemFormRenderer.renderItem(itemStack, mode, stack, consumers, target.level(), light, overlay, holder);
                 consumers.draw();
                 consumers.setSubstitute(null);
+                FormTranslucentQueue.setSortOrigin(null);
+
                 CustomVertexConsumerProvider.clearRunnables();
 
                 stack.popPose();
-
-                BBSRendering.enableDepthTest();
             }
         }
-    }
-
-    private boolean isActiveSpyglass(IEntity target, ItemStack itemStack, EquipmentSlot slot, EquipmentSlot activeSlot)
-    {
-        return itemStack != null
-            && itemStack.is(Items.SPYGLASS)
-            && target.isUsingItem()
-            && slot == activeSlot
-            && target.getHandSwingProgress(0F) == 0F;
     }
 
     /**
-     * Vanilla {@code HeadFeatureRenderer} equivalent for ModelForms: any non-armor item in
-     * {@link EquipmentSlot#HEAD} (player/mob skulls, command-equipped blocks, etc.).
+     * Outside of a film - a player morphed into a form, or the one being
+     * recorded - the entity holding the item is real and knows what it is doing,
+     * so vanilla's model predicates get it as is. The film's own actors never
+     * reach here: their state comes from the clips through the donor above.
      */
-    private void renderHeadSlotItem(IEntity target, ModelInstance model, PoseStack stack, Color color, int overlay, int light)
+    private static LivingEntity liveHolder(IEntity target)
     {
-        ItemStack itemStack = target.getEquipmentStack(EquipmentSlot.HEAD);
-
-        if (itemStack == null || itemStack.isEmpty())
-        {
-            return;
-        }
-
-        Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
-
-        if (equippable != null && equippable.slot() == EquipmentSlot.HEAD && equippable.assetId().isPresent())
-        {
-            return;
-        }
-
-        Matrix4f matrix = this.bones.get(model.getHeadBone()).matrix();
-
-        if (matrix == null)
-        {
-            ArmorSlot helmet = model.armorSlots.get(ArmorType.HELMET);
-
-            if (helmet != null)
-            {
-                matrix = this.bones.get(helmet.group.get()).matrix();
-            }
-        }
-
-        if (matrix == null)
-        {
-            return;
-        }
-
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-
-        stack.pushPose();
-        MatrixStackUtils.multiply(stack, matrix);
-
-        /* Skulls bypass ItemRenderer (Iris MixinItemRenderer); bake the same block/item IDs. */
-        try (IrisArmorHooks.Scope ignored = IrisArmorHooks.beginEquippedItem(target, itemStack))
-        {
-            Item item = itemStack.getItem();
-
-            if (item instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractSkullBlock skullBlock)
-            {
-                float tickDelta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-                float animationProgress = this.resolveSkullAnimationProgress(target, tickDelta);
-
-                BbsHeadItemSpace.applySkull(stack);
-                ItemRenderHelper.renderSkull(itemStack, skullBlock.getType(), animationProgress, stack, light, overlay, color);
-            }
-            else
-            {
-                ItemDisplayContext mode = BbsHeadItemSpace.headItemTransformationMode();
-                boolean leftHanded = BbsHeadItemSpace.headItemLeftHanded();
-                LivingEntity itemEntity = ItemUseRenderState.prepareProxy(target.getWorld(), target, EquipmentSlot.HEAD, itemStack);
-
-                BbsHeadItemSpace.applyHeadItem(stack);
-
-                CustomVertexConsumerProvider.hijackVertexFormat((l) -> BBSRendering.enableBlend());
-                consumers.setSubstitute(BBSRendering.getColorConsumer(color));
-
-                ItemRenderHelper.renderItem(itemStack, mode, stack, light, overlay, target.getWorld(), itemEntity, true);
-                consumers.draw();
-                consumers.setSubstitute(null);
-                CustomVertexConsumerProvider.clearRunnables();
-            }
-        }
-
-        stack.popPose();
-        BBSRendering.enableDepthTest();
-    }
-
-    /**
-     * Same source as vanilla {@code HeadFeatureRenderer}: {@code LimbAnimator.getPos(tickDelta)},
-     * preferring the vehicle's limbs when mounted on another living entity.
-     */
-    private float resolveSkullAnimationProgress(IEntity target, float tickDelta)
-    {
-        if (target instanceof MCEntity mc && mc.getMcEntity() instanceof LivingEntity living)
-        {
-            if (living.getVehicle() instanceof LivingEntity vehicle)
-            {
-                return vehicle.walkAnimation.position(tickDelta);
-            }
-
-            return living.walkAnimation.position(tickDelta);
-        }
-
-        return target.getLimbPos(tickDelta);
-    }
-
-    /**
-     * Active spyglass on player ModelForms via {@link BbsHeadItemSpace} (BBS adaptation of
-     * vanilla head + {@link ItemDisplayContext#HEAD}). Arm pose stays on
-     * {@code ProceduralItemUsePoses.applySpyglass}.
-     */
-    private boolean renderSpyglassOnHead(IEntity target, ModelInstance model, PoseStack stack, EquipmentSlot slot, ItemStack itemStack, Color color, int overlay, int light)
-    {
-        Matrix4f matrix = this.bones.get(model.getHeadBone()).matrix();
-
-        if (matrix == null)
-        {
-            return false;
-        }
-
-        float transition = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-        float pitch = (float) Lerps.lerp(target.getPrevPitch(), target.getPitch(), transition);
-        boolean leftArm = this.getArmForEquipmentSlot(target, slot) == HumanoidArm.LEFT;
-        ItemDisplayContext mode = BbsHeadItemSpace.spyglassTransformationMode();
-        boolean leftHanded = BbsHeadItemSpace.spyglassLeftHanded();
-
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-        LivingEntity itemEntity = ItemUseRenderState.prepareProxy(target.getWorld(), target, slot, itemStack);
-
-        stack.pushPose();
-        MatrixStackUtils.multiply(stack, matrix);
-        BbsHeadItemSpace.applySpyglass(stack, pitch, leftArm);
-
-        CustomVertexConsumerProvider.hijackVertexFormat((l) -> BBSRendering.enableBlend());
-        consumers.setSubstitute(BBSRendering.getColorConsumer(color));
-
-        ItemRenderHelper.renderItem(itemStack, mode, stack, light, overlay, target.getWorld(), itemEntity, true);
-        consumers.draw();
-        consumers.setSubstitute(null);
-        CustomVertexConsumerProvider.clearRunnables();
-
-        stack.popPose();
-        BBSRendering.enableDepthTest();
-
-        return true;
-    }
-
-    private HumanoidArm getArmForEquipmentSlot(IEntity target, EquipmentSlot slot)
-    {
-        HumanoidArm main = HumanoidArm.RIGHT;
-
-        if (target instanceof MCEntity mc && mc.getMcEntity() instanceof LivingEntity living)
-        {
-            main = living.getMainArm();
-        }
-
-        if (slot == EquipmentSlot.MAINHAND)
-        {
-            return main;
-        }
-
-        return main.getOpposite();
+        return target instanceof MCEntity mc && mc.getMcEntity() instanceof LivingEntity living ? living : null;
     }
 
     @Override
     public boolean renderArm(PoseStack matrices, int light, AbstractClientPlayer player, InteractionHand hand)
     {
-        this.ensureAnimator(Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true));
+        if (this.renderFirstPersonHand(matrices, light, hand))
+        {
+            return true;
+        }
+
+        return super.renderArm(matrices, light, player, hand);
+    }
+
+    /**
+     * Vanilla's frame for an empty first-person hand — {@code HeldItemRenderer#renderArmHoldingItem}
+     * with no swing and no equip progress, up to where {@code PlayerEntityRenderer#renderArm} (and so
+     * {@link #renderArm} above) is entered. This is what the model editor's first-person preview
+     * multiplies before {@link #renderFirstPersonHand}, so the preview matches the game. The main hand
+     * is the right arm; a left-handed player is not modelled here.
+     */
+    public static void applyFirstPersonArm(PoseStack stack, boolean mainHand)
+    {
+        float f = mainHand ? 1F : -1F;
+
+        stack.translate(f * 0.64F, -0.6F, -0.72F);
+        stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(f * 45F));
+        stack.translate(f * -1F, 3.6F, 3.5F);
+        stack.rotate(com.mojang.math.Axis.ZP.rotationDegrees(f * 120F));
+        stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(200F));
+        stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(f * -135F));
+        stack.translate(f * 5.6F, 0F, 0F);
+    }
+
+    /**
+     * The model's first-person hand: only the branch under the slot's bone, placed by the slot's
+     * transform in the arm frame the caller has set up (the game's own, or
+     * {@link #applyFirstPersonArm}). Shared by the in-game arm and the model editor's preview.
+     * Returns false when the model has no slot for that hand.
+     */
+    public boolean renderFirstPersonHand(PoseStack matrices, int light, InteractionHand hand)
+    {
         ModelInstance model = this.getModel();
 
         if (this.animator != null && model != null)
         {
-            ArmorSlot slot = hand == InteractionHand.MAIN_HAND ? model.fpMain : model.fpOffhand;
+            ArmorSlot slot = hand == InteractionHand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
 
             if (slot == null)
             {
@@ -3546,24 +819,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             }
 
             Link link = this.form.texture.get();
-            Link texture = link == null ? model.texture : link;
-            Color color = Color.white();
-
-            if (this.shouldBakeFormColor(model))
-            {
-                color.mul(this.resolveBakeFormColor(model, false));
-            }
-            else
-            {
-                Color storedFormColor = this.form.color.get();
-
-                if (storedFormColor != null)
-                {
-                    color.a *= storedFormColor.a;
-                }
-            }
-
-            this.form.applyFormOpacity(color);
+            Link texture = link == null ? model.getTexture() : link;
+            Color contextColor = Color.white();
+            Color formColor = this.form.color.get();
 
             for (ModelGroup group : model.getModel().getAllGroups())
             {
@@ -3572,7 +830,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
                 while (g != null)
                 {
-                    if (g.id.equals(slot.group.get()))
+                    if (g.id.equals(slot.group))
                     {
                         visible = true;
 
@@ -3585,24 +843,37 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 group.visible = visible;
             }
 
+            /* The cached channel evaluation is of the posed model, and this reset leaves the
+             * bind pose behind: a stamp left standing would have the next pass restore only
+             * the constraint writes on top of it - see evaluateChannels' own rest branch. */
             model.model.resetPose();
+            model.clearChannels();
 
             matrices.pushPose();
-            matrices.rotate(Axis.YP.rotation(MathUtils.PI));
-            MatrixStackUtils.applyTransform(matrices, slot.transform);
+            matrices.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
+            /* TODO(26.3): MatrixStackUtils.applyTransform(matrices, slot.transform); */
 
-            this.applyPBRTextureIntensity();
-            BBSModClient.getTextures().bindTexture(texture);
-            this.clearPBRTextureIntensity();
+            BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
-            Supplier<GlProgram> mainShader = (BBSRendering.isIrisShadersEnabled() && BBSRendering.isRenderingWorld()) || !model.isVAORendered()
-                ? BBSRendering::getEntityTranslucentProgram
-                : BBSShaders::getModel;
+            /* TODO(1.21.11 render): depth-test/blend now pipeline-encoded. */
 
-            BBSRendering.enableDepthTest();
-            BBSRendering.enableBlend();
+            boolean additive = this.form.additiveColor.get();
 
-            this.renderModel(this.entity, mainShader, matrices, model, light, OverlayTexture.NO_OVERLAY, color, false, null, 0F, true, null, null);
+            this.renderingArm = true;
+
+            /* Vanilla's renderArm zeroes the arm's pitch: the first person arm
+             * is never bent by the use poses, they belong to the third person. */
+            ItemUsePose.setSuppressed(true);
+
+            try
+            {
+                this.renderModel(this.entity, matrices, model, light, OverlayTexture.NO_OVERLAY, contextColor, formColor, additive, false, null, 0F, null);
+            }
+            finally
+            {
+                this.renderingArm = false;
+                ItemUsePose.setSuppressed(false);
+            }
 
             for (ModelGroup group : model.getModel().getAllGroups())
             {
@@ -3614,7 +885,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             return true;
         }
 
-        return super.renderArm(matrices, light, player, hand);
+        return false;
     }
 
     @Override
@@ -3627,220 +898,123 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         if (this.animator != null && model != null)
         {
             Link link = this.form.texture.get();
-            Link texture = link == null ? model.texture : link;
+            Link texture = link == null ? model.getTexture() : link;
+            Color contextColor = new Color().set(context.color, true);
+            Color formColor = this.form.color.get();
+            boolean additive = this.form.additiveColor.get();
 
-            if (context.textureOverride != null)
+            if (context.isPicking())
             {
-                texture = context.textureOverride;
+                contextColor.mul(formColor);
+                formColor = Color.white();
+                additive = false;
+            }
+            this.evaluateChannels(context.entity, model, context.getTransition());
+
+            context.stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
+            if (context.world != null)
+            {
+                context.world.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
             }
 
-            Color color = new Color().set(context.color, true);
+            BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
-            if (this.shouldBakeFormColor(model))
+            if (ModelPreviewRenderer.ACTIVE)
             {
-                color.mul(this.resolveBakeFormColor(model, false));
+                /* In-panel 3D preview: route cubic geometry through a vanilla entity layer keyed on this
+                 * model's texture (adopted zero-copy into the vanilla TextureManager). */
+                ModelPreviewRenderer.TEXTURE = AdoptedTexture.identifier(BBSModClient.getTextures().getTexture(texture));
             }
-            else
-            {
-                Color storedFormColor = this.form.color.get();
 
-                if (storedFormColor != null)
+            if (context.isPicking())
+            {
+                /* Record the Target picking index into the BBSPicker UBO; ModelInstance.render then issues
+                 * the picker_models draw itself. */
+                this.setupTarget(context);
+
+                /* picker_models samples Sampler0 for the alpha cutout. Bridge the bound (raw-GL) model texture
+                 * into a vanilla GpuTextureView via AdoptedTexture so BBSPickerRenderer can bind it. */
+                Texture tex = BBSModClient.getTextures().getTexture(texture);
+                net.minecraft.resources.Identifier adopted = AdoptedTexture.identifier(tex);
+
+                if (adopted != null)
                 {
-                    color.a *= storedFormColor.a;
+                    net.minecraft.client.texture.AbstractTexture at = Minecraft.getInstance().getTextureManager().getTexture(adopted);
+
+                    BBSPickerRenderer.setSampler0(at.getGlTextureView(), at.getSampler());
                 }
             }
 
-            this.form.applyFormOpacity(color);
-            model.model.resetPose();
-
-            this.animator.applyActions(context.entity, model, context.getTransition());
-            model.model.applyPose(this.getPose());
-
-            context.stack.rotate(Axis.YP.rotation(MathUtils.PI));
-            if (context.world != null)
+            /* TODO(1.21.11 render): 1.21.1 degraded a translucent-texture model to the vanilla cutout
+             * program under Iris and suspended the deferred queue for that draw, so the model drew in the
+             * phase its program was meant for rather than in an end-of-frame replay that a deferred pack
+             * has already composited past. Both the program swap
+             * (GameRenderer::getRenderTypeEntityCutoutProgram) and that queue interaction are gone on this
+             * branch — the world span now mirrors the vanilla entity pipeline instead — so the dance is
+             * dropped. Re-add via FormTranslucentQueue.suspend()/restore() if a deferred pack ever eats a
+             * translucent model again. */
+            if (FramebufferDebug.inside())
             {
-                context.world.rotate(Axis.YP.rotation(MathUtils.PI));
-            }
-
-            if (texture != null)
-            {
-                this.applyPBRTextureIntensity();
-                BBSModClient.getTextures().bindTexture(texture);
-                this.clearPBRTextureIntensity();
-            }
-
-            Supplier<GlProgram> mainShader = (BBSRendering.isIrisShadersEnabled() && BBSRendering.isRenderingWorld()) || !model.isVAORendered()
-                ? BBSRendering::getEntityTranslucentProgram
-                : BBSShaders::getModel;
-            Supplier<GlProgram> shader = this.getShader(context, mainShader, BBSShaders::getPickerModelsProgram);
-
-            FormColorEffects.applyShadowPassColorFix(color, this.form.color.get(), this.form.paintSettings.get(), this.form.paintColor.get(), context.isShadowPass || BBSRendering.isIrisShadowPass(), this.hasAnyPaint(model));
-
-            /* Opacity 0: capture bones for body parts, skip albedo so shader path leaves no halo.
-             * Form alpha only — a single transparent limb must not skip the whole model. */
-            if (color.a <= 0.001F && !context.isShadowPass && !BBSRendering.isIrisShadowPass() && context.stencilMap == null)
-            {
-                this.captureMatrices(model);
-
-                return;
-            }
-
-            boolean shadowPass = context.isShadowPass || BBSRendering.isIrisShadowPass();
-
-            if (shadowPass)
-            {
-                ShaderOpacityPatch.beginShadowForm();
+                FramebufferDebug.log("model", "shadingThisDraw=" + BBSRendering.isIrisWorldForms()
+                    + " picking=" + context.isPicking()
+                    + " texture=" + texture + " additive=" + additive
+                    + " alpha=" + contextColor.a + "/" + formColor.a
+                    + " | " + FramebufferDebug.bindings());
             }
 
             try
             {
-                this.renderModel(context.entity, shader, context.stack, model, context.light, context.overlay, color, false, context.stencilMap, context.getTransition(), context.renderEquipment, context.world, context);
+                this.renderModel(context.entity, context.stack, model, context.light, context.overlay, contextColor, formColor, additive, false, context.stencilMap, context.getTransition(), context.world);
             }
             finally
             {
-                if (shadowPass)
+                if (FramebufferDebug.inside())
                 {
-                    ShaderOpacityPatch.endShadowForm();
+                    FramebufferDebug.log("model", "after draw | " + FramebufferDebug.bindings());
+                    FramebufferDebug.log("model", "after draw | " + FramebufferDebug.glState());
+                    FramebufferDebug.log("model", "after draw | " + FramebufferDebug.samplers());
                 }
             }
-
-            this.renderOutline(context, model, texture, color);
         }
     }
 
     /**
-     * Silhouette outline pass — draws a single outer-edge-only outline around this model's
-     * currently rendered geometry (see {@link FormOutlineRenderer}), self-contained and
-     * immediate (no dependency on world render events, so this works identically in the
-     * model editor preview as it does in the actual world). Skipped for UI/picking/shadow
-     * passes and whenever the form itself is invisible, since an invisible model has no
-     * silhouette to trace.
+     * Which texture this material draws with. Resolution order: animated per-material track >
+     * editor-picked static per-material texture > the material's loaded default (folder/Kd) > the
+     * model base texture.
      */
-    private void renderOutline(FormRenderingContext context, ModelInstance model, Link texture, Color color)
+    private Link materialLink(ModelInstance model, String material, boolean ignoreMaterials, Link resolvedDefault, Link materialFallback)
     {
-        if (model == null || FormOutlinePass.shouldSkip(this.form, context, color.a))
+        if (ignoreMaterials)
         {
-            return;
+            return resolvedDefault;
         }
 
-        Color outlineColor = FormOutlinePass.resolveOutlineColor(this.form, color.a);
-        float thickness = this.form.outlineThickness.get();
-        boolean rainbow = this.form.outlineRainbow.get();
-        float rainbowSpeed = this.form.outlineRainbowSpeed.get();
-        float rainbowScale = this.form.outlineRainbowScale.get();
-        ShapeKeys shapeKeys = this.form.shapeKeys.get();
-        Function<String, Link> textureResolver = this.getTextureResolver(model, texture);
-        int light = context.light;
-        List<FormOutlineRenderer.BodyPartData> bodyParts = this.captureBodyPartsOutlineData(context);
+        Link override = this.form.materialTextureOverrides.get(material);
 
-        /* ModelInstance mask uses the dedicated FormOutlineRenderer overload (pose / body parts).
-         * Iris must defer — setShader is intercepted during the world gbuffer pass. */
-        if (BBSRendering.isIrisDeferredModelPass())
+        if (override != null)
         {
-            /* Deferred path: the paint overlay queue calls pushIdentityModelView() before
-             * running our Runnable, so RenderSystem.getModelViewMatrix() will be IDENTITY.
-             * Bake camera * entity_local into the stack now so that:
-             *   ModelViewMat = identity * (camera * entity_local) = correct world transform. */
-            Matrix4f baked = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(context.stack.last().pose()));
-
-            PoseStack deferredStack = new PoseStack();
-
-            MatrixStackUtils.multiply(deferredStack, baked);
-            deferredStack.last().normal().set(context.stack.last().normal());
-
-            Color colorSnapshot = outlineColor.copy();
-            float thicknessSnapshot = thickness;
-            boolean rainbowSnapshot = rainbow;
-            float speedSnapshot = rainbowSpeed;
-            float scaleSnapshot = rainbowScale;
-
-            ModelVAORenderer.submitOutlineOverlay(
-                () -> FormOutlineRenderer.render(deferredStack, model, shapeKeys, textureResolver, light, colorSnapshot, thicknessSnapshot, rainbowSnapshot, speedSnapshot, scaleSnapshot, bodyParts)
-            );
+            return override;
         }
-        else
+
+        Link picked = this.form.materialTextures.getLink(material);
+
+        if (picked != null)
         {
-            PoseStack maskStack = new PoseStack();
-
-            MatrixStackUtils.multiply(maskStack, context.stack.last().pose());
-            maskStack.last().normal().set(context.stack.last().normal());
-
-            FormOutlineRenderer.render(maskStack, model, shapeKeys, textureResolver, light, outlineColor, thickness, rainbow, rainbowSpeed, rainbowScale, bodyParts);
+            return picked;
         }
+
+        return model.getMaterialTexture(material, materialFallback);
     }
 
-    private List<FormOutlineRenderer.BodyPartData> captureBodyPartsOutlineData(FormRenderingContext context)
+    /**
+     * The texture to actually bind for a material: its own, or the PBR copy carrying this
+     * material's sliders when a shaderpack is up (see {@link FormPbr}). Every bind of a model
+     * texture goes through here, so the sliders reach the pack from every draw path.
+     */
+    private Texture albedo(String material, Link link)
     {
-        List<BodyPart> parts = this.form.parts.getAllTyped();
-
-        if (parts.isEmpty())
-        {
-            return Collections.emptyList();
-        }
-
-        List<FormOutlineRenderer.BodyPartData> list = new ArrayList<>(parts.size());
-        float transition = context != null ? context.getTransition() : 0F;
-        IEntity entity = context != null ? context.entity : this.entity;
-
-        for (BodyPart part : parts)
-        {
-            Form partForm = part.getForm();
-
-            if (partForm instanceof ModelForm partModelForm)
-            {
-                FormRenderer<?> renderer = FormUtilsClient.getRenderer(partModelForm);
-
-                if (renderer instanceof ModelFormRenderer partModelRenderer)
-                {
-                    partModelRenderer.ensureAnimator(transition);
-                    ModelInstance partModel = partModelRenderer.getModel();
-
-                    if (partModel != null && partModel.getModel() != null)
-                    {
-                        PoseStack partStack = new PoseStack();
-                        MatrixCacheEntry entry = this.bones.get(part.bone.get());
-
-                        if (entry != null && entry.matrix() != null)
-                        {
-                            MatrixStackUtils.multiply(partStack, entry.matrix());
-                        }
-                        else
-                        {
-                            partStack.rotate(Axis.YP.rotation(MathUtils.PI));
-                        }
-
-                        MatrixStackUtils.applyTransform(partStack, part.transform.get());
-                        partModelRenderer.applyTransforms(partStack, false, transition);
-                        partStack.rotate(Axis.YP.rotation(MathUtils.PI));
-
-                        Matrix4f rel = new Matrix4f(partStack.last().pose());
-                        Link link = partModelForm.texture.get();
-                        Link partTexture = link == null ? partModel.texture : link;
-                        Function<String, Link> partResolver = partModelRenderer.getTextureResolver(partModel, partTexture);
-                        ShapeKeys partKeys = partModelForm.shapeKeys.get();
-
-                        IEntity partEntity = part.useTarget.get() ? entity : part.getEntity();
-
-                        partModel.model.resetPose();
-
-                        if (partModelRenderer.animator != null)
-                        {
-                            partModelRenderer.animator.applyActions(partEntity, partModel, transition);
-                        }
-
-                        Pose partPose = partModelRenderer.getPose();
-
-                        partModel.model.applyPose(partPose);
-
-                        List<FormOutlineRenderer.BodyPartData> childParts = partModelRenderer.captureBodyPartsOutlineData(context);
-
-                        list.add(new FormOutlineRenderer.BodyPartData(rel, partModel, partKeys, partResolver, partPose != null ? partPose.copy() : null, childParts));
-                    }
-                }
-            }
-        }
-
-        return list;
+        return FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
     }
 
     @Override
@@ -3854,97 +1028,82 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         }
 
         model.fillStencilMap(context.stencilMap, this.form);
+
+        if (this.form != null)
+        {
+            /* 26.3 port: debug overlay retired. */
+        }
+
+        if (this.form != null)
+        {
+            /* 26.3 port: debug overlay retired. */
+        }
     }
 
     private void captureMatrices(ModelInstance model)
     {
-        this.bones.clear();
+        /* this.bones.clear()? */
         model.captureMatrices(this.bones);
     }
 
     @Override
     public void renderBodyParts(FormRenderingContext context)
     {
-        List<BodyPart> parts = this.getSortedBodyParts(context);
-
-        if (parts.isEmpty())
-        {
-            return;
-        }
-
         context.stack.pushPose();
         if (context.world != null)
         {
             context.world.pushPose();
         }
 
-        try
+        for (BodyPart part : this.form.parts.getAllTyped())
         {
-            this.renderBodyPartLayers(context, parts);
-        }
-        finally
-        {
-            this.bones.clear();
-            context.stack.popPose();
+            Matrix4f matrix = part.filterBoneMatrix(this.bones.get(part.bone.get()).matrix());
+
+            context.stack.pushPose();
             if (context.world != null)
             {
-                context.world.popPose();
+                context.world.pushPose();
             }
-        }
-    }
 
-    private void renderBodyPartLayers(FormRenderingContext context, List<BodyPart> parts)
-    {
-        for (BodyPart part : parts)
-        {
-            this.renderBodyPartLayer(context, part);
-        }
-    }
-
-    private void renderBodyPartLayer(FormRenderingContext context, BodyPart part)
-    {
-        Matrix4f matrix = this.bones.get(part.bone.get()).matrix();
-
-        context.stack.pushPose();
-        if (context.world != null)
-        {
-            context.world.pushPose();
-        }
-
-        try
-        {
             if (matrix != null)
             {
-                MatrixStackUtils.multiply(context.stack, matrix);
+                MatrixStackUtils.scale(context.stack, matrix);
                 if (context.world != null)
                 {
-                    MatrixStackUtils.multiply(context.world, matrix);
+                    MatrixStackUtils.scale(context.world, matrix);
                 }
             }
             else
             {
-                context.stack.rotate(Axis.YP.rotation(MathUtils.PI));
+                /* TODO(26.3): context.stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
                 if (context.world != null)
                 {
-                    context.world.rotate(Axis.YP.rotation(MathUtils.PI));
+                    /* TODO(26.3): context.world.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
                 }
             }
 
             this.renderBodyPart(part, context);
-        }
-        finally
-        {
+
             context.stack.popPose();
             if (context.world != null)
             {
                 context.world.popPose();
             }
+        }
+
+        this.bones.clear();
+        context.stack.popPose();
+        if (context.world != null)
+        {
+            context.world.popPose();
         }
     }
 
     @Override
     public void collectMatrices(IEntity entity, PoseStack stack, MatrixCache matrices, String prefix, float transition)
     {
+        FormPoseEvents.PARENT_FRAME.invoker().capture(this.form, entity, stack.last().pose(), prefix, transition);
+
         ModelInstance model = this.getModel();
         Matrix4f mm = new Matrix4f();
         Matrix4f oo = new Matrix4f();
@@ -3963,12 +1122,19 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         /* Collect bones and add them to matrix list */
         if (this.animator != null && model != null)
         {
-            model.model.resetPose();
+            this.evaluateChannels(entity, model, transition);
 
-            this.animator.applyActions(entity, model, transition);
-            model.model.applyPose(this.getPose());
+            /* Solve IK here too, so a bone anchored to an IK-driven bone (a head pinned to
+             * body_upper) rides the solved pose — these matrices feed the anchor system, the
+             * gizmo and trackers, which otherwise see the FK-only pose the render path moved
+             * past. The live-drag world-space target overrides need a base transform this
+             * local pass doesn't carry, so the config/`ik`-track solve runs (controllers
+             * keyed into the pose are already baked in and reached). */
+            model.form = this.form;
+            ModelIKRuntime.apply(model, null, null);
+            FormPoseEvents.MODEL_POSE.invoker().apply(this.form, entity, model, transition, null, FormPoseEvents.Pass.MATRICES);
 
-            stack.rotate(Axis.YP.rotation(MathUtils.PI));
+            stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
             this.captureMatrices(model);
         }
 
@@ -3978,19 +1144,17 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             Matrix4f o = new Matrix4f();
 
             stack.pushPose();
-            MatrixStackUtils.multiply(stack, entry.getValue().matrix());
+            MatrixStackUtils.scale(stack, entry.getValue().matrix());
             matrix.set(stack.last().pose());
             stack.popPose();
 
             stack.pushPose();
-            MatrixStackUtils.multiply(stack, entry.getValue().origin());
+            MatrixStackUtils.scale(stack, entry.getValue().origin());
             o.set(stack.last().pose());
             stack.popPose();
 
-            matrices.put(StringUtils.combinePaths(prefix, entry.getKey()), matrix, o);
+            matrices.put(StringUtils.combinePaths(prefix, entry.getKey()), matrix, o, entry.getValue().evaluatedRotation());
         }
-
-        int i = 0;
 
         /* Recursively do the same thing with body parts */
         for (BodyPart part : this.form.parts.getAllTyped())
@@ -3999,27 +1163,25 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             if (form != null)
             {
-                Matrix4f matrix = this.bones.get(part.bone.get()).matrix();
+                Matrix4f matrix = part.filterBoneMatrix(this.bones.get(part.bone.get()).matrix());
 
                 stack.pushPose();
 
                 if (matrix != null)
                 {
-                    MatrixStackUtils.multiply(stack, matrix);
+                    MatrixStackUtils.scale(stack, matrix);
                 }
                 else
                 {
-                    stack.rotate(Axis.YP.rotation(MathUtils.PI));
+                    stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
                 }
 
                 MatrixStackUtils.applyTransform(stack, part.transform.get());
 
-                FormUtilsClient.getRenderer(form).collectMatrices(part.useTarget.get() ? entity : part.getEntity(), stack, matrices, StringUtils.combinePaths(prefix, String.valueOf(i)), transition);
+                FormUtilsClient.getRenderer(form).collectMatrices(part.getRenderEntity(entity), stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
 
                 stack.popPose();
             }
-
-            i += 1;
         }
 
         stack.popPose();
@@ -4027,25 +1189,116 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         this.bones.clear();
     }
 
+    /**
+     * Form-local displacement that drags the shadow under the model's perceived position: how far the
+     * model has moved from its bind pose, counting BOTH the form's own transform (its keyframes) and
+     * the anchor bone's root motion. Falls back to the base form-transform displacement when there's
+     * no model or no anchor bone, so every form still shifts its shadow by its transform.
+     */
+    @Override
+    public Vector3f getShadowDisplacement(IEntity entity, float transition)
+    {
+        ModelInstance model = this.getModel();
+
+        if (model == null)
+        {
+            return super.getShadowDisplacement(entity, transition);
+        }
+
+        String anchor = model.getAnchor();
+
+        if (anchor == null || anchor.isEmpty())
+        {
+            return super.getShadowDisplacement(entity, transition);
+        }
+
+        Vector3f current = this.sampleBoneOrigin(entity, transition, anchor, false);
+        Vector3f rest = this.sampleBoneOrigin(entity, transition, anchor, true);
+
+        if (current == null || rest == null)
+        {
+            return super.getShadowDisplacement(entity, transition);
+        }
+
+        return current.sub(rest);
+    }
+
+    /**
+     * Capture a bone's origin translation in form-local space, either in the current animated pose
+     * ({@code rest = false}) or the model's rest/bind pose ({@code rest = true}). Mirrors the root-form
+     * portion of {@link #collectMatrices} so both samples share the same frame and the form's own
+     * transform cancels out when they are subtracted.
+     */
+    private Vector3f sampleBoneOrigin(IEntity entity, float transition, String bone, boolean rest)
+    {
+        ModelInstance model = this.getModel();
+
+        if (model == null)
+        {
+            return null;
+        }
+
+        PoseStack stack = new PoseStack();
+
+        stack.pushPose();
+
+        /* The current sample includes the form's own transform (so its keyframes move the shadow); the
+         * rest sample omits it and stays in the bind pose, so subtracting the two yields the full
+         * displacement of the model from rest — form transform plus anchor-bone root motion. The
+         * model's default scale is static, though, so it must be applied to BOTH samples or it won't
+         * cancel and the bind pose ends up at a different height (a constant ~1/16 shadow sink). */
+        if (rest)
+        {
+            Vector3f scale = model.getScale();
+
+            stack.scale(scale.x, scale.y, scale.z);
+        }
+        else
+        {
+            this.applyTransforms(stack, false, transition);
+        }
+
+        if (rest || this.animator == null)
+        {
+            /* Same as above: the rest sample wipes the live channels the posed evaluation left,
+             * so the stamp must go with them - otherwise the render that follows this sampling
+             * hits the cache and draws the bind pose (the form's pose silently gone). */
+            model.model.resetPose();
+            model.clearChannels();
+        }
+        else
+        {
+            this.evaluateChannels(entity, model, transition);
+        }
+
+        stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
+        this.captureMatrices(model);
+
+        Vector3f result = null;
+        MatrixCacheEntry entry = this.bones.get(bone);
+
+        if (entry != null)
+        {
+            stack.pushPose();
+            MatrixStackUtils.scale(stack, entry.origin());
+            result = stack.last().pose().getTranslation(new Vector3f());
+            stack.popPose();
+        }
+
+        this.bones.clear();
+        stack.popPose();
+
+        return result;
+    }
+
     @Override
     public void tick(IEntity entity)
     {
-        int age = entity.getAge();
-
-        /* Only restart when age seeks backward (timeline scrub). Forward jumps from
-         * film setAge()+StubEntity.age++ must not wipe ActionPlayback or emoticons freeze. */
-        if (this.lastAge != -1 && age < this.lastAge)
-        {
-            this.resetAnimator();
-        }
-
         this.ensureAnimator(0F);
 
         if (this.animator != null)
         {
             this.animator.update(entity);
         }
-
-        this.lastAge = age;
     }
 }

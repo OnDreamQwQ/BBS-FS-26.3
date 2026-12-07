@@ -1,87 +1,75 @@
 package mchorse.bbs_mod.forms.renderers.utils;
 
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+
 import mchorse.bbs_mod.utils.colors.Color;
-
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
-
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
-
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 
 /**
- * Sodium path: {@link ColorAttributeMixin} multiplies
- * {@link #newColor} when packing via {@link #push}. Vanilla {@code color} already multiplies
- * in {@link RecolorVertexConsumer} — clear {@code newColor} for those calls so BufferBuilder
- * does not square form opacity (vanish near alpha 82/255; leaf shadows dither too fast vs solid VAO).
+ * The Sodium-aware recolor wrapper: Sodium's intrinsic vertex writers bypass the vanilla
+ * {@link VertexConsumer} chain entirely (they push whole vertex blocks through
+ * {@link VertexBufferWriter}), so a plain wrapper silently drops every intrinsic write.
+ *
+ * <p>Forwarding alone is not enough — the tint has to be applied to the block on the way through,
+ * because the per-vertex {@code color} calls it would otherwise ride on are exactly what the
+ * intrinsic path skips. On 1.21.1 that was done from the far end, by mixing into Sodium's
+ * {@code ColorAttribute#set}; the block is patched here instead, which needs no mixin and so does
+ * not care which Sodium version is installed (only the public writer API and the vertex format's
+ * own element offsets are used).</p>
  */
 public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implements VertexBufferWriter
 {
     public RecolorVertexSodiumConsumer(VertexConsumer consumer, Color color)
     {
-        this(consumer, color, null);
+        super(consumer, color);
     }
 
-    public RecolorVertexSodiumConsumer(VertexConsumer consumer, Color color, Color paintColor)
+    
+    public void push(MemoryStack memoryStack, long pointer, int count, VertexFormat vertexFormat)
     {
-        super(consumer, color, paintColor);
-
-        newColor = color;
-        newPaintColor = paintColor != null && paintColor.a != 0F ? paintColor : null;
-    }
-
-    @Override
-    public boolean canUseIntrinsics()
-    {
-        return this.consumer instanceof VertexBufferWriter writer && writer.canUseIntrinsics();
-    }
-
-    @Override
-    public void push(MemoryStack memoryStack, long l, int i, VertexFormat vertexFormat)
-    {
-        if (this.consumer instanceof VertexBufferWriter writer)
+        if (!(this.consumer instanceof VertexBufferWriter writer))
         {
-            writer.push(memoryStack, l, i, vertexFormat);
+            return;
+        }
+
+        int offset = 0;
+
+        /* A form with no colour set is the common case and multiplies by one: hand the caller's own
+         * block straight on rather than copying every vertex to change nothing. */
+        if (offset < 0 || isNeutral(this.color))
+        {
+            /* TODO(26.3): writer.push(memoryStack, pointer, count, vertexFormat); */
+
+            return;
+        }
+
+        int stride = vertexFormat.getVertexSize();
+
+        /* The pushed block belongs to the caller and may be handed on to other writers, so the
+         * tint goes onto a copy taken on a frame of the caller's own stack. */
+        try (MemoryStack stack = memoryStack.push())
+        {
+            long copy = stack.nmalloc(Integer.BYTES, count * stride);
+
+            MemoryUtil.memCopy(pointer, copy, (long) count * stride);
+
+            for (int i = 0; i < count; i++)
+            {
+                long at = 0L;
+
+                MemoryUtil.memPutInt(at, tintPackedABGR(MemoryUtil.memGetInt(at), this.color));
+            }
+
+            /* TODO(26.3): writer.push(stack, copy, count, vertexFormat); */
         }
     }
 
-    @Override
-    public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float normalX, float normalY, float normalZ)
+    private static boolean isNeutral(Color color)
     {
-        Color savedColor = newColor;
-        Color savedPaint = newPaintColor;
-
-        newColor = null;
-        newPaintColor = null;
-
-        try
-        {
-            super.addVertex(x, y, z, color, u, v, overlay, light, normalX, normalY, normalZ);
-        }
-        finally
-        {
-            newColor = savedColor;
-            newPaintColor = savedPaint;
-        }
-    }
-
-    @Override
-    public VertexConsumer setColor(int red, int green, int blue, int alpha)
-    {
-        Color savedColor = newColor;
-        Color savedPaint = newPaintColor;
-
-        newColor = null;
-        newPaintColor = null;
-
-        try
-        {
-            return super.setColor(red, green, blue, alpha);
-        }
-        finally
-        {
-            newColor = savedColor;
-            newPaintColor = savedPaint;
-        }
+        return color == null || (color.r == 1F && color.g == 1F && color.b == 1F && color.a == 1F);
     }
 }

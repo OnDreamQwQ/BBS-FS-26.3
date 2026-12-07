@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.cubic.jem;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
@@ -9,7 +11,7 @@ import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 import org.joml.Vector3f;
@@ -17,7 +19,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -113,7 +115,7 @@ public class CemAnimation
     private final List<Binding> bindings = new ArrayList<>();
 
     /** The bindings by bone, and the model's top-level bones, for the visibility walk — see {@link #show}. */
-    private final Map<ModelGroup, Binding> byGroup = new HashMap<>();
+    private final Map<ModelGroup, Binding> byGroup = new WeakHashMap<>();
     private List<ModelGroup> roots = Collections.emptyList();
 
     /**
@@ -411,9 +413,9 @@ public class CemAnimation
     private void setParameters(IEntity target, float transition, CemStatus status, int ticksAgo)
     {
         float headYaw = Lerps.lerp(target.getPrevHeadYaw(), target.getHeadYaw(), transition);
-        float bodyYaw = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
-        float pitch = Lerps.lerp(target.getPrevPitch(), target.getPitch(), transition);
-        float yaw = Lerps.lerp(target.getPrevYaw(), target.getYaw(), transition);
+        float yBodyRot = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
+        float pitch = Lerps.lerp(target.getPrevPitch(), target.getXRot(), transition);
+        float yaw = Lerps.lerp(target.getPrevYaw(), target.getYRot(), transition);
         double age = target.getAge() + transition + ticksAgo + (target.isStandIn() ? SPAWN_SETTLED : 0);
 
         boolean child = target.isChild() || CemNames.baby(this.jem);
@@ -424,7 +426,7 @@ public class CemAnimation
         this.parser.setValue("limb_speed", target.getLimbSpeed(transition));
         this.parser.setValue("age", age);
         this.parser.setValue("time", age);
-        this.parser.setValue("head_yaw", headYaw - bodyYaw);
+        this.parser.setValue("head_yaw", headYaw - yBodyRot);
         this.parser.setValue("head_pitch", pitch);
         this.parser.setValue("swing_progress", target.getHandSwingProgress(transition));
 
@@ -493,18 +495,18 @@ public class CemAnimation
 
         /* OptiFine's "player" is the viewer. The nearest player is exactly that in singleplayer and the
          * sensible stand-in otherwise; with no one around the entity looks at itself. */
-        Level world = target.getWorld();
+        Level world = target.getLevel();
         Player player = world == null ? null : world.getNearestPlayer(x, y, z, -1D, false);
 
         if (player != null)
         {
-            Vec3 position = new Vec3(player.getX(), player.getY(), player.getZ());
+            Vec3 position = player.getPosition(transition);
 
             this.parser.setValue("player_pos_x", position.x);
             this.parser.setValue("player_pos_y", position.y);
             this.parser.setValue("player_pos_z", position.z);
-            this.parser.setValue("player_rot_x", Math.toRadians(player.getXRot()));
-            this.parser.setValue("player_rot_y", Math.toRadians(player.getYRot()));
+            this.parser.setValue("player_rot_x", Math.toRadians(player.getXRot(transition)));
+            this.parser.setValue("player_rot_y", Math.toRadians(player.getYRot(transition)));
         }
         else
         {

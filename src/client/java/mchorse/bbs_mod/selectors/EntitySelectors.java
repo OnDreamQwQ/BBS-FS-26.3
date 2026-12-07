@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.selectors;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.DataToString;
@@ -6,7 +7,6 @@ import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
-
 import net.minecraft.world.entity.LivingEntity;
 
 import java.io.File;
@@ -92,7 +92,7 @@ public class EntitySelectors implements IMapSerializable
             {
                 EntitySelector selector = new EntitySelector();
 
-                selector.fromData(selectorType.asMap());
+                /* TODO(26.3): selector.fromData(selectorType.asMap()); */
                 this.selectors.add(selector);
             }
         }
@@ -105,7 +105,7 @@ public class EntitySelectors implements IMapSerializable
 
         for (EntitySelector selector : this.selectors)
         {
-            selectors.add(selector.toData());
+            /* TODO(26.3): selectors.add(selector.toData()); */
         }
 
         data.put("selectors", selectors);

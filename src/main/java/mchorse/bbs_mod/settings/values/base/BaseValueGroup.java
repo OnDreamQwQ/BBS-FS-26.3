@@ -15,29 +15,49 @@ public abstract class BaseValueGroup extends BaseValue
 
     public abstract BaseValue get(String key);
 
-    public BaseValue getRecursively(DataPath path)
+    /** A group has no value of its own — resetting one resets everything under it. */
+    @Override
+    public void reset()
     {
-        BaseValue value = this.getRecursivelyOrNull(path);
-
-        if (value == null)
+        for (BaseValue value : this.getAll())
         {
-            throw new IllegalStateException("Property by path " + path + " can't be found!");
+            value.reset();
         }
-
-        return value;
     }
 
-    /**
-     * Same walk as {@link #getRecursively(DataPath)} but returns {@code null} instead of throwing
-     * when the path is missing (e.g. dynamic FormProperties channels removed by cleanUp/fromData).
-     */
-    public BaseValue getRecursivelyOrNull(DataPath path)
+    @Override
+    public boolean isDefault()
+    {
+        for (BaseValue value : this.getAll())
+        {
+            if (!value.isDefault())
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public BaseValue findRecursively(DataPath path)
     {
         BaseValue value = this.get(path.size() <= 0 ? "" : path.strings.get(0));
 
         if (value == null && !path.strings.isEmpty())
         {
             value = this.searchRecursively(path);
+        }
+
+        return value;
+    }
+
+    public BaseValue getRecursively(DataPath path)
+    {
+        BaseValue value = this.findRecursively(path);
+
+        if (value == null)
+        {
+            throw new IllegalStateException("Property by path " + path + " can't be found!");
         }
 
         return value;

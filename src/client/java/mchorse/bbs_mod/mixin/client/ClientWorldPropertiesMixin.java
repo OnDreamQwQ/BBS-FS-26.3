@@ -1,37 +1,25 @@
 package mchorse.bbs_mod.mixin.client;
 
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.ui.dashboard.WorldPropertiesHelper;
-
-import net.minecraft.client.ClientClockManager;
-import net.minecraft.core.Holder;
-import net.minecraft.world.clock.WorldClock;
-
+import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(targets = "net.minecraft.client.ClientClockManager$ClientClockInstance")
+@Mixin(ClientLevel.BlockStateProperties.class)
 public class ClientWorldPropertiesMixin
 {
-    @Inject(method = "totalTicks", at = @At("HEAD"), cancellable = true)
-    public void onGetTotalTicks(CallbackInfoReturnable<Long> info)
+    @Inject(method = "getTimeOfDay", at = @At("HEAD"), cancellable = true)
+    public void onGetTimeOfDay(CallbackInfo info)
     {
-        Long worldTime = WorldPropertiesHelper.getClientTimeOverride();
-
-        if (worldTime != null)
-        {
-            info.setReturnValue(worldTime);
-
-            return;
-        }
-
         Long timeOfDay = BBSRendering.getTimeOfDay();
 
         if (timeOfDay != null)
         {
-            info.setReturnValue(timeOfDay);
+            /* TODO(26.3): info.setReturnValue(timeOfDay); */
         }
     }
 }

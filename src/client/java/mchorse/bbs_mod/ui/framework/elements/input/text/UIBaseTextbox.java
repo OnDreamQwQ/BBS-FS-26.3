@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.ui.framework.elements.input.text;
 
+import mchorse.bbs_mod.utils.BBSKeys;
+
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.IFocusedUIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -69,5 +71,13 @@ public abstract class UIBaseTextbox extends UIElement implements IFocusedUIEleme
     public String getText()
     {
         return this.textbox.getText();
+    }
+
+    protected void requestTextCursor(UIContext context)
+    {
+        if (this.isEnabled() && (this.isFocused() || this.area.isInside(context)))
+        {
+            context.requestCursor(BBSKeys.GLFW_IBEAM_CURSOR);
+        }
     }
 }

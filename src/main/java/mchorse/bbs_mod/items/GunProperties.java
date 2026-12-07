@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.items;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.data.DataStorageUtils;
@@ -12,16 +14,16 @@ import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
 import mchorse.bbs_mod.forms.forms.utils.ParticleSettings;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.interps.Interpolation;
 import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.pose.Transform;
-
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 
 public class GunProperties extends ModelProperties
 {
@@ -80,6 +82,7 @@ public class GunProperties extends ModelProperties
         if (customData == null)
         {
             setupDefault(properties);
+
             return properties;
         }
 
@@ -107,7 +110,7 @@ public class GunProperties extends ModelProperties
         Transform tp = properties.getTransformThirdPerson();
         Transform fp = properties.getTransformFirstPerson();
 
-        value.particle = Identifier.fromNamespaceAndPath("minecraft", "falling_water");
+        value.particle = Identifier.parse("minecraft:falling_water");
         projectileForm.settings.set(value);
         projectileForm.frequency.set(1);
         projectileForm.offsetX.set(0.1F);
@@ -122,14 +125,23 @@ public class GunProperties extends ModelProperties
         properties.setForm(form);
 
         fp.translate.set(0.25F, 0.125F, -0.25F);
-        fp.rotate.y = -MathUtils.PI / 2;
-        fp.rotate2.z = MathUtils.PI / 4;
+        /* Was rotate.y·rotate2.z; fold the (static) two-stack into one euler.
+         * The middle angle sits exactly on the -90° pole, where JOML's own
+         * readback is unusable — see Matrices.toEulerZYXRadians. */
+        Matrices.toEulerZYXRadians(
+            Matrices.toQuaternionZYXRadians(0F, -MathUtils.PI / 2, 0F)
+                .mul(Matrices.toQuaternionZYXRadians(0F, 0F, MathUtils.PI / 4)),
+            fp.rotate
+        );
 
         tp.translate.y = 0.375F;
         tp.translate.z = 0.125F;
         tp.scale.set(0.666F);
-        tp.rotate.y = -MathUtils.PI / 2;
-        tp.rotate2.z = MathUtils.PI / 4;
+        Matrices.toEulerZYXRadians(
+            Matrices.toQuaternionZYXRadians(0F, -MathUtils.PI / 2, 0F)
+                .mul(Matrices.toQuaternionZYXRadians(0F, 0F, MathUtils.PI / 4)),
+            tp.rotate
+        );
     }
 
     public Form getZoomForm()

@@ -36,7 +36,7 @@ public final class ModelRotationBlender
 
         if (model instanceof Model cubic)
         {
-            CubicRenderer.applyRotations(cubic, rootParentRotation, ids, positions);
+            CubicRenderer.applyRotations(cubic, rootParentRotation, ids, positions, factor);
             return;
         }
 

@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.ui.film.clips.modules;
 
 import mchorse.bbs_mod.camera.values.ValueAngle;
-import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
@@ -15,7 +14,6 @@ public class UIAngleModule extends UISection
     public UITrackpad pitch;
     public UITrackpad roll;
     public UITrackpad fov;
-    public UITrackpad distance;
 
     public ValueAngle angle;
 
@@ -23,17 +21,7 @@ public class UIAngleModule extends UISection
 
     public UIAngleModule(IUIClipsDelegate editor)
     {
-        this(editor, false);
-    }
-
-    public UIAngleModule(IUIClipsDelegate editor, boolean includeDistance)
-    {
-        this(editor, UIKeys.CAMERA_PANELS_ANGLE, includeDistance);
-    }
-
-    public UIAngleModule(IUIClipsDelegate editor, IKey title, boolean includeDistance)
-    {
-        super(title);
+        super(UIKeys.CAMERA_PANELS_ANGLE);
 
         this.editor = editor;
 
@@ -49,16 +37,7 @@ public class UIAngleModule extends UISection
         this.fov = new UITrackpad((v) -> BaseValue.edit(this.angle, (value) -> value.get().fov = v.floatValue()));
         this.fov.tooltip(UIKeys.CAMERA_PANELS_FOV);
 
-        if (includeDistance)
-        {
-            this.distance = new UITrackpad((v) -> BaseValue.edit(this.angle, (value) -> value.get().distance = v.floatValue()));
-            this.distance.tooltip(UIKeys.CAMERA_PANELS_DISTANCE);
-            this.fields.add(this.yaw, this.pitch, this.roll, this.fov, this.distance);
-        }
-        else
-        {
-            this.fields.add(this.yaw, this.pitch, this.roll, this.fov);
-        }
+        this.fields.add(this.yaw, this.pitch, this.roll, this.fov);
     }
 
     public UIAngleModule contextMenu()
@@ -76,9 +55,5 @@ public class UIAngleModule extends UISection
         this.pitch.setValue(angle.get().pitch);
         this.roll.setValue(angle.get().roll);
         this.fov.setValue(angle.get().fov);
-        if (this.distance != null)
-        {
-            this.distance.setValue(angle.get().distance);
-        }
     }
 }

@@ -1,10 +1,10 @@
 package mchorse.bbs_mod.ui.film.clips.renderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.BBSSettings;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import mchorse.bbs_mod.graphics.GuiQuadMesh;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
-import mchorse.bbs_mod.client.renderer.Tesselator;
-import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.UIClips;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -18,24 +18,8 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
-
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.resources.Identifier;
-
 import org.joml.Matrix3x2fc;
 import org.joml.Vector2f;
-
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
 {
@@ -44,27 +28,6 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
     /* Temporary objects */
     private static Vector2f vector = new Vector2f();
     private static Vector2f previous = new Vector2f();
-
-    private static final RenderPipeline GUI_TRIANGLES = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-        .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/clip_envelope_triangles"))
-        .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-        .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-        .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-        .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
-        .withCull(false)
-        .build();
-
-    private static RenderType guiTrianglesLayer;
-
-    private static RenderType getTrianglesLayer()
-    {
-        if (guiTrianglesLayer == null)
-        {
-            guiTrianglesLayer = RenderType.create(BBSMod.MOD_ID + "_clip_envelope_triangles", RenderSetup.builder(GUI_TRIANGLES).sortOnUpload().createRenderSetup());
-        }
-
-        return guiTrianglesLayer;
-    }
 
     @Override
     public void renderClip(UIContext context, UIClips clips, T clip, Area area, boolean selected, boolean current)
@@ -75,15 +38,15 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
         int left = area.x;
         int right = area.ex();
 
-        if (current)
-        {
-            int color = BBSSettings.primaryColor.get();
-
-            context.batcher.dropShadow(left + 2, y + 2, right - 2, y + h - 2, 8, Colors.A75 + color, color);
-        }
-
         ClipFactoryData data = clips.getFactory().getData(clip);
         int color = Colors.A100 | data.color;
+
+        if (current)
+        {
+            int shadow = data.color & Colors.RGB;
+
+            context.batcher.dropShadow(left + 2, y + 2, right - 2, y + h - 2, 8, Colors.A75 | shadow, shadow);
+        }
 
         if (clip.enabled.get())
         {
@@ -102,42 +65,23 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
         }
 
         FontRenderer font = context.batcher.getFont();
-        String baseTitle = clip.title.get();
-        String typeLabel = UIKeys.C_CLIP.get(clips.getFactory().getType(clip)).get();
-        String label = baseTitle;
-
-        if (baseTitle.isEmpty() || BBSSettings.editorClipTypeLabels.get())
-        {
-            if (baseTitle.isEmpty())
-            {
-                label = typeLabel;
-            }
-            else
-            {
-                label = typeLabel + " - " + baseTitle;
-            }
-        }
+        boolean hasIcon = right - left >= 20;
+        int labelX = left + (hasIcon ? 20 : 5);
+        String label = font.limitToWidth(clips.getClipDisplayName(clip), right - 2 - labelX);
 
         boolean alignTop = h >= 28;
         int labelY = alignTop ? y + 3 : y + (h - font.getHeight()) / 2;
         float iconAnchorY = alignTop ? 0F : 0.5F;
         int iconY = alignTop ? y + 3 : y + h / 2;
-        int maxTextWidth = right - left - 10;
 
-        if (right - left >= 20)
+        if (hasIcon)
         {
-            context.batcher.icon(data.icon, Colors.mulA(Colors.mulRGB(Colors.WHITE, 0.75F), 0.5F), right - 2, iconY, 1F, iconAnchorY);
-            maxTextWidth -= 16;
+            context.batcher.icon(data.icon, left + 2, iconY, 0F, iconAnchorY);
         }
 
-        if (!label.isEmpty() && maxTextWidth > 0)
+        if (!label.isEmpty())
         {
-            label = font.limitToWidth(label, maxTextWidth);
-
-            if (!label.isEmpty())
-            {
-                context.batcher.textShadow(label, left + 5, labelY);
-            }
+            context.batcher.textShadow(label, labelX, labelY);
         }
     }
 
@@ -151,9 +95,11 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
      */
     private void renderEnvelope(UIContext context, Envelope envelope, int duration, int x1, int y1, int x2, int y2)
     {
-        Matrix3x2fc matrix = context.batcher.getContext().pose();
+        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
 
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        /* Recorded into the deferred GUI (see UIColorPicker#renderAlphaPreviewQuad for the why): an
+         * immediate RenderType.draw here is overpainted by the two-phase GUI composite. */
+        GuiQuadMesh builder = new GuiQuadMesh();
 
         if (envelope.keyframes.get())
         {
@@ -167,18 +113,16 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
             this.renderSimpleEnvelope(builder, matrix, envelope, duration, x1, y1, x2, y2);
         }
 
-        MeshData built = builder.build();
-
-        if (built != null)
+        if (!builder.isEmpty())
         {
-            Draw.drawMeshData(built, getTrianglesLayer());
+            context.batcher.drawQuadMesh(builder);
         }
     }
 
     /**
      * Render keyframe based envelope.
      */
-    private void renderEnvelopesKeyframes(BufferBuilder builder, Matrix3x2fc matrix, KeyframeChannel<Double> channel, int duration, int x1, int y1, int x2, int y2)
+    private void renderEnvelopesKeyframes(VertexConsumer builder, Matrix3x2fc matrix, KeyframeChannel<Double> channel, int duration, int x1, int y1, int x2, int y2)
     {
         Keyframe<Double> prevKeyframe = null;
         int c = ENVELOPE_COLOR.getARGBColor();
@@ -190,13 +134,12 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
                 Vector2f point = this.calculateEnvelopePoint(vector, (int) keyframe.getTick(), keyframe.getValue().floatValue(), duration, x1, y1, x2, y2);
                 Vector2f prevPoint = this.calculateEnvelopePoint(previous, (int) prevKeyframe.getTick(), prevKeyframe.getValue().floatValue(), duration, x1, y1, x2, y2);
 
-                builder.addVertexWith2DPose(matrix, prevPoint.x, y2).setColor(c);
-                builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
-                builder.addVertexWith2DPose(matrix, prevPoint.x, prevPoint.y).setColor(c);
-
-                builder.addVertexWith2DPose(matrix, point.x, y2).setColor(c);
-                builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
-                builder.addVertexWith2DPose(matrix, prevPoint.x, y2).setColor(c);
+                /* One quad per segment: the two triangles shared an edge and covered exactly this
+                 * quadrilateral (QUADS is what the deferred GUI can composite). */
+                mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, prevPoint.x, prevPoint.y).setColor(c);
+                mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, prevPoint.x, y2).setColor(c);
+                mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, point.x, y2).setColor(c);
+                mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, point.x, point.y).setColor(c);
             }
 
             prevKeyframe = keyframe;
@@ -207,49 +150,48 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
         {
             Vector2f point = this.calculateEnvelopePoint(vector, (int) prevKeyframe.getTick(), prevKeyframe.getValue().floatValue(), duration, x1, y1, x2, y2);
 
-            builder.addVertexWith2DPose(matrix, point.x, y2).setColor(c);
-            builder.addVertexWith2DPose(matrix, x2, point.y).setColor(c);
-            builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
-
-            builder.addVertexWith2DPose(matrix, x2, y2).setColor(c);
-            builder.addVertexWith2DPose(matrix, x2, point.y).setColor(c);
-            builder.addVertexWith2DPose(matrix, point.x, y2).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, point.x, point.y).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, point.x, y2).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x2, y2).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x2, point.y).setColor(c);
         }
     }
 
     /**
-     * Render simple envelope (using start and end values).
+     * Render simple envelope by sampling its actual shape, so the fade in/out edges
+     * follow the chosen {@code pre}/{@code post} interpolation instead of straight lines.
      */
-    protected void renderSimpleEnvelope(BufferBuilder builder, Matrix3x2fc matrix, Envelope envelope, int duration, int x1, int y1, int x2, int y2)
+    protected void renderSimpleEnvelope(VertexConsumer builder, Matrix3x2fc matrix, Envelope envelope, int duration, int x1, int y1, int x2, int y2)
     {
-        /* First triangle */
+        int width = x2 - x1;
+        int height = y2 - y1;
+
+        if (width <= 0)
+        {
+            return;
+        }
+
         int c = ENVELOPE_COLOR.getARGBColor();
-        Vector2f point = this.calculateEnvelopePoint(vector, (int) envelope.getStartX(duration), 0, duration, x1, y1, x2, y2);
-        builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
+        int steps = Math.min(width, 200);
 
-        previous.set(point);
-        point = this.calculateEnvelopePoint(vector, (int) envelope.getStartDuration(duration), 1, duration, x1, y1, x2, y2);
-        builder.addVertexWith2DPose(matrix, point.x, y2).setColor(c);
-        builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
+        float prevX = x1;
+        float prevY = y1 + height * (1 - MathUtils.clamp(envelope.factor(duration, 0), 0F, 1F));
 
-        /* Second triangle */
-        previous.set(point);
-        point = this.calculateEnvelopePoint(vector, (int) envelope.getEndDuration(duration), 1, duration, x1, y1, x2, y2);
-        builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
-        builder.addVertexWith2DPose(matrix, previous.x, y2).setColor(c);
-        builder.addVertexWith2DPose(matrix, point.x, y2).setColor(c);
+        for (int i = 1; i <= steps; i++)
+        {
+            float f = i / (float) steps;
+            float x = x1 + width * f;
+            float y = y1 + height * (1 - MathUtils.clamp(envelope.factor(duration, duration * f), 0F, 1F));
 
-        /* Third triangle */
-        builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
-        builder.addVertexWith2DPose(matrix, previous.x, previous.y).setColor(c);
-        builder.addVertexWith2DPose(matrix, previous.x, y2).setColor(c);
+            /* The two triangles of each step share an edge and form one quad exactly. */
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, prevX, prevY).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, prevX, y2).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x, y2).setColor(c);
+            mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x, y).setColor(c);
 
-        /* Fourth triangle */
-        previous.set(point);
-        point = this.calculateEnvelopePoint(vector, (int) envelope.getEndX(duration), 0, duration, x1, y1, x2, y2);
-        builder.addVertexWith2DPose(matrix, previous.x, previous.y).setColor(c);
-        builder.addVertexWith2DPose(matrix, previous.x, y2).setColor(c);
-        builder.addVertexWith2DPose(matrix, point.x, point.y).setColor(c);
+            prevX = x;
+            prevY = y;
+        }
     }
 
     protected Vector2f calculateEnvelopePoint(Vector2f vector, int tick, float value, int duration, int x1, int y1, int x2, int y2)
@@ -262,5 +204,12 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
         vector.y = (1 - MathUtils.clamp(value, 0, 1)) * height + y1;
 
         return vector;
+    }
+
+    @Override
+    public String getDefaultLabel(UIClips clips, T clip)
+    {
+        Link type = clips.getFactory().getType(clip);
+        return UIKeys.C_CLIP.get(type).get();
     }
 }

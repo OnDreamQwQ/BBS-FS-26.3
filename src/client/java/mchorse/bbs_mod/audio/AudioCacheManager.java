@@ -1,14 +1,13 @@
 package mchorse.bbs_mod.audio;
-
-import mchorse.bbs_mod.BBSMod;
+import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
 
 import com.mojang.logging.LogUtils;
-
+import mchorse.bbs_mod.BBSMod;
 import org.slf4j.Logger;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 /**
@@ -31,7 +30,7 @@ public class AudioCacheManager
     private AudioCacheManager()
     {
         this.cacheDir = BBSMod.getAudioCacheFolder();
-        this.cachedFiles = new HashMap<>();
+        this.cachedFiles = new WeakHashMap<>();
         
         if (!this.cacheDir.exists() && !this.cacheDir.mkdirs())
         {

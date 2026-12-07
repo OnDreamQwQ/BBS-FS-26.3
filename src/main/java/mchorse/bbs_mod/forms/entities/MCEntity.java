@@ -1,24 +1,27 @@
 package mchorse.bbs_mod.forms.entities;
+import net.minecraft.world.entity.animal.fox.Fox;
+import net.minecraft.world.entity.ambient.Bat;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.WalkAnimationState;
+import mchorse.bbs_mod.BBSCommands;
 
-import mchorse.bbs_mod.entity.IEntityFormProvider;
+import mchorse.bbs_mod.cubic.jem.CemVariables;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.mixin.EntityAccessor;
-import mchorse.bbs_mod.mixin.LivingEntityAccessor;
+import mchorse.bbs_mod.mixin.EntityInvoker;
+import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.utils.AABB;
-
-import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.WalkAnimationState;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.SwingAnimation;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
 
 public class MCEntity implements IEntity
 {
@@ -29,22 +32,6 @@ public class MCEntity implements IEntity
 
     private float[] extraVariables = new float[10];
     private float[] prevExtraVariables = new float[10];
-    private boolean particlesEnabled = true;
-    private IEntity mountTarget;
-    private IEntity riderTarget;
-    private boolean sitting;
-    private float fallFlyingTicks;
-    private float prevFallFlyingTicks;
-
-    private boolean hasRotationOverride;
-    private float overridePitch;
-    private float overridePrevPitch;
-    private float overrideHeadYaw;
-    private float overridePrevHeadYaw;
-    private float overrideBodyYaw;
-    private float overridePrevBodyYaw;
-    private float overrideYaw;
-    private float overridePrevYaw;
 
     public MCEntity(Entity mcEntity)
     {
@@ -69,11 +56,6 @@ public class MCEntity implements IEntity
     @Override
     public Form getForm()
     {
-        if (this.mcEntity instanceof IEntityFormProvider provider)
-        {
-            return provider.getForm();
-        }
-
         Morph morph = Morph.getMorph(this.mcEntity);
 
         return morph == null ? null : morph.getForm();
@@ -82,13 +64,6 @@ public class MCEntity implements IEntity
     @Override
     public void setForm(Form form)
     {
-        if (this.mcEntity instanceof IEntityFormProvider provider)
-        {
-            provider.setForm(form);
-
-            return;
-        }
-
         Morph morph = Morph.getMorph(this.mcEntity);
 
         if (morph != null)
@@ -108,13 +83,59 @@ public class MCEntity implements IEntity
         return ItemStack.EMPTY;
     }
 
+    /**
+     * The stack lands on a live entity, which vanilla is free to mutate, and it usually comes
+     * out of a keyframe - so it's copied, and left alone when the cell already holds it. That
+     * second part matters on players: the film writes every tick, and an unchanged write would
+     * still count as an inventory change for the client sync.
+     */
     @Override
     public void setEquipmentStack(EquipmentSlot slot, ItemStack stack)
     {
-        if (this.mcEntity instanceof LivingEntity living)
+        if (this.mcEntity instanceof LivingEntity living && !ItemStack.matches(living.getItemBySlot(slot), stack))
         {
-            living.setItemSlot(slot, stack == null ? ItemStack.EMPTY : stack);
+            living.setItemSlot(slot, stack == null ? ItemStack.EMPTY : stack.copy());
         }
+    }
+
+    @Override
+    public ItemStack getHotbarStack(int slot)
+    {
+        if (this.mcEntity instanceof Player player)
+        {
+            return player.getInventory().getItem(slot);
+        }
+
+        /* Mobs and actors have no hotbar, and their selected slot is 0 - so their main hand
+         * is what slot 0 holds. */
+        return slot == 0 ? this.getEquipmentStack(EquipmentSlot.MAINHAND) : ItemStack.EMPTY;
+    }
+
+    @Override
+    public void setHotbarStack(int slot, ItemStack stack)
+    {
+        if (stack == null)
+        {
+            stack = ItemStack.EMPTY;
+        }
+
+        if (this.mcEntity instanceof Player player)
+        {
+            if (!ItemStack.matches(player.getInventory().getItem(slot), stack))
+            {
+                player.getInventory().setItem(slot, stack.copy());
+            }
+        }
+        else if (slot == 0)
+        {
+            this.setEquipmentStack(EquipmentSlot.MAINHAND, stack);
+        }
+    }
+
+    @Override
+    public boolean isMainHandInHotbar()
+    {
+        return this.mcEntity instanceof Player;
     }
 
     @Override
@@ -165,11 +186,51 @@ public class MCEntity implements IEntity
     }
 
     @Override
+    public boolean isSwimming()
+    {
+        return this.mcEntity.isSwimming();
+    }
+
+    @Override
+    public void setSwimming(boolean swimming)
+    {
+        this.mcEntity.setSwimming(swimming);
+    }
+
+    @Override
+    public boolean isRiding()
+    {
+        return this.mcEntity.isPassenger();
+    }
+
+    /**
+     * Riding isn't a flag one can set - it's whether something is being ridden - and a replay
+     * doesn't mount anyone, so there is nothing to write onto a live entity here.
+     */
+    @Override
+    public void setRiding(boolean riding)
+    {}
+
+    @Override
+    public boolean isFlying()
+    {
+        return this.mcEntity instanceof Player player && player.getAbilities().flying;
+    }
+
+    /**
+     * Deliberately nothing: creative flight is a permission on a real player, and a film has no
+     * business granting or taking it. The recorded state only picks an animation.
+     */
+    @Override
+    public void setFlying(boolean flying)
+    {}
+
+    @Override
     public void swingArm()
     {
         if (this.mcEntity instanceof LivingEntity living)
         {
-            living.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+            living.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
         }
     }
 
@@ -178,10 +239,28 @@ public class MCEntity implements IEntity
     {
         if (this.mcEntity instanceof LivingEntity living)
         {
-            return living.getSwingAnimation(tickDelta);
+            return living.getUseItemRemainingTicks();
         }
 
         return 0F;
+    }
+
+    /** Lazily made: an entity that never renders a CEM model never allocates one. */
+    private CemVariables cemVariables;
+
+    /**
+     * The CEM variables of this entity, made on first use — every CEM model rendered on it shares them,
+     * which is how a pack's cape follows its body. See {@link CemVariables}.
+     */
+    @Override
+    public CemVariables getCemVariables()
+    {
+        if (this.cemVariables == null)
+        {
+            this.cemVariables = new CemVariables();
+        }
+
+        return this.cemVariables;
     }
 
     @Override
@@ -229,107 +308,140 @@ public class MCEntity implements IEntity
     }
 
     @Override
-    public int getDeathTime()
+    public int getId()
     {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            return living.deathTime;
-        }
-
-        return 0;
+        return this.mcEntity.getId();
     }
 
     @Override
-    public void setDeathTime(int deathTime)
+    public int getDeathTime()
     {
-        if (this.mcEntity instanceof LivingEntity living)
+        return this.mcEntity instanceof LivingEntity living ? living.deathTime : 0;
+    }
+
+    @Override
+    public boolean isRidden()
+    {
+        return this.mcEntity.isVehicle();
+    }
+
+    @Override
+    public boolean isChild()
+    {
+        return this.mcEntity instanceof LivingEntity living && living.isBaby();
+    }
+
+    @Override
+    public float getHealth()
+    {
+        return this.mcEntity instanceof LivingEntity living ? living.getHealth() : IEntity.FULL_HEALTH;
+    }
+
+    @Override
+    public float getMaxHealth()
+    {
+        /* An attribute can read zero on an entity whose attributes have not arrived from the server yet,
+         * and a pack divides by this one. */
+        float max = this.mcEntity instanceof LivingEntity living ? living.getMaxHealth() : 0F;
+
+        return max > 0F ? max : IEntity.FULL_HEALTH;
+    }
+
+    @Override
+    public boolean isBurning()
+    {
+        return this.mcEntity.isOnFire();
+    }
+
+    @Override
+    public boolean isInLava()
+    {
+        return this.mcEntity.isInLava();
+    }
+
+    @Override
+    public boolean isClimbing()
+    {
+        return this.mcEntity instanceof LivingEntity living && living.onClimbable();
+    }
+
+    @Override
+    public boolean isCrawling()
+    {
+        return this.mcEntity.getPose() == net.minecraft.world.entity.Pose.SWIMMING;
+    }
+
+    /**
+     * Vanilla has no one word for it: a pet holds the pose through {@link TamableAnimal}, while a fox
+     * and a bat each keep their own flag, and those three are the whole of it in 1.20.4.
+     */
+    @Override
+    public boolean isSitting()
+    {
+        if (this.mcEntity instanceof TamableAnimal tameable)
         {
-            living.deathTime = deathTime;
+            return tameable.isInSittingPose();
         }
+        else if (this.mcEntity instanceof Fox fox)
+        {
+            return fox.isSitting();
+        }
+
+        return this.mcEntity instanceof Bat bat && bat.isResting();
+    }
+
+    @Override
+    public boolean isTamed()
+    {
+        return this.mcEntity instanceof TamableAnimal tameable && tameable.isTame();
+    }
+
+    @Override
+    public boolean isAggressive()
+    {
+        return this.mcEntity instanceof Mob mob && mob.isAggressive();
+    }
+
+    @Override
+    public boolean isRightHanded()
+    {
+        return !(this.mcEntity instanceof LivingEntity living) || living.getMainArm() == HumanoidArm.RIGHT;
     }
 
     @Override
     public boolean isUsingItem()
     {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            return living.isUsingItem();
-        }
-
-        return false;
+        return this.mcEntity instanceof LivingEntity living && living.isUsingItem();
     }
 
     @Override
-    public void setUsingItem(boolean usingItem)
+    public boolean isBlocking()
     {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            living.setLivingEntityFlag(1, usingItem);
-        }
+        return this.mcEntity instanceof LivingEntity living && living.isBlocking();
     }
 
     @Override
-    public int getItemUseTimeLeft()
+    public boolean isSwinging()
     {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            return living.getUseItemRemainingTicks();
-        }
-
-        return 0;
+        return this.mcEntity instanceof LivingEntity living && living.isSwinging();
     }
 
     @Override
-    public void setItemUseTimeLeft(int itemUseTimeLeft)
+    public boolean isSwingingOffHand()
     {
-        if (this.mcEntity instanceof LivingEntity living && itemUseTimeLeft > 0)
-        {
-            living.setLivingEntityFlag(1, true);
-        }
+        return this.mcEntity instanceof LivingEntity living && living.getUsedItemHand() == InteractionHand.OFF_HAND;
     }
 
     @Override
-    public int getFireTicks()
+    public float getForwardSpeed()
     {
-        return this.mcEntity.getRemainingFireTicks();
+        return this.mcEntity instanceof LivingEntity living ? living.zza : 0F;
     }
 
     @Override
-    public void setFireTicks(int fireTicks)
+    public float getSidewaysSpeed()
     {
-        this.mcEntity.setRemainingFireTicks(fireTicks);
-    }
-
-    @Override
-    public boolean isParticlesEnabled()
-    {
-        return this.particlesEnabled;
-    }
-
-    @Override
-    public void setParticlesEnabled(boolean particlesEnabled)
-    {
-        this.particlesEnabled = particlesEnabled;
-    }
-
-    @Override
-    public InteractionHand getActiveHand()
-    {
-        if (this.mcEntity instanceof LivingEntity living && living.isUsingItem())
-        {
-            return living.getUsedItemHand();
-        }
-
-        return InteractionHand.MAIN_HAND;
-    }
-
-    @Override
-    public void setActiveHand(InteractionHand hand)
-    {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            living.setLivingEntityFlag(2, hand == InteractionHand.OFF_HAND && living.isUsingItem());
-        }
+        return this.mcEntity instanceof LivingEntity living ? living.xxa : 0F;
     }
 
     @Override
@@ -411,44 +523,14 @@ public class MCEntity implements IEntity
     }
 
     @Override
-    public void setRotationOverride(float pitch, float prevPitch, float headYaw, float prevHeadYaw, float bodyYaw, float prevBodyYaw, float yaw, float prevYaw)
-    {
-        this.hasRotationOverride = true;
-        this.overridePitch = pitch;
-        this.overridePrevPitch = prevPitch;
-        this.overrideHeadYaw = headYaw;
-        this.overridePrevHeadYaw = prevHeadYaw;
-        this.overrideBodyYaw = bodyYaw;
-        this.overridePrevBodyYaw = prevBodyYaw;
-        this.overrideYaw = yaw;
-        this.overridePrevYaw = prevYaw;
-    }
-
-    @Override
-    public void clearRotationOverride()
-    {
-        this.hasRotationOverride = false;
-    }
-
-    @Override
     public float getYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overrideYaw;
-        }
-
         return this.mcEntity.getYRot();
     }
 
     @Override
     public float getPrevYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overridePrevYaw;
-        }
-
         return this.mcEntity.yRotO;
     }
 
@@ -467,11 +549,6 @@ public class MCEntity implements IEntity
     @Override
     public float getHeadYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overrideHeadYaw;
-        }
-
         if (this.mcEntity instanceof LivingEntity living)
         {
             return living.getYHeadRot();
@@ -483,11 +560,6 @@ public class MCEntity implements IEntity
     @Override
     public float getPrevHeadYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overridePrevHeadYaw;
-        }
-
         if (this.mcEntity instanceof LivingEntity living)
         {
             return living.yHeadRotO;
@@ -514,22 +586,12 @@ public class MCEntity implements IEntity
     @Override
     public float getPitch()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overridePitch;
-        }
-
         return this.mcEntity.getXRot();
     }
 
     @Override
     public float getPrevPitch()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overridePrevPitch;
-        }
-
         return this.mcEntity.xRotO;
     }
 
@@ -548,11 +610,6 @@ public class MCEntity implements IEntity
     @Override
     public float getBodyYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overrideBodyYaw;
-        }
-
         if (this.mcEntity instanceof LivingEntity living)
         {
             return living.yBodyRot;
@@ -564,11 +621,6 @@ public class MCEntity implements IEntity
     @Override
     public float getPrevBodyYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overridePrevBodyYaw;
-        }
-
         if (this.mcEntity instanceof LivingEntity living)
         {
             return living.yBodyRotO;
@@ -580,18 +632,13 @@ public class MCEntity implements IEntity
     @Override
     public float getPrevPrevBodyYaw()
     {
-        if (this.hasRotationOverride)
-        {
-            return this.overridePrevBodyYaw;
-        }
-
         return this.prevPrevBodyYaw;
     }
 
     @Override
-    public void setBodyYaw(float bodyYaw)
+    public void setBodyYaw(float yBodyRot)
     {
-        this.mcEntity.setYBodyRot(bodyYaw);
+        this.mcEntity.setYBodyRot(yBodyRot);
     }
 
     @Override
@@ -643,17 +690,6 @@ public class MCEntity implements IEntity
         {
             this.prevExtraVariables[i] = this.extraVariables[i];
         }
-
-        this.prevFallFlyingTicks = this.fallFlyingTicks;
-
-        if (this.isFallFlying())
-        {
-            this.fallFlyingTicks = Math.min(10F, this.fallFlyingTicks + 1F);
-        }
-        else
-        {
-            this.fallFlyingTicks = Math.max(0F, this.fallFlyingTicks - 1F);
-        }
     }
 
     @Override
@@ -672,6 +708,7 @@ public class MCEntity implements IEntity
     {
         if (this.mcEntity instanceof LivingEntity living)
         {
+            /* 1.21.11: getPos(tickDelta) became getAnimationProgress(tickDelta) (the ever-growing walk phase) */
             return living.walkAnimation.position(tickDelta);
         }
 
@@ -683,6 +720,7 @@ public class MCEntity implements IEntity
     {
         if (this.mcEntity instanceof LivingEntity living)
         {
+            /* 1.21.11: getSpeed(tickDelta) became getAmplitude(tickDelta) (interpolated limb swing amount) */
             return living.walkAnimation.speed(tickDelta);
         }
 
@@ -700,6 +738,14 @@ public class MCEntity implements IEntity
         return 0F;
     }
 
+    /**
+     * The lean is vanilla's own on a live entity - it grows it every tick - so there is nothing
+     * to hand it. Only the preview stub, which has no ticks of its own, needs to be told.
+     */
+    @Override
+    public void setLeaningPitch(float leaningPitch)
+    {}
+
     @Override
     public boolean isTouchingWater()
     {
@@ -709,85 +755,21 @@ public class MCEntity implements IEntity
     @Override
     public Pose getEntityPose()
     {
-        if ((this.mountTarget != null || this.sitting) && this.mcEntity.getPose() == Pose.STANDING)
-        {
-            return Pose.SITTING;
-        }
-
         return this.mcEntity.getPose();
-    }
-
-    @Override
-    public IEntity getMountTarget()
-    {
-        return this.mountTarget;
-    }
-
-    @Override
-    public void setMountTarget(IEntity mountTarget)
-    {
-        this.mountTarget = mountTarget;
-    }
-
-    @Override
-    public boolean isSitting()
-    {
-        return this.sitting;
-    }
-
-    @Override
-    public void setSitting(boolean sitting)
-    {
-        this.sitting = sitting;
-    }
-
-    @Override
-    public IEntity getRiderTarget()
-    {
-        return this.riderTarget;
-    }
-
-    @Override
-    public void setRiderTarget(IEntity riderTarget)
-    {
-        this.riderTarget = riderTarget;
     }
 
     @Override
     public int getRoll()
     {
-        return (int) this.fallFlyingTicks;
+        return 0;
     }
 
     @Override
-    public boolean isSwimming()
+    public void setRoll(int roll)
     {
-        return this.mcEntity.isSwimming();
-    }
-
-    @Override
-    public void setSwimming(boolean swimming)
-    {
-        this.mcEntity.setSwimming(swimming);
-    }
-
-    @Override
-    public boolean isFlying()
-    {
-        if (this.mcEntity instanceof Player player)
+        if (this.mcEntity instanceof LivingEntity living)
         {
-            return player.getAbilities().flying;
-        }
-
-        return false;
-    }
-
-    @Override
-    public void setFlying(boolean flying)
-    {
-        if (this.mcEntity instanceof Player player)
-        {
-            player.getAbilities().flying = flying;
+            ((LivingEntityRollAccessor) living).bbs$setRoll(roll);
         }
     }
 
@@ -802,20 +784,15 @@ public class MCEntity implements IEntity
         return false;
     }
 
+    /**
+     * Gliding is a tracked flag, and writing it on the server is what tells every client to
+     * spread the wings - the same reason a played back actor's sprinting flag is written rather
+     * than merely moved fast.
+     */
     @Override
     public void setFallFlying(boolean fallFlying)
     {
-        /* Flag 7 is fall flying (elytra) in Minecraft */
-        ((EntityAccessor) this.mcEntity).invokeSetFlag(7, fallFlying);
-    }
-
-    @Override
-    public float getFallFlyingProgress(float transition)
-    {
-        float ticks = Mth.lerp(transition, this.prevFallFlyingTicks, this.fallFlyingTicks);
-        float progress = Mth.clamp(ticks / 10F, 0F, 1F);
-
-        return progress * progress;
+        ((EntityInvoker) this.mcEntity).bbs$setFlag(EntityState.FALL_FLYING_FLAG, fallFlying);
     }
 
     @Override
@@ -835,174 +812,9 @@ public class MCEntity implements IEntity
     {
         if (this.mcEntity instanceof LivingEntity living)
         {
-            return living.isAutoSpinAttack();
+            return living.isFallFlying();
         }
 
-        return false;
-    }
-
-    @Override
-    public void setRiptide(boolean riptide)
-    {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            /* Flag 4 is Riptide spin attack in LivingEntity */
-            ((LivingEntityAccessor) living).invokeSetLivingFlag(4, riptide);
-        }
-    }
-
-    @Override
-    public boolean isCrawling()
-    {
-        return this.mcEntity.getPose() == Pose.SWIMMING && !this.mcEntity.isInWater();
-    }
-
-    @Override
-    public void setCrawling(boolean crawling)
-    {
-        if (crawling)
-        {
-            this.mcEntity.setPose(Pose.SWIMMING);
-        }
-    }
-
-    @Override
-    public boolean isClimbing()
-    {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            return living.onClimbable();
-        }
-
-        return false;
-    }
-
-    @Override
-    public void setClimbing(boolean climbing)
-    {}
-
-    @Override
-    public boolean isBlocking()
-    {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            return living.isBlocking();
-        }
-
-        return false;
-    }
-
-    @Override
-    public void setBlocking(boolean blocking)
-    {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            /* LivingFlag 1 is using item (e.g. blocking with shield) */
-            ((LivingEntityAccessor) living).invokeSetLivingFlag(1, blocking);
-        }
-    }
-
-    @Override
-    public boolean isSleeping()
-    {
-        if (this.mcEntity instanceof LivingEntity living)
-        {
-            return living.isSleeping();
-        }
-
-        return false;
-    }
-
-    @Override
-    public void setSleeping(boolean sleeping)
-    {
-        if (sleeping)
-        {
-            this.mcEntity.setPose(Pose.SLEEPING);
-        }
-    }
-
-    /* ===== CEM（.jem）运行时桥：把底层 LivingEntity 的真实状态喂给 CEM 引擎 ===== */
-    private final mchorse.bbs_mod.cubic.jem.CemVariables cemVariables = new mchorse.bbs_mod.cubic.jem.CemVariables();
-
-    @Override
-    public mchorse.bbs_mod.cubic.jem.CemVariables getCemVariables()
-    {
-        return this.cemVariables;
-    }
-
-    @Override
-    public float getHealth()
-    {
-        return this.mcEntity instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : IEntity.FULL_HEALTH;
-    }
-
-    @Override
-    public float getMaxHealth()
-    {
-        return this.mcEntity instanceof net.minecraft.world.entity.LivingEntity living ? living.getMaxHealth() : IEntity.FULL_HEALTH;
-    }
-
-    @Override
-    public float cemHealth()
-    {
-        float max = this.getMaxHealth();
-
-        return max <= 0F ? 0F : this.getHealth() / max;
-    }
-
-    @Override
-    public boolean isChild()
-    {
-        return this.mcEntity instanceof net.minecraft.world.entity.LivingEntity living && living.isBaby();
-    }
-
-    @Override
-    public boolean isRidden()
-    {
-        return this.mcEntity != null && this.mcEntity.isVehicle();
-    }
-
-    @Override
-    public double getId()
-    {
-        return this.mcEntity == null ? 0 : this.mcEntity.getId();
-    }
-
-    @Override
-    public boolean cemBurning()
-    {
-        return this.mcEntity != null && this.mcEntity.isOnFire();
-    }
-
-    @Override
-    public boolean cemInLava()
-    {
-        return this.mcEntity != null && this.mcEntity.isInLava();
-    }
-
-    @Override
-    public boolean cemSitting()
-    {
-        return this.mcEntity instanceof net.minecraft.world.entity.TamableAnimal tameable && tameable.isInSittingPose();
-    }
-
-    @Override
-    public boolean cemTamed()
-    {
-        return this.mcEntity instanceof net.minecraft.world.entity.TamableAnimal tameable && tameable.isTame();
-    }
-
-    @Override
-    public boolean cemCrawling()
-    {
-        return this.mcEntity != null && this.mcEntity.isVisuallyCrawling();
-    }
-
-    @Override
-    public boolean cemClimbing()
-    {
-        /* 26.3 的 Entity#onClimbable 已移除，梯子判定改由 CEM 调用方按方块标签决定，这里保持默认 */
         return false;
     }
 }

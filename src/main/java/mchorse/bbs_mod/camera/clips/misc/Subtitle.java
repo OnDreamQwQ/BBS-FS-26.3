@@ -1,15 +1,13 @@
 package mchorse.bbs_mod.camera.clips.misc;
 
+import mchorse.bbs_mod.camera.data.Placement;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.utils.pose.Transform;
+
 public class Subtitle
 {
     public String label = "";
-    public int x;
-    public int y;
-    public float size;
-    public float anchorX;
-    public float anchorY;
-    public float windowX;
-    public float windowY;
+    public Placement placement;
     public int color;
     public boolean textShadow;
     public int backgroundColor;
@@ -17,29 +15,27 @@ public class Subtitle
     public float shadow;
     public boolean shadowOpaque;
 
-    public float lineHeight;
-    public float maxWidth;
-    public float rotationX;
-    public float rotationY;
-    public float rotation;
-    public int renderOrder;
+    public Transform transform;
+    public float factor;
 
-    public void update(String label, int x, int y, float size, float anchorX, float anchorY, int color, boolean textShadow)
+    public final OverlayBox box = new OverlayBox();
+
+    public int lineHeight;
+    public int maxWidth;
+
+    public Link image;
+    public boolean imageRight;
+    public float imageScale;
+
+    public Link font;
+    public int fontSize;
+
+    public void update(String label, Placement placement, int color, boolean textShadow)
     {
         this.label = label;
-        this.x = x;
-        this.y = y;
-        this.size = size;
-        this.anchorX = anchorX;
-        this.anchorY = anchorY;
+        this.placement = placement;
         this.color = color;
         this.textShadow = textShadow;
-    }
-
-    public void updateWindow(float x, float y)
-    {
-        this.windowX = x;
-        this.windowY = y;
     }
 
     public void updateBackground(int backgroundColor, float backgroundOffset, float shadow, boolean shadowOpaque)
@@ -50,16 +46,28 @@ public class Subtitle
         this.shadowOpaque = shadowOpaque;
     }
 
-    public void updateConstraints(float lineHeight, float maxWidth)
+    public void updateTransform(Transform transform, float factor)
+    {
+        this.transform = transform;
+        this.factor = factor;
+    }
+
+    public void updateConstraints(int lineHeight, int maxWidth)
     {
         this.lineHeight = lineHeight;
         this.maxWidth = maxWidth;
     }
 
-    public void updateRotation(float rotationX, float rotationY, float rotation)
+    public void updateFont(Link font, int fontSize)
     {
-        this.rotationX = rotationX;
-        this.rotationY = rotationY;
-        this.rotation = rotation;
+        this.font = font;
+        this.fontSize = fontSize;
+    }
+
+    public void updateImage(Link image, boolean imageRight, float imageScale)
+    {
+        this.image = image;
+        this.imageRight = imageRight;
+        this.imageScale = imageScale;
     }
 }

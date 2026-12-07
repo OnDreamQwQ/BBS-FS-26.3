@@ -9,6 +9,9 @@ public final class UIConstants
     /** Height of standard form controls: trackpad, button, textbox, keybind, color strip. */
     public static final int CONTROL_HEIGHT = 16;
 
+    /** Size of an icon button: the 16px glyph with room around it — what a {@code UIIcon} is built at. */
+    public static final int ICON_SIZE = 20;
+
     /** Base spacing between related elements (within a row, or label + control). */
     public static final int MARGIN = 3;
 
@@ -23,6 +26,9 @@ public final class UIConstants
 
     /** Height of list items in dropdowns (e.g. bone list) for a compact list. */
     public static final int LIST_ITEM_HEIGHT = 14;
+
+    /** Width of the fixed control column in a "label : control" row (see {@link UI#labelRow}); the name fills the rest. */
+    public static final int VALUE_WIDTH = 90;
 
     private UIConstants()
     {}

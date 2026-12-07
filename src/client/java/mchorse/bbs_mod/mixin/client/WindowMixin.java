@@ -2,44 +2,18 @@ package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.ui.framework.BbsGuiScale;
-import mchorse.bbs_mod.ui.framework.UIScreen;
-
-import net.minecraft.client.Minecraft;
-
+import com.mojang.blaze3d.platform.Window;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import com.mojang.blaze3d.platform.Window;
-
 @Mixin(Window.class)
 public class WindowMixin
 {
-    /**
-     * Apply BBS's UI scale as a fractional value (e.g. 1.6). Minecraft's GUI scale is integer-only,
-     * so when a non-whole BBS scale is configured and a BBS screen is open in linked (legacy) mode,
-     * override the window's scale factor with the exact value. Independent BBS scale never
-     * mutates Minecraft's GUI scale; whole-number and "auto" scales keep Minecraft's normal
-     * (clamped) behaviour.
-     */
-    @ModifyVariable(method = "setGuiScale", at = @At("HEAD"), argsOnly = true)
-    private int bbs_overrideUIScaleFactor(int scaleFactor)
-    {
-        double uiScale = BBSModClient.getUIScaleFactor();
-
-        if (uiScale > 0D && uiScale != Math.floor(uiScale) && Minecraft.getInstance().gui.screen() instanceof UIScreen
-            && BbsGuiScale.isLinkedToGame() && !BbsGuiScale.isRestoringGameScale())
-        {
-            return (int) Math.round(uiScale);
-        }
-
-        return scaleFactor;
-    }
-
     @Shadow
     private int width;
 
@@ -53,25 +27,64 @@ public class WindowMixin
     private int framebufferHeight;
 
     @Shadow
-    private int guiScaledWidth;
+    private int scaledWidth;
 
     @Shadow
-    private int guiScaledHeight;
+    private int scaledHeight;
 
     @Shadow
-    private int guiScale;
+    private int scaleFactor;
 
-    @Inject(method = "getGuiScale", at = @At("HEAD"), cancellable = true)
-    public void onGetScaleFactor(CallbackInfoReturnable<Integer> info)
+    /**
+     * While BBS UI is open, its ui_scale setting replaces whatever scale vanilla derived from the
+     * guiScale option.
+     *
+     * <p>On 1.21.1 {@code Window.scaleFactor} was a double and one override was the whole story. Here
+     * it is an {@code int} again, so the fractional scale cannot ride this argument: the window is
+     * given the nearest whole step — which is only ever read as a resolution hint (the GUI item atlas
+     * re-renders when it changes) — and the fractional value is applied to the two things that decide
+     * how big a GUI pixel actually is, the scaled size below and, in {@code GuiRendererMixin}, the GUI
+     * projection and scissor. Anything else that maps GUI units to pixels must go through
+     * {@link BBSModClient#getGUIScale()} rather than read the window's rounded factor.</p>
+     */
+    @ModifyVariable(method = "setScaleFactor", at = @At("HEAD"), argsOnly = true)
+    private int bbs$overrideScaleFactor(int scaleFactor)
     {
-        if (Minecraft.getInstance().gui.screen() instanceof UIScreen && !BbsGuiScale.isLinkedToGame()
-            && !BbsGuiScale.isRestoringGameScale() && BbsGuiScale.getFactor() > 0D)
+        float custom = BBSModClient.getCustomGUIScale();
+
+        if (custom > 0F)
         {
-            info.setReturnValue((int) BbsGuiScale.getFactor());
+            return Math.max(1, Math.round(BBSModClient.clampGUIScale(custom, this.framebufferWidth, this.framebufferHeight)));
         }
+
+        return scaleFactor;
     }
 
-    @Inject(method = "getScreenWidth", at = @At("HEAD"), cancellable = true)
+    /**
+     * The size of the GUI in its own units, recomputed against the FRACTIONAL scale.
+     *
+     * <p>Vanilla has just divided the framebuffer by the rounded factor. These two fields are what
+     * every screen lays itself out in and what the mouse position is converted through, so writing
+     * them here is what actually makes ui_scale 1.5 mean 1.5 — rounded up, exactly as vanilla rounds
+     * its own division, so the last partial GUI pixel still exists.</p>
+     */
+    @Inject(method = "setScaleFactor", at = @At("TAIL"))
+    private void bbs$fractionalScaledSize(int scaleFactor, CallbackInfo info)
+    {
+        float custom = BBSModClient.getCustomGUIScale();
+
+        if (custom <= 0F)
+        {
+            return;
+        }
+
+        float scale = BBSModClient.clampGUIScale(custom, this.framebufferWidth, this.framebufferHeight);
+
+        this.scaledWidth = (int) Math.ceil(this.framebufferWidth / scale);
+        this.scaledHeight = (int) Math.ceil(this.framebufferHeight / scale);
+    }
+
+    @Inject(method = "getWidth", at = @At("HEAD"), cancellable = true)
     public void onGetWidth(CallbackInfoReturnable<Integer> info)
     {
         if (BBSRendering.canReplaceFramebuffer())
@@ -80,7 +93,7 @@ public class WindowMixin
         }
     }
 
-    @Inject(method = "getScreenHeight", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getHeight", at = @At("HEAD"), cancellable = true)
     public void onGetHeight(CallbackInfoReturnable<Integer> info)
     {
         if (BBSRendering.canReplaceFramebuffer())
@@ -89,7 +102,7 @@ public class WindowMixin
         }
     }
 
-    @Inject(method = "getWidth", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getFramebufferWidth", at = @At("HEAD"), cancellable = true)
     public void onGetFramebufferWidth(CallbackInfoReturnable<Integer> info)
     {
         if (BBSRendering.canReplaceFramebuffer())
@@ -98,7 +111,7 @@ public class WindowMixin
         }
     }
 
-    @Inject(method = "getHeight", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getFramebufferHeight", at = @At("HEAD"), cancellable = true)
     public void onGetFramebufferHeight(CallbackInfoReturnable<Integer> info)
     {
         if (BBSRendering.canReplaceFramebuffer())
@@ -107,29 +120,24 @@ public class WindowMixin
         }
     }
 
-    @Inject(method = "getGuiScaledWidth", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getScaledWidth", at = @At("HEAD"), cancellable = true)
     public void onGetScaledWidth(CallbackInfoReturnable<Integer> info)
     {
         if (BBSRendering.canReplaceFramebuffer())
         {
-            info.setReturnValue((int) (BBSRendering.getVideoWidth() / (double) this.guiScale * BBSModClient.getOriginalFramebufferScale()));
-        }
-        else if (Minecraft.getInstance().gui.screen() instanceof UIScreen && !BbsGuiScale.isLinkedToGame())
-        {
-            info.setReturnValue(BbsGuiScale.getScaledWidth());
+            /* The same fractional scale the GUI projection uses (see bbs$fractionalScaledSize) — the
+             * window's rounded factor here would lay the interface out at one scale while it is drawn
+             * at another for every exported frame. */
+            info.setReturnValue((int) (BBSRendering.getVideoWidth() / (double) BBSModClient.getGUIScale() * BBSModClient.getOriginalFramebufferScale()));
         }
     }
 
-    @Inject(method = "getGuiScaledHeight", at = @At("HEAD"), cancellable = true)
-    public void onGetScaledHeight(CallbackInfoReturnable<Integer> info)
+    @Inject(method = "getScaledHeight", at = @At("HEAD"), cancellable = true)
+    public void onGetScaledHeight(CallbackInfo info)
     {
         if (BBSRendering.canReplaceFramebuffer())
         {
-            info.setReturnValue((int) (BBSRendering.getVideoHeight() / (double) this.guiScale * BBSModClient.getOriginalFramebufferScale()));
-        }
-        else if (Minecraft.getInstance().gui.screen() instanceof UIScreen && !BbsGuiScale.isLinkedToGame())
-        {
-            info.setReturnValue(BbsGuiScale.getScaledHeight());
+            /* TODO(26.3): info.setReturnValue((int) (BBSRendering.getVideoHeight() / (double) BBSModClient.getGUIScale() * BBSModClient.getOriginalFramebufferScale())); */
         }
     }
 }

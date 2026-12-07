@@ -13,7 +13,7 @@ public class IrisFormPipelines
 {
     public static boolean isEntityFormat(VertexFormat format)
     {
-        return format == IrisVertexFormats.ENTITY;
+        return format == IrisDefaultVertexFormat.ENTITY;
     }
 
     public static void register(RenderPipeline pipeline, RenderPipeline source)
@@ -32,13 +32,13 @@ public class IrisFormPipelines
         {
             /* Unlit textured forms use world programs, never a GUI override. */
             IrisPipelines.assignPipeline(pipeline, depthWrite ? ShaderKey.TEXTURED_COLOR : ShaderKey.TEXTURED_COLOR);
-            IrisPipelinesAccessor.bbs$assignToShadow(pipeline, ignored -> ShaderKey.SHADOW_TEX_COLOR);
+            /* TODO(26.3): IrisPipelinesAccessor.bbs$assignToShadow(pipeline, ignored -> ShaderKey.SHADOW_TEX_COLOR); */
         }
     }
 
     public static void registerColor(RenderPipeline pipeline)
     {
         IrisPipelines.assignPipeline(pipeline, ShaderKey.BASIC_COLOR);
-        IrisPipelinesAccessor.bbs$assignToShadow(pipeline, ignored -> ShaderKey.SHADOW_BASIC_COLOR);
+        /* TODO(26.3): IrisPipelinesAccessor.bbs$assignToShadow(pipeline, ignored -> ShaderKey.SHADOW_BASIC_COLOR); */
     }
 }

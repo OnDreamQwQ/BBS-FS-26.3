@@ -3,13 +3,12 @@ package mchorse.bbs_mod.resources.packs;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.utils.FFMpegUtils;
-
 import org.apache.commons.io.IOUtils;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -17,7 +16,7 @@ public class URLRepository
 {
     private File folder;
     private File cacheFile;
-    private Map<String, File> cache = new HashMap<>();
+    private Map<String, File> cache = new WeakHashMap<>();
 
     public URLRepository(File folder)
     {

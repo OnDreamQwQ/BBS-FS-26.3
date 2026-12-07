@@ -2,7 +2,6 @@ package mchorse.bbs_mod.utils.colors;
 
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.StringUtils;
-import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Lerps;
 
 public class Colors
@@ -23,10 +22,14 @@ public class Colors
     public static final int LIGHTER_GRAY = 0xffaaaaaa;
     public static final int GRAY = 0xff888888;
     public static final int DARKER_GRAY = 0xff444444;
+    public static final int DARK_GRAY = 0x676767;
     public static final int DARKEST_GRAY = 0xff222222;
-    public static final int RED = 0xff3333;
-    public static final int GREEN = 0x33ff33;
-    public static final int BLUE = 0x3366ff;
+    public static final int RED = 0xff4059;
+    public static final int GREEN = 0x59d940;
+    public static final int BLUE = 0x4073ff;
+    public static final int PLANE_XZ = 0xffd940d9;
+    public static final int PLANE_XY = 0xff40a6d9;
+    public static final int PLANE_ZY = 0xffd9d940;
     public static final int YELLOW = 0xffff33;
     public static final int CYAN = 0x33ffff;
     public static final int MAGENTA = 0xff66ff;
@@ -50,6 +53,16 @@ public class Colors
         return A100 | (color & RGB);
     }
 
+    public static int mulRGB(int color, float factor)
+    {
+        COLOR.set(color);
+        COLOR.r *= factor;
+        COLOR.g *= factor;
+        COLOR.b *= factor;
+
+        return COLOR.getARGBColor();
+    }
+
     public static int lerp(int a, int b, float x)
     {
         x = MathUtils.clamp(x, 0F, 1F);
@@ -63,6 +76,25 @@ public class Colors
             Lerps.lerp(aColor.b, bColor.b, x),
             Lerps.lerp(aColor.a, bColor.a, x)
         ).getARGBColor();
+    }
+
+    public static float getA(int color)
+    {
+        return ((color >> 24) & 0xff) / 255F;
+    }
+
+    /**
+     * The colour's alpha for a draw that carries it on the VERTEX, where a zero alpha is not a
+     * colour anyone means. The palette mixes RGB-only constants ({@link #RED}, {@link #GREEN},
+     * {@link #BLUE}, {@link #YELLOW} — no alpha byte, written for 2D code that supplies its own)
+     * with ones that carry alpha ({@link #PLANE_XZ}, {@link #LIGHTEST_GRAY}); the former stand for
+     * opaque, and reading them with {@link #getA} draws them away entirely.
+     */
+    public static float getOpaqueA(int color)
+    {
+        float alpha = getA(color);
+
+        return alpha <= 0F ? 1F : alpha;
     }
 
     public static float getR(int color)
@@ -80,23 +112,6 @@ public class Colors
         return (color & 0xff) / 255F;
     }
 
-    public static int mulRGB(int color, float factor)
-    {
-        COLOR.set(color);
-        COLOR.r *= factor;
-        COLOR.g *= factor;
-        COLOR.b *= factor;
-
-        return COLOR.getARGBColor();
-    }
-
-    public static float getA(int color)
-    {
-        COLOR.set(color);
-
-        return COLOR.a;
-    }
-
     public static int setA(int color, float alpha)
     {
         COLOR.set(color);
@@ -111,30 +126,6 @@ public class Colors
         COLOR.a *= factor;
 
         return COLOR.getARGBColor();
-    }
-
-    /**
-     * Sodium {@code ColorAttribute} stores vertex colors as ABGR (R in the low byte).
-     * BBS {@link Color} and UI pickers use ARGB.
-     */
-    public static int fromAbgr(int abgr)
-    {
-        int a = (abgr >> 24) & 0xFF;
-        int b = (abgr >> 16) & 0xFF;
-        int g = (abgr >> 8) & 0xFF;
-        int r = abgr & 0xFF;
-
-        return (a << 24) | (r << 16) | (g << 8) | b;
-    }
-
-    public static int toAbgr(int argb)
-    {
-        int a = (argb >> 24) & 0xFF;
-        int r = (argb >> 16) & 0xFF;
-        int g = (argb >> 8) & 0xFF;
-        int b = argb & 0xFF;
-
-        return (a << 24) | (b << 16) | (g << 8) | r;
     }
 
     public static int a(float alpha)
@@ -186,16 +177,22 @@ public class Colors
             color = color.substring(1);
         }
 
-        if (color.length() == 6)
-        {
-            return 0xFF000000 | StringUtils.parseHex(color);
-        }
-        else if (color.length() == 8)
+        if (color.length() == 6 || color.length() == 8)
         {
             return StringUtils.parseHex(color);
         }
 
         throw new Exception("Given color \"" + color + "\" can't be parsed!");
+    }
+
+    /**
+     * A colour to tell one thing from another by — a marker on the ruler, a folder in a list. The
+     * hue is random while saturation and value are pinned high, so whatever it lands on reads on
+     * the dark surfaces everything here is drawn on.
+     */
+    public static int randomBright()
+    {
+        return HSVtoRGB((float) Math.random(), 0.75F, 1F).getRGBColor();
     }
 
     public static Color HSVtoRGB(float h, float s, float v)
@@ -299,116 +296,5 @@ public class Colors
         color.b = max;
 
         return color;
-    }
-
-    private static final Color HSV_SCRATCH_A = new Color();
-    private static final Color HSV_SCRATCH_B = new Color();
-    private static final Color HSV_SCRATCH_C = new Color();
-    private static final Color HSV_SCRATCH_D = new Color();
-    private static final Color HSV_RGB_OUT = new Color();
-
-    /**
-     * Returns the hue endpoint for long-path interpolation around the spectrum
-     * (red → orange → yellow → green → cyan → blue → magenta → red).
-     */
-    public static float longPathHueTarget(float hueFrom, float hueTo)
-    {
-        float delta = hueTo - hueFrom;
-
-        if (delta > 0.5F)
-        {
-            delta -= 1F;
-        }
-        else if (delta < -0.5F)
-        {
-            delta += 1F;
-        }
-
-        float longDelta;
-
-        if (delta > 0F)
-        {
-            longDelta = delta - 1F;
-        }
-        else if (delta < 0F)
-        {
-            longDelta = delta + 1F;
-        }
-        else
-        {
-            longDelta = 1F;
-        }
-
-        return hueFrom + longDelta;
-    }
-
-    private static float wrapHue(float hue)
-    {
-        hue %= 1F;
-
-        if (hue < 0F)
-        {
-            hue += 1F;
-        }
-
-        return hue;
-    }
-
-    /**
-     * Smoother easing for spectrum hue travel (smootherstep).
-     */
-    public static float smootherstep(float x)
-    {
-        x = MathUtils.clamp(x, 0F, 1F);
-
-        return x * x * x * (x * (x * 6F - 15F) + 10F);
-    }
-
-    /**
-     * Default RGB interpolation between color keyframes.
-     */
-    public static Color interpolateKeyframeColorRGB(Color out, Color preA, Color a, Color b, Color postB, IInterp interpolation, float x)
-    {
-        out.r = MathUtils.clamp((float) interpolation.interpolate(IInterp.context.set(preA.r, a.r, b.r, postB.r, x)), 0F, 1F);
-        out.g = MathUtils.clamp((float) interpolation.interpolate(IInterp.context.set(preA.g, a.g, b.g, postB.g, x)), 0F, 1F);
-        out.b = MathUtils.clamp((float) interpolation.interpolate(IInterp.context.set(preA.b, a.b, b.b, postB.b, x)), 0F, 1F);
-        out.a = MathUtils.clamp((float) interpolation.interpolate(IInterp.context.set(preA.a, a.a, b.a, postB.a, x)), 0F, 1F);
-
-        return out;
-    }
-
-    /**
-     * Interpolate between color keyframes through the long hue path on the spectrum bar.
-     */
-    public static Color interpolateKeyframeColorHSV(Color out, Color preA, Color a, Color b, Color postB, IInterp interpolation, float x)
-    {
-        Colors.RGBtoHSV(Colors.HSV_SCRATCH_A, preA.r, preA.g, preA.b);
-        Colors.RGBtoHSV(Colors.HSV_SCRATCH_B, a.r, a.g, a.b);
-        Colors.RGBtoHSV(Colors.HSV_SCRATCH_C, b.r, b.g, b.b);
-        Colors.RGBtoHSV(Colors.HSV_SCRATCH_D, postB.r, postB.g, postB.b);
-
-        float hueB = Colors.longPathHueTarget(Colors.HSV_SCRATCH_B.r, Colors.HSV_SCRATCH_C.r);
-        float huePostB = Colors.longPathHueTarget(Colors.HSV_SCRATCH_C.r, Colors.HSV_SCRATCH_D.r);
-        float hueX = Colors.smootherstep(x);
-        float satX = Colors.smootherstep(x);
-        float valX = Colors.smootherstep(x);
-
-        float hue = Colors.wrapHue((float) interpolation.interpolate(IInterp.context.set(
-            Colors.HSV_SCRATCH_A.r, Colors.HSV_SCRATCH_B.r, hueB, huePostB, hueX)));
-
-        float sat = (float) interpolation.interpolate(IInterp.context.set(
-            Colors.HSV_SCRATCH_A.g, Colors.HSV_SCRATCH_B.g, Colors.HSV_SCRATCH_C.g, Colors.HSV_SCRATCH_D.g, satX));
-
-        float val = (float) interpolation.interpolate(IInterp.context.set(
-            Colors.HSV_SCRATCH_A.b, Colors.HSV_SCRATCH_B.b, Colors.HSV_SCRATCH_C.b, Colors.HSV_SCRATCH_D.b, valX));
-
-        Colors.HSVtoRGB(Colors.HSV_RGB_OUT, hue, sat, val);
-
-        out.r = Colors.HSV_RGB_OUT.r;
-        out.g = Colors.HSV_RGB_OUT.g;
-        out.b = Colors.HSV_RGB_OUT.b;
-        out.a = MathUtils.clamp((float) interpolation.interpolate(IInterp.context.set(preA.a, a.a, b.a, postB.a, x)), 0F, 1F);
-
-        return out;
     }
 }

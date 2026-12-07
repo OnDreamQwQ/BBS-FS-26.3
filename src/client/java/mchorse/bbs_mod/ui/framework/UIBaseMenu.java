@@ -1,47 +1,56 @@
 package mchorse.bbs_mod.ui.framework;
+import mchorse.bbs_mod.utils.BBSKeys;
+import com.mojang.blaze3d.systems.RenderSystem;
 
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.compat.HdrModCompat;
+import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.ui.Keys;
-import mchorse.bbs_mod.ui.film.toolbar.TimelineToolbar;
-import mchorse.bbs_mod.ui.film.toolbar.TimelineToolbarPointerBlock;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.ui.framework.elements.IFocusedUIElement;
 import mchorse.bbs_mod.ui.framework.elements.IUIElement;
 import mchorse.bbs_mod.ui.framework.elements.IViewport;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
-import mchorse.bbs_mod.ui.framework.elements.input.UIAnimatedCollapseShell;
-import mchorse.bbs_mod.ui.framework.elements.input.UITexturePicker;
 import mchorse.bbs_mod.ui.framework.elements.utils.IViewportStack;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.Gizmo;
+import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import mchorse.bbs_mod.ui.utils.renderers.InputRenderer;
-import mchorse.bbs_mod.utils.colors.Colors;
-
+import mchorse.bbs_mod.utils.MathUtils;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
 import net.minecraft.client.Minecraft;
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.opengl.GL11;
-
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * Base class for GUI screens using this framework
  */
 public abstract class UIBaseMenu
 {
+    /** F8 toggle for the transform gizmo / axes. Read through {@link #shouldRenderAxes()}, which also
+     *  honours the hold-to-hide key, rather than directly. */
     public static boolean renderAxes = true;
 
+    private static InputRenderer inputRenderer = new InputRenderer();
+
+    /**
+     * Whether the transform gizmo / axes should be drawn (and pickable) right now: the F8 toggle
+     * {@link #renderAxes} is on AND the hold-to-hide key ({@link Keys#TRANSFORMATIONS_HIDE_GIZMO}) is
+     * not being held. Gizmo render, its stencil pass and picking all gate on this, so holding the key
+     * hides everything at once. The held state is polled (the keybind system only dispatches presses,
+     * not holds).
+     */
     public static boolean shouldRenderAxes()
     {
-        return renderAxes;
+        return renderAxes && !isHideGizmoHeld();
     }
 
-    private static InputRenderer inputRenderer = new InputRenderer();
+    /** Whether the hold-to-hide gizmo key ({@link Keys#TRANSFORMATIONS_HIDE_GIZMO}) is currently held.
+     *  Use this to suppress gizmo stencil/picking at sites that aren't otherwise gated by the F8
+     *  {@link #renderAxes} flag, so the hold removes them without altering F8's behaviour. */
+    public static boolean isHideGizmoHeld()
+    {
+        return Keys.TRANSFORMATIONS_HIDE_GIZMO.isHeld();
+    }
 
     private UIRootElement root;
     public UIElement main;
@@ -61,36 +70,38 @@ public abstract class UIBaseMenu
 
         this.main = new UIElement();
         this.main.full(this.viewport);
-        this.overlay = new UIElement()
-        {
-            @Override
-            public void render(UIContext context)
-            {
-                context.batcher.getContext().pose().pushMatrix();
-                context.batcher.getContext().pose().translate(0F, 0F); // Z translation is not supported on 2D Matrix3x2fStack
-                super.render(context);
-                context.batcher.getContext().pose().popMatrix();
-            }
-        };
+        this.overlay = new UIElement();
         this.overlay.full(this.viewport);
         this.root.add(this.main, this.overlay);
 
         UIElement popka = new UIElement();
 
         popka.keys().register(Keys.KEYBINDS, () -> this.context.toggleKeybinds());
-        popka.keys().register(Keys.TRANSFORMATIONS_TOGGLE_AXES, () ->
-        {
-            renderAxes = !renderAxes;
-
-            if (!renderAxes)
-            {
-                Gizmo.INSTANCE.setHoveredIndex(-1);
-                Gizmo.INSTANCE.stop();
-            }
-        });
+        popka.keys().register(Keys.TRANSFORMATIONS_TOGGLE_AXES, () -> renderAxes = !renderAxes);
+        popka.keys().register(Keys.UI_SCALE_INC, () -> changeUIScale(0.25F));
+        popka.keys().register(Keys.UI_SCALE_DEC, () -> changeUIScale(-0.25F));
         this.root.add(popka);
 
         this.context.keybinds.relative(this.viewport).wh(0.5F, 1F);
+    }
+
+    /**
+     * Step the ui_scale setting from the keyboard shortcuts. When the setting is
+     * in the "use Minecraft's scale" mode (0), stepping starts from the actual
+     * on-screen scale instead of jumping to an unrelated stored value. The result
+     * stays in [0.5, 4], so the shortcuts can't accidentally fall back into the
+     * 0 = auto mode; the resize itself happens through the setting's callback.
+     */
+    private static void changeUIScale(float delta)
+    {
+        float current = BBSSettings.userIntefaceScale.get();
+
+        if (current <= 0F)
+        {
+            current = BBSModClient.getGUIScale();
+        }
+
+        BBSSettings.userIntefaceScale.set(MathUtils.clamp(current + delta, 0.5F, 4F));
     }
 
     public UIRootElement getRoot()
@@ -103,18 +114,33 @@ public abstract class UIBaseMenu
         return true;
     }
 
-    /**
-     * Whether the vanilla world should render while this menu is open. Most BBS editors draw an
-     * opaque UI and do not need the world pass behind them.
-     */
-    public boolean needsWorldRender()
-    {
-        return false;
-    }
-
     public boolean canPause()
     {
         return true;
+    }
+
+    /**
+     * Who has taken the mouse over - the flight camera, while it flies itself around with the
+     * pointer hidden. Null when nobody has, which is the usual case.
+     *
+     * <p>While it is set, every mouse event goes to that element and to nothing else: the
+     * cursor is somewhere the user can't see, so a click let through to the interface would
+     * land on whatever the turning happened to sweep the cursor over - a context menu in the
+     * timeline, opened by a look downwards.</p>
+     */
+    public IUIElement getPointerOwner()
+    {
+        return null;
+    }
+
+    /**
+     * Whether the pointer is hidden, so there is no cursor on screen to draw anything beside -
+     * the tutorial mouse is drawn at the pointer, and a mouse floating around a cursor that
+     * isn't there is worse than no mouse at all.
+     */
+    public boolean isPointerHidden()
+    {
+        return this.getPointerOwner() != null;
     }
 
     public boolean canRefresh()
@@ -151,55 +177,30 @@ public abstract class UIBaseMenu
 
     public boolean mouseClicked(int mouseX, int mouseY, int mouseButton)
     {
+        boolean result = false;
+
         this.context.setMouse(mouseX, mouseY, mouseButton);
 
-        if (this.handleControlCaptureMouse(mouseButton, true))
+        IUIElement owner = this.getPointerOwner();
+
+        if (owner != null)
         {
+            owner.mouseClicked(this.context);
+
             return true;
         }
-
-        if (mouseButton == GLFW.GLFW_MOUSE_BUTTON_4)
-        {
-            if (this.tryTexturePickerMouseBack())
-            {
-                return true;
-            }
-
-            return this.handleKey(GLFW.GLFW_KEY_ESCAPE, 0, GLFW.GLFW_PRESS, 0);
-        }
-
-        if (mouseButton == GLFW.GLFW_MOUSE_BUTTON_5 && this.tryTexturePickerMouseForward())
-        {
-            return true;
-        }
-
-        boolean result = false;
 
         if (this.root.isEnabled())
         {
-            this.context.pushViewport(this.viewport);
-            TimelineToolbarPointerBlock.prepare(this.context);
+            IFocusedUIElement focused = this.context.activeElement;
 
-            IFocusedUIElement previouslyFocused = this.context.activeElement;
+            this.context.pushViewport(this.viewport);
 
             IUIElement element = this.root.mouseClicked(this.context);
 
-            if (previouslyFocused != null && this.context.activeElement == previouslyFocused)
-            {
-                boolean clickedFocused = false;
-
-                if (element instanceof UIElement clickedElement && previouslyFocused instanceof UIElement focusedElement)
-                {
-                    clickedFocused = clickedElement == focusedElement || focusedElement.isDescendant(clickedElement);
-                }
-
-                if (!clickedFocused)
-                {
-                    this.context.unfocus();
-                }
-            }
-
             this.context.popViewport();
+
+            this.unfocusClickedAway(focused, element, mouseButton);
 
             result = element != null;
         }
@@ -208,72 +209,44 @@ public abstract class UIBaseMenu
     }
 
     /**
-     * Film actor-control captures LMB/RMB for vanilla swipe / shield while the
-     * OS cursor is hidden. Override in menus that host the film editor.
+     * A left click that landed on anything but the focused element takes the
+     * focus away from it.
+     *
+     * The elements can't decide this on their own: the click stops at the first
+     * element that takes it, so a focused field never even hears about a click
+     * that landed on a neighbour — clicking empty space in the timeline used to
+     * leave a trackpad in text editing forever. Hence the check here, over the
+     * whole dispatch, where every click ends up.
+     *
+     * Compared by element rather than by coordinates on purpose: an element
+     * inside a scroll view is laid out in the content's coordinates, so its
+     * area can't be tested against the screen mouse from out here. And a click
+     * that moved the focus itself is left alone — that new focus is the point
+     * of the click, not something to undo.
+     *
+     * Only the left button: the other two are gestures a field answers itself
+     * (middle click negates a trackpad's value), and a right click is on its
+     * way to a context menu, which has no business submitting a half typed
+     * number behind it.
      */
-    protected boolean handleControlCaptureMouse(int button, boolean pressed)
+    private void unfocusClickedAway(IFocusedUIElement focused, IUIElement element, int mouseButton)
     {
-        return false;
-    }
-
-    /**
-     * When true, render/hover uses parked mouse coords so invisible control
-     * cursor cannot highlight timeline tracks and other widgets.
-     */
-    protected boolean shouldParkMouseWhileControlling()
-    {
-        return false;
-    }
-
-    /**
-     * Texture picker Files tab uses the back mouse button for folder navigation instead of Escape.
-     */
-    private boolean tryTexturePickerMouseBack()
-    {
-        if (!this.root.isEnabled())
+        if (focused == null || mouseButton != 0)
         {
-            return false;
+            return;
         }
 
-        this.context.pushViewport(this.viewport);
-
-        for (UITexturePicker picker : this.root.getChildren(UITexturePicker.class))
+        if (this.context.activeElement != focused || element == focused)
         {
-            if (picker.tryMouseBack(this.context))
-            {
-                this.context.popViewport();
-
-                return true;
-            }
+            return;
         }
 
-        this.context.popViewport();
-
-        return false;
-    }
-
-    private boolean tryTexturePickerMouseForward()
-    {
-        if (!this.root.isEnabled())
+        if (element instanceof UIElement && ((UIElement) focused).isDescendant((UIElement) element))
         {
-            return false;
+            return;
         }
 
-        this.context.pushViewport(this.viewport);
-
-        for (UITexturePicker picker : this.root.getChildren(UITexturePicker.class))
-        {
-            if (picker.tryMouseForward(this.context))
-            {
-                this.context.popViewport();
-
-                return true;
-            }
-        }
-
-        this.context.popViewport();
-
-        return false;
+        this.context.unfocus();
     }
 
     public boolean mouseScrolled(int x, int y, double h, double v)
@@ -281,6 +254,15 @@ public abstract class UIBaseMenu
         boolean result = false;
 
         this.context.setMouseWheel(x, y, v, h);
+
+        IUIElement owner = this.getPointerOwner();
+
+        if (owner != null)
+        {
+            owner.mouseScrolled(this.context);
+
+            return true;
+        }
 
         if (this.root.isEnabled())
         {
@@ -298,19 +280,22 @@ public abstract class UIBaseMenu
 
     public boolean mouseReleased(int mouseX, int mouseY, int mouseButton)
     {
-        if (this.handleControlCaptureMouse(mouseButton, false))
-        {
-            return true;
-        }
-
         boolean result = false;
 
         this.context.setMouse(mouseX, mouseY, mouseButton);
 
+        IUIElement owner = this.getPointerOwner();
+
+        if (owner != null)
+        {
+            owner.mouseReleased(this.context);
+
+            return true;
+        }
+
         if (this.root.isEnabled())
         {
             this.context.pushViewport(this.viewport);
-            TimelineToolbarPointerBlock.prepare(this.context);
 
             IUIElement element = this.root.mouseReleased(this.context);
 
@@ -326,7 +311,7 @@ public abstract class UIBaseMenu
 
     public boolean handleKey(int key, int scanCode, int action, int mods)
     {
-        if (action == GLFW.GLFW_PRESS)
+        if (action == BBSKeys.GLFW.GLFW_PRESS)
         {
             inputRenderer.keyPressed(this.context, key);
         }
@@ -340,13 +325,8 @@ public abstract class UIBaseMenu
             return true;
         }
 
-        if (this.context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+        if (this.context.isPressed(BBSKeys.GLFW_KEY_ESCAPE))
         {
-            if (TimelineToolbar.cancelDockDragIfEscape(this.context))
-            {
-                return true;
-            }
-
             this.closeMenu();
 
             return true;
@@ -370,7 +350,7 @@ public abstract class UIBaseMenu
      */
     protected void closeMenu()
     {
-        Minecraft.getInstance().gui.setScreen(null);
+        /* TODO(26.3): Minecraft.getInstance().setScreen(null); */
     }
 
     public void closeThisMenu()
@@ -378,40 +358,27 @@ public abstract class UIBaseMenu
         this.closeMenu();
     }
 
-    public void renderDefaultBackground()
-    {
-        this.context.batcher.box(0, 0, this.width, this.height, Colors.A50);
-    }
-
     public void renderMenu(UIRenderingContext context, int mouseX, int mouseY)
     {
-        if (this.shouldParkMouseWhileControlling())
-        {
-            mouseX = mouseY = -1;
-        }
-
-        GlStateManager._depthFunc(GL11.GL_ALWAYS);
-
-        if (HdrModCompat.isHdrPresentationActive())
-        {
-            BBSRendering.prepareGuiAfterWorldPresent();
-        }
+        // TODO(1.21.11 render): RenderSystem.depthFunc removed (1.21.5); depth state now lives in the RenderPipeline.
 
         this.context.resetMatrix();
         this.context.setMouse(mouseX, mouseY);
         this.context.resetCursor();
+        InterfaceBlur.beginFrame();
 
         this.preRenderMenu(context);
-        UIAnimatedCollapseShell.tickAll();
+
+        this.context.flushLayout();
 
         if (this.root.isVisible())
         {
             this.context.reset();
-            TimelineToolbarPointerBlock.prepare(this.context);
             this.context.pushViewport(this.viewport);
 
+            BBSProfiler.begin(BBSProfiler.Timer.UI_TOTAL);
             this.root.render(this.context);
-            this.context.batcher.flushDraw();
+            BBSProfiler.end(BBSProfiler.Timer.UI_TOTAL);
 
             this.context.popViewport();
             this.context.postRender();
@@ -423,6 +390,8 @@ public abstract class UIBaseMenu
         }
 
         this.context.applyCursor();
+
+        // TODO(1.21.11 render): RenderSystem.depthFunc removed (1.21.5); depth state now lives in the RenderPipeline.
     }
 
     protected void preRenderMenu(UIRenderingContext context)
@@ -462,25 +431,6 @@ public abstract class UIBaseMenu
         public void unapply(IViewportStack stack)
         {
             stack.popViewport();
-        }
-        @Override
-        public void render(UIContext context)
-        {
-            List<IUIElement> snapshot = new ArrayList<>(this.getChildren());
-
-            for (IUIElement element : snapshot)
-            {
-                if (element.isVisible() && element.canBeRendered(context.getViewport()))
-                {
-                    element.render(context);
-
-                    /* Commit DrawContext text before the overlay layer so modal panels cover background labels */
-                    if (element == this.context.menu.main)
-                    {
-                        context.batcher.flushDraw();
-                    }
-                }
-            }
         }
     }
 }

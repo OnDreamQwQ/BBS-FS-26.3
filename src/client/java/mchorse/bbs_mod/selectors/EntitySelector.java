@@ -1,22 +1,20 @@
 package mchorse.bbs_mod.selectors;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.utils.StringUtils;
-
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.ProblemReporter;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.storage.TagValueOutput;
-
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
 
@@ -46,9 +44,11 @@ public class EntitySelector implements IMapSerializable
 
         if (this.nbt != null)
         {
-            TagValueOutput view = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, mcEntity.level().registryAccess());
-            mcEntity.saveWithoutId(view);
-            CompoundTag entityCompound = view.buildResult();
+            /* TODO(26.3): TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING); */
+
+            /* TODO(26.3): mcEntity.saveData(view); */
+
+            CompoundTag entityCompound = view.getNbt();
 
             if (!this.compare(this.nbt, entityCompound))
             {
@@ -58,7 +58,7 @@ public class EntitySelector implements IMapSerializable
 
         if (displayName != null && !this.name.isEmpty())
         {
-            String a = StringUtils.plainText(displayName.getVisualOrderText());
+            String a = null;
 
             return Objects.equals(a, this.name);
         }
@@ -68,7 +68,7 @@ public class EntitySelector implements IMapSerializable
 
     private boolean compare(CompoundTag source, CompoundTag base)
     {
-        for (String key : source.keySet())
+        for (String key : source.getKeys())
         {
             Tag a = source.get(key);
             Tag b = base.get(key);
@@ -99,7 +99,7 @@ public class EntitySelector implements IMapSerializable
         {
             try
             {
-                this.nbt = TagParser.parseCompoundFully(data.getString("nbt"));
+                /* TODO(26.3): this.nbt = TagParser.readCompound(data.getString("nbt")); */
             }
             catch (CommandSyntaxException e)
             {

@@ -33,7 +33,7 @@ import mchorse.bbs_mod.math.functions.utility.RandomInteger;
 
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -54,12 +54,12 @@ public class MathBuilder
      * Named variables that can be used in math expression by this 
      * builder
      */
-    public Map<String, Variable> variables = new HashMap<>();
+    public Map<String, Variable> variables = new WeakHashMap<>();
 
     /**
      * Map of functions which can be used in the math expressions
      */
-    public Map<String, Class<? extends Function>> functions = new HashMap<>();
+    public Map<String, Class<? extends Function>> functions = new WeakHashMap<>();
 
     /**
      * Whether math expression parser should be strict about which characters

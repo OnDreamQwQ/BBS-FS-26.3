@@ -1,19 +1,17 @@
 package mchorse.bbs_mod.ui.forms.editors.utils;
 
-import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIModelPicker;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIListOverlayPanel;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIConstants;
 
 import java.util.function.BiConsumer;
 
-/*
+/**
  * Asks what a face is to be built out of before it is built: which rig plays the eyes, and how
  * far down the face sits on the head.
  */
@@ -47,17 +45,11 @@ public class UISetupFaceOverlayPanel extends UIOverlayPanel
 
     private void pickModel()
     {
-        UIListOverlayPanel list = new UIListOverlayPanel(UIKeys.FORMS_EDITOR_MODEL_MODELS, (model) ->
+        UIModelPicker.open(this.getContext(), this.model, (model) ->
         {
             this.model = model;
             this.eyesRig.label = IKey.constant(model);
         });
-
-        list.addValues(BBSModClient.getModels().getAvailableKeys());
-        list.list.list.sort();
-        list.setValue(this.model);
-
-        UIOverlay.addOverlay(this.getContext(), list);
     }
 
     @Override

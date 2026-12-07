@@ -1,36 +1,42 @@
 package mchorse.bbs_mod.ui.utils.presets;
 
+import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.UIElement;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.context.UIContextMenu;
+import mchorse.bbs_mod.ui.framework.elements.context.UIContextMenuBar;
+import mchorse.bbs_mod.ui.framework.elements.context.UISimpleContextMenu;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UISearchList;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIConfirmOverlayPanel;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIPromptOverlayPanel;
-import mchorse.bbs_mod.ui.utils.UI;
-import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.ui.utils.context.MenuIcon;
+import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.utils.presets.DataManager;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+/**
+ * A menu that is a preset picker: the same {@link UIContextMenuBar bar of verbs} every context
+ * menu has, and under it a searchable list of what has been saved.
+ *
+ * <p>Unlike an ordinary menu, this one is worked <em>inside</em> — you try a pose, then another,
+ * then save the result — so none of its buttons dismiss it.</p>
+ */
 public class UIDataContextMenu extends UIContextMenu
 {
-    public UIElement row;
-    public UIIcon copy;
-    public UIIcon paste;
-    public UIIcon reset;
-    public UIIcon rename;
-    public UIIcon save;
-    public UIIcon remove;
+    /** How many saved entries the list is tall enough to show. */
+    public static final int ROWS = 12;
 
+    public UIContextMenuBar bar;
     public UISearchList<String> entries;
+
+    private final MenuIcon copy;
+    private final MenuIcon paste;
+    private final MenuIcon reset;
+    private final MenuIcon save;
 
     private DataManager manager;
     private String group;
@@ -38,6 +44,7 @@ public class UIDataContextMenu extends UIContextMenu
     private Supplier<MapType> supplier;
     private Consumer<MapType> callback;
     private String copyGroup = "_CopyPose";
+    private boolean scrolledToCurrent;
 
     public UIDataContextMenu(DataManager manager, String group, Supplier<MapType> supplier, Consumer<MapType> callback)
     {
@@ -47,9 +54,10 @@ public class UIDataContextMenu extends UIContextMenu
         this.callback = callback;
         this.data = this.manager.getData(group);
 
-        this.copy = new UIIcon(Icons.COPY, (b) -> Window.setInMemoryClipboard(this.supplier.get(), this.copyGroup));
-        this.copy.tooltip(UIKeys.POSE_CONTEXT_COPY);
-        this.paste = new UIIcon(Icons.PASTE, (b) ->
+        this.bar = new UIContextMenuBar(this::dismiss);
+
+        this.copy = new MenuIcon(MenuVerb.COPY, () -> Window.setClipboard(this.supplier.get(), this.copyGroup)).keepOpen();
+        this.paste = new MenuIcon(MenuVerb.PASTE, () ->
         {
             MapType data = Window.getClipboardMap(this.copyGroup);
 
@@ -57,40 +65,22 @@ public class UIDataContextMenu extends UIContextMenu
             {
                 this.send(data);
             }
-        });
-        this.paste.tooltip(UIKeys.POSE_CONTEXT_PASTE);
-        this.reset = new UIIcon(Icons.REFRESH, (b) -> this.send(new MapType()));
-        this.reset.tooltip(UIKeys.POSE_CONTEXT_RESET);
-        this.rename = new UIIcon(Icons.EDIT, (b) -> this.renameEntry());
-        this.rename.tooltip(UIKeys.GENERAL_RENAME);
-        this.save = new UIIcon(Icons.SAVED, (b) ->
-        {
-            String name = this.entries.search.getText();
+        }).keepOpen();
+        this.reset = new MenuIcon(MenuVerb.RESET, () -> this.send(new MapType())).keepOpen();
+        this.save = new MenuIcon(MenuVerb.SAVE, this::saveCurrent).keepOpen();
 
-            if (!name.isEmpty())
-            {
-                this.manager.saveData(this.group, name, this.supplier.get());
-
-                this.data = this.manager.getData(group);
-
-                this.fillPoses();
-                this.entries.search.setText("");
-            }
-        });
-        this.save.tooltip(UIKeys.POSE_CONTEXT_SAVE);
-        this.remove = new UIIcon(Icons.REMOVE, (b) -> this.removeEntry());
-        this.remove.tooltip(UIKeys.GENERAL_REMOVE);
+        this.bar.register(this.copy);
+        this.bar.register(this.paste);
+        this.bar.register(this.reset);
+        this.bar.register(this.save);
 
         this.entries = new UISearchList<>(new UIStringList((l) -> this.send(this.data.getMap(l.get(0)))));
         this.entries.search.filename();
         this.entries.search.placeholder(UIKeys.POSE_CONTEXT_NAME);
 
-        this.row = UI.row(this.copy, this.paste, this.rename, this.reset, this.save, this.remove);
+        this.bar.relative(this).w(1F).h(UIContextMenuBar.HEIGHT);
 
-        this.row.relative(this).xy(5, 5).w(1F, -10).h(20);
-        this.entries.relative(this).xy(5, 25).w(1F, -10).hTo(this.area, 1F, -5);
-
-        this.add(this.row);
+        this.add(this.bar);
         this.add(this.entries);
 
         this.fillPoses();
@@ -99,13 +89,28 @@ public class UIDataContextMenu extends UIContextMenu
     public UIDataContextMenu tooltips(String copyGroup, IKey copy, IKey paste, IKey reset, IKey save, IKey name)
     {
         this.copyGroup = copyGroup;
-        this.copy.tooltip(copy);
-        this.paste.tooltip(paste);
-        this.reset.tooltip(reset);
-        this.save.tooltip(save);
+        this.copy.label(copy);
+        this.paste.label(paste);
+        this.reset.label(reset);
+        this.save.label(save);
         this.entries.search.placeholder(name);
 
         return this;
+    }
+
+    private void saveCurrent()
+    {
+        String name = this.entries.search.getText();
+
+        if (!name.isEmpty())
+        {
+            this.manager.saveData(this.group, name, this.supplier.get());
+
+            this.data = this.manager.getData(this.group);
+
+            this.fillPoses();
+            this.entries.search.setText("");
+        }
     }
 
     private void send(MapType map)
@@ -121,74 +126,50 @@ public class UIDataContextMenu extends UIContextMenu
         this.entries.list.clear();
         this.entries.list.add(this.data.keys());
         this.entries.list.sort();
+
+        this.scrollToCurrent();
     }
 
-    private void removeEntry()
+    /**
+     * If the current copyable data matches a saved entry exactly, select it and
+     * jump the list straight to it (no smooth scroll), so opening the menu lands
+     * on the preset that's already applied.
+     */
+    private void scrollToCurrent()
     {
-        String key = this.getSelectedKey();
+        MapType current = this.supplier == null ? null : this.supplier.get();
 
-        if (key == null || key.isEmpty())
+        if (current == null)
         {
             return;
         }
 
-        final String finalKey = key;
+        for (String key : this.data.keys())
+        {
+            MapType map = this.data.getMap(key);
 
-        UIOverlay.addOverlay(this.getContext(), new UIConfirmOverlayPanel(
-            UIKeys.GENERAL_REMOVE,
-            UIKeys.PANELS_MODALS_REMOVE,
-            (confirm) ->
+            if (BaseType.equals(current, map))
             {
-                if (confirm)
-                {
-                    this.manager.removeData(this.group, finalKey);
-                    this.data = this.manager.getData(this.group);
-                    this.entries.search.setText("");
-                    this.fillPoses();
-                }
+                this.entries.list.setCurrentScroll(key);
+
+                break;
             }
-        ));
+        }
     }
 
-    private void renameEntry()
+    @Override
+    public void render(UIContext context)
     {
-        String key = this.getSelectedKey();
-
-        if (key == null || key.isEmpty())
+        /* The list has no real size until the menu is shown, so the scroll can
+         * only be positioned once we're actually rendering — jump to the matching
+         * entry on the first frame. */
+        if (!this.scrolledToCurrent)
         {
-            return;
+            this.scrolledToCurrent = true;
+            this.scrollToCurrent();
         }
 
-        final String finalKey = key;
-
-        UIPromptOverlayPanel panel = new UIPromptOverlayPanel(
-            UIKeys.GENERAL_RENAME,
-            UIKeys.PANELS_MODALS_RENAME,
-            (newKey) ->
-            {
-                this.manager.renameData(this.group, finalKey, newKey);
-                this.data = this.manager.getData(this.group);
-                this.entries.search.setText("");
-                this.fillPoses();
-            }
-        );
-
-        panel.text.setText(finalKey);
-        panel.text.filename();
-
-        UIOverlay.addOverlay(this.getContext(), panel);
-    }
-
-    private String getSelectedKey()
-    {
-        String key = this.entries.list.getCurrentFirst();
-
-        if ((key == null || key.isEmpty()) && this.data.has(this.entries.search.getText()))
-        {
-            key = this.entries.search.getText();
-        }
-
-        return key;
+        super.render(context);
     }
 
     @Override
@@ -200,12 +181,20 @@ public class UIDataContextMenu extends UIContextMenu
     @Override
     public void setMouse(UIContext context)
     {
-        /* Padding from both side + icon row width */
-        int size = this.row.getChildren().size();
+        if (context.canGoBack())
+        {
+            this.bar.register(new MenuIcon(MenuVerb.BACK, context::backContextMenu));
+        }
 
-        int i = size * 20 + (size - 1) * 5;
+        this.bar.sync(true);
 
-        this.xy(context.mouseX(), context.mouseY()).w(10 + i).h(10 + 40 + UIStringList.DEFAULT_HEIGHT * 12).bounds(context.menu.overlay, 5);
-        this.resize();
+        int top = this.bar.getTotalHeight();
+
+        this.entries.relative(this).y(top).w(1F).h(1F, -top);
+
+        this.xy(context.mouseX(), context.mouseY())
+            .w(Math.max(UISimpleContextMenu.MIN_WIDTH, this.bar.getContentWidth()))
+            .h(top + UISimpleContextMenu.FILTER_HEIGHT + UIStringList.DEFAULT_HEIGHT * ROWS)
+            .bounds(context.menu.overlay, 5);
     }
 }

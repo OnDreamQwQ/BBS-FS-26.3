@@ -1,11 +1,13 @@
 package mchorse.bbs_mod.ui.utils.presets;
 
-import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.graphics.window.Window;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
+import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.utils.presets.PresetManager;
 
 import java.util.function.Supplier;
@@ -19,12 +21,28 @@ public class UICopyPasteController
 
     private Supplier<Boolean> canCopy;
     private Supplier<Boolean> canPaste;
-    private IPresetPreview preview;
 
+    private IKey copyLabel = UIKeys.GENERAL_COPY;
+    private IKey pasteLabel = UIKeys.GENERAL_PASTE;
+
+    /** The manager may be {@code null} for a clipboard-only controller (one that installs
+     *  through {@link #installClipboard} and never offers presets). */
     public UICopyPasteController(PresetManager manager, String copyPrefix)
     {
         this.manager = manager;
         this.copyPrefix = copyPrefix;
+    }
+
+    /**
+     * Name what is being copied ("Copy clips" rather than "Copy"). It is a property of the
+     * thing, not of the moment the menu opens, so it is said once here.
+     */
+    public UICopyPasteController labels(IKey copy, IKey paste)
+    {
+        this.copyLabel = copy;
+        this.pasteLabel = paste;
+
+        return this;
     }
 
     public UICopyPasteController supplier(Supplier<MapType> supplier)
@@ -55,13 +73,6 @@ public class UICopyPasteController
         return this;
     }
 
-    public UICopyPasteController preview(IPresetPreview preview)
-    {
-        this.preview = preview;
-
-        return this;
-    }
-
     public IPaste getConsumer()
     {
         return this.consumer;
@@ -72,18 +83,13 @@ public class UICopyPasteController
         return this.supplier;
     }
 
-    public IPresetPreview getPreview()
-    {
-        return this.preview;
-    }
-
     public boolean copy()
     {
         MapType type = this.supplier.get();
 
         if (type != null)
         {
-            Window.setInMemoryClipboard(type, this.copyPrefix);
+            Window.setClipboard(type, this.copyPrefix);
         }
 
         return type != null;
@@ -103,14 +109,7 @@ public class UICopyPasteController
 
     public void openPresets(UIContext context, int mouseX, int mouseY)
     {
-        if (BBSSettings.presetsGridPanel != null && BBSSettings.presetsGridPanel.get() && this.preview != null)
-        {
-            UIOverlay.addOverlay(context, new UIPresetsGridOverlayPanel(this, mouseX, mouseY), 420, 0.7F);
-        }
-        else
-        {
-            UIOverlay.addOverlay(context, new UIPresetsOverlayPanel(this, mouseX, mouseY), 240, 0.5F);
-        }
+        UIOverlay.addOverlay(context, new UIPresetsOverlayPanel(this, mouseX, mouseY), 240, 0.5F);
     }
 
     public boolean canCopy()
@@ -130,8 +129,6 @@ public class UICopyPasteController
             return false;
         }
 
-        /* canPaste is polled from UI enable paths; never let a dirty OS clipboard
-         * throw/parse-spam. Window.getClipboardMap already rejects non-map text silently. */
         return Window.getClipboardMap(this.copyPrefix) != null;
     }
 
@@ -140,22 +137,38 @@ public class UICopyPasteController
         return !(this.canPaste != null && !this.canPaste.get());
     }
 
+    /**
+     * Put copy, paste and presets into a context menu's icon bar. For menus where pasting has
+     * no place of its own to land in.
+     */
+    public void install(ContextMenuManager menu, UIContext context)
+    {
+        this.install(menu, context, 0, 0);
+    }
+
+    /**
+     * The same, for menus where what is pasted lands where the menu was opened — a clip on a
+     * timeline, a replay at a point in the world.
+     */
+    public void install(ContextMenuManager menu, UIContext context, int mouseX, int mouseY)
+    {
+        this.installClipboard(menu, mouseX, mouseY);
+
+        menu.icon(MenuVerb.PRESETS, () -> this.openPresets(context, mouseX, mouseY)).enabled(this.canPreviewPresets());
+    }
+
+    /**
+     * Copy and paste alone, for menus that hold no presets — the texture browser copies files,
+     * and a saved file is a file, not a preset.
+     */
+    public void installClipboard(ContextMenuManager menu, int mouseX, int mouseY)
+    {
+        menu.icon(MenuVerb.COPY, this::copy).label(this.copyLabel).enabled(this.canCopy());
+        menu.icon(MenuVerb.PASTE, () -> this.paste(mouseX, mouseY)).label(this.pasteLabel).enabled(this.canPaste());
+    }
+
     public static interface IPaste
     {
         public void paste(MapType mapType, int mouseX, int mouseY);
-    }
-
-    public static interface IPresetPreview
-    {
-        public UIElement createElement();
-
-        public void preview(String presetId, MapType presetData);
-
-        public void reset();
-
-        public default IPresetPreview fork()
-        {
-            return null;
-        }
     }
 }

@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.forms.renderers;
 
-import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.AnchorForm;
@@ -8,18 +10,14 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
-
-import net.minecraft.client.renderer.texture.OverlayTexture;
-
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
+import mchorse.bbs_mod.utils.joml.Vectors;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import org.joml.Matrix4f;
 
-import org.lwjgl.opengl.GL11;
-
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class AnchorFormRenderer extends FormRenderer<AnchorForm>
 {
     public static final Link ANCHOR_PREVIEW = Link.assets("textures/anchor.png");
@@ -29,12 +27,6 @@ public class AnchorFormRenderer extends FormRenderer<AnchorForm>
     public AnchorFormRenderer(AnchorForm form)
     {
         super(form);
-    }
-
-    @Override
-    public boolean is3D()
-    {
-        return !this.form.parts.getAll().isEmpty();
     }
 
     @Override
@@ -53,30 +45,28 @@ public class AnchorFormRenderer extends FormRenderer<AnchorForm>
         }
         else
         {
+            /* TODO(1.21.11 render): GuiGraphicsExtractor.getMatrices() now returns a 2D Matrix3x2fStack. UI model
+             * rendering needs a 3D PoseStack; we build a fresh one here. Compositing back into the 2D GUI
+             * context still needs the new GPU pipeline foundation. */
             PoseStack stack = new PoseStack();
             Matrix4f uiMatrix = ModelFormRenderer.getUIMatrix(context, x1, y1, x2, y2);
 
-            GlStateManager._depthFunc(GL11.GL_LEQUAL);
+            /* TODO(1.21.11 render): depth func is now encoded in the RenderPipeline; was GL_LEQUAL. */
             stack.pushPose();
 
             this.applyTransforms(uiMatrix, context.getTransition());
-            MatrixStackUtils.multiply(stack, uiMatrix);
+            MatrixStackUtils.scale(stack, uiMatrix);
             /* Why? I don't know, because fuck you */
-            stack.rotate(Axis.YN.rotationDegrees(180F));
-            MatrixStackUtils.invertUiNormalY(stack);
-
-            Vector3f light0 = new Vector3f(0.85F, 0.85F, -1F).normalize();
-            Vector3f light1 = new Vector3f(-0.85F, 0.85F, 1F).normalize();
-            // RenderSystem.setupLevelDiffuseLighting(light0, light1);
+            stack.rotate(com.mojang.math.Axis.YN.rotationDegrees(180F));
+            stack.last().normal().getScale(Vectors.EMPTY_3F);
+            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             this.renderBodyParts(new FormRenderingContext()
                 .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
                 .inUI());
 
-            // DiffuseLighting.disableGuiDepthLighting();
-
             stack.popPose();
-            GlStateManager._depthFunc(GL11.GL_ALWAYS);
+            /* TODO(1.21.11 render): depth func is now encoded in the RenderPipeline; was GL_ALWAYS. */
         }
     }
 }

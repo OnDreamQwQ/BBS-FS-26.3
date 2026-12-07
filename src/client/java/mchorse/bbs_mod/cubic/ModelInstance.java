@@ -1,106 +1,139 @@
 package mchorse.bbs_mod.cubic;
 
-import mchorse.bbs_mod.BBSModClient;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+
+import net.minecraft.client.Minecraft;
+
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.level.pathfinder.Target;
+
 import mchorse.bbs_mod.bobj.BOBJBone;
-import mchorse.bbs_mod.client.BBSRendering;
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.client.renderer.LightTexture;
-import mchorse.bbs_mod.cubic.animation.ActionsConfig;
-import mchorse.bbs_mod.cubic.animation.ProceduralDefaults;
+import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.jem.CemAnimation;
 import mchorse.bbs_mod.cubic.model.ArmorSlot;
 import mchorse.bbs_mod.cubic.model.ArmorType;
 import mchorse.bbs_mod.cubic.model.View;
 import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
-import mchorse.bbs_mod.cubic.physics.PhysBoneDefinition;
-import mchorse.bbs_mod.cubic.render.CubicCpuGlowOverlayRenderer;
-import mchorse.bbs_mod.cubic.render.CubicLayerRenderer;
+import mchorse.bbs_mod.cubic.model.config.ModelConfig;
+import mchorse.bbs_mod.cubic.render.CubicCubeRenderer;
 import mchorse.bbs_mod.cubic.render.CubicMatrixRenderer;
 import mchorse.bbs_mod.cubic.render.CubicRenderer;
-import mchorse.bbs_mod.cubic.render.CubicVAOBuilderRenderer;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
-import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
-import mchorse.bbs_mod.data.DataStorageUtils;
-import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.ListType;
+import mchorse.bbs_mod.cubic.weld.ModelWeld;
+import mchorse.bbs_mod.cubic.weld.WeldBinding;
+import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.renderers.utils.FormMaterialLevels;
+import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
-import mchorse.bbs_mod.forms.renderers.utils.ModelEffectPass;
+import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.obj.shapes.ShapeKeys;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.pose.Pose;
-import mchorse.bbs_mod.utils.resources.LinkUtils;
+import mchorse.bbs_mod.utils.pose.Transform;
 
-import net.minecraft.client.Minecraft;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
 
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-
-import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.client.renderer.Tesselator;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.mojang.renderpearl.backend.opengl.GlProgram;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collection;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 public class ModelInstance implements IModelInstance
 {
+
     public final String id;
     public IModel model;
     public Animations animations;
-    public Link texture;
-    public int color = Colors.WHITE;
 
-    /* Model's additional properties */
-    public String poseGroup;
-    public boolean procedural;
-    public boolean culling = true;
-    public boolean onCpu;
-    public String anchorGroup = "";
+    /** Live procedural OptiFine CEM animation, when this model was loaded from a .jem; null otherwise. */
+    public CemAnimation cemAnimation;
 
-    public View view;
+    /* The channels token: which (form, entity, transition, frame, pose version) the asset's
+     * pose currently holds. The instance is one globally cached asset per model id, so the
+     * token must live HERE — two forms sharing a model overwrite each other's pose, and each
+     * write re-stamps it. See ModelFormRenderer#evaluateChannels. */
+    private Object channelsForm;
+    private Object channelsEntity;
+    private float channelsTransition;
+    private long channelsEpoch;
+    private int channelsPoseVersion;
+    private boolean channelsValid;
 
-    public Vector3f scale = new Vector3f(1F);
-    public float uiScale = 1F;
-    public Pose sneakingPose = new Pose();
-    public Pose ridingPose = new Pose();
-    public Pose parts = new Pose();
-    public List<PhysBoneDefinition> physBones = new ArrayList<>();
+    public boolean matchesChannels(Object form, Object entity, float transition, long epoch, int poseVersion)
+    {
+        return this.channelsValid
+            && this.channelsForm == form
+            && this.channelsEntity == entity
+            && Float.compare(this.channelsTransition, transition) == 0
+            && this.channelsEpoch == epoch
+            && this.channelsPoseVersion == poseVersion;
+    }
 
-    public List<ArmorSlot> itemsMain = new ArrayList<>();
-    public List<ArmorSlot> itemsOff = new ArrayList<>();
-    public MapType limbConstraints;
-    public MapType springChains;
-    public MapType jointLimits;
-    public Map<String, String> flippedParts = new HashMap<>();
-    public Map<ArmorType, ArmorSlot> armorSlots = new HashMap<>();
+    public void stampChannels(Object form, Object entity, float transition, long epoch, int poseVersion)
+    {
+        this.channelsForm = form;
+        this.channelsEntity = entity;
+        this.channelsTransition = transition;
+        this.channelsEpoch = epoch;
+        this.channelsPoseVersion = poseVersion;
+        this.channelsValid = true;
+    }
 
-    public ArmorSlot fpMain;
-    public ArmorSlot fpOffhand;
+    public void clearChannels()
+    {
+        this.channelsValid = false;
+        this.channelsForm = null;
+        this.channelsEntity = null;
+    }
 
-    public ArmorSlot itemsMainTransform = new ArmorSlot("items_main_transform");
-    public ArmorSlot itemsOffTransform = new ArmorSlot("items_off_transform");
-    public ActionsConfig actions = new ActionsConfig();
+    /** The model's intrinsic texture from its loader; {@link ModelConfig#texture} overrides it when set. */
+    public Link baseTexture;
 
-    /** Owning form at render time; set by the form renderer each frame. */
-    public transient Form form;
+    /**
+     * What the loader had to work around to build this model - a part model it could not find, an
+     * attribute it does not support, a second model file in the folder it had to leave out - worded
+     * by the loader, one line each. A model that came out wrong looks exactly like one drawn that way,
+     * and the console, where the same lines go, is where nobody looks; the model editor shows these.
+     */
+    public final List<String> warnings = new ArrayList<>();
 
-    /** World/model base transform from the last non-UI render pass (used by physics). */
-    public transient Matrix4f lastBaseTransform;
+    /**
+     * The {@code .bbs.json} this model was read from, when the model editor may write it back: a
+     * cubic model that is a real file in the user's own assets, with nothing compiled in from other
+     * files. Null for every other model — one from the jar or a pack, an OBJ, a VOX — and those the
+     * editor only configures.
+     */
+    private Link modelFile;
 
     /**
      * Per-material default textures, loaded from the model's {@code textures/<material>/}
@@ -108,23 +141,29 @@ public class ModelInstance implements IModelInstance
      * name; the empty key is the model's default texture. Used as the static fallback for a
      * material when no animation track overrides it - see {@link #getMaterialTexture}.
      */
-    public Map<String, Link> materialTextures = new HashMap<>();
+    public Map<String, Link> materialTextures = new WeakHashMap<>();
 
     /** Ordered, distinct list of material names present on the model (for the editor and resolution). */
     public List<String> materials = new ArrayList<>();
 
-    /** Per group, the geometry split into one VAO per material name (empty key = default texture). */
-    private Map<ModelGroup, Map<String, ModelVAO>> vaos = new HashMap<>();
-    private boolean ownsVaos = true;
+    /** The pass list of a model with nothing to tell apart: draw it all, with whatever is bound. */
+    private static final List<String> SINGLE_PASS = java.util.Collections.singletonList(null);
+
+    /** The model's {@code config.json} as an editable value tree; the instance reads every setting from here. */
+    public final ModelConfig config;
+
+    /** Welds resolved against the model (groups/cubes/corners). Built lazily on first render, kept across frames. */
+    private List<WeldBinding> weldBindings;
+
+    public transient Form form;
 
     public ModelInstance(String id, IModel model, Animations animations, Link texture)
     {
         this.id = id;
         this.model = model;
         this.animations = animations;
-        this.texture = texture;
-
-        this.poseGroup = id;
+        this.baseTexture = texture;
+        this.config = new ModelConfig(id);
     }
 
     @Override
@@ -133,16 +172,38 @@ public class ModelInstance implements IModelInstance
         return this.model;
     }
 
-    @Override
-    public Pose getSneakingPose()
+    /** The file the model editor writes this model to, or null for a model it may only configure. */
+    public Link getModelFile()
     {
-        return this.sneakingPose;
+        return this.modelFile;
+    }
+
+    public void setModelFile(Link modelFile)
+    {
+        this.modelFile = modelFile;
+    }
+
+    /** Whether the model editor may edit the model itself — see {@link #getModelFile()}. */
+    public boolean isEditable()
+    {
+        return this.modelFile != null;
     }
 
     @Override
-    public Pose getRidingPose()
+    public java.util.Map<String, String> getProceduralBones()
     {
-        return this.ridingPose;
+        return this.config.proceduralBones.get();
+    }
+
+    @Override
+    public Pose getSneakingPose()
+    {
+        return this.config.getSneakingPose();
+    }
+
+    public Pose getDefaultPose()
+    {
+        return this.config.getDefaultPose();
     }
 
     @Override
@@ -151,21 +212,38 @@ public class ModelInstance implements IModelInstance
         return this.animations;
     }
 
-    @Override
-    public String getHeadBone()
+    /** Welds resolved against this model, built once. Empty when the model declares none or isn't cubic. */
+    public List<WeldBinding> getWeldBindings()
     {
-        return this.view == null ? "head" : this.view.headBone;
+        if (this.weldBindings == null)
+        {
+            this.weldBindings = new ArrayList<>();
+
+            if (this.model instanceof Model model)
+            {
+                for (ModelWeld weld : this.config.getWelds())
+                {
+                    WeldBinding binding = WeldBinding.resolve(model, weld);
+
+                    if (binding != null)
+                    {
+                        this.weldBindings.add(binding);
+                    }
+                }
+            }
+        }
+
+        return this.weldBindings;
     }
 
-    @Override
-    public List<PhysBoneDefinition> getPhysBones()
+    /**
+     * Re-resolve welds after the config's weld list was edited: drop the cached bindings (rebuilt on the
+     * next render) and refresh the config's derived caches so the new welds take effect.
+     */
+    public void invalidateWelds()
     {
-        return this.physBones;
-    }
-
-    public Map<ModelGroup, Map<String, ModelVAO>> getVaos()
-    {
-        return this.vaos;
+        this.weldBindings = null;
+        this.config.rebuild();
     }
 
     /**
@@ -184,535 +262,125 @@ public class ModelInstance implements IModelInstance
     public String getAnchor()
     {
         String anchor = this.model.getAnchor();
+        String anchorGroup = this.config.anchor.get();
 
-        if (this.anchorGroup.isEmpty() && !anchor.isEmpty())
+        if (anchorGroup.isEmpty() && !anchor.isEmpty())
         {
             return anchor;
         }
 
-        return this.anchorGroup;
+        return anchorGroup;
     }
 
-    public void applyConfig(MapType config)
+    public void applyConfig(MapType data)
     {
-        if (config == null)
+        if (data == null)
         {
             return;
         }
 
-        this.procedural = config.getBool("procedural", this.procedural);
-        this.culling = config.getBool("culling", this.culling);
-        this.onCpu = config.getBool("on_cpu", this.onCpu);
-        this.poseGroup = config.getString("pose_group", this.poseGroup);
-        if (this.poseGroup == null || this.poseGroup.isEmpty())
-        {
-            this.poseGroup = this.id;
-        }
-
-        if (config.has("texture"))
-        {
-            this.texture = LinkUtils.create(config.get("texture"));
-        }
-        if (config.has("color")) this.color = config.getInt("color");
-        if (config.has("items_main"))
-        {
-            this.itemsMain.clear();
-
-            ListType list = config.get("items_main").asList();
-
-            for (BaseType type : list)
-            {
-                ArmorSlot slot = new ArmorSlot(String.valueOf(this.itemsMain.size()));
-
-                slot.fromData(type);
-                this.itemsMain.add(slot);
-            }
-        }
-        if (config.has("phys_bones", BaseType.TYPE_LIST))
-        {
-            this.physBones.clear();
-
-            ListType list = config.get("phys_bones").asList();
-
-            for (BaseType type : list)
-            {
-                if (!type.isMap())
-                {
-                    continue;
-                }
-
-                PhysBoneDefinition definition = new PhysBoneDefinition();
-
-                definition.fromData(type.asMap());
-                this.physBones.add(definition);
-            }
-        }
-        if (config.has("items_off"))
-        {
-            this.itemsOff.clear();
-
-            ListType list = config.get("items_off").asList();
-
-            for (BaseType type : list)
-            {
-                ArmorSlot slot = new ArmorSlot(String.valueOf(this.itemsOff.size()));
-
-                slot.fromData(type);
-                this.itemsOff.add(slot);
-            }
-        }
-        if (config.has("ui_scale")) this.uiScale = config.getFloat("ui_scale");
-        if (config.has("scale")) this.scale = DataStorageUtils.vector3fFromData(config.getList("scale"), new Vector3f(1F));
-        if (config.has("sneaking_pose", BaseType.TYPE_MAP))
-        {
-            this.sneakingPose = new Pose();
-            this.sneakingPose.fromData(config.getMap("sneaking_pose"));
-        }
-        if (config.has("riding_pose", BaseType.TYPE_MAP))
-        {
-            this.ridingPose = new Pose();
-            this.ridingPose.fromData(config.getMap("riding_pose"));
-        }
-        if (config.has("parts", BaseType.TYPE_MAP))
-        {
-            this.parts = new Pose();
-            this.parts.fromData(config.getMap("parts"));
-        }
-        if (config.has("anchor")) this.anchorGroup = config.getString("anchor");
-        if (config.has("flipped_parts"))
-        {
-            MapType map = config.getMap("flipped_parts");
-
-            for (String key : map.keys())
-            {
-                String string = map.getString(key);
-
-                if (!string.trim().isEmpty())
-                {
-                    this.flippedParts.put(key, string);
-                }
-            }
-        }
-        if (config.has("armor_slots"))
-        {
-            MapType map = config.getMap("armor_slots");
-
-            for (String key : map.keys())
-            {
-                try
-                {
-                    ArmorType type = ArmorType.valueOf(key.toUpperCase());
-                    ArmorSlot slot = new ArmorSlot(key);
-
-                    slot.fromData(map.getMap(key));
-                    this.armorSlots.put(type, slot);
-                }
-                catch (Exception e)
-                {}
-            }
-        }
-        if (config.has("fp_main"))
-        {
-            this.fpMain = new ArmorSlot("fp_main");
-            this.fpMain.fromData(config.get("fp_main"));
-        }
-        if (config.has("fp_offhand"))
-        {
-            this.fpOffhand = new ArmorSlot("fp_offhand");
-            this.fpOffhand.fromData(config.get("fp_offhand"));
-        }
-        if (config.has("items_main_transform"))
-        {
-            this.itemsMainTransform = new ArmorSlot("items_main_transform");
-            this.itemsMainTransform.fromData(config.get("items_main_transform"));
-        }
-        if (config.has("items_off_transform"))
-        {
-            this.itemsOffTransform = new ArmorSlot("items_off_transform");
-            this.itemsOffTransform.fromData(config.get("items_off_transform"));
-        }
-
-        if (config.has("animations", BaseType.TYPE_MAP))
-        {
-            this.actions = new ActionsConfig();
-            this.actions.fromData(config.getMap("animations"));
-        }
-        else
-        {
-            this.actions = new ActionsConfig();
-        }
-
-        /* Optional look-at configuration */
-        if (config.has("look_at", BaseType.TYPE_MAP))
-        {
-            this.view = new View();
-
-            this.view.fromData(config.getMap("look_at"));
-        }
-
-        if (config.has("ik", BaseType.TYPE_MAP))
-        {
-            this.limbConstraints = (MapType) config.getMap("ik").copy();
-        }
-        else
-        {
-            this.limbConstraints = null;
-        }
-
-        if (config.has("springs", BaseType.TYPE_MAP))
-        {
-            this.springChains = (MapType) config.getMap("springs").copy();
-        }
-        else
-        {
-            this.springChains = null;
-        }
-
-        if (config.has("constraints", BaseType.TYPE_MAP))
-        {
-            this.jointLimits = (MapType) config.getMap("constraints").copy();
-        }
-        else
-        {
-            this.jointLimits = null;
-        }
-
-        if (this.procedural && this.model != null)
-        {
-            ProceduralDefaults.ensureRidingPose(this);
-            ProceduralDefaults.ensureSneakingPose(this);
-        }
+        this.config.fromData(data);
     }
 
-    public MapType toConfig()
+    /* Config accessors — the instance reads all of these from {@link #config}. */
+
+    public Link getTexture()
     {
-        MapType config = new MapType();
+        Link texture = this.config.getTexture();
 
-        if (this.procedural) config.putBool("procedural", true);
-        if (!this.culling) config.putBool("culling", false);
-        if (this.onCpu) config.putBool("on_cpu", true);
-        if (!this.poseGroup.equals(this.id)) config.putString("pose_group", this.poseGroup);
-        if (!this.anchorGroup.isEmpty()) config.putString("anchor", this.anchorGroup);
-
-        if (this.texture != null) config.put("texture", LinkUtils.toData(this.texture));
-        if (this.color != Colors.WHITE) config.putInt("color", this.color);
-
-        if (!this.itemsMain.isEmpty())
-        {
-            ListType list = new ListType();
-
-            for (ArmorSlot slot : this.itemsMain)
-            {
-                BaseType data = slot.toData();
-
-                if (data != null)
-                {
-                    list.add(data);
-                }
-            }
-
-            if (!list.isEmpty())
-            {
-                config.put("items_main", list);
-            }
-        }
-
-        if (!this.itemsOff.isEmpty())
-        {
-            ListType list = new ListType();
-
-            for (ArmorSlot slot : this.itemsOff)
-            {
-                BaseType data = slot.toData();
-
-                if (data != null)
-                {
-                    list.add(data);
-                }
-            }
-
-            if (!list.isEmpty())
-            {
-                config.put("items_off", list);
-            }
-        }
-
-        if (this.uiScale != 1F) config.putFloat("ui_scale", this.uiScale);
-        if (this.scale.x != 1F || this.scale.y != 1F || this.scale.z != 1F)
-        {
-            config.put("scale", DataStorageUtils.vector3fToData(this.scale));
-        }
-
-        if (this.sneakingPose != null && !this.sneakingPose.transforms.isEmpty())
-        {
-            config.put("sneaking_pose", this.sneakingPose.toData());
-        }
-
-        if (this.ridingPose != null && !this.ridingPose.transforms.isEmpty())
-        {
-            config.put("riding_pose", this.ridingPose.toData());
-        }
-
-        if (this.parts != null && !this.parts.transforms.isEmpty())
-        {
-            config.put("parts", this.parts.toData());
-        }
-
-        if (!this.flippedParts.isEmpty())
-        {
-            MapType map = new MapType();
-
-            for (Map.Entry<String, String> entry : this.flippedParts.entrySet())
-            {
-                map.putString(entry.getKey(), entry.getValue());
-            }
-
-            config.put("flipped_parts", map);
-        }
-
-        if (!this.armorSlots.isEmpty())
-        {
-            MapType map = new MapType();
-
-            for (Map.Entry<ArmorType, ArmorSlot> entry : this.armorSlots.entrySet())
-            {
-                map.put(entry.getKey().name().toLowerCase(), entry.getValue().toData());
-            }
-
-            config.put("armor_slots", map);
-        }
-
-        if (this.fpMain != null) config.put("fp_main", this.fpMain.toData());
-        if (this.fpOffhand != null) config.put("fp_offhand", this.fpOffhand.toData());
-        if (this.itemsMainTransform != null) config.put("items_main_transform", this.itemsMainTransform.toData());
-        if (this.itemsOffTransform != null) config.put("items_off_transform", this.itemsOffTransform.toData());
-
-        if (this.view != null)
-        {
-            MapType lookAt = new MapType();
-
-            this.view.toData(lookAt);
-            config.put("look_at", lookAt);
-        }
-
-        if (!this.physBones.isEmpty())
-        {
-            ListType list = new ListType();
-
-            for (PhysBoneDefinition definition : this.physBones)
-            {
-                MapType map = new MapType();
-
-                definition.toData(map);
-                list.add(map);
-            }
-
-            config.put("phys_bones", list);
-        }
-
-        if (this.actions != null && !this.actions.geckoAnimations.isDefault())
-        {
-            config.put("animations", this.actions.toData());
-        }
-
-        if (this.limbConstraints != null)
-        {
-            config.put("ik", this.limbConstraints.copy());
-        }
-
-        if (this.springChains != null)
-        {
-            config.put("springs", this.springChains.copy());
-        }
-
-        if (this.jointLimits != null)
-        {
-            config.put("constraints", this.jointLimits.copy());
-        }
-
-        return config;
+        return texture != null ? texture : this.baseTexture;
     }
-    public ModelInstance copy()
+
+    public Vector3f getScale()
     {
-        ModelInstance copy = new ModelInstance(this.id, this.model.copy(), this.animations, this.texture);
-
-        copy.poseGroup = this.poseGroup;
-        copy.procedural = this.procedural;
-        copy.culling = this.culling;
-        copy.onCpu = this.onCpu;
-        copy.anchorGroup = this.anchorGroup;
-        if (this.view != null)
-        {
-            MapType lookAt = new MapType();
-
-            this.view.toData(lookAt);
-            copy.view = new View();
-            copy.view.fromData(lookAt);
-        }
-
-        copy.scale.set(this.scale);
-        copy.uiScale = this.uiScale;
-        copy.sneakingPose = this.sneakingPose.copy();
-        copy.ridingPose = this.ridingPose.copy();
-        copy.parts = this.parts.copy();
-        copy.color = this.color;
-
-        for (ArmorSlot slot : this.itemsMain) copy.itemsMain.add(slot.copy());
-        for (ArmorSlot slot : this.itemsOff) copy.itemsOff.add(slot.copy());
-        for (PhysBoneDefinition definition : this.physBones) copy.physBones.add(definition.copy());
-        if (this.limbConstraints != null) copy.limbConstraints = (MapType) this.limbConstraints.copy();
-        if (this.springChains != null) copy.springChains = (MapType) this.springChains.copy();
-        if (this.jointLimits != null) copy.jointLimits = (MapType) this.jointLimits.copy();
-        copy.flippedParts.putAll(this.flippedParts);
-
-        if (this.fpMain != null) copy.fpMain = this.fpMain.copy();
-        if (this.fpOffhand != null) copy.fpOffhand = this.fpOffhand.copy();
-        if (this.itemsMainTransform != null) copy.itemsMainTransform = this.itemsMainTransform.copy();
-        if (this.itemsOffTransform != null) copy.itemsOffTransform = this.itemsOffTransform.copy();
-
-        for (Map.Entry<ArmorType, ArmorSlot> entry : this.armorSlots.entrySet())
-        {
-            copy.armorSlots.put(entry.getKey(), entry.getValue().copy());
-        }
-
-        copy.actions.copy(this.actions);
-
-        return copy;
+        return this.config.scale.get();
     }
 
+    public float getUiScale()
+    {
+        return this.config.uiScale.get();
+    }
+
+    public boolean isProcedural()
+    {
+        return this.config.procedural.get();
+    }
+
+    public boolean isCulling()
+    {
+        return this.config.culling.get();
+    }
+
+    public String getPoseGroup()
+    {
+        String group = this.config.poseGroup.get();
+
+        return group.isEmpty() ? this.id : group;
+    }
+
+    public View getView()
+    {
+        return this.config.getView();
+    }
+
+    public Set<String> getDisabledBones()
+    {
+        return this.config.disabledBones.get();
+    }
+
+    public Map<String, String> getFlippedParts()
+    {
+        return this.config.getFlippedParts();
+    }
+
+    public Map<ArmorType, ArmorSlot> getArmorSlots()
+    {
+        return this.config.getArmorSlots();
+    }
+
+    public List<ArmorSlot> getItemsMain()
+    {
+        return this.config.getItemsMain();
+    }
+
+    public List<ArmorSlot> getItemsOff()
+    {
+        return this.config.getItemsOff();
+    }
+
+    public ArmorSlot getFpMain()
+    {
+        return this.config.getFpMain();
+    }
+
+    public ArmorSlot getFpOffhand()
+    {
+        return this.config.getFpOffhand();
+    }
+
+    /**
+     * Only BOBJ needs setting up. A cubic Model draws through the immediate CubicCubeRenderer path — in
+     * previews via entityCutoutNoCull(adopted texture), in-world via the bbs:core/model layer — so there
+     * is no per-group geometry to bake and retain for it. (1.21.1 baked one VAO per group here and drew
+     * them through a raw-GL VAO path; that path is gone, and the bake with it.)
+     */
     public void setup()
     {
         if (this.model instanceof BOBJModel model)
         {
-            if (RenderSystem.isOnRenderThread())
-            {
-                model.setup();
-            }
-            else
-            {
-                Minecraft.getInstance().execute(model::setup);
-            }
+            Minecraft.getInstance().execute(model::setup);
         }
-
-        /* VAOs should be only generated if there are no shape keys */
-        if (!this.model.getShapeKeys().isEmpty())
-        {
-            return;
-        }
-
-        if (this.model instanceof Model model && !this.onCpu)
-        {
-            if (RenderSystem.isOnRenderThread())
-            {
-                CubicRenderer.processRenderModel(new CubicVAOBuilderRenderer(this.vaos), null, new PoseStack(), model);
-            }
-            else
-            {
-                Minecraft.getInstance().execute(() ->
-                {
-                    CubicRenderer.processRenderModel(new CubicVAOBuilderRenderer(this.vaos), null, new PoseStack(), model);
-                });
-            }
-        }
-    }
-
-    public boolean isVAORendered()
-    {
-        return !this.vaos.isEmpty() || this.model instanceof BOBJModel;
-    }
-
-    public boolean hasShapeKeys()
-    {
-        return this.model != null && !this.model.getShapeKeys().isEmpty();
     }
 
     /**
-     * VAO-backed cubic models and shape-key OBJ models use the BBS model shader for paint,
-     * glow, and per-bone texture blend. Shape keys skip VAO baking but still draw on the CPU path.
+     * Cubic geometry is generated on each draw in 1.21.11; edits need no GPU rebake.
      */
-    public boolean supportsBbsModelShaderEffects()
-    {
-        return this.isVAORendered() || this.hasShapeKeys();
-    }
+    public void rebakeGroups(Collection<ModelGroup> groups)
+    {}
 
+    /** Release model resources. */
     public void delete()
-    {
-        if (this.ownsVaos)
-        {
-            for (Map<String, ModelVAO> groupVaos : this.vaos.values())
-            {
-                for (ModelVAO value : groupVaos.values())
-                {
-                    value.delete();
-                }
-            }
-        }
-
-        this.vaos.clear();
-        this.ownsVaos = true;
-    }
-
-    /**
-     * Reuse GPU buffers already baked on another instance. Prefer the same {@link IModel}
-     * graph; after {@link #copy()} (independent ModelGroups) remaps VAOs by bone id so
-     * pose/anim state stays private while GPU meshes stay shared.
-     */
-    public void borrowVaosFrom(ModelInstance source)
-    {
-        if (source == null || source.vaos.isEmpty())
-        {
-            return;
-        }
-
-        if (this.ownsVaos)
-        {
-            for (Map<String, ModelVAO> groupVaos : this.vaos.values())
-            {
-                for (ModelVAO value : groupVaos.values())
-                {
-                    value.delete();
-                }
-            }
-
-            this.vaos.clear();
-        }
-
-        if (source.model == this.model)
-        {
-            this.vaos = source.vaos;
-            this.ownsVaos = false;
-
-            return;
-        }
-
-        if (this.model instanceof Model localModel && source.model instanceof Model sourceModel)
-        {
-            Map<ModelGroup, Map<String, ModelVAO>> remapped = new HashMap<>();
-
-            for (ModelGroup localGroup : localModel.getAllGroups())
-            {
-                ModelGroup sourceGroup = sourceModel.getGroup(localGroup.id);
-
-                if (sourceGroup == null)
-                {
-                    continue;
-                }
-
-                Map<String, ModelVAO> vaos = source.vaos.get(sourceGroup);
-
-                if (vaos != null)
-                {
-                    remapped.put(localGroup, vaos);
-                }
-            }
-
-            if (!remapped.isEmpty())
-            {
-                this.vaos = remapped;
-                this.ownsVaos = false;
-            }
-        }
-    }
+    {}
 
     /* Rendering */
 
@@ -722,25 +390,26 @@ public class ModelInstance implements IModelInstance
         {
             for (ModelGroup group : model.getOrderedGroups())
             {
-                stencilMap.addPicking(form, group.id);
+                stencilMap.addPicking(form, this.getPickingBone(group.id));
             }
         }
         else if (this.model instanceof BOBJModel model)
         {
-            if (!stencilMap.increment)
-            {
-                stencilMap.addPicking(form);
-
-                return;
-            }
-
-            int baseIndex = stencilMap.objectIndex;
-
             for (BOBJBone orderedBone : model.getArmature().orderedBones)
             {
-                stencilMap.addPicking(baseIndex + orderedBone.index, form, orderedBone.name);
+                stencilMap.addPicking(form, this.getPickingBone(orderedBone.name));
             }
         }
+    }
+
+    /**
+     * Resolve a bone's name for stencil picking, redirecting it to another bone when the model's
+     * config declares an override (e.g. clicking "torso" selecting "low_body" instead). The bone's
+     * own geometry still owns the stencil index — only the bone the click resolves to changes.
+     */
+    private String getPickingBone(String bone)
+    {
+        return this.config.getPickingOverrides().getOrDefault(bone, bone);
     }
 
     public void captureMatrices(MatrixCache bones)
@@ -764,13 +433,13 @@ public class ModelInstance implements IModelInstance
                 );
                 matrix.rotateY(MathUtils.PI);
                 origin.translate(
-                    group.initial.translate.x / 8192,
-                    group.initial.translate.y / 8192,
-                    group.initial.translate.z / 8192
+                    group.initial.translate.x / 16,
+                    group.initial.translate.y / 16,
+                    group.initial.translate.z / 16
                 );
                 origin.rotateY(MathUtils.PI);
-                
-                bones.put(group.id, matrix, origin);
+
+                bones.put(group.id, matrix, origin, evaluatedChannelRotation(group.current, group.orient, true));
             }
         }
         else if (this.model instanceof BOBJModel model)
@@ -784,38 +453,231 @@ public class ModelInstance implements IModelInstance
 
                 matrix.rotateY(MathUtils.PI).mul(orderedBone.mat);
                 origin.rotateY(MathUtils.PI).mul(orderedBone.originMat);
-                bones.put(orderedBone.name, matrix, origin);
+
+                bones.put(orderedBone.name, matrix, origin, evaluatedChannelRotation(orderedBone.transform, orderedBone.orient, false));
             }
         }
     }
 
-    public void render(PoseStack stack, Supplier<GlProgram> program, Color color, int light, int overlay, StencilMap stencilMap, ShapeKeys keys, Function<String, Link> textureResolver)
+    /**
+     * The bone's EVALUATED channel rotation (ZYX euler radians) for the gizmo's
+     * additive overlay-editing base, or {@code null} when the render doesn't
+     * follow the channels additively: quaternion mode composes multiplicatively,
+     * and a composed {@code orient} counts only while it still EQUALS the
+     * channel rotation — the first composed layer seeds it FROM the channels
+     * (identical by construction), but stacked layers multiply and diverge,
+     * and then the additive base model doesn't apply.
+     */
+    private static Vector3f evaluatedChannelRotation(Transform current, Quaternionf orient, boolean degrees)
     {
+        if (current.rotationMode == Transform.RotationMode.QUATERNION)
+        {
+            return null;
+        }
+
+        Vector3f radians = degrees
+            ? new Vector3f(
+                MathUtils.toRad(current.rotate.x),
+                MathUtils.toRad(current.rotate.y),
+                MathUtils.toRad(current.rotate.z)
+            )
+            : new Vector3f(current.rotate);
+
+        if (orient != null)
+        {
+            Quaternionf channels = Matrices.toQuaternionZYXRadians(radians.x, radians.y, radians.z);
+
+            /* |dot| = cos(θ/2) between the two rotations (double cover); anything
+             * under ~1.6° apart means a genuinely multiplicative stack. */
+            if (Math.abs(channels.dot(orient)) < 0.9999F)
+            {
+                return null;
+            }
+        }
+
+        return radians;
+    }
+
+    /**
+     * First weld pass: capture the rigid world corners of every welded face with no drawing, then build the seams.
+     * Runs a dedicated capture-only renderer that only touches welded cubes (and only their welded face's corners),
+     * so it's a light matrix walk over the tree rather than a full per-vertex pass.
+     */
+    private void captureWelds(List<WeldBinding> bindings, PoseStack stack, Model model, int light, int overlay, StencilMap stencilMap, ShapeKeys keys)
+    {
+        for (WeldBinding binding : bindings)
+        {
+            for (WeldBinding.Layer layer : binding.layers)
+            {
+                layer.resetCapture();
+            }
+        }
+
+        CubicCubeRenderer capture = new CubicCubeRenderer(light, overlay, stencilMap, keys);
+
+        capture.setWelds(bindings);
+        capture.setCaptureOnly(true);
+        CubicRenderer.processRenderModel(capture, null, stack, model);
+
+        for (WeldBinding binding : bindings)
+        {
+            for (WeldBinding.Layer layer : binding.layers)
+            {
+                layer.computeSeam();
+            }
+        }
+    }
+
+    /**
+     * The materials to draw in turn, or a single null pass — "draw everything, with whatever is
+     * bound" — for a model that has no materials to tell apart. The empty name comes first: it is
+     * the model's own geometry, drawn with the texture the caller bound.
+     */
+    private List<String> renderPasses(Function<String, Texture> textureResolver)
+    {
+        if (textureResolver == null || this.materials.size() <= 1)
+        {
+            return SINGLE_PASS;
+        }
+
+        List<String> passes = new ArrayList<>(this.materials.size() + 1);
+
+        passes.add("");
+
+        for (String material : this.materials)
+        {
+            if (!material.isEmpty())
+            {
+                passes.add(material);
+            }
+        }
+
+        return passes;
+    }
+
+    public void render(PoseStack stack, Color color, int light, int overlay, StencilMap stencilMap, ShapeKeys keys, Function<String, Texture> textureResolver)
+    {
+        /* The colour overlay is off while the pick buffer is being filled (it draws ids, not colours)
+         * and while the entity is flashing red — the hurt flash owns the channel then, and it wins. */
+        /* TODO(26.3): boolean tintable = stencilMap == null && overlay == OverlayTexture.DEFAULT_UV && this.form instanceof ModelForm; */
+
         if (this.model instanceof Model model)
         {
-            Color c = new Color().set(this.color);
-            float cr = color.r * c.r;
-            float cg = color.g * c.g;
-            float cb = color.b * c.b;
-            float ca = color.a * c.a;
+            List<WeldBinding> bindings = this.getWeldBindings();
 
-            GlProgram shader = program != null ? program.get() : null;
-            boolean hasEffects = stencilMap != null || shader == BBSShaders.getOutlineMask() || (shader != null && ModelEffectPass.isEffectProgram(shader) && ModelVAORenderer.hasActiveShaderEffects());
-
-            CubicLayerRenderer renderer = new CubicLayerRenderer(light, overlay, keys, textureResolver, this.texture, this.culling);
-
-            renderer.setColor(cr, cg, cb, ca);
-
-            if (hasEffects)
+            /* 1.21.11: cubic models always take the immediate CPU path ({@link #isVAORendered} is BOBJ-only
+             * here), so the 1.21.1 hybrid VAO/CPU split is unnecessary — the welded cubes deform right in
+             * CubicCubeRenderer's subdivided quad path. The seams must still be captured first, for the
+             * visible draw AND for picking (else a bent welded bone highlights its un-sealed rest silhouette). */
+            if (!bindings.isEmpty())
             {
-                renderer.setEffects(shader, new Matrix4f(stack.last().pose()).invert(), stencilMap);
+                this.captureWelds(bindings, stack, model, light, overlay, stencilMap, keys);
             }
 
-            renderer.renderModel(stack, model);
+            CubicCubeRenderer renderProcessor = new CubicCubeRenderer(light, overlay, stencilMap, keys);
 
-            if (stencilMap != null)
+            renderProcessor.setColor(color.r, color.g, color.b, color.a);
+            renderProcessor.setWelds(bindings);
+            /* A material switched off in the material tab drops every cube and mesh that names it. */
+            renderProcessor.setMaterialVisibility((material) -> FormMaterialLevels.materialVisible(this.form instanceof ModelForm form ? form : null, material));
+
+            /* One pass per material, each with that material's texture bound: the draw takes its
+             * texture from whatever the manager bound last, and an OBJ normalises every material's
+             * UVs into ITS OWN texture (the model sheet stays 1x1, see CubicModelLoader), so a
+             * single pass would sample every material against one sheet. A model with at most one
+             * material keeps its single unfiltered pass. */
+            for (String material : this.renderPasses(textureResolver))
             {
-                CubicRenderer.renderStencilPickPriority(renderer, null, stack, model, CubicRenderer.STENCIL_PICK_PRIORITY_BONES);
+                if (material != null && !material.isEmpty())
+                {
+                    Texture materialTexture = textureResolver.apply(material);
+
+                    if (materialTexture != null)
+                    {
+                        BBSModClient.getTextures().bindTexture(materialTexture);
+
+                        /* The pick pass cuts out against Sampler0, so it follows the same texture —
+                         * otherwise a material's UVs would be judged against the form's sheet. */
+                        if (stencilMap != null)
+                        {
+                            BBSPickerRenderer.setSampler0(materialTexture);
+                        }
+                    }
+                }
+
+                renderProcessor.setMaterialFilter(material);
+
+                /* The overlay is authored on three levels — the form, the material, the bone — and
+                 * they collapse into one colour per bone. A palette in the swatch carries them all
+                 * through a single draw: each bone's colour claims a texel and its vertices address
+                 * it. */
+                ModelForm modelForm = tintable ? (ModelForm) this.form : null;
+                String tintMaterial = material == null ? "" : material;
+
+                FormOverlay.beginPalette();
+                renderProcessor.setOverlayPalette(modelForm == null ? null
+                    : (group) -> FormOverlay.slot(FormOverlay.combine(modelForm, tintMaterial, group)));
+
+                /* TODO(1.21.11 render): RenderSystem.setShader(...) + BufferRenderer.drawWithGlobalProgram(...)
+                 * were removed in 1.21.5+. The immediate (non-VAO) cube geometry is built into a BufferBuilder
+                 * in QUADS mode (CubicCubeRenderer now emits 4 verts/face) so it can be drawn through a vanilla
+                 * entity RenderLayer (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL + QUADS). During an in-panel
+                 * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
+                 * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
+                BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+                /* TODO(26.3): CubicRenderer.processRenderModel(renderProcessor, builder, stack, model); */
+
+                /* The subdivided welded quads are held back in the renderer's patch buffer during
+                 * the walk (so a seam gets both of its sides before it is drawn) and only leave it
+                 * here — without this the bent bands are simply not emitted. */
+                /* TODO(26.3): renderProcessor.finish(builder); */
+
+                MeshData built = builder.buildOrThrow();
+
+                /* Claimed while the geometry was written, so the upload comes after it. */
+                boolean tinted = FormOverlay.hasPalette();
+
+                if (tinted)
+                {
+                    FormOverlay.commitPalette();
+                }
+
+                if (built != null)
+                {
+                    if (stencilMap != null)
+                    {
+                        /* Picking pass: draw the index colours (Target + per-vertex bone sub-index in UV2.x)
+                         * with the picker_models pipeline into the StencilFormFramebuffer target. The custom
+                         * BBSPicker UBO can't ride the immediate RenderLayer path, so it goes through
+                         * BBSPickerRenderer; the model-view is identity here (the camera is baked into the
+                         * vertices, same as the visible draw above). Target/Sampler0 were set by the renderer. */
+                        BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+                    }
+                    else if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.TEXTURE != null)
+                    {
+                        /* In-panel preview (form editor viewport, list thumbnails). This used to draw through
+                         * vanilla entityCutoutNoCull — a port stopgap from before the BBS model layer existed.
+                         * CUTOUT has no blending: a fragment either fully lands (writing its FULL colour, so a
+                         * faded model read as "lighter" over the premultiplied FBO blit instead of transparent)
+                         * or is discarded once final alpha drops under 0.1 (the "suddenly disappears" cliff at
+                         * the bottom of the alpha slider). The BBS model layer blends, so the form's colour
+                         * alpha fades the preview exactly like the world; same entity vertex format, and the
+                         * layer keyed on the SAME adopted texture the cutout branch used. */
+                        FormOverlay.withOverlay(BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), tinted).draw(built);
+                    }
+                    else
+                    {
+                        /* model.culling picks the layer variant. On 1.21.1 it was a global GL toggle
+                         * (ModelFormRenderer disabled culling around the whole render when the model
+                         * asked for it and restored it afterwards); the pipeline encodes it now.
+                         * Depth write stays on: model geometry is solid, so its own semi-transparent
+                         * texels must keep occluding the ones behind them even in the deferred pass. */
+                        FormTranslucentQueue.submit(built,
+                            new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()),
+                            BBSModClient.getTextures().getLastBound(), color.a, stencilMap,
+                            ModelVAORenderer.captureModelView(stack).getTranslation(new Vector3f()), tinted);
+                    }
+                }
             }
         }
         else if (this.model instanceof BOBJModel model)
@@ -825,98 +687,46 @@ public class ModelInstance implements IModelInstance
             if (!vaos.isEmpty())
             {
                 stack.pushPose();
-                stack.rotate(Axis.YP.rotationDegrees(180F));
+                stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(180F));
 
                 model.getArmature().setupMatrices();
 
-                GlProgram shader = program != null ? program.get() : null;
-                boolean hasEffects = stencilMap != null || shader == BBSShaders.getOutlineMask() || (shader != null && ModelEffectPass.isEffectProgram(shader) && ModelVAORenderer.hasActiveShaderEffects());
-
-                /* One draw per mesh; bind that mesh's resolved texture (mesh name = material). */
+                /* One draw per mesh; bind that mesh's resolved texture (mesh name = material) —
+                 * the draw takes its texture from getLastBound(), so the bind slots per-mesh
+                 * material textures back in exactly the way 1.21.1 did. */
                 for (BOBJModelVAO vao : vaos)
                 {
-                    Link texture = textureResolver != null ? textureResolver.apply(vao.data.mesh.name) : null;
-
-                    if (texture == null)
+                    /* A mesh IS its material here, so a material switched off in the material tab
+                     * takes the whole mesh out of the draw. */
+                    if (!FormMaterialLevels.materialVisible(this.form instanceof ModelForm form ? form : null, vao.data.mesh.name))
                     {
-                        texture = this.texture;
+                        continue;
+                    }
+
+                    if (textureResolver != null)
+                    {
+                        Texture meshTexture = textureResolver.apply(vao.data.mesh.name);
+
+                        if (meshTexture != null)
+                        {
+                            BBSModClient.getTextures().bindTexture(meshTexture);
+                        }
+                    }
+
+                    /* Per mesh, because a BOBJ mesh IS its material — same level the cubic path
+                     * tints at, and the form's own overlay is folded in by combine(). */
+                    Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null;
+
+                    if (tint != null)
+                    {
+                        FormOverlay.swatch(tint);
                     }
 
                     vao.updateMesh(stencilMap);
-                    vao.renderLayer(stack, color, light, overlay, texture, this.culling, hasEffects ? shader : null, stencilMap);
+                    vao.render(stack, color.r, color.g, color.b, color.a, stencilMap, light, overlay, this.isCulling(), tint);
                 }
 
                 stack.popPose();
-            }
-        }
-    }
-
-    public void renderShapeKeyGlowOverlay(PoseStack stack, Color glowLayerColor, int overlay, StencilMap stencilMap, ShapeKeys keys, Link defaultTexture, boolean boneGlowOnly, float overlayIntensity, String targetGroupId, boolean skipBoneGlowGroups)
-    {
-        if (!(this.model instanceof Model model) || !this.hasShapeKeys())
-        {
-            return;
-        }
-
-        if (!boneGlowOnly && (glowLayerColor == null || glowLayerColor.a <= 0F))
-        {
-            return;
-        }
-
-        if (boneGlowOnly && glowLayerColor == null)
-        {
-            return;
-        }
-
-        GlProgram shader = BBSShaders.getModel();
-        Link texture = defaultTexture != null ? defaultTexture : this.texture;
-        boolean disableCull = true;
-
-        if (texture != null)
-        {
-            BBSModClient.getTextures().bindTexture(texture);
-        }
-
-        if (disableCull)
-        {
-            BBSRendering.disableCull();
-        }
-
-        CubicCpuGlowOverlayRenderer renderProcessor = new CubicCpuGlowOverlayRenderer(
-            LightTexture.FULL_BRIGHT,
-            overlay,
-            stencilMap,
-            keys,
-            shader,
-            texture,
-            glowLayerColor,
-            boneGlowOnly,
-            overlayIntensity,
-            targetGroupId,
-            skipBoneGlowGroups
-        );
-
-        try
-        {
-            if (targetGroupId != null)
-            {
-                ModelGroup target = model.getGroup(targetGroupId);
-
-                if (target != null)
-                {
-                    CubicRenderer.renderGroupBranch(renderProcessor, null, stack, model, target);
-                }
-            }
-            else
-            {
-                CubicRenderer.processRenderModel(renderProcessor, null, stack, model);
-            }
-        }
-        finally
-        {
-            if (disableCull && this.culling)
-            {
-                BBSRendering.enableCull();
             }
         }
     }

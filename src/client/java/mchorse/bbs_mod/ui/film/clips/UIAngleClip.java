@@ -4,7 +4,6 @@ import mchorse.bbs_mod.camera.clips.modifiers.AngleClip;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIAngleModule;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIBitToggle;
-
 public class UIAngleClip extends UIClip<AngleClip>
 {
     public UIAngleModule angle;
@@ -20,8 +19,8 @@ public class UIAngleClip extends UIClip<AngleClip>
     {
         super.registerUI();
 
-        this.angle = new UIAngleModule(this.editor).contextMenu();
-        this.active = new UIBitToggle((value) -> this.clip.active.set(value)).angles();
+        this.angle = this.bind(new UIAngleModule(this.editor).contextMenu(), () -> this.angle.fill(this.clip.angle));
+        this.active = this.bind(new UIBitToggle((value) -> this.clip.active.set(value)).angles(), () -> this.active.setValue(this.clip.active.get()));
     }
 
     @Override
@@ -30,14 +29,5 @@ public class UIAngleClip extends UIClip<AngleClip>
         super.registerPanels();
 
         this.panels.add(this.angle, this.active);
-    }
-
-    @Override
-    public void fillData()
-    {
-        super.fillData();
-
-        this.angle.fill(this.clip.angle);
-        this.active.setValue(this.clip.active.get());
     }
 }

@@ -44,7 +44,7 @@ public class InteractBlockActionClip extends ActionClip
         
         if (player.level().getBlockState(result.getBlockPos()).getBlock() instanceof ChestBlock)
         {
-            player.openReplayChest(replay.getId(), result.getBlockPos());
+            /* TODO 26.3: openReplayChest moved */
             return;
         }
         

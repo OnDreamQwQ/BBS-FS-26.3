@@ -1,24 +1,21 @@
 package mchorse.bbs_mod.utils.keyframes;
 
-import mchorse.bbs_mod.BBSSettings;
+import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueList;
 import mchorse.bbs_mod.utils.CollectionUtils;
-import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Interpolations;
-import mchorse.bbs_mod.utils.keyframes.factories.DoubleKeyframeFactory;
-import mchorse.bbs_mod.utils.keyframes.factories.FloatKeyframeFactory;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
-import mchorse.bbs_mod.utils.keyframes.factories.IntegerKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
+import org.slf4j.Logger;
 
 import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Predicate;
 
 /**
  * Keyframe channel
@@ -28,10 +25,74 @@ import java.util.function.Predicate;
  */
 public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
 {
-    private IKeyframeFactory<T> factory;
+    private static final Logger LOGGER = LogUtils.getLogger();
 
-    /* When true, newly created keyframes use the "default model interpolation" setting instead of the "default world interpolation" one */
-    private boolean model;
+    private IKeyframeFactory<T> factory;
+    private final List<KeyframeLoop> loops = new ArrayList<>();
+    private final List<KeyframeLoop> loopsView = Collections.unmodifiableList(this.loops);
+
+    public List<KeyframeLoop> getLoops()
+    {
+        return this.loopsView;
+    }
+
+    public KeyframeLoop getLoop(String id)
+    {
+        for (KeyframeLoop loop : this.loops)
+        {
+            if (loop.id().equals(id)) return loop;
+        }
+        return null;
+    }
+
+    /** Mutations are enclosed in the caller's channel notification transaction. */
+    public void putLoop(KeyframeLoop loop)
+    {
+        if (!loop.isValid()) return;
+        this.loops.removeIf(existing -> existing.id().equals(loop.id()));
+        this.loops.add(loop);
+        this.loops.sort((a, b) -> Float.compare(a.start(), b.start()));
+    }
+
+    public void removeLoop(String id)
+    {
+        this.loops.removeIf(loop -> loop.id().equals(id));
+    }
+
+    /** Existing keys always win over a repetition, including an edit made after creation. */
+    public float getLoopEnd(KeyframeLoop loop)
+    {
+        float end = loop.end();
+        Keyframe<T> next = this.get(this.upperBound(loop.sourceEnd()));
+        if (next != null) end = Math.min(end, next.getTick());
+        for (KeyframeLoop other : this.loops)
+        {
+            if (other.start() > loop.start()) end = Math.min(end, other.start());
+        }
+        return end;
+    }
+
+    /** Editing a ghost edits its source instead of inserting an invisible key under the loop. */
+    public float getSourceTick(float tick)
+    {
+        for (KeyframeLoop loop : this.loops)
+        {
+            if (tick > loop.sourceEnd() && tick < this.getLoopEnd(loop)) return loop.sourceTick(tick);
+        }
+        return tick;
+    }
+
+    /** Timeline edits keep originals inside their source pass and other keys outside blocks. */
+    public float constrainKeyframeTick(Keyframe<?> key, float tick)
+    {
+        for (KeyframeLoop loop : this.loops)
+        {
+            if (loop.containsSource(key.getTick())) tick = Math.max(loop.start(), Math.min(loop.sourceEnd(), tick));
+            else if (key.getTick() < loop.start()) tick = Math.min(tick, Math.nextDown(loop.start()));
+            else tick = Math.max(tick, this.getLoopEnd(loop));
+        }
+        return tick;
+    }
 
     public KeyframeChannel(String id, IKeyframeFactory<T> factory)
     {
@@ -45,82 +106,13 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         return this.factory;
     }
 
-    public void setFactory(IKeyframeFactory<T> factory)
-    {
-        this.factory = factory;
-    }
-
-    public boolean isModel()
-    {
-        return this.model;
-    }
-
-    public KeyframeChannel<T> setModel(boolean model)
-    {
-        this.model = model;
-
-        return this;
-    }
-
-    private void applyDefaultShape(Keyframe<T> kf)
-    {
-        if (BBSSettings.defaultKeyframeShape == null)
-        {
-            return;
-        }
-
-        int idx = BBSSettings.defaultKeyframeShape.get();
-        KeyframeShape[] shapes = KeyframeShape.values();
-
-        if (idx >= 0 && idx < shapes.length)
-        {
-            kf.setShape(shapes[idx]);
-        }
-    }
-
-    private void applyDefaultInterpolation(Keyframe<T> kf)
-    {
-        if (this.factory == KeyframeFactories.BOOLEAN)
-        {
-            kf.getInterpolation().setInterp(Interpolations.CONST);
-
-            return;
-        }
-
-        String id = this.getId();
-
-        if ("selected_slot".equals(id) || (id != null && id.endsWith("/selected_slot")))
-        {
-            kf.getInterpolation().setInterp(Interpolations.CONST);
-
-            return;
-        }
-
-        if ((this.model ? BBSSettings.defaultModelInterpolation : BBSSettings.defaultInterpolation) == null)
-        {
-            return;
-        }
-
-        int idx = (this.model ? BBSSettings.defaultModelInterpolation : BBSSettings.defaultInterpolation).get();
-        int i = 0;
-
-        for (Map.Entry<String, IInterp> e : Interpolations.MAP.entrySet())
-        {
-            if (i == idx)
-            {
-                kf.getInterpolation().setInterp(e.getValue());
-                break;
-            }
-
-            i++;
-        }
-    }
-
     /* Read only */
 
     public double getLength()
     {
-        return this.list.isEmpty() ? 0 : (int) this.list.get(this.list.size() - 1).getTick();
+        double length = this.list.isEmpty() ? 0 : this.list.get(this.list.size() - 1).getTick();
+        for (KeyframeLoop loop : this.loops) length = Math.max(length, this.getLoopEnd(loop));
+        return length;
     }
 
     public boolean isEmpty()
@@ -128,9 +120,23 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         return this.list.isEmpty();
     }
 
+    /* The backing list is final in ValueList, so one unmodifiable view serves forever —
+     * getKeyframes() sits in every per-frame interpolation path and used to wrap anew each call. */
+    private List<Keyframe<T>> keyframesView;
+
     public List<Keyframe<T>> getKeyframes()
     {
-        return Collections.unmodifiableList(this.list);
+        if (this.keyframesView == null)
+        {
+            this.keyframesView = Collections.unmodifiableList(this.list);
+        }
+
+        return this.keyframesView;
+    }
+
+    public int indexOf(Keyframe<T> keyframe)
+    {
+        return this.list.indexOf(keyframe);
     }
 
     public boolean has(int index)
@@ -161,46 +167,11 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
     {
         T orDefault = null;
 
-        if (this.factory instanceof FloatKeyframeFactory)
-        {
-            orDefault = (T) Float.valueOf(0F);
-        }
-        else if (this.factory instanceof DoubleKeyframeFactory)
-        {
-            orDefault = (T) Double.valueOf(0D);
-        }
-        else if (this.factory instanceof IntegerKeyframeFactory)
-        {
-            orDefault = (T) Integer.valueOf(0);
-        }
+        if (this.factory == KeyframeFactories.FLOAT) orDefault = (T) Float.valueOf(0F);
+        else if (this.factory == KeyframeFactories.DOUBLE) orDefault = (T) Double.valueOf(0D);
+        else if (this.factory == KeyframeFactories.INTEGER) orDefault = (T) Integer.valueOf(0);
 
         return this.interpolate(ticks, orDefault);
-    }
-
-    /**
-     * Value of the last keyframe at or before {@code ticks}, ignoring interpolation.
-     * Discrete tracks (hotbar slot) must not blend across keys.
-     */
-    public T interpolateHeld(float ticks)
-    {
-        if (this.list.isEmpty())
-        {
-            return this.factory.createEmpty();
-        }
-
-        Keyframe<T> held = this.list.get(0);
-
-        for (Keyframe<T> frame : this.list)
-        {
-            if (frame.getTick() > ticks)
-            {
-                break;
-            }
-
-            held = frame;
-        }
-
-        return this.factory.copy(held.getValue());
     }
 
     public T interpolate(float ticks, T orDefault)
@@ -222,6 +193,166 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
      */
     public KeyframeSegment<T> findSegment(float ticks)
     {
+        BBSProfiler.count(BBSProfiler.Section.KEYFRAME_FIND_SEGMENT);
+
+        for (KeyframeLoop loop : this.loops)
+        {
+            if (ticks < loop.start()) break;
+
+            float end = this.getLoopEnd(loop);
+            int first = this.lowerBound(loop.start());
+            int after = this.upperBound(loop.sourceEnd());
+
+            if (first >= after) continue;
+
+            Keyframe<T> next = this.get(after);
+
+            if (ticks > end && (next == null || ticks < next.getTick()))
+            {
+                float local = loop.sourceTick(end);
+                float passOffset = end - local;
+                KeyframeSegment<T> source = this.findSourceSegment(local, first, after, loop, passOffset, end);
+                if (next == null)
+                {
+                    source.timeOffset = ticks - local;
+                    source.setup(ticks);
+                    return source;
+                }
+                Keyframe<T> endpoint = this.loopEndpoint(source, end);
+                KeyframeSegment<T> result = new KeyframeSegment<>(endpoint, next, -1);
+                result.preA = this.shiftLoopNeighbour(source.a.getTick() < local ? source.a : source.preA, passOffset);
+                Keyframe<T> post = this.get(after + 1);
+                result.postB = post == null ? next : post;
+                result.setup(ticks);
+                return result;
+            }
+
+            if (ticks <= end && (next == null || ticks < next.getTick()))
+            {
+                float local = loop.sourceTick(ticks);
+                KeyframeSegment<T> result = this.findSourceSegment(local, first, after, loop, ticks - local, end);
+                result.timeOffset = ticks - local;
+                result.setup(ticks);
+                return result;
+            }
+        }
+
+        KeyframeSegment<T> result = this.findRawSegment(ticks);
+        if (result != null) this.fillLoopPredecessor(result);
+        return result;
+    }
+
+    /** The first real key after a loop follows its virtual endpoint, not the source pass. */
+    private void fillLoopPredecessor(KeyframeSegment<T> segment)
+    {
+        for (KeyframeLoop loop : this.loops)
+        {
+            if (loop.sourceEnd() >= segment.a.getTick()) break;
+
+            int after = this.upperBound(loop.sourceEnd());
+            if (this.get(after) != segment.a) continue;
+            int first = this.lowerBound(loop.start());
+            if (first >= after) continue;
+
+            float end = this.getLoopEnd(loop);
+            float local = loop.sourceTick(end);
+            float passOffset = end - local;
+            KeyframeSegment<T> source = this.findSourceSegment(local, first, after, loop, passOffset, end);
+            segment.preA = end < segment.a.getTick() ? this.loopEndpoint(source, end)
+                : this.shiftLoopNeighbour(source.a.getTick() < local ? source.a : source.preA, passOffset);
+            return;
+        }
+    }
+
+    private Keyframe<T> loopEndpoint(KeyframeSegment<T> source, float end)
+    {
+        Keyframe<T> endpoint = new Keyframe<>("", this.factory, end, source.createInterpolated());
+        endpoint.copyOverExtra(source.a);
+        endpoint.setParent(this);
+        return endpoint;
+    }
+
+    private int lowerBound(float tick)
+    {
+        int low = 0, high = this.list.size();
+        while (low < high)
+        {
+            int mid = (low + high) >>> 1;
+            if (this.list.get(mid).getTick() < tick) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
+
+    private int upperBound(float tick)
+    {
+        int low = this.lowerBound(tick);
+        while (low < this.list.size() && this.list.get(low).getTick() == tick) low++;
+        return low;
+    }
+
+    private KeyframeSegment<T> findSourceSegment(float tick, int first, int after, KeyframeLoop loop, float passOffset, float end)
+    {
+        int right = Math.min(after - 1, Math.max(first, this.upperBound(tick)));
+        int left = tick >= this.list.get(after - 1).getTick() ? after - 1 : Math.max(first, right - 1);
+        KeyframeSegment<T> segment = new KeyframeSegment<>(this.list.get(left), this.list.get(right), left);
+        /* Neighbours live on the repeated timeline, in the same local time as a/b.
+         * Skip a coincident seam key: Auto needs a neighbour at a distinct tick. */
+        if (left == first && passOffset > 0)
+        {
+            int previous = this.lowerBound(segment.a.getTick() + loop.period()) - 1;
+            previous = Math.min(after - 1, previous);
+            segment.preA = previous < first ? segment.a : this.shiftLoopNeighbour(this.get(previous), -loop.period());
+        }
+        else if (left == first)
+        {
+            this.fillLoopPredecessor(segment);
+        }
+
+        if (right == after - 1)
+        {
+            int following = Math.max(first, this.upperBound(segment.b.getTick() - loop.period()));
+            Keyframe<T> next = this.get(after);
+            if (next != null && next.getTick() <= segment.b.getTick() + passOffset)
+            {
+                next = this.get(this.upperBound(segment.b.getTick() + passOffset));
+            }
+            Keyframe<T> repeated = following < after ? this.get(following) : null;
+            float repeatedTick = repeated == null ? Float.POSITIVE_INFINITY : repeated.getTick() + loop.period() + passOffset;
+
+            if (repeatedTick <= end && (next == null || repeatedTick < next.getTick()))
+            {
+                segment.postB = this.shiftLoopNeighbour(repeated, loop.period());
+                Keyframe<T> repeatedStart = following > first ? this.get(following - 1) : null;
+
+                if (repeatedStart != null && repeatedStart.getTick() + loop.period() == segment.b.getTick())
+                {
+                    segment.nextStart = this.shiftLoopNeighbour(repeatedStart, loop.period());
+                }
+            }
+            else
+            {
+                segment.postB = next == null ? segment.b : this.shiftLoopNeighbour(next, -passOffset);
+            }
+        }
+        segment.setup(tick);
+        return segment;
+    }
+
+    /** A transient neighbour keeps the source value live without moving or copying stored keys. */
+    private Keyframe<T> shiftLoopNeighbour(Keyframe<T> key, float offset)
+    {
+        if (offset == 0) return key;
+
+        Keyframe<T> shifted = new Keyframe<>("", this.factory, key.getTick() + offset, key.getValue());
+        shifted.copyOverExtra(key);
+        shifted.setParent(this);
+        return shifted;
+    }
+
+    private KeyframeSegment<T> findRawSegment(float ticks)
+    {
+
         /* No keyframes, no values */
         if (this.list.isEmpty())
         {
@@ -234,14 +365,14 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
 
         if (size == 1 || ticks < prev.getTick())
         {
-            return new KeyframeSegment<>(prev, prev);
+            return new KeyframeSegment<>(prev, prev, 0);
         }
 
         Keyframe<T> last = this.list.get(size - 1);
 
         if (ticks >= last.getTick())
         {
-            return new KeyframeSegment<>(last, last);
+            return new KeyframeSegment<>(last, last, size - 1);
         }
 
         /* Use binary search to find the proper segment */
@@ -271,7 +402,7 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         }
 
         Keyframe<T> a = low - 1 >= 0 ? this.list.get(low - 1) : b;
-        KeyframeSegment<T> segment = new KeyframeSegment<>(a, b);
+        KeyframeSegment<T> segment = new KeyframeSegment<>(a, b, low - 1 >= 0 ? low - 1 : low);
 
         segment.setup(ticks);
 
@@ -284,6 +415,7 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
     {
         this.preNotify();
         this.list.clear();
+        this.loops.clear();
         this.postNotify();
     }
 
@@ -296,67 +428,33 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
 
         this.preNotify();
         this.list.remove(index);
+        this.loops.removeIf(loop -> this.lowerBound(loop.start()) >= this.upperBound(loop.sourceEnd()));
         this.sync();
         this.postNotify();
-    }
-
-    /**
-     * Drop every keyframe at {@code tick} or later (used when viewport "All groups"
-     * recording starts so old future poses do not lerp into the capture).
-     */
-    public void removeFrom(float tick)
-    {
-        this.preNotify();
-        this.list.removeIf((next) -> next.getTick() >= tick);
-        this.sync();
-        this.postNotify();
-    }
-
-    /**
-     * Drop keyframes at {@code tick} or later whose value matches {@code match}.
-     * Null values never match.
-     */
-    public void removeFrom(float tick, Predicate<T> match)
-    {
-        if (match == null)
-        {
-            this.removeFrom(tick);
-
-            return;
-        }
-
-        this.preNotify();
-        this.list.removeIf((next) ->
-        {
-            if (next.getTick() < tick)
-            {
-                return false;
-            }
-
-            T value = next.getValue();
-
-            return value != null && match.test(value);
-        });
-        this.sync();
-        this.postNotify();
-    }
-
-    public boolean removeSilently(Keyframe<T> keyframe)
-    {
-        int index = this.list.indexOf(keyframe);
-
-        if (index >= 0)
-        {
-            this.list.remove(index);
-            this.sync();
-            return true;
-        }
-
-        return false;
     }
 
     public void insertSpace(int where, int ticks)
     {
+        if (this.loops.stream().anyMatch(loop -> where > loop.start() && where <= loop.end()))
+        {
+            /* Inserting time into a block extends it; its source tempo stays unchanged.
+             * Before a block, both its keys and bounds move together. */
+            this.preNotify();
+            for (Keyframe<T> key : this.list)
+            {
+                boolean inSource = false;
+                for (KeyframeLoop loop : this.loops)
+                {
+                    if (loop.containsSource(key.getTick()) && where > loop.start()) inSource = true;
+                }
+                if (!inSource && key.getTick() >= where) key.setTick(key.getTick() + ticks);
+            }
+            this.loops.replaceAll(loop -> where <= loop.start() ? loop.move(ticks)
+                : where <= loop.end() ? loop.withEnd(loop.end() + ticks) : loop);
+            this.sort();
+            this.postNotify();
+            return;
+        }
         KeyframeSegment<T> segment = this.findSegment(where);
 
         if (segment == null || where > segment.b.getTick())
@@ -382,13 +480,33 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
                     kf.setTick(kf.getTick() + ticks);
                 }
 
-                Keyframe<T> kfA = keyframes.get(this.insert(where, copy));
-                Keyframe<T> kfB = keyframes.get(this.insert(where + ticks, this.factory.copy(copy)));
+                Keyframe<T> kfA = keyframes.get(this.insertRaw(where, copy));
+                Keyframe<T> kfB = keyframes.get(this.insertRaw(where + ticks, this.factory.copy(copy)));
 
                 kfA.getInterpolation().setInterp(Interpolations.CONST);
                 kfB.getInterpolation().copy(segment.a.getInterpolation());
+                this.loops.replaceAll(loop -> where <= loop.start() ? loop.move(ticks) : loop);
             });
         }
+    }
+
+    /**
+     * {@link #insert}, and a keyframe born between two others takes the left one's interpolation,
+     * style, duration and handles — the way a hand-placed keyframe does, so a value laid onto a
+     * shaped curve keeps the curve's shape. Returns the keyframe at the tick.
+     */
+    public Keyframe<T> insertInheriting(float tick, T value)
+    {
+        KeyframeSegment<T> segment = this.find(tick);
+        Keyframe<T> template = segment == null ? null : segment.a;
+        Keyframe<T> keyframe = this.get(this.insert(tick, value));
+
+        if (template != null && template != keyframe)
+        {
+            keyframe.copyOverExtra(template);
+        }
+
+        return keyframe;
     }
 
     /**
@@ -402,6 +520,11 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
      */
     public int insert(float tick, T value)
     {
+        return this.insertRaw(this.getSourceTick(tick), value);
+    }
+
+    private int insertRaw(float tick, T value)
+    {
         this.preNotify();
 
         Keyframe<T> prev;
@@ -412,11 +535,7 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
 
             if (tick < prev.getTick())
             {
-                Keyframe<T> kf = new Keyframe<>("", this.factory, tick, value);
-                this.applyDefaultInterpolation(kf);
-                this.applyDefaultShape(kf);
-
-                this.add(0, kf);
+                this.add(0, new Keyframe<>("", this.factory, tick, value));
                 this.sort();
 
                 this.postNotify();
@@ -447,102 +566,19 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
             prev = frame;
         }
 
-        Keyframe<T> kf = new Keyframe<T>("", this.factory, tick, value);
-
-        this.applyDefaultInterpolation(kf);
-        this.applyDefaultShape(kf);
-
-        this.add(index, kf);
+        this.add(index, new Keyframe<T>("", this.factory, tick, value));
         this.sort();
         this.postNotify();
 
         return index;
     }
 
-    /**
-     * Insert a keyframe only when {@code value} differs from the keyframe at or
-     * before {@code tick}. When the value changes after a gap longer than one tick,
-     * also inserts a hold keyframe at {@code tick - 1} so linear interpolation matches
-     * what {@link #simplify()} would keep after per-tick recording.
-     *
-     * @return index of the inserted/updated keyframe, or {@code -1} if skipped
-     */
-    public int insertIfChanged(float tick, T value)
-    {
-        Keyframe<T> previous = null;
-
-        for (Keyframe<T> frame : this.list)
-        {
-            if (frame.getTick() > tick)
-            {
-                break;
-            }
-
-            previous = frame;
-        }
-
-        if (previous == null)
-        {
-            return this.insert(tick, value);
-        }
-
-        if (this.factory.compare(previous.getValue(), value))
-        {
-            if (previous.getTick() == tick)
-            {
-                return this.insert(tick, value);
-            }
-
-            return -1;
-        }
-
-        if (tick > previous.getTick() + 1F)
-        {
-            this.insert(tick - 1F, this.factory.copy(previous.getValue()));
-        }
-
-        return this.insert(tick, value);
-    }
-
-    /**
-     * Insert a keyframe at {@code tick} with the channel value interpolated at
-     * that tick (not the current runtime / entity state).
-     */
-    public int insertInterpolated(float tick)
-    {
-        KeyframeSegment<T> segment = this.find(tick);
-        T value;
-
-        if (segment != null)
-        {
-            value = this.factory.copy(segment.createInterpolated());
-        }
-        else
-        {
-            T interpolated = this.interpolate(tick);
-
-            value = interpolated != null ? this.factory.copy(interpolated) : this.factory.createEmpty();
-        }
-
-        int index = this.insert(tick, value);
-
-        if (segment != null)
-        {
-            Keyframe<T> keyframe = this.get(index);
-
-            if (keyframe != null)
-            {
-                keyframe.getInterpolation().copy(segment.a.getInterpolation());
-                keyframe.copyOverExtra(segment.a);
-            }
-        }
-
-        return index;
-    }
-
     public void sort()
     {
-        this.list.sort((a, b) -> (int) (a.getTick() - b.getTick()));
+        /* Fractional ticks: an (int) cast of the difference reads anything under 1 as "equal",
+         * which can leave the channel unsorted after a Shift-drag — and findSegment binary-searches
+         * over it. */
+        this.list.sort((a, b) -> Float.compare(a.getTick(), b.getTick()));
 
         this.sync();
     }
@@ -590,27 +626,40 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
             keyframe.setTick(keyframe.getTick() + offset);
         }
 
+        this.loops.replaceAll(loop -> loop.move(offset));
+
         this.postNotify();
     }
 
     @Override
     protected Keyframe<T> create(String id)
     {
-        Keyframe<T> kf = new Keyframe<>(id, this.factory);
-
-        this.applyDefaultInterpolation(kf);
-        this.applyDefaultShape(kf);
-
-        return kf;
+        return new Keyframe<>(id, this.factory);
     }
 
     @Override
     public BaseType toData()
     {
         MapType data = new MapType();
+        String type = CollectionUtils.getKey(KeyframeFactories.FACTORIES, this.factory);
+
+        if (type == null)
+        {
+            /* A factory outside the registry has no name to write, so the channel goes out with a
+             * null type and cannot be read back — the lookup on load finds nothing. There is no
+             * value to substitute here, but it must not happen quietly. */
+            LOGGER.error("Keyframe channel \"" + this.getId() + "\" holds a factory that isn't registered (" + this.factory + "); it is being saved with no value type and won't read back!");
+        }
 
         data.put("keyframes", super.toData());
-        data.putString("type", CollectionUtils.getKey(KeyframeFactories.FACTORIES, this.factory));
+        data.putString("type", type);
+
+        if (!this.loops.isEmpty())
+        {
+            ListType loops = new ListType();
+            for (KeyframeLoop loop : this.loops) loops.add(loop.toData());
+            data.put("loops", loops);
+        }
 
         return data;
     }
@@ -624,65 +673,42 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         }
 
         MapType map = data.asMap();
-        IKeyframeFactory<T> constructed = this.factory;
-        IKeyframeFactory fromFile = KeyframeFactories.FACTORIES.get(map.getString("type"));
+        String type = map.getString("type");
+        IKeyframeFactory<T> factory = KeyframeFactories.FACTORIES.get(type);
 
-        /* Keep the constructor factory if the saved type is missing/unknown. */
-        if (fromFile != null)
+        if (factory == null)
         {
-            this.factory = fromFile;
+            /* An unknown value type used to be assigned regardless, which left the channel holding
+             * a null factory: reading the first keyframe then threw, and wherever that throw was
+             * swallowed the whole channel disappeared without a trace. Keep the factory the channel
+             * was constructed with, say so out loud, and leave the keyframes unread — they are
+             * written in a shape this build has no way to interpret. */
+            LOGGER.error("Keyframe channel \"" + this.getId() + "\" has unknown value type \"" + type + "\"; its keyframes are left out.");
+
+            return;
+        }
+
+        this.factory = factory;
+
+        if (factory == null)
+        {
+            /* A channel saved with a factory this build no longer has (bone_anchor, physics_data,
+             * spline_points... — types that outlived their feature). Reading its keyframes would ask
+             * the missing factory to parse their values, which threw and took the whole film's load
+             * down with it. Left empty instead, for the owner to drop. */
+            this.list.clear();
+
+            return;
         }
 
         super.fromData(map.getList("keyframes"));
 
-        /* Channels constructed as DOUBLE must stay DOUBLE. Older films may have
-         * saved the same id as integer/float; keeping that factory causes
-         * ClassCastException when UI reads interpolated values as Double. */
-        if (constructed == KeyframeFactories.DOUBLE && this.factory != KeyframeFactories.DOUBLE
-            && (this.factory == KeyframeFactories.INTEGER || this.factory == KeyframeFactories.FLOAT))
-        {
-            this.promoteNumericKeyframesToDouble();
-        }
-
         this.sort();
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private void promoteNumericKeyframesToDouble()
-    {
-        ListType keyframesData = new ListType();
-
-        for (Object object : this.list)
+        this.loops.clear();
+        for (BaseType entry : map.getList("loops"))
         {
-            Keyframe keyframe = (Keyframe) object;
-            BaseType raw = keyframe.toData();
-
-            if (raw == null || !raw.isMap())
-            {
-                continue;
-            }
-
-            MapType data = raw.asMap();
-            Object value = keyframe.getValue();
-            double number = value instanceof Number ? ((Number) value).doubleValue() : 0D;
-
-            data.putDouble("value", number);
-            keyframesData.add(data);
+            if (entry.isMap()) this.putLoop(KeyframeLoop.fromData(entry.asMap()));
         }
-
-        this.factory = (IKeyframeFactory<T>) KeyframeFactories.DOUBLE;
-        this.list.clear();
-
-        for (int i = 0; i < keyframesData.size(); i++)
-        {
-            Keyframe<T> keyframe = this.create(String.valueOf(i));
-
-            this.list.add(keyframe);
-            keyframe.setParent(this);
-            keyframe.fromData(keyframesData.get(i));
-        }
-
-        this.sync();
     }
 
     public void copyKeyframes(KeyframeChannel<T> channel)
@@ -698,6 +724,39 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         }
 
         this.sort();
+        this.loops.clear();
+        this.loops.addAll(channel.loops);
+    }
+
+    @Override
+    public void reset()
+    {
+        if (!this.list.isEmpty() || !this.loops.isEmpty()) this.removeAll();
+    }
+
+    @Override
+    public boolean equals(Object object)
+    {
+        return object instanceof KeyframeChannel<?> channel && super.equals(object) && this.loops.equals(channel.loops);
+    }
+
+    /**
+     * Drop keys that repeat the value of the key before them.
+     *
+     * Only sound where interpolation is stepped, as it is for item stacks: there a key holding
+     * what the previous one already holds changes nothing, so dropping it plays back the same
+     * frame for frame. On a numeric channel the same key is a corner of the curve and carries
+     * real shape, so this must not be pointed at one.
+     */
+    public void dropRepeats()
+    {
+        for (int i = this.list.size() - 1; i > 0; i--)
+        {
+            if (this.factory.compare(this.list.get(i).getValue(), this.list.get(i - 1).getValue()))
+            {
+                this.list.remove(i);
+            }
+        }
     }
 
     public void copyOver(KeyframeChannel channel, int tick)
@@ -712,6 +771,8 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         double start = tick + ((Keyframe) channel.getKeyframes().get(0)).getTick();
 
         this.list.removeIf((next) -> next.getTick() >= start);
+        this.loops.removeIf(loop -> loop.sourceEnd() >= start);
+        this.loops.replaceAll(loop -> loop.withEnd(Math.min(loop.end(), (float) start)));
 
         for (Object o : channel.getKeyframes())
         {
@@ -724,6 +785,10 @@ public class KeyframeChannel <T> extends ValueList<Keyframe<T>>
         }
 
         this.sync();
+        for (Object entry : channel.getLoops())
+        {
+            this.putLoop(((KeyframeLoop) entry).move(tick));
+        }
         this.postNotify();
     }
 }

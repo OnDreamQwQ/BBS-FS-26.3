@@ -1,17 +1,31 @@
 package mchorse.bbs_mod.audio;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
+import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.utils.MathUtils;
-
 import org.joml.Vector3f;
-
+import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
+import org.lwjgl.openal.ALCapabilities;
+import org.lwjgl.openal.SOFTGainClampEx;
+import org.slf4j.Logger;
 
 public class SoundPlayer
 {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private static float gainLimit = -1F;
+
     private int source;
     private SoundBuffer buffer;
     private boolean unique;
+
+    /** Who this source belongs to, for the players handed out per owner - see the sound manager. */
+    private Object owner;
+
+    /** When the owner last asked for this source, for pruning the ones whose owner is gone. */
+    private long lastUsed = System.currentTimeMillis();
 
     public SoundPlayer(SoundBuffer buffer)
     {
@@ -20,7 +34,6 @@ public class SoundPlayer
 
         AL10.alSourcei(this.source, AL10.AL_BUFFER, buffer.getBuffer());
         AL10.alSourcef(this.source, AL10.AL_MAX_DISTANCE, 60);
-        AL10.alSourcef(this.source, AL10.AL_MAX_GAIN, 10F);
 
         this.setRelative(false);
     }
@@ -30,6 +43,28 @@ public class SoundPlayer
         this.unique = true;
 
         return this;
+    }
+
+    public SoundPlayer owner(Object owner)
+    {
+        this.owner = owner;
+
+        return this;
+    }
+
+    public Object getOwner()
+    {
+        return this.owner;
+    }
+
+    public void refresh()
+    {
+        this.lastUsed = System.currentTimeMillis();
+    }
+
+    public long getLastUsed()
+    {
+        return this.lastUsed;
     }
 
     public int getSource()
@@ -52,11 +87,38 @@ public class SoundPlayer
         return !this.unique && this.isStopped();
     }
 
-    /* Properties */
+    /* BlockStateProperties */
+
+    public static float getGainLimit()
+    {
+        if (gainLimit < 0F)
+        {
+            ALCapabilities capabilities = AL.getCapabilities();
+
+            gainLimit = capabilities != null && capabilities.AL_SOFT_gain_clamp_ex
+                ? Math.max(AL10.alGetFloat(SOFTGainClampEx.AL_GAIN_LIMIT_SOFT), 1F)
+                : 1F;
+
+            if (gainLimit <= 1F)
+            {
+                LOGGER.warn("AL_SOFT_gain_clamp_ex is missing, sounds can't be played louder than 100%");
+            }
+        }
+
+        return gainLimit;
+    }
 
     public void setVolume(float volume)
     {
-        AL10.alSourcef(this.source, AL10.AL_GAIN, volume);
+        float gain = MathUtils.clamp(volume, 0F, getGainLimit());
+
+        /* AL_MAX_GAIN has to be lifted first, or the gain below gets clamped back to it */
+        if (gain > 1F)
+        {
+            AL10.alSourcef(this.source, AL10.AL_MAX_GAIN, gain);
+        }
+
+        AL10.alSourcef(this.source, AL10.AL_GAIN, gain);
     }
 
     public void setPitch(float pitch)
@@ -145,11 +207,6 @@ public class SoundPlayer
 
     public void setPlaybackPosition(float seconds)
     {
-        if (this.buffer == null)
-        {
-            return;
-        }
-
         seconds = MathUtils.clamp(seconds, 0, this.buffer.getDuration());
 
         AL10.alSourcef(this.source, AL11.AL_SEC_OFFSET, seconds);

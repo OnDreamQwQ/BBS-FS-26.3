@@ -1,14 +1,15 @@
 package mchorse.bbs_mod.particles.emitter;
+import net.minecraft.world.level.block.Rotation;
 
 import mchorse.bbs_mod.utils.joml.Vectors;
-
 import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
+import net.minecraft.core.Position;
 public class Particle
 {
     /* Randoms */
@@ -64,7 +65,7 @@ public class Particle
 
     private Vector3d global = new Vector3d();
 
-    public Map<String, Double> localValues = new HashMap<>();
+    public Map<String, Double> localValues = new WeakHashMap<>();
 
     public Particle(int index, float offset)
     {

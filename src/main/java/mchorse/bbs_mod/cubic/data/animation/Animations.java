@@ -5,13 +5,13 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.molang.MolangParser;
 
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class Animations implements IMapSerializable
 {
     public MolangParser parser;
-    public Map<String, Animation> animations = new HashMap<>();
+    public Map<String, Animation> animations = new WeakHashMap<>();
 
     public Animations(MolangParser parser)
     {

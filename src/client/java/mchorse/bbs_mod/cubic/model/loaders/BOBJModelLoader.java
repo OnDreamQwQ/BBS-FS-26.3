@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.cubic.model.loaders;
 
+
 import mchorse.bbs_mod.bobj.BOBJAction;
 import mchorse.bbs_mod.bobj.BOBJArmature;
 import mchorse.bbs_mod.bobj.BOBJChannel;
@@ -28,6 +29,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.client.model.Model;
 public class BOBJModelLoader implements IModelLoader
 {
     private Animations defaultAnimations;
@@ -99,8 +101,18 @@ public class BOBJModelLoader implements IModelLoader
 
                 if (id.startsWith("emoticons/"))
                 {
-                    this.ensureDefaultAnimations(models.provider, models.parser);
-                    this.applyDefaultAnimations(instance);
+                    if (this.defaultAnimations == null)
+                    {
+                        this.loadDefaultAnimations(models.provider, models.parser);
+                    }
+
+                    if (this.defaultAnimations != null)
+                    {
+                        for (Animation value : this.defaultAnimations.animations.values())
+                        {
+                            instance.animations.add(value);
+                        }
+                    }
                 }
 
                 instance.applyConfig(config);
@@ -118,41 +130,9 @@ public class BOBJModelLoader implements IModelLoader
         return null;
     }
 
-    /**
-     * Shared Emoticons clip library ({@code actions.bobj} + {@code emotes/*.bobj}).
-     * Retries when a previous attempt left an empty cache (slow disks / low-memory IO).
-     */
-    public void ensureDefaultAnimations(AssetProvider provider, MolangParser parser)
-    {
-        if (this.defaultAnimations != null && !this.defaultAnimations.animations.isEmpty())
-        {
-            return;
-        }
-
-        this.loadDefaultAnimations(provider, parser);
-    }
-
-    private void applyDefaultAnimations(ModelInstance instance)
-    {
-        this.mergeDefaultAnimationsInto(instance);
-    }
-
-    public void mergeDefaultAnimationsInto(ModelInstance instance)
-    {
-        if (instance == null || instance.animations == null || this.defaultAnimations == null)
-        {
-            return;
-        }
-
-        for (Animation value : this.defaultAnimations.animations.values())
-        {
-            instance.animations.add(value);
-        }
-    }
-
     public void loadDefaultAnimations(AssetProvider provider, MolangParser parser)
     {
-        Animations loaded = new Animations(parser);
+        this.defaultAnimations = new Animations(parser);
 
         List<Link> actionsList = new ArrayList<>();
 
@@ -172,25 +152,13 @@ public class BOBJModelLoader implements IModelLoader
             {
                 BOBJLoader.BOBJData bobjData = BOBJLoader.readData(stream);
 
-                this.convertAnimations(bobjData, loaded);
+                this.convertAnimations(bobjData, this.defaultAnimations);
             }
             catch (Exception e)
             {
                 System.err.println("Failed to load Emoticons " + link + "!");
                 e.printStackTrace();
             }
-        }
-
-        /* Only cache a successful library. An empty cache would permanently starve
-         * every emoticons/* model on the next load (common on flaky low-end IO). */
-        if (!loaded.animations.isEmpty())
-        {
-            this.defaultAnimations = loaded;
-        }
-        else
-        {
-            this.defaultAnimations = null;
-            System.err.println("Emoticons default animation library is empty; will retry on next load.");
         }
     }
 

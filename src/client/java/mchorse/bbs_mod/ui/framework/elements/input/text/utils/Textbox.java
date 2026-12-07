@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.ui.framework.elements.input.text.utils;
+import net.minecraft.network.chat.Component;
+import mchorse.bbs_mod.utils.BBSKeys;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -10,8 +12,6 @@ import mchorse.bbs_mod.ui.utils.StringGroupMatcher;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.colors.Colors;
-
-import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -32,7 +32,7 @@ public class Textbox
     private boolean enabled = true;
     private boolean visible = true;
 
-    private IKey placeholder = IKey.EMPTY;
+    private IKey placeholder = IKey.DISCARDING;
     private boolean background = true;
     private int color = Colors.WHITE;
     private boolean border;
@@ -74,7 +74,7 @@ public class Textbox
         this.border = border;
     }
 
-    /* Text */
+    /* Component */
 
     public String getSelectedText()
     {
@@ -552,13 +552,13 @@ public class Textbox
         boolean ctrl = Window.isCtrlPressed();
         boolean shift = Window.isShiftPressed();
 
-        if (ctrl && (context.isPressed(GLFW.GLFW_KEY_C) || context.isPressed(GLFW.GLFW_KEY_X)))
+        if (ctrl && (context.isPressed(BBSKeys.GLFW_KEY_C) || context.isPressed(BBSKeys.GLFW_KEY_X)))
         {
             if (selecting)
             {
                 Window.setClipboard(this.getSelectedText());
 
-                if (context.isPressed(GLFW.GLFW_KEY_X))
+                if (context.isPressed(BBSKeys.GLFW_KEY_X))
                 {
                     this.deleteSelection();
                     this.acceptText();
@@ -567,7 +567,7 @@ public class Textbox
                 return true;
             }
         }
-        else if (ctrl && context.isPressed(GLFW.GLFW_KEY_V))
+        else if (ctrl && context.isPressed(BBSKeys.GLFW_KEY_V))
         {
             String clipboard = Window.getClipboard();
 
@@ -579,7 +579,7 @@ public class Textbox
 
             return true;
         }
-        else if (ctrl && context.isPressed(GLFW.GLFW_KEY_A))
+        else if (ctrl && context.isPressed(BBSKeys.GLFW_KEY_A))
         {
             this.selection = 0;
             this.cursor = this.text.length();
@@ -587,19 +587,19 @@ public class Textbox
 
             return true;
         }
-        else if (context.isPressed(GLFW.GLFW_KEY_HOME))
+        else if (context.isPressed(BBSKeys.GLFW_KEY_HOME))
         {
             this.handleShift(shift);
             this.moveCursorToStart();
         }
-        else if (context.isPressed(GLFW.GLFW_KEY_END))
+        else if (context.isPressed(BBSKeys.GLFW_KEY_END))
         {
             this.handleShift(shift);
             this.moveCursorToEnd();
         }
-        else if (context.isHeld(GLFW.GLFW_KEY_LEFT) || context.isHeld(GLFW.GLFW_KEY_RIGHT))
+        else if (context.isHeld(BBSKeys.GLFW_KEY_LEFT) || context.isHeld(BBSKeys.GLFW_KEY_RIGHT))
         {
-            int offset = context.isHeld(GLFW.GLFW_KEY_LEFT) ? -1 : 1;
+            int offset = context.isHeld(BBSKeys.GLFW_KEY_LEFT) ? -1 : 1;
 
             if (ctrl)
             {
@@ -615,7 +615,7 @@ public class Textbox
                 this.moveCursorBy(offset);
             }
         }
-        else if (context.isHeld(GLFW.GLFW_KEY_BACKSPACE) || context.isHeld(GLFW.GLFW_KEY_DELETE))
+        else if (context.isHeld(BBSKeys.GLFW_KEY_BACKSPACE) || context.isHeld(BBSKeys.GLFW_KEY_DELETE))
         {
             if (this.isSelected())
             {
@@ -624,7 +624,7 @@ public class Textbox
 
                 return true;
             }
-            else if (context.isHeld(GLFW.GLFW_KEY_DELETE) && this.cursor < this.text.length())
+            else if (context.isHeld(BBSKeys.GLFW_KEY_DELETE) && this.cursor < this.text.length())
             {
                 this.moveCursorBy(1);
                 this.deleteCharacter();
@@ -632,7 +632,7 @@ public class Textbox
 
                 return true;
             }
-            else if (context.isHeld(GLFW.GLFW_KEY_BACKSPACE))
+            else if (context.isHeld(BBSKeys.GLFW_KEY_BACKSPACE))
             {
                 this.deleteCharacter();
                 this.acceptText();
@@ -707,13 +707,11 @@ public class Textbox
 
         if (this.background)
         {
-            this.area.render(context.batcher, 0xff000000);
+            this.area.render(context.batcher, BBSSettings.inputSurface());
 
-            if (this.border)
+            if (this.border && this.focused)
             {
-                int borderColor = this.focused ? 0xff000000 + BBSSettings.primaryColor.get() : 0xffaaaaaa;
-
-                context.batcher.outline(this.area.x, this.area.y, this.area.ex(), this.area.ey(), borderColor);
+                context.batcher.box(this.area.x, this.area.ey() - 1, this.area.ex(), this.area.ey(), Colors.opaque(BBSSettings.primaryColor.get()));
             }
 
             x = this.area.x + 4;
@@ -723,7 +721,7 @@ public class Textbox
         boolean empty = !this.focused && this.text.isEmpty();
         String text = empty ? this.font.limitToWidth(this.placeholder.get(), this.area.w - 5) : this.getWrappedText();
         int length = text.length();
-        int color = empty ? 0xaaaaaa : this.color;
+        int color = empty ? 0xaaaaaa : Colors.opaque(this.color);
 
         if (!empty && this.isSelected())
         {
@@ -734,7 +732,7 @@ public class Textbox
             int sx = x + offset;
             int sw = this.font.getWidth(text.substring(min, max));
 
-            context.batcher.box(sx, y - 2, sx + sw, y + this.font.getHeight() + 2, 0x88000000 + BBSSettings.primaryColor.get());
+            context.batcher.box(sx, y - 2, sx + sw, y + this.font.getHeight() + 2, BBSSettings.accentOverlay(Colors.A50));
         }
 
         context.batcher.textShadow(text, x, y, color);

@@ -4,12 +4,12 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.keyframes.KeyframeShape;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class KeyframeShapeRenderers
 {
-    public static final Map<KeyframeShape, IKeyframeShapeRenderer> SHAPES = new HashMap<>();
+    public static final Map<KeyframeShape, IKeyframeShapeRenderer> SHAPES = new WeakHashMap<>();
 
     static
     {

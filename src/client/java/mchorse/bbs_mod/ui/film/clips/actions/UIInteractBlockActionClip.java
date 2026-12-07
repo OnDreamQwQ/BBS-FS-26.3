@@ -4,8 +4,7 @@ import mchorse.bbs_mod.actions.types.blocks.InteractBlockActionClip;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIBlockHitResult;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
-import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;import mchorse.bbs_mod.ui.utils.UI;
 
 public class UIInteractBlockActionClip extends UIActionClip<InteractBlockActionClip>
 {
@@ -23,7 +22,7 @@ public class UIInteractBlockActionClip extends UIActionClip<InteractBlockActionC
         super.registerUI();
 
         this.hit = new UIBlockHitResult(this.editor);
-        this.hand = new UIToggle(UIKeys.ACTIONS_ITEM_MAIN_HAND, (b) -> this.editor.editMultiple(this.clip.hand, (hand) -> hand.set(b.getValue())));
+        this.hand = this.toggle(UIKeys.ACTIONS_ITEM_MAIN_HAND, this.clip.hand);
     }
 
     @Override
@@ -42,6 +41,5 @@ public class UIInteractBlockActionClip extends UIActionClip<InteractBlockActionC
         super.fillData();
 
         this.hit.fill(this.clip.hit);
-        this.hand.setValue(this.clip.hand.get());
     }
 }

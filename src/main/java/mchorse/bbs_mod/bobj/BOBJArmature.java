@@ -5,7 +5,7 @@ import org.joml.Matrix4f;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +19,7 @@ public class BOBJArmature
     /**
      * Map of all bones in this armature 
      */
-    public Map<String, BOBJBone> bones = new HashMap<String, BOBJBone>();
+    public Map<String, BOBJBone> bones = new WeakHashMap<String, BOBJBone>();
 
     /**
      * List of all bones stored in {@link #bones}, but ordered by index 
@@ -105,20 +105,5 @@ public class BOBJArmature
         }
 
         Collections.sort(this.orderedBones, (o1, o2) -> o1.index - o2.index);
-    }
-
-    public BOBJArmature copy()
-    {
-        BOBJArmature armature = new BOBJArmature(this.name);
-        
-        for (BOBJBone bone : this.orderedBones)
-        {
-            armature.addBone(bone.copy());
-        }
-        
-        armature.initArmature();
-        armature.setupMatrices();
-        
-        return armature;
     }
 }

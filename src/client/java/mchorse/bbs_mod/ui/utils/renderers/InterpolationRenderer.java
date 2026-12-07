@@ -13,27 +13,30 @@ import mchorse.bbs_mod.utils.interps.IInterp;
 
 public class InterpolationRenderer
 {
+    public static final int PREVIEW_WIDTH = 140;
+    public static final int PREVIEW_HEIGHT = 130;
+
     private static Color color = new Color();
 
-    public static void renderInterpolationPreview(IInterp interp, UIContext context, int x, int y, float anchorX, float anchorY, int duration)
+    /**
+     * Render the interpolation preview card in an already placed
+     * {@link #PREVIEW_WIDTH}×{@link #PREVIEW_HEIGHT} area.
+     */
+    public static void renderInterpolationPreview(IInterp interp, UIContext context, Area area, int duration)
     {
         if (interp == null)
         {
             return;
         }
 
-        int w = 140;
-        int h = 130;
+        int x = area.x;
+        int y = area.y;
+        int w = area.w;
+        int h = area.h;
 
         TooltipStyle style = TooltipStyle.get();
 
-        y = MathUtils.clamp(y, 0, context.menu.height - h);
-
-        x = MathUtils.clamp(x - (int) (w * anchorX), 0, context.menu.width - w);
-        y = MathUtils.clamp(y - (int) (h * anchorY), 0, context.menu.height - h);
-
-        Area.SHARED.set(x, y, w, h);
-        style.renderBackground(context, Area.SHARED);
+        style.renderBackground(context, area);
 
         Color fg = color.set(style.getForegroundColor(), false);
         int fontColor = style.getTextColor();
@@ -97,15 +100,10 @@ public class InterpolationRenderer
         for (int i = 0; i <= iterations; i++)
         {
             float factor = i / iterations;
-            double value = 1 - interp.interpolate(0, 1, factor);
-
-            // Handle NaN or Infinity cases
-            if (Double.isNaN(value) || Double.isInfinite(value)) {
-                value = 1 - factor; // Fallback to linear
-            }
+            float value = 1 - interp.interpolate(0, 1, factor);
 
             float x1 = x + factor * w;
-            float y1 = y + padding + (float)value * (h - padding * 2F);
+            float y1 = y + padding + value * (h - padding * 2F);
 
             line.add(x1, y1);
         }
@@ -118,13 +116,7 @@ public class InterpolationRenderer
         float tick = context.getTickTransition() % (duration + 20);
         float factor = MathUtils.clamp(tick / (float) duration, 0, 1);
         int px = x + w + 5;
-        double currentValue = 1 - interp.interpolate(0, 1, factor);
-        
-        if (Double.isNaN(currentValue) || Double.isInfinite(currentValue)) {
-            currentValue = 1 - factor;
-        }
-
-        int py = y + padding + (int) (currentValue * (h - padding * 2F));
+        int py = y + padding + (int) ((1 - interp.interpolate(0, 1, factor)) * (h - padding * 2F));
 
         context.batcher.box(px - 2, py - 2, px + 2, py + 2, Colors.A100 + fg.getRGBColor());
         context.batcher.unclip(context);

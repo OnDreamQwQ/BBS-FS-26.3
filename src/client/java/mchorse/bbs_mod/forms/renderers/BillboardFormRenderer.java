@@ -1,26 +1,28 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import net.minecraft.client.renderer.texture.OverlayTexture;
+
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.world.level.pathfinder.Target;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.client.render.BufferRenderer;
-import mchorse.bbs_mod.client.renderer.LightTexture;
-import mchorse.bbs_mod.client.renderer.Tesselator;
-import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
+import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransform;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransformMath;
-import mchorse.bbs_mod.forms.forms.utils.GlowSettings;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.forms.renderers.utils.BillboardRenderLayers;
-import mchorse.bbs_mod.forms.renderers.utils.FlatColorTintOverlayPass;
-import mchorse.bbs_mod.forms.renderers.utils.FlatGlowOverlayPass;
-import mchorse.bbs_mod.forms.renderers.utils.FlatPaintOverlayPass;
-import mchorse.bbs_mod.forms.renderers.utils.FormColorEffects;
-import mchorse.bbs_mod.forms.renderers.utils.FormOutlinePass;
-import mchorse.bbs_mod.forms.renderers.utils.FormTextureBlendRenderer;
-import mchorse.bbs_mod.forms.renderers.utils.SoftFlatFaceSort;
+import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
+import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
+import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
+import mchorse.bbs_mod.utils.colors.OverlayBlend;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -29,110 +31,72 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Quad;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.iris.ShaderOpacityPatch;
-
-import net.minecraft.client.renderer.texture.OverlayTexture;
-
-import org.joml.Matrix3f;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import mchorse.bbs_mod.client.renderer.Tesselator;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.backend.opengl.GlProgram;
-
-import org.lwjgl.opengl.GL11;
-
 import java.util.function.Supplier;
 
-public class BillboardFormRenderer extends FormRenderer<BillboardForm>
+import net.minecraft.core.Position;
+import net.minecraft.world.entity.Pose;
+public class BillboardFormRenderer <T extends BillboardForm> extends FormRenderer<T>
 {
     private static final Quad quad = new Quad();
     private static final Quad uvQuad = new Quad();
 
     private static final Matrix4f matrix = new Matrix4f();
-    /* Used by paint/glow camera-facing offset — not for dual ±Z base meshes.
-     * Base two-sided look: both windings at z=0 with cull on (see drawBillboardFaces). */
-    private static final float FACE_Z_BIAS = 0.0005F;
 
-    /* Paint/glow overlays sit further outward along each face normal so back faces are not
-     * pushed through the base geometry (a shared +Z translate caused near-camera z-fighting). */
-    private static final float GLOW_FACE_Z_BIAS = 0.002F;
-
-    /* Paint/glow sit just outside the camera-facing base face (not mid-plane, not ±dual).
-     * Mid-plane lost depth to the nearer base face when close/angled; dual faces split the
-     * silhouette. Camera-facing single plane + polygon offset stays in front from either side. */
-    private static final float OVERLAY_FACE_EXTRA = 0.0015F;
-
-    private static final Vector3f OVERLAY_TO_CAMERA = new Vector3f();
-    private static final Vector3f OVERLAY_LOCAL_Z = new Vector3f();
-    private static final Vector3f MASK_HALF = new Vector3f();
-
-
-    public BillboardFormRenderer(BillboardForm form)
+    public BillboardFormRenderer(T form)
     {
         super(form);
-    }
-
-    private void applyPBRTextureIntensity()
-    {
-        BBSRendering.setPBRTextureIntensity(this.form.pbrNormalIntensity.get(), this.form.pbrSpecularIntensity.get());
-    }
-
-    private void clearPBRTextureIntensity()
-    {
-        BBSRendering.clearPBRTextureIntensity();
-    }
-
-    private void bindFormTexture(Texture texture)
-    {
-        this.applyPBRTextureIntensity();
-
-        try
-        {
-            BBSModClient.getTextures().bindTexture(texture);
-        }
-        finally
-        {
-            this.clearPBRTextureIntensity();
-        }
     }
 
     @Override
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        context.batcher.flush();
+        /* List/icon preview: submit a special GUI element so the quad draws off-screen during the GUI prepare
+         * phase (two-phase GUI drops a direct immediate draw here). BbsFormGuiElementRenderer calls back into
+         * renderUIPreview inside the FBO render pass — same path as ModelForm. */
+        this.submitUIPreview(context, x1, y1, x2, y2);
+    }
 
-        PoseStack stack = new PoseStack();
+    @Override
+    public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
+    {
+        /* The base renderer pre-translated the stack to the cell (centre, 0.85*height down) + scale(f,f,-f);
+         * apply the rest of the original getUIMatrix framing here, then the original billboard post-ops + draw
+         * (identical to render3D's draw, which is confirmed working in-world). */
+        Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
+
+        this.applyTransforms(uiMatrix, transition);
 
         stack.pushPose();
 
-        Matrix4f uiMatrix = ModelFormRenderer.getUIMatrix(context, x1, y1, x2, y2);
-
-        this.applyTransforms(uiMatrix, context.getTransition());
-        MatrixStackUtils.multiply(stack, uiMatrix);
+        MatrixStackUtils.scale(stack, uiMatrix);
         stack.translate(0F, 1F, 0F);
         stack.scale(1.5F, 1.5F, 1.5F);
         stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
 
-        BBSRendering.setupLevelLighting();
+        VertexFormat format = DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL;
 
-        VertexFormat format = DefaultVertexFormat.ENTITY;
-
-        this.renderModel(format, BBSRendering::getEntityTranslucentProgram,
+        /* The shading (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL) path uses the culled BBS model
+         * layer (formerly GameRenderer::getRenderTypeEntityTranslucentProgram, drawn with the global
+         * GL culling vanilla keeps on) — see the note in render3D. The preview stack carries a
+         * negative Z scale, which flips both faces' winding at once, so culling still keeps the one
+         * turned towards the viewer. */
+        this.renderModel(format, BBSShaders::getBoundCulledModelLayer, null, false,
             stack,
             OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
-            context.getTransition(),
-            null,
-            true,
-            false,
-            null
+            transition
         );
 
         stack.popPose();
@@ -141,44 +105,70 @@ public class BillboardFormRenderer extends FormRenderer<BillboardForm>
     @Override
     public void render3D(FormRenderingContext context)
     {
-        /* Do not force shading under Iris — camera-facing normals + pack/BBS lighting make
-         * the billboard pulse bright/dark when the orbit camera moves. Respect form.shading. */
         boolean shading = this.form.shading.get();
 
-        VertexFormat format = shading ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEX_COLOR;
-        Supplier<GlProgram> shader = this.getShader(
-            context,
-            shading ? BBSRendering::getEntityTranslucentProgram : BBSRendering::getPositionTexColorProgram,
-            shading ? BBSShaders::getPickerBillboardProgram : BBSShaders::getPickerBillboardNoShadingProgram
-        );
+        if (BBSRendering.isIrisShadersEnabled())
+        {
+            shading = true;
+        }
 
-        this.renderModel(format, shader, context.stack, context.overlay, context.light, context.color, context.getTransition(), context.camera, false, context.modelRenderer || context.isPicking(), context);
+        /* The shaded path draws through the BBS model layer (directional light + lightmap, formerly
+         * GameRenderer::getRenderTypeEntityTranslucentProgram). The no-shading path draws at full
+         * texture brightness through the unlit billboard layer on vanilla's position_tex_color —
+         * the same program the 1.21.1 no-shading path used. Picking still goes through
+         * BBSPickerRenderer, not here.
+         *
+         * Both layers cull backfaces, because renderQuad emits the quad TWICE — once per side, with
+         * opposite winding and opposite normals — and expects the GPU to keep only the side facing
+         * the viewer. That is what the 1.21.1 draws got for free from the global GL state (vanilla
+         * keeps culling on; only LabelFormRenderer and non-culling cubic models turned it off, and
+         * the deferred billboard command carried cull = true). Drawn without culling, the back face
+         * lands second on the exact same depth, LEQUAL lets it through, and the visible side is the
+         * one lit from behind: mix_light 0.40 against the front face's ~1.0. */
+        if (context.isPicking())
+        {
+            /* Picking draws the same quad through the picker pipeline, which writes the object index
+             * instead of the texture (it still samples Sampler0 for the alpha cutout, so a cropped-out
+             * corner isn't pickable). setupTarget records the index into the BBSPicker UBO, exactly where
+             * the 1.21.1 getShader(...) call set the Target uniform. The no-shading picker keeps the
+             * 1.21.1 POSITION_TEXTURE_LIGHT_COLOR layout — the visible unlit path dropped LIGHT when it
+             * moved onto vanilla's position_tex_color, the picker shader still declares it. */
+            this.setupTarget(context);
+
+            VertexFormat pickFormat = shading ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR;
+            RenderPipeline picker = shading ? BBSShaders.getPickerBillboardProgram() : BBSShaders.getPickerBillboardNoShadingProgram();
+
+            this.renderModel(pickFormat, null, picker, false, context.stack, context.overlay, context.light, context.color, context.getTransition());
+
+            return;
+        }
+
+        VertexFormat format = shading ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEX_COLOR;
+        Supplier<RenderType> layer = shading ? BBSShaders::getBoundCulledModelLayer : BBSShaders::getBoundBillboardLayer;
+
+        this.renderModel(format, layer, null, shading, context.stack, context.overlay, context.light, context.color, context.getTransition());
     }
 
-    private void renderModel(VertexFormat format, Supplier<GlProgram> shader, PoseStack matrices, int overlay, int light, int overlayColor, float transition, Camera camera, boolean invertY, boolean modelRenderer, FormRenderingContext deferContext)
+    /**
+     * The texture the quad wears. The video form's renderer swaps this for a
+     * decoded video frame; everything else about the quad stays shared.
+     */
+    protected Texture getTexture()
     {
-        Link defaultLink = this.form.texture.get();
+        Link t = this.form.texture.get();
 
-        if (defaultLink == null)
+        return t == null ? null : BBSModClient.getTextures().getTexture(t);
+    }
+
+    private void renderModel(VertexFormat format, Supplier<RenderLayer> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition)
+    {
+        Texture texture = this.getTexture();
+
+        if (texture == null)
         {
             return;
         }
 
-        FormTextureBlendRenderer.draw(this.form.textureBlend, defaultLink, (link, alphaFactor) ->
-        {
-            Texture texture = BBSModClient.getTextures().getTexture(link);
-
-            if (texture == null)
-            {
-                return;
-            }
-
-            this.renderModelPass(format, texture, shader, matrices, overlay, light, overlayColor, transition, camera, invertY, modelRenderer, alphaFactor, deferContext, link);
-        });
-    }
-
-    private void renderModelPass(VertexFormat format, Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, int light, int overlayColor, float transition, Camera camera, boolean invertY, boolean modelRenderer, float alphaFactor, FormRenderingContext deferContext, Link textureLink)
-    {
         float w = texture.width;
         float h = texture.height;
         float ow = w;
@@ -241,1322 +231,166 @@ public class BillboardFormRenderer extends FormRenderer<BillboardForm>
             uvQuad.transform(matrix);
         }
 
-        this.renderQuad(format, texture, shader, matrices, overlay, light, overlayColor, transition, camera, invertY, modelRenderer, alphaFactor, deferContext, textureLink);
+        this.renderQuad(format, texture, shader, picker, deferrable, matrices, overlay, light, overlayColor, transition);
     }
 
-    private void renderQuad(VertexFormat format, Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, int light, int overlayColor, float transition, Camera camera, boolean invertY, boolean modelRenderer, float alphaFactor, FormRenderingContext deferContext, Link textureLink)
+    private void renderQuad(VertexFormat format, Texture texture, Supplier<RenderType> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition)
     {
-        Color storedFormColor = this.form.color.get();
-        boolean hasColorAdjustments = storedFormColor != null && storedFormColor.hasColorAdjustments();
-        boolean colorTransformWanted = FormColorEffects.wantsColorTransformMask(storedFormColor);
         Color color = new Color().set(overlayColor, true);
         Matrix4f matrix = matrices.last().pose();
         PoseStack.Pose entry = matrices.last();
-        boolean shadowPassEarly = BBSRendering.isIrisShadowPass()
-            || (deferContext != null && deferContext.isShadowPass);
-        /* Orbit UI / form preview / inventory GUI: draw soft live. World post-deferred
-         * queues never flush for those passes (same as ModelFormRenderer localPreview). */
-        boolean localPreview = modelRenderer
-            || (deferContext != null && deferContext.isLocalPreview());
-        boolean irisWorld = BBSRendering.isIrisWorldModelPass() && !shadowPassEarly && !localPreview;
-        /* No-shader: FormColorGrade in model.fsh. Iris: deferred BBS redraw with FormColorGrade
-         * (ColorGradeOverlay scene-replace makes thin billboards look invisible). */
-        boolean useFormColorGrade = hasColorAdjustments && !irisWorld;
-        boolean irisDeferredColorGrade = hasColorAdjustments && irisWorld;
-        Color formColor = storedFormColor.copyDeferringColorGrade().copy();
 
-        /* Bake blend into vertices when FlatColorTint will not apply; grade stays in-shader / deferred. */
-        if (colorTransformWanted)
+        FormColorBlend.blend(color, this.form.color.get());
+
+        if (this.form.billboard.get())
         {
-            color.r = 1F;
-            color.g = 1F;
-            color.b = 1F;
-        }
-        else if (useFormColorGrade || irisDeferredColorGrade)
-        {
-            color.mul(storedFormColor.copyDeferringColorGrade());
-        }
-        else
-        {
-            color.mul(storedFormColor.copyBakingColorGrade());
+            MatrixStackUtils.billboard(matrices);
         }
 
-        this.form.applyFormOpacity(color);
-        this.form.applyFormOpacity(formColor);
-        color.a *= alphaFactor;
-        formColor.a *= alphaFactor;
-
-        boolean shadowPass = shadowPassEarly;
-
-        FormColorEffects.applyShadowPassColorFix(color, this.form.color.get(), this.form.paintSettings.get(), this.form.paintColor.get(), shadowPass);
-
-        if (color.a <= 0.001F)
-        {
-            return;
-        }
-
-        /* Main pass: negative paint only; positive paint is drawn in a separate overlay pass */
-        PaintSettings paintSettings = this.form.paintSettings.get();
-        Color legacyPaint = this.form.paintColor.get();
-        float paintStrength = paintSettings.resolveIntensity(legacyPaint);
-
-        if (paintStrength < 0F)
-        {
-            FormColorEffects.applyPaintBlend(color, paintSettings, legacyPaint);
-        }
-
-        GlowSettings glowSettings = this.form.glowSettings.get();
-        Color legacyGlow = this.form.glowingColor.get();
-        float glowIntensity = glowSettings.resolveIntensity(legacyGlow);
-
-        if (glowIntensity < 0F)
-        {
-            FormColorEffects.blendFormGlowBrighten(color, glowSettings, legacyGlow);
-        }
-
-        /* World/entity billboard: face the camera and ignore authored rotation.
-         * Form/model editor preview (modelRenderer) must keep the real transform so
-         * gizmo handles and General translate/rotate/scale fields match what you see. */
-        if (this.form.billboard.get() && (deferContext == null || !deferContext.modelRenderer))
-        {
-            Matrix4f modelMatrix = matrices.last().pose();
-            Vector3f scale = new Vector3f();
-
-            modelMatrix.getScale(scale);
-
-            if (invertY)
-            {
-                scale.y = -scale.y;
-            }
-
-            modelMatrix.m00(1).m01(0).m02(0);
-            modelMatrix.m10(0).m11(1).m12(0);
-            modelMatrix.m20(0).m21(0).m22(1);
-
-            if (camera != null && !modelRenderer)
-            {
-                modelMatrix.mul(camera.view);
-            }
-
-            modelMatrix.scale(scale);
-
-            /* Keep identity normals. Baking camera.view into the normal matrix made Iris/BBS
-             * lighting track the orbit camera and pulse the billboard bright/dark. */
-            matrices.last().normal().identity();
-            matrices.last().normal().scale(
-                MatrixStackUtils.safeNormalScaleReciprocal(scale.x),
-                MatrixStackUtils.safeNormalScaleReciprocal(scale.y),
-                MatrixStackUtils.safeNormalScaleReciprocal(scale.z)
-            );
-        }
-
+        /* Was: lightmap.enable() + overlay.setupOverlayColor() + RenderSystem.setShader(finalShader).
+         * Lightmap/overlay are now bound by the RenderType (the BBS model layer uses
+         * useLightmap()/useOverlay()); the shader is the layer's RenderPipeline. */
         BBSModClient.getTextures().bindTexture(texture);
-        GlProgram program = shader.get();
-        if (program != null)
-        {
-            BBSRendering.bindProgram(program);
-        }
 
-        texture.bind();
+        /* Filter parameters go to whichever texture is bound on the ACTIVE unit, and nothing
+         * promises that unit is 0 here: under a shader pack it is whatever unit Iris touched
+         * last (unit 2 in practice). A bind there put this texture over the lightmap's slot
+         * behind GlStateManager's back - its cache still said the lightmap was bound, so the
+         * draw never rebound it, and the quad was lit by a texel of its own skin. Naming the
+         * unit keeps the real binding and the cache in step, on unit 0, on purpose. */
+        texture.bind(0);
         texture.setFilterMipmap(this.form.linear.get(), this.form.mipmap.get());
 
-        BBSRendering.disableCull();
+        /* After the bind, never before: the layer is resolved from the last bound texture, so that
+         * the layer carries this texture in its own Sampler0 (as the cubic/VAO paths already do).
+         * A layer with no texture only ever worked because the immediate draw happened while the
+         * global GL binding still pointed at it — deferred through the item command queue, that
+         * binding is long gone by execution time and the billboard samples whatever is left.
+         * Picking has no layer: the picker pipeline is driven by BBSPickerRenderer, which binds
+         * Sampler0 itself from the same texture.
+         *
+         * The colour overlay rides the overlay channel, so it needs the shaded format (the
+         * no-shading one has no overlay UV) and steps aside for a hurt flash; the layer a tinted
+         * billboard draws through is the twin that samples BBS's swatch. Picking never tints: it
+         * draws ids, not colours. */
+        Color formOverlay = this.form.overlayColor.get();
+        boolean tinted = picker == null
+            && format == DefaultVertexFormat.ENTITY
+            && overlay == OverlayTexture.NO_OVERLAY
+            && OverlayBlend.isActive(formOverlay);
 
-        /* Soft opacity: ShaderOpacityPatch (Iris lighting). Noshading opts into the
-         * after-paint BBS queue instead so paint/masks show through — never both. */
-        /* Paint / color-tint overlays must not write into the shadow map (same as Structure/Block). */
-        boolean positivePaint = !shadowPass && FormColorEffects.hasPositivePaint(paintSettings, legacyPaint);
-        Color resolvedPaint = positivePaint ? FormColorEffects.resolvePaintColor(paintSettings, legacyPaint) : null;
-        boolean applyColorTint = colorTransformWanted && !shadowPass;
-        boolean noshadingAfterPaint = irisWorld && BBSRendering.needsIrisNoshadingOpacityDeferral(color.a, this.form.noshadingOpacity.get());
-        /* Soft opacity always uses ShaderOpacityPatch (same queue/sort as soft limbs / blocks).
-         * Iris: color masks stay on the frame-end paint overlay (not inline in soft flush).
-         * No-shader soft: paint/tint must draw in the same deferred entry after the base mesh
-         * (c86b118f) — frame-end overlays lose depth order and sit under the soft billboard. */
-        boolean softPostDeferred = !localPreview && !shadowPass
-            && ShaderOpacityPatch.shouldDelayUntilPostDeferred(color.a);
-        boolean noShaderSoft = softPostDeferred && !irisWorld;
-        boolean deferForColorGrade = hasColorAdjustments && irisWorld;
-        boolean deferNoshading = irisWorld && (noshadingAfterPaint || !this.form.shading.get());
-        /* Opaque-ish Iris grade/noshading only — soft stays on ShaderOpacityPatch above. */
-        boolean deferTranslucent = !softPostDeferred && !localPreview && !shadowPass
-            && (deferForColorGrade
-                || deferNoshading);
-
-        if (softPostDeferred)
+        if (tinted)
         {
-            /* Iris + shaded: entity-local matrices + restore camera ModelView (fog-safe).
-             * Unshaded / BBS model shader: camera-baked matrices + BBS post-deferred path
-             * (DeferredFogSnapshot in ShaderOpacityPatch). Matches 0b19a7c transparency. */
-            boolean irisCamera = BBSRendering.isIrisWorldModelPass() && this.form.shading.get();
-            Matrix4f positionMatrix = irisCamera
-                ? new Matrix4f(matrix)
-                : ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(matrix));
-            Matrix3f normalMatrix = new Matrix3f(matrices.last().normal());
-            Color colorSnapshot = color.copy();
-            Quad localQuad = new Quad();
-            Quad localUvQuad = new Quad();
-
-            localQuad.copy(quad);
-            localUvQuad.copy(uvQuad);
-
-            boolean linear = this.form.linear.get();
-            boolean mipmap = this.form.mipmap.get();
-            Link textureLinkSnapshot = textureLink;
-            int overlaySnapshot = overlay;
-            int lightSnapshot = light;
-            float glowIntensitySnapshot = glowIntensity;
-            GlowSettings glowSettingsSnapshot = glowSettings;
-            Color legacyGlowSnapshot = legacyGlow;
-            boolean emitGlowSnapshot = glowIntensity > 0F && !glowSettings.resolvePaintOnly();
-            boolean positivePaintSnapshot = positivePaint;
-            Color resolvedPaintSnapshot = resolvedPaint == null ? null : resolvedPaint.copy();
-            PaintSettings paintSettingsSnapshot = paintSettings == null ? null : paintSettings.copy();
-            boolean applyColorTintSnapshot = applyColorTint;
-            Color formColorSnapshot = formColor.copy();
-            EffectTransform colorTransformSnapshot = formColor.transform == null ? null : formColor.transform.copy();
-            boolean noShaderSoftSnapshot = noShaderSoft;
-            /* Soft flats must not depth-punch: a soft billboard that sorts slightly farther than a
-             * soft BlockForm behind the face would hard-clip it (worst when looking through the
-             * center up close). Soft limbs already use painter+stamp; flats stay color-only. */
-            boolean depthWrite = false;
-            boolean afterFluids = ShaderOpacityPatch.shouldFlushAfterFluids(color.a);
-            boolean gradeOnDeferredDraw = useFormColorGrade || irisDeferredColorGrade;
-            /* Preserve live format/shader unless Color Grade needs model.fsh.
-             * Note: unshaded soft still uses position_tex_color (no fog in that shader) —
-             * that is a separate limitation, not the yaw-dependent cylindrical-fog bug. */
-            VertexFormat deferredFormat = gradeOnDeferredDraw
-                ? DefaultVertexFormat.ENTITY
-                : format;
-            Supplier<GlProgram> deferredShader = gradeOnDeferredDraw
-                ? BBSShaders::getModel
-                : shader;
-            float gradeBrightnessSnapshot = storedFormColor.brightness;
-            float gradeContrastSnapshot = storedFormColor.contrast;
-            float gradeHueSnapshot = storedFormColor.hue;
-            float gradeSaturationSnapshot = storedFormColor.saturation;
-            boolean gradeActiveSnapshot = gradeOnDeferredDraw;
-            Color gradeSourceSnapshot = storedFormColor;
-            double faceSortKey = this.computeBillboardFaceSortKey(matrix, deferContext);
-
-            Runnable deferredDraw = () ->
-            {
-                Texture deferredTexture = texture;
-
-                if (textureLinkSnapshot != null)
-                {
-                    Texture linkedTexture = BBSModClient.getTextures().getTexture(textureLinkSnapshot);
-
-                    if (linkedTexture != null)
-                    {
-                        deferredTexture = linkedTexture;
-                    }
-                }
-
-                if (deferredTexture == null)
-                {
-                    return;
-                }
-
-                PoseStack overlayStack = new PoseStack();
-
-                overlayStack.last().pose().set(positionMatrix);
-                overlayStack.last().normal().set(normalMatrix);
-
-                try
-                {
-                    /* drawBillboardFaces enables cull for dual mid-plane windings. */
-                    BBSRendering.enableDepthTest();
-                    ShaderOpacityPatch.reassertPostDeferredDepthState(depthWrite);
-
-                    if (gradeActiveSnapshot)
-                    {
-                        ModelVAORenderer.setFormColorGrade(gradeBrightnessSnapshot, gradeContrastSnapshot, gradeHueSnapshot, gradeSaturationSnapshot);
-                        ModelVAORenderer.setGradeEffectTransforms(gradeSourceSnapshot);
-
-                        GlProgram gradeShader = BBSShaders.getModel();
-                        PoseStack gradeStack = new PoseStack();
-
-                        BBSRendering.bindProgram(gradeShader);
-                        ModelVAORenderer.setupUniforms(gradeStack, gradeShader);
-                    }
-
-                    this.drawBillboardFaces(
-                        deferredFormat,
-                        deferredTexture,
-                        deferredShader,
-                        overlayStack,
-                        colorSnapshot,
-                        localQuad,
-                        localUvQuad,
-                        overlaySnapshot,
-                        lightSnapshot,
-                        linear,
-                        mipmap,
-                        false
-                    );
-
-                    /* No-shader soft only: tint/paint in the same entry after the base mesh so
-                     * color masks sit on top at 99% opacity (c86b118f). Iris soft keeps
-                     * frame-end overlays so soft-vs-soft depth is not disturbed. */
-                    if (noShaderSoftSnapshot && applyColorTintSnapshot)
-                    {
-                        this.renderColorTintOverlay(
-                            deferredTexture,
-                            deferredShader,
-                            overlayStack,
-                            overlaySnapshot,
-                            formColorSnapshot,
-                            localQuad,
-                            localUvQuad,
-                            colorTransformSnapshot
-                        );
-                    }
-
-                    if (noShaderSoftSnapshot && positivePaintSnapshot)
-                    {
-                        this.renderPaintOverlay(
-                            deferredTexture,
-                            deferredShader,
-                            overlayStack,
-                            overlaySnapshot,
-                            resolvedPaintSnapshot,
-                            colorSnapshot.a,
-                            localQuad,
-                            localUvQuad,
-                            paintSettingsSnapshot.transform,
-                            glowSettingsSnapshot,
-                            legacyGlowSnapshot,
-                            glowIntensitySnapshot
-                        );
-                    }
-
-                    if (emitGlowSnapshot)
-                    {
-                        EffectTransform glowTransform = FormColorEffects.resolveGlowEffectTransform(glowSettingsSnapshot, legacyGlowSnapshot);
-                        boolean hasGlowTransform = glowTransform != null && glowTransform.isActive();
-                        Supplier<GlProgram> glowShader = BBSRendering::getPositionTexColorProgram;
-
-                        if (hasGlowTransform)
-                        {
-                            this.renderGlowOverlayMasked(
-                                deferredTexture,
-                                glowShader,
-                                overlayStack,
-                                glowSettingsSnapshot,
-                                legacyGlowSnapshot,
-                                colorSnapshot.a,
-                                glowIntensitySnapshot,
-                                localQuad,
-                                localUvQuad,
-                                glowTransform
-                            );
-                        }
-                        else
-                        {
-                            this.renderGlowOverlay(
-                                deferredTexture,
-                                glowShader,
-                                overlayStack,
-                                glowSettingsSnapshot,
-                                legacyGlowSnapshot,
-                                colorSnapshot.a,
-                                glowIntensitySnapshot,
-                                localQuad,
-                                localUvQuad
-                            );
-                        }
-                    }
-                }
-                finally
-                {
-                    if (gradeActiveSnapshot)
-                    {
-                        ModelVAORenderer.clearFormColorGrade();
-                    }
-                }
-            };
-
-            if (irisCamera)
-            {
-                ShaderOpacityPatch.submitPostDeferredForm(0D, faceSortKey, depthWrite, afterFluids, deferredDraw);
-            }
-            else
-            {
-                ShaderOpacityPatch.submitPostDeferredBbsForm(0D, faceSortKey, depthWrite, afterFluids, deferredDraw);
-            }
-        }
-        else if (deferTranslucent)
-        {
-            /* Under Iris, opaque-ish billboards may still need a BBS redraw — live
-             * entity_translucent often washes them. Color Grade: never use ColorGradeOverlay
-             * (scene capture misses the thin plane). Soft opacity does not enter here. */
-            Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(matrix));
-            Color colorSnapshot = color.copy();
-            Quad localQuad = new Quad();
-            Quad localUvQuad = new Quad();
-
-            localQuad.copy(quad);
-            localUvQuad.copy(uvQuad);
-
-            boolean linear = this.form.linear.get();
-            boolean mipmap = this.form.mipmap.get();
-            Link textureLinkSnapshot = textureLink;
-            int overlaySnapshot = overlay;
-            int lightSnapshot = light;
-            float glowIntensitySnapshot = glowIntensity;
-            GlowSettings glowSettingsSnapshot = glowSettings;
-            Color legacyGlowSnapshot = legacyGlow;
-            boolean emitGlowSnapshot = glowIntensity > 0F && !glowSettings.resolvePaintOnly();
-            boolean depthWrite = color.a >= ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA;
-            VertexFormat deferredFormat = DefaultVertexFormat.ENTITY;
-            boolean gradeOnDeferredDraw = useFormColorGrade || irisDeferredColorGrade;
-            Supplier<GlProgram> deferredShader = gradeOnDeferredDraw
-                ? () -> BBSShaders.getModel()
-                : BBSRendering::getEntityTranslucentProgram;
-            float gradeBrightnessSnapshot = storedFormColor.brightness;
-            float gradeContrastSnapshot = storedFormColor.contrast;
-            float gradeHueSnapshot = storedFormColor.hue;
-            float gradeSaturationSnapshot = storedFormColor.saturation;
-            boolean gradeActiveSnapshot = gradeOnDeferredDraw;
-            Color gradeSourceSnapshot = storedFormColor;
-
-            Runnable deferredDraw = () ->
-            {
-                Texture deferredTexture = texture;
-
-                if (textureLinkSnapshot != null)
-                {
-                    Texture linkedTexture = BBSModClient.getTextures().getTexture(textureLinkSnapshot);
-
-                    if (linkedTexture != null)
-                    {
-                        deferredTexture = linkedTexture;
-                    }
-                }
-
-                if (deferredTexture == null)
-                {
-                    return;
-                }
-
-                PoseStack overlayStack = new PoseStack();
-
-                overlayStack.last().pose().set(positionMatrix);
-                overlayStack.last().normal().identity();
-
-                try
-                {
-                    /* beginDeferredTranslucentModelPass enables cull; drawBillboardFaces sets
-                     * cull for dual mid-plane windings (or disableCull for single-sided). */
-                    if (gradeActiveSnapshot)
-                    {
-                        ModelVAORenderer.setFormColorGrade(gradeBrightnessSnapshot, gradeContrastSnapshot, gradeHueSnapshot, gradeSaturationSnapshot);
-                        ModelVAORenderer.setGradeEffectTransforms(gradeSourceSnapshot);
-
-                        GlProgram gradeShader = BBSShaders.getModel();
-                        PoseStack gradeStack = new PoseStack();
-
-                        BBSRendering.bindProgram(gradeShader);
-                        ModelVAORenderer.setupUniforms(gradeStack, gradeShader);
-                    }
-
-                    /* Two-sided via both windings at mid-plane + cull (not ±FACE_Z_BIAS). */
-                    this.drawBillboardFaces(
-                        deferredFormat,
-                        deferredTexture,
-                        deferredShader,
-                        overlayStack,
-                        colorSnapshot,
-                        localQuad,
-                        localUvQuad,
-                        overlaySnapshot,
-                        lightSnapshot,
-                        linear,
-                        mipmap,
-                        false
-                    );
-
-                    if (emitGlowSnapshot)
-                    {
-                        EffectTransform glowTransform = FormColorEffects.resolveGlowEffectTransform(glowSettingsSnapshot, legacyGlowSnapshot);
-                        boolean hasGlowTransform = glowTransform != null && glowTransform.isActive();
-                        Supplier<GlProgram> glowShader = BBSRendering::getPositionTexColorProgram;
-
-                        if (hasGlowTransform)
-                        {
-                            this.renderGlowOverlayMasked(
-                                deferredTexture,
-                                glowShader,
-                                overlayStack,
-                                glowSettingsSnapshot,
-                                legacyGlowSnapshot,
-                                colorSnapshot.a,
-                                glowIntensitySnapshot,
-                                localQuad,
-                                localUvQuad,
-                                glowTransform
-                            );
-                        }
-                        else
-                        {
-                            this.renderGlowOverlay(
-                                deferredTexture,
-                                glowShader,
-                                overlayStack,
-                                glowSettingsSnapshot,
-                                legacyGlowSnapshot,
-                                colorSnapshot.a,
-                                glowIntensitySnapshot,
-                                localQuad,
-                                localUvQuad
-                            );
-                        }
-                    }
-                }
-                finally
-                {
-                    if (gradeActiveSnapshot)
-                    {
-                        ModelVAORenderer.clearFormColorGrade();
-                    }
-                }
-            };
-
-            ModelVAORenderer.submitDeferredTranslucentModel(deferredDraw, depthWrite);
-        }
-        else
-        {
-            /* Live path — opaque / no-shader / Iris without deferral / inventory preview.
-             * Soft alpha used to only hit this path in world when not deferred; inventory
-             * localPreview now draws soft live too — must restore depthMask (soft clears it). */
-            boolean savedDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-            boolean touchedDepthMask = false;
-
-            if (format == DefaultVertexFormat.ENTITY)
-            {
-                if (!irisWorld && (useFormColorGrade || BBSRendering.needsBbsModelForLowOpacity(color.a)))
-                {
-                    BBSRendering.bindProgram(BBSShaders.getModel());
-                }
-
-                BBSRendering.enableDepthTest();
-                /* Inventory/GUI preview: keep depth writes on. Soft world draws may suppress
-                 * depth; leaving depthMask false leaks into later GUI (bright undimmed hotbar). */
-                boolean writeDepth = shadowPass || localPreview
-                    || color.a >= ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA;
-
-                if (writeDepth != savedDepthMask)
-                {
-                    BBSRendering.depthMask(writeDepth);
-                    touchedDepthMask = true;
-                }
-            }
-
-            if (useFormColorGrade)
-            {
-                ModelVAORenderer.setFormColorGrade(storedFormColor.brightness, storedFormColor.contrast, storedFormColor.hue, storedFormColor.saturation);
-                ModelVAORenderer.setGradeEffectTransforms(storedFormColor);
-            }
-
-            if (shadowPass)
-            {
-                ShaderOpacityPatch.beginShadowForm();
-            }
-
-            try
-            {
-                BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format);
-
-                float quadWidth = Math.abs(quad.p2.x - quad.p1.x);
-                float quadHeight = Math.abs(quad.p1.y - quad.p3.y);
-                Vector3f worldScale = new Vector3f();
-
-                matrix.getScale(worldScale);
-
-                float worldWidth = quadWidth * Math.abs(worldScale.x);
-                float worldHeight = quadHeight * Math.abs(worldScale.y);
-
-                /* Subdivide into user-configured block segments so non-linear shadow distortion in shaders (Complementary/BSL)
-                 * curves accurately per-vertex instead of cutting a straight chord across huge billboards. */
-                float step = this.form.subdivision.get();
-                int segmentsX = 1;
-                int segmentsY = 1;
-
-                if (step > 0.001F)
-                {
-                    segmentsX = Math.min(64, Math.max(1, (int) Math.ceil(worldWidth / step)));
-                    segmentsY = Math.min(64, Math.max(1, (int) Math.ceil(worldHeight / step)));
-                }
-
-                for (int ix = 0; ix < segmentsX; ix++)
-                {
-                    float fx0 = (float) ix / segmentsX;
-                    float fx1 = (float) (ix + 1) / segmentsX;
-
-                    float x0 = Lerps.lerp(quad.p1.x, quad.p2.x, fx0);
-                    float x1 = Lerps.lerp(quad.p1.x, quad.p2.x, fx1);
-                    float u0 = Lerps.lerp(uvQuad.p1.x, uvQuad.p2.x, fx0);
-                    float u1 = Lerps.lerp(uvQuad.p1.x, uvQuad.p2.x, fx1);
-
-                    for (int iy = 0; iy < segmentsY; iy++)
-                    {
-                        float fy0 = (float) iy / segmentsY;
-                        float fy1 = (float) (iy + 1) / segmentsY;
-
-                        float y0 = Lerps.lerp(quad.p1.y, quad.p3.y, fy0);
-                        float y1 = Lerps.lerp(quad.p1.y, quad.p3.y, fy1);
-                        float v0 = Lerps.lerp(uvQuad.p1.y, uvQuad.p3.y, fy0);
-                        float v1 = Lerps.lerp(uvQuad.p1.y, uvQuad.p3.y, fy1);
-
-                        /* Front + back windings on the same mid-plane. Cull (below) keeps
-                         * only the camera-facing winding so front/back never share depth. */
-                        this.fill(format, builder, matrix, x0, y1, 0F, color, u0, v1, overlay, light, entry, 1F);
-                        this.fill(format, builder, matrix, x1, y0, 0F, color, u1, v0, overlay, light, entry, 1F);
-                        this.fill(format, builder, matrix, x0, y0, 0F, color, u0, v0, overlay, light, entry, 1F);
-
-                        this.fill(format, builder, matrix, x0, y1, 0F, color, u0, v1, overlay, light, entry, 1F);
-                        this.fill(format, builder, matrix, x1, y1, 0F, color, u1, v1, overlay, light, entry, 1F);
-                        this.fill(format, builder, matrix, x1, y0, 0F, color, u1, v0, overlay, light, entry, 1F);
-
-                        this.fill(format, builder, matrix, x0, y0, 0F, color, u0, v0, overlay, light, entry, -1F);
-                        this.fill(format, builder, matrix, x1, y0, 0F, color, u1, v0, overlay, light, entry, -1F);
-                        this.fill(format, builder, matrix, x0, y1, 0F, color, u0, v1, overlay, light, entry, -1F);
-
-                        this.fill(format, builder, matrix, x1, y0, 0F, color, u1, v0, overlay, light, entry, -1F);
-                        this.fill(format, builder, matrix, x1, y1, 0F, color, u1, v1, overlay, light, entry, -1F);
-                        this.fill(format, builder, matrix, x0, y1, 0F, color, u0, v1, overlay, light, entry, -1F);
-                    }
-                }
-
-                BBSRendering.enableBlend();
-                BBSRendering.defaultBlendFunc();
-                /* Outer path disables cull for overlays; base mesh needs it or both
-                 * windings at z=0 would z-fight identically. */
-                BBSRendering.enableCull();
-
-                if (useFormColorGrade)
-                {
-                    GlProgram gradeShader = BBSShaders.getModel();
-                    PoseStack gradeStack = new PoseStack();
-
-                    /* Vertices already include the model matrix; keep ModelView identity. */
-                    ModelVAORenderer.setupUniforms(gradeStack, gradeShader);
-                }
-
-                if (useFormColorGrade || (deferContext != null && deferContext.isPicking()))
-                {
-                    BufferRenderer.drawWithGlobalProgram(builder.buildOrThrow());
-                }
-                else
-                {
-                    BillboardRenderLayers.draw(builder.buildOrThrow(), texture, this.form.linear.get(), this.form.mipmap.get(),
-                        shadowPass || localPreview || color.a >= ShaderOpacityPatch.LIVE_DEPTH_WRITE_ALPHA, true);
-                }
-            }
-            finally
-            {
-                if (shadowPass)
-                {
-                    ShaderOpacityPatch.endShadowForm();
-                }
-
-                if (useFormColorGrade)
-                {
-                    ModelVAORenderer.clearFormColorGrade();
-                }
-
-                if (touchedDepthMask)
-                {
-                    BBSRendering.depthMask(savedDepthMask);
-                }
-            }
+            FormOverlay.swatch(formOverlay);
         }
 
-        if (applyColorTint && !noShaderSoft && !shadowPass)
-        {
-            EffectTransform colorTransform = formColor.transform == null ? null : formColor.transform.copy();
+        RenderType layer = picker == null ? FormOverlay.withOverlay(shader.get(), tinted) : null;
 
-            if (localPreview)
-            {
-                /* UI / form editor preview: draw color tint immediately (no world deferral). */
-                this.renderColorTintOverlay(texture, shader, matrices, overlay, formColor, colorTransform);
-            }
-            else
-            {
-                this.submitDeferredBillboardColorTintOverlay(texture, textureLink, shader, matrices, formColor, colorTransform);
-            }
+        if (picker != null)
+        {
+            BBSPickerRenderer.setSampler0(texture);
         }
 
-        if (positivePaint && !noShaderSoft && !shadowPass)
+        if (FramebufferDebug.inside())
         {
-            if (localPreview)
-            {
-                /* Form editor / UI preview: draw paint immediately (no world deferral). */
-                this.renderPaintOverlay(texture, shader, matrices, OverlayTexture.NO_OVERLAY, resolvedPaint, color.a, this.form.paintSettings.get().transform, glowSettings, legacyGlow, glowIntensity);
-            }
-            else
-            {
-                /* After ShaderOpacityPatch soft flush / Iris base redraw (onWorldRenderEnd).
-                 * Iris soft: frame-end paint keeps masks out of the soft queue. */
-                this.submitDeferredBillboardPaintOverlay(texture, textureLink, shader, matrices, resolvedPaint, color.a, glowSettings, legacyGlow, glowIntensity);
-            }
+            FramebufferDebug.log("billboard", "layer=" + layer
+                + " shaded=" + (format == DefaultVertexFormat.ENTITY)
+                + " texture=" + texture.id + "/translucent=" + texture.hasTranslucency() + " alpha=" + color.a
+                + " light=" + light + " overlayActive=" + tinted + " defer=" + deferrable
+                + " | " + FramebufferDebug.bindings());
         }
 
-        /* Color grade with Iris is handled on the deferred BBS redraw above — do not run
-         * ColorGradeOverlay (scene-copy replace makes thin billboards look invisible). */
-
-        if (glowIntensity > 0F && !glowSettings.resolvePaintOnly() && !softPostDeferred && !deferTranslucent && !shadowPass)
-        {
-            EffectTransform glowTransform = FormColorEffects.resolveGlowEffectTransform(glowSettings, legacyGlow);
-            boolean hasGlowTransform = glowTransform != null && glowTransform.isActive();
-
-            if (hasGlowTransform)
-            {
-                if (deferContext == null || modelRenderer)
-                {
-                    this.renderGlowOverlayMasked(texture, shader, matrices, glowSettings, legacyGlow, color.a, glowIntensity, glowTransform);
-                }
-                else
-                {
-                    this.submitDeferredBillboardGlowOverlayMasked(texture, textureLink, shader, matrices, glowSettings, legacyGlow, color.a, glowIntensity, glowTransform);
-                }
-            }
-            else
-            {
-                this.renderGlowOverlay(texture, shader, matrices, glowSettings, legacyGlow, color.a, glowIntensity);
-            }
-        }
-
-        BBSRendering.enableCull();
-
-        if (!shadowPass && (deferContext == null || !deferContext.isPicking()))
-        {
-            this.renderOutline(deferContext, matrices, texture, color.a, overlay, light);
-        }
-
-        texture.setFilterMipmap(false, false);
-        if (format == DefaultVertexFormat.ENTITY)
-        {
-        }
-    }
-
-    private void renderOutline(FormRenderingContext context, PoseStack matrices, Texture texture, float formAlpha, int overlay, int light)
-    {
-        boolean linear = this.form.linear.get();
-        boolean mipmap = this.form.mipmap.get();
-        Quad maskQuad = new Quad();
-        Quad maskUv = new Quad();
-
-        maskQuad.copy(quad);
-        maskUv.copy(uvQuad);
-
-        FormOutlinePass.run(this.form, context, formAlpha, matrices, (maskStack) ->
-        {
-            this.drawBillboardFaces(
-                DefaultVertexFormat.ENTITY,
-                texture,
-                BBSShaders::getOutlineMask,
-                maskStack,
-                Color.white(),
-                maskQuad,
-                maskUv,
-                overlay,
-                light,
-                linear,
-                mipmap,
-                false
-            );
-        });
-    }
-
-    /**
-     * @param singleSided paint/tint overlays: one camera-facing plane. Otherwise both
-     *        windings share z=0 and cull keeps only the facing side (avoids ±FACE_Z_BIAS
-     *        depth fighting at distance / Iris reversed-Z).
-     */
-    private void drawBillboardFaces(VertexFormat format, Texture texture, Supplier<GlProgram> shader, PoseStack matrices, Color color, Quad drawQuad, Quad drawUvQuad, int overlay, int light, boolean linear, boolean mipmap, boolean singleSided)
-    {
-        Matrix4f matrix = matrices.last().pose();
-        PoseStack.Pose entry = matrices.last();
         BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format);
-        boolean dualSided = !singleSided && !ModelVAORenderer.isPaintOverlayPass();
-        float faceZ = singleSided ? this.resolveOverlayFaceZ(matrix) : 0F;
-        float frontNz = faceZ >= 0F ? 1F : -1F;
 
-        this.bindFormTexture(texture);
-        BBSRendering.bindProgram(shader.get());
-        texture.bind();
-        texture.setFilterMipmap(linear, mipmap);
+        /* Front */
+        this.fill(format, builder, matrix, quad.p3.x, quad.p3.y, color, uvQuad.p3.x, uvQuad.p3.y, overlay, light, entry, 1F);
+        this.fill(format, builder, matrix, quad.p2.x, quad.p2.y, color, uvQuad.p2.x, uvQuad.p2.y, overlay, light, entry, 1F);
+        this.fill(format, builder, matrix, quad.p1.x, quad.p1.y, color, uvQuad.p1.x, uvQuad.p1.y, overlay, light, entry, 1F);
 
-        if (dualSided)
+        this.fill(format, builder, matrix, quad.p3.x, quad.p3.y, color, uvQuad.p3.x, uvQuad.p3.y, overlay, light, entry, 1F);
+        this.fill(format, builder, matrix, quad.p4.x, quad.p4.y, color, uvQuad.p4.x, uvQuad.p4.y, overlay, light, entry, 1F);
+        this.fill(format, builder, matrix, quad.p2.x, quad.p2.y, color, uvQuad.p2.x, uvQuad.p2.y, overlay, light, entry, 1F);
+
+        /* Back */
+        this.fill(format, builder, matrix, quad.p1.x, quad.p1.y, color, uvQuad.p1.x, uvQuad.p1.y, overlay, light, entry, -1F);
+        this.fill(format, builder, matrix, quad.p2.x, quad.p2.y, color, uvQuad.p2.x, uvQuad.p2.y, overlay, light, entry, -1F);
+        this.fill(format, builder, matrix, quad.p3.x, quad.p3.y, color, uvQuad.p3.x, uvQuad.p3.y, overlay, light, entry, -1F);
+
+        this.fill(format, builder, matrix, quad.p2.x, quad.p2.y, color, uvQuad.p2.x, uvQuad.p2.y, overlay, light, entry, -1F);
+        this.fill(format, builder, matrix, quad.p4.x, quad.p4.y, color, uvQuad.p4.x, uvQuad.p4.y, overlay, light, entry, -1F);
+        this.fill(format, builder, matrix, quad.p3.x, quad.p3.y, color, uvQuad.p3.x, uvQuad.p3.y, overlay, light, entry, -1F);
+
+        /* Was: defaultBlendFunc + enableBlend + BufferRenderer.drawWithGlobalProgram. Blend is now
+         * encoded in the layer's pipeline; submit the built buffer through the layer, which carries
+         * this billboard's texture in its own Sampler0 (resolved after the bind above). */
+        MeshData built = builder.buildOrThrow();
+
+        if (built != null)
         {
-            BBSRendering.enableCull();
+            if (picker != null)
+            {
+                /* The camera is already folded into the vertices (they were built against the stack's
+                 * position matrix), so the pass only needs the global model-view — the same argument the
+                 * cubic/BOBJ picking draws pass. */
+                BBSPickerRenderer.draw(picker, built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+            }
+            else if (deferrable)
+            {
+                /* A flat quad has no self-occlusion to preserve, so its deferred pass drops the depth
+                 * write — that is what keeps two billboards from hiding each other once the sort has
+                 * ordered them. Only the shaded path can defer: the unlit one draws through vanilla's
+                 * position_tex_color, which has no PASS_MODE split to make an opaque pass out of.
+                 *
+                 * Under a shaderpack the depth write comes back, because the reason to drop it is gone
+                 * and the cost of dropping it is severe. Gone: the pack owns transparency there, so the
+                 * sorted deferred pass never runs (FormTranslucentQueue#needsSplit) and there is no sort
+                 * for the missing depth to protect. Severe: a deferred pack reconstructs its shading —
+                 * shadows above all — from the depth buffer, so a billboard absent from it is shaded as
+                 * whatever stands BEHIND it, and the shadow of that grass or wall is painted over the
+                 * billboard's face. Writing depth is also just what the vanilla cutout entity pipeline
+                 * this draw now mirrors does. */
+                /* Keep depth for every immediate draw too: framebuffer forms suspend the queue,
+                 * and later parts must still be occluded by this quad (e.g. setup-face eyelids).
+                 * Only an actual deferred pass may drop it; submit keeps the opaque half writing. */
+                boolean depthWrite = !FormTranslucentQueue.needsSplit(null, texture, color.a)
+                    && !FormTranslucentQueue.needsWholeDefer(null, color.a);
+
+                FormTranslucentQueue.submit(built,
+                    new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, depthWrite, true),
+                    texture, color.a, null,
+                    new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).transformPosition(matrix.getTranslation(new Vector3f())), tinted);
+            }
+            else
+            {
+                /* TODO(26.3): layer.draw(built); */
+            }
         }
-        else
+
+        if (FramebufferDebug.inside())
         {
-            /* Single plane must stay visible from behind (Iris deferred / paint). */
-            BBSRendering.disableCull();
+            FramebufferDebug.log("billboard", "after draw | " + FramebufferDebug.bindings());
+            FramebufferDebug.log("billboard", "after draw | " + FramebufferDebug.glState());
+            FramebufferDebug.log("billboard", "after draw | " + FramebufferDebug.samplers());
         }
 
-        BBSRendering.enableBlend();
-        BBSRendering.defaultBlendFunc();
-
-        this.fill(format, builder, matrix, drawQuad.p3.x, drawQuad.p3.y, faceZ, color, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, light, entry, frontNz);
-        this.fill(format, builder, matrix, drawQuad.p2.x, drawQuad.p2.y, faceZ, color, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, light, entry, frontNz);
-        this.fill(format, builder, matrix, drawQuad.p1.x, drawQuad.p1.y, faceZ, color, drawUvQuad.p1.x, drawUvQuad.p1.y, overlay, light, entry, frontNz);
-
-        this.fill(format, builder, matrix, drawQuad.p3.x, drawQuad.p3.y, faceZ, color, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, light, entry, frontNz);
-        this.fill(format, builder, matrix, drawQuad.p4.x, drawQuad.p4.y, faceZ, color, drawUvQuad.p4.x, drawUvQuad.p4.y, overlay, light, entry, frontNz);
-        this.fill(format, builder, matrix, drawQuad.p2.x, drawQuad.p2.y, faceZ, color, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, light, entry, frontNz);
-
-        if (dualSided)
-        {
-            this.fill(format, builder, matrix, drawQuad.p1.x, drawQuad.p1.y, faceZ, color, drawUvQuad.p1.x, drawUvQuad.p1.y, overlay, light, entry, -1F);
-            this.fill(format, builder, matrix, drawQuad.p2.x, drawQuad.p2.y, faceZ, color, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, light, entry, -1F);
-            this.fill(format, builder, matrix, drawQuad.p3.x, drawQuad.p3.y, faceZ, color, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, light, entry, -1F);
-
-            this.fill(format, builder, matrix, drawQuad.p2.x, drawQuad.p2.y, faceZ, color, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, light, entry, -1F);
-            this.fill(format, builder, matrix, drawQuad.p4.x, drawQuad.p4.y, faceZ, color, drawUvQuad.p4.x, drawUvQuad.p4.y, overlay, light, entry, -1F);
-            this.fill(format, builder, matrix, drawQuad.p3.x, drawQuad.p3.y, faceZ, color, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, light, entry, -1F);
-        }
-
-        GlProgram bound = shader.get();
-
-        /* Vertices already include the model matrix; keep ModelView identity for BBS uniforms
-         * (FormColorGrade / ColorGradeOverlay) right before draw. */
-        if (bound == BBSShaders.getModel())
-        {
-            ModelVAORenderer.setupUniforms(new PoseStack(), bound);
-        }
-
-        if (bound == BBSShaders.getModel() || singleSided || ModelVAORenderer.isPaintOverlayPass())
-        {
-            BufferRenderer.drawWithGlobalProgram(builder.buildOrThrow());
-        }
-        else
-        {
-            BillboardRenderLayers.draw(builder.buildOrThrow(), texture, linear, mipmap,
-                GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK), dualSided);
-        }
+        /* On unit 0 again, for the same reason as the bind above. */
+        texture.bind(0);
         texture.setFilterMipmap(false, false);
     }
 
-    private VertexConsumer fill(VertexFormat format, VertexConsumer consumer, Matrix4f matrix, float x, float y, float z, Color color, float u, float v, int overlay, int light, PoseStack.Pose entry, float nz)
+    private VertexConsumer fill(VertexFormat format, VertexConsumer consumer, Matrix4f matrix, float x, float y, Color color, float u, float v, int overlay, int light, PoseStack.Pose entry, float nz)
     {
-        if (format == DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
-        {
-            return consumer.addVertex(matrix, x, y, z).setUv(u, v).setLight(light).setColor(color.r, color.g, color.b, color.a);
-        }
-
         if (format == DefaultVertexFormat.POSITION_TEX_COLOR)
         {
-            return consumer.addVertex(matrix, x, y, z).setUv(u, v).setColor(color.r, color.g, color.b, color.a);
+            /* The unlit path: vanilla position_tex_color reads exactly Position/UV0/Color. */
+            return consumer.addVertex(matrix, x, y, 0F).setUv(u, v).setColor(color.r, color.g, color.b, color.a);
         }
 
-        return consumer.addVertex(matrix, x, y, z).setColor(color.r, color.g, color.b, color.a).setUv(u, v).setOverlay(overlay).setLight(light).setNormal(entry, 0F, 0F, nz);
-    }
-
-    private void submitDeferredBillboardPaintOverlay(Texture texture, Link textureLink, Supplier<GlProgram> shader, PoseStack matrices, Color resolvedPaint, float alpha, GlowSettings glowSettings, Color legacyGlow, float glowIntensity)
-    {
-        Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(matrices.last().pose()));
-        Matrix3f normalMatrix = new Matrix3f(matrices.last().normal());
-        Color paintOverlay = new Color(resolvedPaint.r, resolvedPaint.g, resolvedPaint.b, resolvedPaint.a);
-
-        paintOverlay.a *= alpha;
-
-        Quad localQuad = new Quad();
-        Quad localUvQuad = new Quad();
-
-        localQuad.copy(quad);
-        localUvQuad.copy(uvQuad);
-
-        EffectTransform paintTransform = this.form.paintSettings.get().transform.copy();
-
-        ModelVAORenderer.submitPaintOverlay(false, () ->
+        if (format == DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
         {
-            Texture deferredTexture = texture;
-
-            if (textureLink != null)
-            {
-                Texture linkedTexture = BBSModClient.getTextures().getTexture(textureLink);
-
-                if (linkedTexture != null)
-                {
-                    deferredTexture = linkedTexture;
-                }
-            }
-
-            if (deferredTexture == null)
-            {
-                return;
-            }
-
-            PoseStack overlayStack = new PoseStack();
-
-            overlayStack.last().pose().set(positionMatrix);
-            overlayStack.last().normal().set(normalMatrix);
-
-            this.renderPaintOverlay(deferredTexture, shader, overlayStack, OverlayTexture.NO_OVERLAY, paintOverlay, 1F, localQuad, localUvQuad, paintTransform, glowSettings, legacyGlow, glowIntensity, FlatPaintOverlayPass.DEFERRED_BILLBOARD_FACTOR, FlatPaintOverlayPass.DEFERRED_BILLBOARD_UNITS);
-        });
-    }
-
-    private void renderPaintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color resolvedPaint, float alpha, EffectTransform transform)
-    {
-        this.renderPaintOverlay(texture, shader, matrices, overlay, resolvedPaint, alpha, quad, uvQuad, transform, null, null, 0F, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderPaintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color resolvedPaint, float alpha, EffectTransform transform, GlowSettings glowSettings, Color legacyGlow, float glowIntensity)
-    {
-        this.renderPaintOverlay(texture, shader, matrices, overlay, resolvedPaint, alpha, quad, uvQuad, transform, glowSettings, legacyGlow, glowIntensity, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderPaintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color resolvedPaint, float alpha, Quad drawQuad, Quad drawUvQuad, EffectTransform transform)
-    {
-        this.renderPaintOverlay(texture, shader, matrices, overlay, resolvedPaint, alpha, drawQuad, drawUvQuad, transform, null, null, 0F, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderPaintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color resolvedPaint, float alpha, Quad drawQuad, Quad drawUvQuad, EffectTransform transform, GlowSettings glowSettings, Color legacyGlow, float glowIntensity)
-    {
-        this.renderPaintOverlay(texture, shader, matrices, overlay, resolvedPaint, alpha, drawQuad, drawUvQuad, transform, glowSettings, legacyGlow, glowIntensity, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderPaintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color resolvedPaint, float alpha, Quad drawQuad, Quad drawUvQuad, EffectTransform transform, GlowSettings glowSettings, Color legacyGlow, float glowIntensity, float polygonOffsetFactor, float polygonOffsetUnits)
-    {
-        Color paintOverlay = new Color(resolvedPaint.r, resolvedPaint.g, resolvedPaint.b, resolvedPaint.a);
-
-        paintOverlay.a *= alpha;
-        this.applyPaintOnlyGlow(paintOverlay, glowSettings, legacyGlow, glowIntensity);
-
-        matrices.pushPose();
-
-        Matrix4f paintMatrix = matrices.last().pose();
-        PoseStack.Pose entry = matrices.last();
-        Matrix4f formRootInverse = new Matrix4f(paintMatrix).invert();
-
-        this.resolveQuadMaskHalf(drawQuad, transform, MASK_HALF);
-        this.bindFormTexture(texture);
-        texture.bind();
-        texture.setFilterMipmap(this.form.linear.get(), this.form.mipmap.get());
-
-        FlatPaintOverlayPass.render(polygonOffsetFactor, polygonOffsetUnits, formRootInverse, transform, false, MASK_HALF, () ->
-        {
-            BufferBuilder paintBuilder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
-            int paintLight = LightTexture.FULL_BRIGHT;
-            float paintZ = this.resolveOverlayFaceZ(paintMatrix);
-            float paintNz = paintZ >= 0F ? 1F : -1F;
-
-            /* One camera-facing plane, both sides via disableCull.
-             * Spatial paint mask is evaluated per fragment in flat_paint_overlay. */
-            BBSRendering.disableCull();
-
-            this.fillPaint(paintBuilder, paintMatrix, drawQuad.p3.x, drawQuad.p3.y, paintZ, paintOverlay, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, paintLight, entry, paintNz);
-            this.fillPaint(paintBuilder, paintMatrix, drawQuad.p2.x, drawQuad.p2.y, paintZ, paintOverlay, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, paintLight, entry, paintNz);
-            this.fillPaint(paintBuilder, paintMatrix, drawQuad.p1.x, drawQuad.p1.y, paintZ, paintOverlay, drawUvQuad.p1.x, drawUvQuad.p1.y, overlay, paintLight, entry, paintNz);
-
-            this.fillPaint(paintBuilder, paintMatrix, drawQuad.p3.x, drawQuad.p3.y, paintZ, paintOverlay, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, paintLight, entry, paintNz);
-            this.fillPaint(paintBuilder, paintMatrix, drawQuad.p4.x, drawQuad.p4.y, paintZ, paintOverlay, drawUvQuad.p4.x, drawUvQuad.p4.y, overlay, paintLight, entry, paintNz);
-            this.fillPaint(paintBuilder, paintMatrix, drawQuad.p2.x, drawQuad.p2.y, paintZ, paintOverlay, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, paintLight, entry, paintNz);
-
-            BufferRenderer.drawWithGlobalProgram(paintBuilder.buildOrThrow());
-
-            BBSRendering.enableCull();
-        });
-
-        texture.setFilterMipmap(false, false);
-        BBSRendering.bindProgram(shader.get());
-        matrices.popPose();
-    }
-
-    private void fillPaint(BufferBuilder builder, Matrix4f matrix, float x, float y, float z, Color color, float u, float v, int overlay, int light, PoseStack.Pose entry, float nz)
-    {
-        builder.addVertex(matrix, x, y, z).setColor(color.r, color.g, color.b, color.a).setUv(u, v).setOverlay(overlay).setLight(light).setNormal(entry, 0F, 0F, nz);
-    }
-
-    private void submitDeferredBillboardColorTintOverlay(Texture texture, Link textureLink, Supplier<GlProgram> shader, PoseStack matrices, Color formTintColor, EffectTransform colorTransform)
-    {
-        Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(matrices.last().pose()));
-        Matrix3f normalMatrix = new Matrix3f(matrices.last().normal());
-        Color tintSnapshot = new Color(formTintColor.r, formTintColor.g, formTintColor.b, formTintColor.a);
-
-        Quad localQuad = new Quad();
-        Quad localUvQuad = new Quad();
-
-        localQuad.copy(quad);
-        localUvQuad.copy(uvQuad);
-
-        EffectTransform colorTransformSnapshot = colorTransform == null ? null : colorTransform.copy();
-
-        ModelVAORenderer.submitColorTintOverlay(() ->
-        {
-            Texture deferredTexture = texture;
-
-            if (textureLink != null)
-            {
-                Texture linkedTexture = BBSModClient.getTextures().getTexture(textureLink);
-
-                if (linkedTexture != null)
-                {
-                    deferredTexture = linkedTexture;
-                }
-            }
-
-            if (deferredTexture == null)
-            {
-                return;
-            }
-
-            PoseStack overlayStack = new PoseStack();
-
-            overlayStack.last().pose().set(positionMatrix);
-            overlayStack.last().normal().set(normalMatrix);
-
-            this.renderColorTintOverlay(deferredTexture, shader, overlayStack, OverlayTexture.NO_OVERLAY, tintSnapshot, localQuad, localUvQuad, colorTransformSnapshot, FlatPaintOverlayPass.DEFERRED_BILLBOARD_FACTOR, FlatPaintOverlayPass.DEFERRED_BILLBOARD_UNITS);
-        });
-    }
-
-    private void submitDeferredBillboardColorGradeOverlay(Texture texture, Link textureLink, PoseStack matrices, Color drawColor, Color gradeSource)
-    {
-        Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(matrices.last().pose()));
-        Matrix3f normalMatrix = new Matrix3f(matrices.last().normal());
-        Color colorSnapshot = drawColor.copy();
-        float gradeBrightness = gradeSource.brightness;
-        float gradeContrast = gradeSource.contrast;
-        float gradeHue = gradeSource.hue;
-        float gradeSaturation = gradeSource.saturation;
-        boolean linear = this.form.linear.get();
-        boolean mipmap = this.form.mipmap.get();
-
-        Quad localQuad = new Quad();
-        Quad localUvQuad = new Quad();
-
-        localQuad.copy(quad);
-        localUvQuad.copy(uvQuad);
-
-        ModelVAORenderer.submitColorGradeOverlay(() ->
-        {
-            Texture deferredTexture = texture;
-
-            if (textureLink != null)
-            {
-                Texture linkedTexture = BBSModClient.getTextures().getTexture(textureLink);
-
-                if (linkedTexture != null)
-                {
-                    deferredTexture = linkedTexture;
-                }
-            }
-
-            if (deferredTexture == null)
-            {
-                return;
-            }
-
-            try
-            {
-                ModelVAORenderer.setFormColorGrade(gradeBrightness, gradeContrast, gradeHue, gradeSaturation);
-                ModelVAORenderer.setGradeEffectTransforms(gradeSource);
-                ModelVAORenderer.clearPaint();
-                ModelVAORenderer.clearGlowing();
-
-                PoseStack overlayStack = new PoseStack();
-
-                overlayStack.last().pose().set(positionMatrix);
-                overlayStack.last().normal().set(normalMatrix);
-
-                GlProgram gradeShader = BBSShaders.getModel();
-                PoseStack uniformStack = new PoseStack();
-
-                BBSRendering.bindProgram(gradeShader);
-                ModelVAORenderer.setupUniforms(uniformStack, gradeShader);
-
-                this.drawBillboardFaces(
-                    DefaultVertexFormat.ENTITY,
-                    deferredTexture,
-                    BBSShaders::getModel,
-                    overlayStack,
-                    colorSnapshot,
-                    localQuad,
-                    localUvQuad,
-                    OverlayTexture.NO_OVERLAY,
-                    LightTexture.FULL_BRIGHT,
-                    linear,
-                    mipmap,
-                    true
-                );
-            }
-            finally
-            {
-                ModelVAORenderer.clearFormColorGrade();
-                ModelVAORenderer.clearPaint();
-                ModelVAORenderer.clearGlowing();
-            }
-        });
-    }
-
-    private void renderColorTintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color formTintColor, EffectTransform transform)
-    {
-        this.renderColorTintOverlay(texture, shader, matrices, overlay, formTintColor, quad, uvQuad, transform);
-    }
-
-    private void renderColorTintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color formTintColor, Quad drawQuad, Quad drawUvQuad, EffectTransform transform)
-    {
-        this.renderColorTintOverlay(texture, shader, matrices, overlay, formTintColor, drawQuad, drawUvQuad, transform, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderColorTintOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, int overlay, Color formTintColor, Quad drawQuad, Quad drawUvQuad, EffectTransform transform, float polygonOffsetFactor, float polygonOffsetUnits)
-    {
-        matrices.pushPose();
-
-        Matrix4f tintMatrix = matrices.last().pose();
-        PoseStack.Pose entry = matrices.last();
-        Matrix4f formRootInverse = new Matrix4f(tintMatrix).invert();
-
-        this.resolveQuadMaskHalf(drawQuad, transform, MASK_HALF);
-        this.bindFormTexture(texture);
-        texture.bind();
-        texture.setFilterMipmap(this.form.linear.get(), this.form.mipmap.get());
-
-        FlatColorTintOverlayPass.render(polygonOffsetFactor, polygonOffsetUnits, formRootInverse, transform, false, MASK_HALF, formTintColor, () ->
-        {
-            BufferBuilder tintBuilder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
-            int tintLight = LightTexture.FULL_BRIGHT;
-            float tintZ = this.resolveOverlayFaceZ(tintMatrix);
-            float tintNz = tintZ >= 0F ? 1F : -1F;
-
-            /* One camera-facing plane, both sides via disableCull — same as glow/paint.
-             * Mask is evaluated per fragment in the flat_color_tint_overlay shader. */
-            BBSRendering.disableCull();
-
-            this.fillColorTint(tintBuilder, tintMatrix, drawQuad.p3.x, drawQuad.p3.y, tintZ, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, tintLight, entry, tintNz);
-            this.fillColorTint(tintBuilder, tintMatrix, drawQuad.p2.x, drawQuad.p2.y, tintZ, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, tintLight, entry, tintNz);
-            this.fillColorTint(tintBuilder, tintMatrix, drawQuad.p1.x, drawQuad.p1.y, tintZ, drawUvQuad.p1.x, drawUvQuad.p1.y, overlay, tintLight, entry, tintNz);
-
-            this.fillColorTint(tintBuilder, tintMatrix, drawQuad.p3.x, drawQuad.p3.y, tintZ, drawUvQuad.p3.x, drawUvQuad.p3.y, overlay, tintLight, entry, tintNz);
-            this.fillColorTint(tintBuilder, tintMatrix, drawQuad.p4.x, drawQuad.p4.y, tintZ, drawUvQuad.p4.x, drawUvQuad.p4.y, overlay, tintLight, entry, tintNz);
-            this.fillColorTint(tintBuilder, tintMatrix, drawQuad.p2.x, drawQuad.p2.y, tintZ, drawUvQuad.p2.x, drawUvQuad.p2.y, overlay, tintLight, entry, tintNz);
-
-            BufferRenderer.drawWithGlobalProgram(tintBuilder.buildOrThrow());
-
-            BBSRendering.enableCull();
-        });
-
-        texture.setFilterMipmap(false, false);
-        BBSRendering.bindProgram(shader.get());
-        matrices.popPose();
-    }
-
-    private void fillColorTint(BufferBuilder builder, Matrix4f matrix, float x, float y, float z, float u, float v, int overlay, int light, PoseStack.Pose entry, float nz)
-    {
-        /* Neutral verts — FormColorTint + spatial mask live in the fragment shader. */
-        builder.addVertex(matrix, x, y, z).setColor(1F, 1F, 1F, 1F).setUv(u, v).setOverlay(overlay).setLight(light).setNormal(entry, 0F, 0F, nz);
-    }
-
-    /**
-     * Half extents of the aspect-scaled billboard quad so color/paint masks match geometry
-     * (fixed 0.5 covered the whole face on tall/wide images at scale 0.5).
-     */
-    private void resolveQuadMaskHalf(Quad drawQuad, EffectTransform transform, Vector3f dest)
-    {
-        float halfX = Math.max(
-            Math.max(Math.abs(drawQuad.p1.x), Math.abs(drawQuad.p2.x)),
-            Math.max(Math.abs(drawQuad.p3.x), Math.abs(drawQuad.p4.x))
-        );
-        float halfY = Math.max(
-            Math.max(Math.abs(drawQuad.p1.y), Math.abs(drawQuad.p2.y)),
-            Math.max(Math.abs(drawQuad.p3.y), Math.abs(drawQuad.p4.y))
-        );
-
-        EffectTransformMath.resolveBillboardMaskHalfExtents(transform, dest, halfX, halfY);
-    }
-
-    /**
-     * Local Z just outside the base face that points toward the camera. {@code viewModel}
-     * is the same matrix used to transform overlay verts (camera × stack when deferred).
-     */
-    private float resolveOverlayFaceZ(Matrix4f viewModel)
-    {
-        /* Translation ≈ billboard origin in view space; toward camera is -origin. */
-        OVERLAY_TO_CAMERA.set(-viewModel.m30(), -viewModel.m31(), -viewModel.m32());
-        /* Third column = local +Z axis in view space. */
-        OVERLAY_LOCAL_Z.set(viewModel.m20(), viewModel.m21(), viewModel.m22());
-
-        float facing = OVERLAY_LOCAL_Z.dot(OVERLAY_TO_CAMERA);
-        float sign = facing >= 0F ? 1F : -1F;
-
-        return sign * (FACE_Z_BIAS + OVERLAY_FACE_EXTRA);
-    }
-
-    private void submitDeferredBillboardGlowOverlayMasked(Texture texture, Link textureLink, Supplier<GlProgram> shader, PoseStack matrices, GlowSettings glowSettings, Color legacyGlow, float alpha, float glowIntensity, EffectTransform glowTransform)
-    {
-        Matrix4f positionMatrix = ModelVAORenderer.capturePaintOverlayRootMatrix(new Matrix4f(matrices.last().pose()));
-        Matrix3f normalMatrix = new Matrix3f(matrices.last().normal());
-        GlowSettings glowSnapshot = glowSettings == null ? null : glowSettings.copy();
-        Color legacyGlowSnapshot = legacyGlow == null ? null : legacyGlow.copy();
-        EffectTransform glowTransformSnapshot = glowTransform == null ? null : glowTransform.copy();
-
-        Quad localQuad = new Quad();
-        Quad localUvQuad = new Quad();
-
-        localQuad.copy(quad);
-        localUvQuad.copy(uvQuad);
-
-        ModelVAORenderer.submitPaintOverlay(false, () ->
-        {
-            Texture deferredTexture = texture;
-
-            if (textureLink != null)
-            {
-                Texture linkedTexture = BBSModClient.getTextures().getTexture(textureLink);
-
-                if (linkedTexture != null)
-                {
-                    deferredTexture = linkedTexture;
-                }
-            }
-
-            if (deferredTexture == null)
-            {
-                return;
-            }
-
-            PoseStack overlayStack = new PoseStack();
-
-            overlayStack.last().pose().set(positionMatrix);
-            overlayStack.last().normal().set(normalMatrix);
-
-            this.renderGlowOverlayMasked(deferredTexture, shader, overlayStack, glowSnapshot, legacyGlowSnapshot, alpha, glowIntensity, localQuad, localUvQuad, glowTransformSnapshot, FlatPaintOverlayPass.DEFERRED_BILLBOARD_FACTOR, FlatPaintOverlayPass.DEFERRED_BILLBOARD_UNITS);
-        });
-    }
-
-    private void renderGlowOverlayMasked(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, GlowSettings glowSettings, Color legacyGlow, float alpha, float glowIntensity, EffectTransform glowTransform)
-    {
-        this.renderGlowOverlayMasked(texture, shader, matrices, glowSettings, legacyGlow, alpha, glowIntensity, quad, uvQuad, glowTransform, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderGlowOverlayMasked(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, GlowSettings glowSettings, Color legacyGlow, float alpha, float glowIntensity, Quad drawQuad, Quad drawUvQuad, EffectTransform glowTransform)
-    {
-        this.renderGlowOverlayMasked(texture, shader, matrices, glowSettings, legacyGlow, alpha, glowIntensity, drawQuad, drawUvQuad, glowTransform, FlatPaintOverlayPass.DEFAULT_FACTOR, FlatPaintOverlayPass.DEFAULT_UNITS);
-    }
-
-    private void renderGlowOverlayMasked(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, GlowSettings glowSettings, Color legacyGlow, float alpha, float glowIntensity, Quad drawQuad, Quad drawUvQuad, EffectTransform glowTransform, float polygonOffsetFactor, float polygonOffsetUnits)
-    {
-        Color resolvedGlow = new Color();
-        glowSettings.resolveColor(legacyGlow, resolvedGlow);
-
-        float shaderScale = FormColorEffects.resolveGlowOverlayShaderScale(glowIntensity);
-        Color glowColor = new Color(
-            resolvedGlow.r,
-            resolvedGlow.g,
-            resolvedGlow.b,
-            alpha
-        );
-
-        matrices.pushPose();
-
-        Matrix4f glowMatrix = matrices.last().pose();
-        PoseStack.Pose entry = matrices.last();
-        Matrix4f formRootInverse = new Matrix4f(glowMatrix).invert();
-
-        this.resolveQuadMaskHalf(drawQuad, glowTransform, MASK_HALF);
-        this.bindFormTexture(texture);
-        texture.bind();
-        texture.setFilterMipmap(this.form.linear.get(), this.form.mipmap.get());
-
-        FlatGlowOverlayPass.renderMasked(polygonOffsetFactor, polygonOffsetUnits, formRootInverse, glowTransform, false, MASK_HALF, shaderScale, () ->
-        {
-            BufferBuilder glowBuilder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
-            int glowLight = LightTexture.FULL_BRIGHT;
-            float glowZ = this.resolveOverlayFaceZ(glowMatrix);
-            float glowNz = glowZ >= 0F ? 1F : -1F;
-
-            /* One camera-facing plane, both sides via disableCull — same as paint. */
-            BBSRendering.disableCull();
-
-            this.fillPaint(glowBuilder, glowMatrix, drawQuad.p3.x, drawQuad.p3.y, glowZ, glowColor, drawUvQuad.p3.x, drawUvQuad.p3.y, OverlayTexture.NO_OVERLAY, glowLight, entry, glowNz);
-            this.fillPaint(glowBuilder, glowMatrix, drawQuad.p2.x, drawQuad.p2.y, glowZ, glowColor, drawUvQuad.p2.x, drawUvQuad.p2.y, OverlayTexture.NO_OVERLAY, glowLight, entry, glowNz);
-            this.fillPaint(glowBuilder, glowMatrix, drawQuad.p1.x, drawQuad.p1.y, glowZ, glowColor, drawUvQuad.p1.x, drawUvQuad.p1.y, OverlayTexture.NO_OVERLAY, glowLight, entry, glowNz);
-
-            this.fillPaint(glowBuilder, glowMatrix, drawQuad.p3.x, drawQuad.p3.y, glowZ, glowColor, drawUvQuad.p3.x, drawUvQuad.p3.y, OverlayTexture.NO_OVERLAY, glowLight, entry, glowNz);
-            this.fillPaint(glowBuilder, glowMatrix, drawQuad.p4.x, drawQuad.p4.y, glowZ, glowColor, drawUvQuad.p4.x, drawUvQuad.p4.y, OverlayTexture.NO_OVERLAY, glowLight, entry, glowNz);
-            this.fillPaint(glowBuilder, glowMatrix, drawQuad.p2.x, drawQuad.p2.y, glowZ, glowColor, drawUvQuad.p2.x, drawUvQuad.p2.y, OverlayTexture.NO_OVERLAY, glowLight, entry, glowNz);
-
-            BufferRenderer.drawWithGlobalProgram(glowBuilder.buildOrThrow());
-
-            BBSRendering.enableCull();
-        });
-
-        texture.setFilterMipmap(false, false);
-        BBSRendering.bindProgram(shader.get());
-        matrices.popPose();
-    }
-
-    private void renderGlowOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, GlowSettings glowSettings, Color legacyGlow, float alpha, float glowIntensity)
-    {
-        this.renderGlowOverlay(texture, shader, matrices, glowSettings, legacyGlow, alpha, glowIntensity, quad, uvQuad);
-    }
-
-    private void renderGlowOverlay(Texture texture, Supplier<GlProgram> shader, PoseStack matrices, GlowSettings glowSettings, Color legacyGlow, float alpha, float glowIntensity, Quad drawQuad, Quad drawUvQuad)
-    {
-        matrices.pushPose();
-
-        Matrix4f glowMatrix = matrices.last().pose();
-
-        this.bindFormTexture(texture);
-        texture.bind();
-        texture.setFilterMipmap(this.form.linear.get(), this.form.mipmap.get());
-
-        FlatGlowOverlayPass.render(glowSettings, legacyGlow, alpha, glowIntensity, (glowColor) ->
-        {
-            BufferBuilder glowBuilder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
-
-            BBSRendering.bindProgram(BBSRendering.getPositionTexColorProgram());
-            float glowZ = this.resolveOverlayFaceZ(glowMatrix);
-
-            /* One camera-facing plane, both sides via disableCull — same as paint. */
-            BBSRendering.disableCull();
-
-            this.fillGlow(glowBuilder, glowMatrix, drawQuad.p3.x, drawQuad.p3.y, glowZ, glowColor, drawUvQuad.p3.x, drawUvQuad.p3.y);
-            this.fillGlow(glowBuilder, glowMatrix, drawQuad.p2.x, drawQuad.p2.y, glowZ, glowColor, drawUvQuad.p2.x, drawUvQuad.p2.y);
-            this.fillGlow(glowBuilder, glowMatrix, drawQuad.p1.x, drawQuad.p1.y, glowZ, glowColor, drawUvQuad.p1.x, drawUvQuad.p1.y);
-
-            this.fillGlow(glowBuilder, glowMatrix, drawQuad.p3.x, drawQuad.p3.y, glowZ, glowColor, drawUvQuad.p3.x, drawUvQuad.p3.y);
-            this.fillGlow(glowBuilder, glowMatrix, drawQuad.p4.x, drawQuad.p4.y, glowZ, glowColor, drawUvQuad.p4.x, drawUvQuad.p4.y);
-            this.fillGlow(glowBuilder, glowMatrix, drawQuad.p2.x, drawQuad.p2.y, glowZ, glowColor, drawUvQuad.p2.x, drawUvQuad.p2.y);
-
-            BufferRenderer.drawWithGlobalProgram(glowBuilder.buildOrThrow());
-
-            BBSRendering.enableCull();
-        });
-
-        texture.setFilterMipmap(false, false);
-        BBSRendering.bindProgram(shader.get());
-        matrices.popPose();
-    }
-
-    private void fillGlow(BufferBuilder builder, Matrix4f matrix, float x, float y, float z, Color color, float u, float v)
-    {
-        builder.addVertex(matrix, x, y, z).setUv(u, v).setColor(color.r, color.g, color.b, color.a);
-    }
-
-    private void applyPaintOnlyGlow(Color paintOverlay, GlowSettings glowSettings, Color legacyGlow, float glowIntensity)
-    {
-        if (paintOverlay == null || glowSettings == null || !glowSettings.resolvePaintOnly() || glowIntensity <= 0F)
-        {
-            return;
+            return consumer.addVertex(matrix, x, y, 0F).setUv(u, v).setLight(light).color(color.r, color.g, color.b, color.a);
         }
 
-        Color glowResolved = new Color();
-
-        glowSettings.resolveColor(legacyGlow, glowResolved);
-        FormColorEffects.blendEmission(paintOverlay, glowResolved, glowIntensity);
-    }
-    /**
-     * Soft-opacity queue key for the billboard face (farther first). Delegates to
-     * {@link SoftFlatFaceSort} (shared with VideoForm).
-     */
-    private double computeBillboardFaceSortKey(Matrix4f drawMatrix, FormRenderingContext context)
-    {
-        return SoftFlatFaceSort.computeFaceSortKey(drawMatrix, context, quad, FACE_Z_BIAS);
+        return consumer.addVertex(matrix, x, y, 0F).setColor(color.r, color.g, color.b, color.a).setUv(u, v).setOverlay(overlay).setLight(light).setNormal(entry, 0F, 0F, nz);
     }
 }

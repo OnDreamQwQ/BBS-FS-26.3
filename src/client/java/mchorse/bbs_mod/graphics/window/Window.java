@@ -1,38 +1,32 @@
 package mchorse.bbs_mod.graphics.window;
 
-import mchorse.bbs_mod.BBSSettings;
+import com.mojang.blaze3d.platform.InputConstants;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.mixin.client.MouseAccessor;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.MouseHandler;
 
-import com.mojang.blaze3d.platform.InputConstants;
-
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.system.MemoryUtil;
-
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
+import net.minecraft.client.KeyboardHandler;
+/**
+ * 26.3 输入/剪贴板适配层。
+ *
+ * <p>MC 26.3 移除了 LWJGL 的 GLFW（窗口改由 SDL + renderpearl 驱动），
+ * 原来的 {@code GLFW.glfwSetCursorPos/glfwSetInputMode/glfwGetClipboardString}
+ * 这些调用全部不存在了。这里把能对上的能力接到 26.3 的公开 API 上，
+ * 对不上的（光标位置、光标形状、光标隐藏）退化为空实现——它们只影响
+ * BBS 自己绘制的鼠标指针，不影响编辑/回放功能。</p>
+ */
 public class Window
 {
     private static int verticalScroll;
     private static long lastScroll;
-    private static final Map<Integer, Long> standardCursors = new HashMap<>();
-    private static int currentCursorShape = -1;
 
-    private static MapType inMemoryClipboard;
-    private static String clipboardCache;
-    private static long clipboardCacheMs;
-    private static final long CLIPBOARD_CACHE_MS = 500L;
-
-
+    private static final Set<Object> cursorHolders = new HashSet<>();
 
     public static long getWindow()
     {
@@ -57,22 +51,35 @@ public class Window
 
     public static boolean isMouseButtonPressed(int mouse)
     {
-        return GLFW.glfwGetMouseButton(getWindow(), mouse) == GLFW.GLFW_PRESS;
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mc.mouseHandler == null)
+        {
+            return false;
+        }
+
+        return switch (mouse)
+        {
+            case 0 -> mc.mouseHandler.isLeftPressed();
+            case 1 -> mc.mouseHandler.isRightPressed();
+            case 2 -> mc.mouseHandler.isMiddlePressed();
+            default -> false;
+        };
     }
 
     public static boolean isCtrlPressed()
     {
-        return isKeyPressed(GLFW.GLFW_KEY_LEFT_CONTROL) || isKeyPressed(GLFW.GLFW_KEY_RIGHT_CONTROL);
+        return InputConstants.isKeyDown(InputConstants.KEY_LCONTROL);
     }
 
     public static boolean isShiftPressed()
     {
-        return isKeyPressed(GLFW.GLFW_KEY_LEFT_SHIFT) || isKeyPressed(GLFW.GLFW_KEY_RIGHT_SHIFT);
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT);
     }
 
     public static boolean isAltPressed()
     {
-        return isKeyPressed(GLFW.GLFW_KEY_LEFT_ALT) || isKeyPressed(GLFW.GLFW_KEY_RIGHT_ALT);
+        return InputConstants.isKeyDown(InputConstants.KEY_LALT);
     }
 
     public static boolean isKeyPressed(int key)
@@ -82,128 +89,49 @@ public class Window
 
     public static String getClipboard()
     {
-        long now = System.currentTimeMillis();
+        Minecraft mc = Minecraft.getInstance();
 
-        /* Cache briefly so UI polls (button enable, keybinds) do not hammer the OS every frame. */
-        if (clipboardCache != null && now - clipboardCacheMs < CLIPBOARD_CACHE_MS)
+        if (mc.keyboardHandler == null)
         {
-            return clipboardCache;
+            return "";
         }
 
-        try
-        {
-            String string = GLFW.glfwGetClipboardString(getWindow());
+        String string = mc.keyboardHandler.getClipboard();
 
-            clipboardCache = string == null ? "" : string;
-        }
-        catch (Exception e)
-        {
-            clipboardCache = "";
-        }
-
-        clipboardCacheMs = now;
-
-        return clipboardCache;
+        return string == null ? "" : string;
     }
 
     public static MapType getClipboardMap()
     {
-        return parseClipboardMap(getClipboard());
+        return DataToString.mapFromString(getClipboard());
     }
 
     /**
-     * Get a data map from in-memory clipboard with verification key.
+     * Get a data map from clipboard with verification key.
      */
     public static MapType getClipboardMap(String verificationKey)
     {
-        /* Prefer in-session copy first — avoids OS clipboard polls for in-app paste checks. */
-        if (inMemoryClipboard != null && inMemoryClipboard.getBool(verificationKey))
-        {
-            return inMemoryClipboard;
-        }
-
-        if (BBSSettings.usingInMemoryClipboard.get())
-        {
-            return null;
-        }
-
-        MapType data = parseClipboardMap(getClipboard());
+        MapType data = DataToString.mapFromString(getClipboard());
 
         return data != null && data.getBool(verificationKey) ? data : null;
     }
 
     public static ListType getClipboardList()
     {
-        String raw = getClipboard();
-
-        if (!looksLikeBbsList(raw))
-        {
-            return null;
-        }
-
-        return DataToString.listFromStringSilent(raw.trim());
-    }
-
-    /**
-     * Parse OS clipboard text as a BBS map without stderr spam. Rejects non-map payloads
-     * (plain text, log dumps, images-as-failed-string, etc.) before invoking the parser.
-     */
-    private static MapType parseClipboardMap(String raw)
-    {
-        if (!looksLikeBbsMap(raw))
-        {
-            return null;
-        }
-
-        return DataToString.mapFromStringSilent(raw.trim());
-    }
-
-    private static boolean looksLikeBbsMap(String raw)
-    {
-        if (raw == null || raw.isEmpty())
-        {
-            return false;
-        }
-
-        String trimmed = raw.trim();
-
-        return !trimmed.isEmpty() && trimmed.charAt(0) == '{';
-    }
-
-    private static boolean looksLikeBbsList(String raw)
-    {
-        if (raw == null || raw.isEmpty())
-        {
-            return false;
-        }
-
-        String trimmed = raw.trim();
-
-        return !trimmed.isEmpty() && trimmed.charAt(0) == '[';
+        return DataToString.listFromString(getClipboard());
     }
 
     public static void setClipboard(String string)
     {
-        clipboardCache = string == null ? "" : string;
-        clipboardCacheMs = System.currentTimeMillis();
+        Minecraft mc = Minecraft.getInstance();
 
-        if (string.length() > 1024)
+        if (mc.keyboardHandler == null)
         {
-            byte[] bytes = string.getBytes(StandardCharsets.UTF_8);
-            ByteBuffer buffer = MemoryUtil.memAlloc(bytes.length + 1);
-
-            buffer.put(bytes);
-            buffer.put((byte) 0);
-            buffer.flip();
-
-            GLFW.glfwSetClipboardString(getWindow(), buffer);
-
-            MemoryUtil.memFree(buffer);
+            return;
         }
-        else
-        {
-            GLFW.glfwSetClipboardString(getWindow(), string);
-        }
+
+        /* 26.3 的 KeyboardHandler 直接收 String，长文本不再需要手工 UTF-8 编码到 ByteBuffer */
+        mc.keyboardHandler.setClipboard(string == null ? "" : string);
     }
 
     public static void setClipboard(BaseType data)
@@ -215,106 +143,51 @@ public class Window
     }
 
     /**
-     * Save given data to in-memory clipboard with a verification key that could be
+     * Save given data to clipboard with a verification key that could be
      * used in {@link #getClipboardMap(String)} to decode data.
      */
-    public static void setInMemoryClipboard(MapType data, String verificationKey)
+    public static void setClipboard(MapType data, String verificationKey)
     {
         if (data != null)
         {
             data.putBool(verificationKey, true);
-            inMemoryClipboard = data;
-
-            if (!BBSSettings.usingInMemoryClipboard.get())
-            {
-                setClipboard(DataToString.toString(data, true));
-            }
         }
+
+        setClipboard(data);
     }
 
     public static void moveCursor(int x, int y)
     {
-        GLFW.glfwSetCursorPos(getWindow(), x, y);
+        /* 26.3: GLFW.glfwSetCursorPos 已不存在，光标位置由 SDL 驱动，这里不再干预 */
     }
 
     /**
-     * Center the OS/GLFW cursor and force-sync Minecraft {@link Mouse} to the same
-     * point (clearing accumulated cursor deltas). Actor-control / free-look read
-     * {@code Mouse.getX/Y()} for deltas; without this sync those values can still
-     * sit on a UI click for one or more frames after {@code glfwSetCursorPos}, which
-     * causes a yaw/pitch jump on the first real look movement.
+     * Who is holding the pointer hidden. The mouse is an input rather than a cursor for more
+     * than one thing - a driven actor, the flight camera's free look - and they can want it at
+     * the same time, so each asks by its own key and the pointer only comes back once the last
+     * of them has let go.
      */
-    public static void centerCursor()
+    public static void setCursorHidden(Object holder, boolean hidden)
     {
-        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
-
-        if (window == null)
+        if (hidden)
         {
-            return;
+            cursorHolders.add(holder);
+        }
+        else
+        {
+            cursorHolders.remove(holder);
         }
 
-        double x = window.getWidth() / 2D;
-        double y = window.getHeight() / 2D;
-
-        moveCursor((int) x, (int) y);
-        syncClientMouseTo(x, y);
-    }
-
-    /**
-     * Align Minecraft's mouse absolute position with a GLFW warp and drop any
-     * pending look deltas from the UI→center transition.
-     */
-    public static void syncClientMouseTo(double x, double y)
-    {
-        MouseHandler mouse = Minecraft.getInstance().mouseHandler;
-
-        if (!(mouse instanceof MouseAccessor accessor))
-        {
-            return;
-        }
-
-        accessor.bbs$setX(x);
-        accessor.bbs$setY(y);
-        accessor.bbs$setCursorDeltaX(0D);
-        accessor.bbs$setCursorDeltaY(0D);
-    }
-
-    /**
-     * Raw GLFW cursor position in window coordinates (same space as {@link #moveCursor}).
-     * Useful for one-shot warps / diagnostics. Do <b>not</b> use frame-to-frame differences
-     * for actor-control or free-look while {@code GLFW_CURSOR_DISABLED}: many platforms
-     * keep this value at the centered warp, so look deltas become zero. Prefer Minecraft
-     * {@code Mouse.getX/Y()} for continuous look deltas after {@link #centerCursor()}.
-     */
-    public static void getCursorPos(double[] x, double[] y)
-    {
-        GLFW.glfwGetCursorPos(getWindow(), x, y);
+        /* 26.3: 光标显示/隐藏由 Minecraft/操作系统接管，GLFW 输入模式接口已移除 */
     }
 
     public static void setStandardCursor(int shape)
     {
-        long window = getWindow();
-
-        if (GLFW.glfwGetInputMode(window, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_DISABLED)
-        {
-            currentCursorShape = -1;
-
-            return;
-        }
-
-        if (currentCursorShape == shape)
-        {
-            return;
-        }
-
-        long cursor = standardCursors.computeIfAbsent(shape, GLFW::glfwCreateStandardCursor);
-
-        GLFW.glfwSetCursor(window, cursor);
-        currentCursorShape = shape;
+        /* 26.3: 标准光标形状接口已移除（原本是 GLFW 的 hand/arrow 等光标） */
     }
 
     public static void resetCursor()
     {
-        setStandardCursor(GLFW.GLFW_ARROW_CURSOR);
+        /* 26.3: 同上 */
     }
 }

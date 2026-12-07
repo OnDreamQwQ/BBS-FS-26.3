@@ -1,9 +1,11 @@
 #version 330
 
-#moj_import <bbs:model_effects.glsl>
-
 uniform sampler2D Sampler0;
 
+layout(std140) uniform BBSPicker {
+    vec4 HighlightColor;
+    int Target;
+};
 
 in vec4 vertexColor;
 in vec2 texCoord0;

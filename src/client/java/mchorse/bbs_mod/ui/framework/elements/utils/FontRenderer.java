@@ -1,26 +1,32 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
-import mchorse.bbs_mod.text.RtlAwtTextRenderer;
-import mchorse.bbs_mod.text.RtlFontManager;
-import mchorse.bbs_mod.text.RtlTextEngine;
-
 import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import net.minecraft.client.gui.font.FontManager;
 public class FontRenderer
 {
+    /** What the interface has always stepped lines by with the default font. */
+    public static final int DEFAULT_LINE_HEIGHT = 12;
+
     private Font renderer;
+
+    /**
+     * {@link Font#fontHeight} is a constant 9 whichever font is drawing, so
+     * a custom font has to bring its own metrics along - see
+     * {@link mchorse.bbs_mod.fonts.FontManager}.
+     */
+    private int height;
+    private int lineHeight = DEFAULT_LINE_HEIGHT;
 
     public static List<String> wrap(Font renderer, String string, int width)
     {
-        return renderer.split(Component.literal(string), width).stream().map((ot) ->
+        return renderer.wrapLines(Component.literal(string), width).stream().map((ot) ->
         {
             StringBuilder builder = new StringBuilder();
             StyleHolder holder = new StyleHolder(Style.EMPTY);
@@ -31,7 +37,7 @@ public class FontRenderer
                 {
                     styleToString(builder, b);
 
-                    holder.style = b;
+                    /* TODO(26.3): holder.style = b; */
                 }
 
                 builder.appendCodePoint(c);
@@ -53,7 +59,7 @@ public class FontRenderer
 
         if (style.getColor() != null)
         {
-            switch (style.getColor().serialize())
+            switch (style.getColor().getName())
             {
                 case "black": b.append("\u00A70"); break;
                 case "dark_blue": b.append("\u00A71"); break;
@@ -83,7 +89,14 @@ public class FontRenderer
 
     public void setRenderer(Font renderer)
     {
+        /* TODO(26.3): this.setRenderer(renderer, renderer.fontHeight - 2, DEFAULT_LINE_HEIGHT); */
+    }
+
+    public void setRenderer(Font renderer, int height, int lineHeight)
+    {
         this.renderer = renderer;
+        this.height = height;
+        this.lineHeight = lineHeight;
     }
 
     public Font getRenderer()
@@ -93,78 +106,23 @@ public class FontRenderer
 
     public int getWidth(String string)
     {
-        if (RtlTextEngine.isActive())
-        {
-            RtlFontManager.ensureLoaded();
-
-            if (RtlAwtTextRenderer.isReady())
-            {
-                return RtlAwtTextRenderer.getWidth(string);
-            }
-        }
-
-        float scale = CustomFontManager.hasCustomFont() ? 1F : CustomFontManager.getFontScale();
-
-        return Math.round(this.renderer.width(string) * scale);
+        return this.renderer.width(string);
     }
 
     public int getHeight()
     {
-        if (RtlTextEngine.isActive())
-        {
-            RtlFontManager.ensureLoaded();
+        return this.height;
+    }
 
-            if (RtlAwtTextRenderer.isReady())
-            {
-                return RtlAwtTextRenderer.getHeight();
-            }
-        }
-
-        float scale = CustomFontManager.hasCustomFont() ? 1F : CustomFontManager.getFontScale();
-
-        return Math.max(1, Math.round((this.renderer.lineHeight - 2) * scale));
+    /** How far apart the baselines of two lines of this font sit. */
+    public int getLineHeight()
+    {
+        return this.lineHeight;
     }
 
     public List<String> wrap(String string, int width)
     {
-        if (RtlTextEngine.isActive())
-        {
-            RtlFontManager.ensureLoaded();
-
-            if (RtlAwtTextRenderer.isReady())
-            {
-                return RtlAwtTextRenderer.wrap(string, width);
-            }
-        }
-
         return wrap(this.renderer, string, width);
-    }
-
-    /**
-     * Word-wraps {@code string} to {@code width}, keeping at most {@code maxLines}.
-     * If more lines would be needed, the last kept line is ellipsized with
-     * {@link #limitToWidth(String, int)}.
-     */
-    public List<String> wrapToMaxLines(String string, int width, int maxLines)
-    {
-        if (string == null || string.isEmpty() || width <= 0)
-        {
-            return Collections.emptyList();
-        }
-
-        int limit = Math.max(1, maxLines);
-        List<String> lines = this.wrap(string, width);
-
-        if (lines.size() <= limit)
-        {
-            return lines;
-        }
-
-        List<String> limited = new ArrayList<>(lines.subList(0, limit));
-
-        limited.set(limit - 1, this.limitToWidth(limited.get(limit - 1), width));
-
-        return limited;
     }
 
     public String limitToWidth(String str, int width)
@@ -179,37 +137,9 @@ public class FontRenderer
             return str;
         }
 
-        if (RtlTextEngine.isActive())
-        {
-            RtlFontManager.ensureLoaded();
-
-            if (RtlAwtTextRenderer.isReady())
-            {
-                int w = RtlAwtTextRenderer.getWidth(str);
-
-                if (w <= width)
-                {
-                    return str;
-                }
-
-                int sw = RtlAwtTextRenderer.getWidth(suffix);
-                int i = str.length() - 1;
-
-                while (w + sw > width && i > 0)
-                {
-                    w -= RtlAwtTextRenderer.getWidth(String.valueOf(str.charAt(i)));
-                    i -= 1;
-                }
-
-                str = str.substring(0, i);
-
-                return str.isEmpty() ? str : str + suffix;
-            }
-        }
-
         int w = this.renderer.width(str);
 
-        if (w <= width)
+        if (w < width)
         {
             return str;
         }
@@ -217,7 +147,7 @@ public class FontRenderer
         int sw = this.renderer.width(suffix);
         int i = str.length() - 1;
 
-        while (w + sw > width && i > 0)
+        while (w + sw >= width && i > 0)
         {
             w -= this.renderer.width(String.valueOf(str.charAt(i)));
             i -= 1;
@@ -226,21 +156,6 @@ public class FontRenderer
         str = str.substring(0, i);
 
         return str.isEmpty() ? str : str + suffix;
-    }
-
-    public String prepare(String string)
-    {
-        if (RtlTextEngine.isActive())
-        {
-            RtlFontManager.ensureLoaded();
-
-            if (!RtlAwtTextRenderer.isReady())
-            {
-                return RtlTextEngine.prepare(string);
-            }
-        }
-
-        return string;
     }
 
     private static class StyleHolder

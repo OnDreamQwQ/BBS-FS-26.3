@@ -1,13 +1,11 @@
 package mchorse.bbs_mod.mixin.client.iris;
 
 import mchorse.bbs_mod.utils.iris.IrisUtils;
-
 import net.irisshaders.iris.pathways.HandRenderer;
-
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * The hand pass answers "no" while a form renders into a framebuffer of its own.
@@ -28,11 +26,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class HandRendererMixin
 {
     @Inject(method = "isActive", at = @At("HEAD"), cancellable = true, remap = false)
-    private void onIsActive(CallbackInfoReturnable<Boolean> info)
+    private void onIsActive(CallbackInfo info)
     {
         if (IrisUtils.isRenderingOffscreen())
         {
-            info.setReturnValue(false);
+            /* TODO(26.3): info.setReturnValue(false); */
         }
     }
 }

@@ -1,76 +1,74 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.commands.execution.Frame;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.ItemStack;
+
+import mchorse.bbs_mod.graphics.InverseView;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.brigadier.StringReader;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
 import mchorse.bbs_mod.forms.forms.utils.ParticleSettings;
-import mchorse.bbs_mod.graphics.texture.Texture;
-import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.particles.vanilla.VanillaParticlePreview;
+import mchorse.bbs_mod.particles.vanilla.VanillaParticleScene;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.interps.Lerps;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.joml.Vectors;
-
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.SingleQuadParticle;
-import net.minecraft.commands.arguments.ParticleArgument;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.client.Camera;
+import net.minecraft.commands.arguments.coordinates.ParticleEffectArgumentType;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ColorParticleOption;
-import net.minecraft.core.particles.DustColorTransitionOptions;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import com.mojang.brigadier.StringReader;
-
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-
 public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleForm> implements ITickable
 {
-    public static final Link PARTICLE_PREVIEW = new Link("minecraft", "textures/particle/flame.png");
+    /**
+     * How many ticks a frame keeps counting as "drawn just now". Rendering runs
+     * per frame and ticking at 20 per second, so a single tick must never fall
+     * between two frames. Read twice: an editor frame suppresses the world's
+     * emission for this long, and a world frame keeps {@link #updateFromEntity}
+     * out of the way for the same span.
+     */
+    private static final int RENDER_GRACE_TICKS = 4;
+
+    /**
+     * Cap on ticks replayed in one frame, so a stall does not dump a whole
+     * backlog of bursts at once. Same bound {@link mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer}
+     * puts on its own catch-up.
+     */
+    private static final int MAX_CATCHUP = 10;
 
     private Vector3d pos = new Vector3d();
     private Vector3f vel = new Vector3f();
     private Matrix3f rot = new Matrix3f();
     private int tick;
-    private List<TrackedParticle> trackedParticles = new ArrayList<>();
 
-    private static class TrackedParticle
-    {
-        public SingleQuadParticle particle;
-        public Color startColor;
-        public Color endColor;
-
-        public TrackedParticle(SingleQuadParticle particle, Color startColor, Color endColor)
-        {
-            this.particle = particle;
-            this.startColor = startColor.copy();
-            this.endColor = endColor.copy();
-        }
-    }
+    /**
+     * Particles for the editor's 3D preview. They are owned here rather than
+     * handed to the world's particle manager, which would draw them in the game
+     * behind the panel instead of inside it. Only ever non-null while the form
+     * editor is drawing this form &mdash; see {@link #RENDER_GRACE_TICKS}.
+     */
+    private VanillaParticleScene scene;
+    private int previewTicks;
+    private int worldRenderTicks;
+    private long lastPreviewTick = Long.MIN_VALUE;
 
     public VanillaParticleFormRenderer(VanillaParticleForm form)
     {
@@ -80,25 +78,11 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
     @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        Texture texture = context.render.getTextures().getTexture(PARTICLE_PREVIEW);
+        int size = Math.min(x2 - x1, y2 - y1) - 4;
+        float x = (x1 + x2 - size) / 2F;
+        float y = (y1 + y2 - size) / 2F;
 
-        float min = Math.min(texture.width, texture.height);
-        int ow = (x2 - x1) - 4;
-        int oh = (y2 - y1) - 4;
-
-        int w = (int) ((texture.width / min) * ow);
-        int h = (int) ((texture.height / min) * ow);
-
-        int x = x1 + (ow - w) / 2 + 2;
-        int y = y1 + (oh - h) / 2 + 2;
-
-        context.batcher.fullTexturedBox(texture, x, y, w, h);
-    }
-
-    @Override
-    public boolean is3D()
-    {
-        return false;
+        VanillaParticlePreview.render(context, this.form.settings.get().particle, x, y, size, Colors.WHITE);
     }
 
     @Override
@@ -106,397 +90,315 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
     {
         super.render3D(context);
 
-        /* Illusion re-draws must not overwrite the primary form pose used for spawning. */
-        if (context.trailInstance != 0)
+        Matrix4f matrix = new Matrix4f(InverseView.get());
+
+        /* Since 1.21.1 the world render keeps the camera view in RenderSystem's global
+         * model-view and gives the stack an identity base, so stack.peek() no longer
+         * carries the view rotation that InverseView is meant to cancel. Fold the global
+         * model-view back in (identity, hence a no-op, in the form editor where the camera
+         * lives in the stack) so the emitter's world position and direction come out right. */
+        matrix.mul(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+        matrix.mul(context.stack.last().pose());
+
+        Vector3d translation = new Vector3d(matrix.getTranslation(Vectors.TEMP_3F));
+
+        /* The matrix above is camera-relative, so adding the camera back gives
+         * the emitter's place in whichever space is being drawn: the world for
+         * the game, the preview's own scene for the editor */
+        if (context.modelRenderer)
         {
-            return;
-        }
-
-        Matrix4f positionMatrix;
-
-        if (context.type == FormRenderType.PREVIEW)
-        {
-            Camera realCamera = Minecraft.getInstance().gameRenderer.mainCamera();
-
-            positionMatrix = new Matrix4f().rotation(realCamera.rotation());
-            positionMatrix.mul(context.stack.last().pose());
-
-            Vector3f translation = positionMatrix.getTranslation(new Vector3f());
-
-            this.pos.set(
-                translation.x + (float) realCamera.position().x,
-                translation.y + (float) realCamera.position().y,
-                translation.z + (float) realCamera.position().z
-            );
+            translation.add(context.camera.position);
         }
         else
         {
-            positionMatrix = new Matrix4f(context.stack.last().pose());
+            Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
 
-            Vector3f translation = positionMatrix.getTranslation(new Vector3f());
+            translation.add(camera.position().x, camera.position().y, camera.position().z);
 
-            this.pos.set(
-                translation.x + context.camera.position.x,
-                translation.y + context.camera.position.y,
-                translation.z + context.camera.position.z
-            );
+            this.worldRenderTicks = RENDER_GRACE_TICKS;
         }
 
-        positionMatrix.get3x3(this.rot);
-
+        this.pos.set(translation);
         this.vel.set(0F, 0F, 1F);
-        this.rot.transform(this.vel);
+        this.rot.set(matrix).transform(this.vel);
+
+        /* The editor draws the form a second time to pick bones out of a
+         * stencil buffer. Particles have no business in that pass: they are not
+         * pickable, and their shader would trample the picking one */
+        if (context.modelRenderer && !context.isPicking())
+        {
+            this.previewTicks = RENDER_GRACE_TICKS;
+
+            this.updatePreview(context.modelRendererTick);
+
+            /* Once per frame, not once per render3D call: the editor renders the form several
+             * times a frame (probe measured ~3 — visual pass plus auxiliary passes), and a scene
+             * drawn repeatedly plants translucent quads on top of themselves: they self-z-fight
+             * (the "slight shimmer") and any pass running OUTSIDE the preview FBO override would
+             * drop its quads straight into the world framebuffer. The first call of a frame is
+             * the visual FBO pass; the repeats are skipped. */
+
+            /* The LIVE tick progress, not context.getTransition(): the context's value is set in
+             * the GUI phase, and this preview renders in the WORLD phase of the NEXT frame — a
+             * one-frame-stale τ. The scene steps its particles on the fresh tick count, so around
+             * every tick boundary the stale τ (~0.99 pre-wrap) threw the lerp nearly a full step
+             * forward and the next frame pulled it back — a 20 Hz tremble.
+             *
+             * Through the RAW tickProgress accessor, the same way UIScreen itself reads it:
+             * getTickProgress(false) came out CONSTANT WITHIN A TICK here (probe: the τ-keyed
+             * dedupe admitted exactly ~20 renders/sec), which both froze the lerp and starved the
+             * redraw — the field is the real per-frame interpolant. */
+            com.mojang.blaze3d.vertex.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
+            float transition = counter instanceof mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor accessor
+                ? accessor.bbs$getTickDelta()
+                : counter.getTickProgress(false);
+
+            /* Second gate: only under the preview FBO override. A render3D call without it would
+             * put the quads into whatever framebuffer is current — black quads in the world. */
+            boolean fboBound = false;
+
+            /* Frame dedupe by wall clock, decoupled from τ entirely: the editor's repeat renders
+             * of one frame land microseconds apart, real frames are 3ms+ apart even at 300 fps. */
+            long nano = System.nanoTime();
+            boolean newFrame = nano - this.lastSceneNanos > 2_000_000L;
+
+            if (fboBound && newFrame)
+            {
+                this.lastSceneNanos = nano;
+                this.getScene().render(context.camera, transition);
+            }
+        }
+    }
+
+    /** Frame marker so the preview scene draws once per frame (see the render3D note). */
+    private long lastSceneNanos;
+
+    private VanillaParticleScene getScene()
+    {
+        if (this.scene == null)
+        {
+            this.scene = new VanillaParticleScene();
+        }
+
+        return this.scene;
+    }
+
+    /**
+     * Run the preview scene off the viewport's clock rather than off
+     * {@link #tick(IEntity)}, which the plain form editor never calls: ticking
+     * a form there is opt-in and nobody opts in. See
+     * {@link FormRenderingContext#modelRenderer(long)}.
+     */
+    private void updatePreview(long tick)
+    {
+        VanillaParticleScene scene = this.getScene();
+
+        if (this.lastPreviewTick == Long.MIN_VALUE)
+        {
+            this.lastPreviewTick = tick;
+        }
+
+        long elapsed = tick - this.lastPreviewTick;
+
+        this.lastPreviewTick = tick;
+
+        if (elapsed > MAX_CATCHUP)
+        {
+            /* Away for a while (tab switched, editor hidden): whatever was in
+             * flight is stale, and replaying the gap would dump it in one go */
+            scene.clear();
+
+            elapsed = 1;
+        }
+
+        for (long i = 0; i < elapsed; i++)
+        {
+            /* Particles carry on while emission is paused, exactly like the
+             * ones already in flight in the world do */
+            scene.tick();
+            this.emitTick(scene::spawn);
+        }
     }
 
     @Override
     public void tick(IEntity entity)
     {
-        Level world = entity == null ? null : entity.getWorld();
+        if (this.previewTicks > 0)
+        {
+            /* An editor viewport drew this form just now, so its own clock is
+             * running the burst. The world must not get a second copy of it */
+            this.previewTicks -= 1;
+
+            return;
+        }
+
+        if (this.scene != null)
+        {
+            this.scene = null;
+            this.lastPreviewTick = Long.MIN_VALUE;
+        }
+
+        Level world = entity.level();
 
         if (world == null)
         {
-            world = Minecraft.getInstance().level;
+            return;
         }
 
-        boolean paused = this.form.paused.get();
+        if (this.worldRenderTicks > 0)
+        {
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        }
+        else
+        {
+            /* TODO(26.3): this.updateFromEntity(entity); */
+        }
+
+        /* 1.21.x: Level.addParticle(effect, alwaysSpawn, x..., v...) -> addParticleClient
+         * which split the old alwaysSpawn flag into (alwaysSpawn, important/force). Keep
+         * alwaysSpawn=true and force=false to match the prior 8-arg behaviour. */
+        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） emitTick
+    }
+
+    /**
+     * Place the emitter from the entity when nobody draws the form.
+     *
+     * <p>The position normally falls out of the render matrix, which only
+     * exists while something is being drawn. In first person the player's own
+     * model is never drawn, so that matrix stops arriving and the emitter would
+     * stay pinned wherever the form was last seen &mdash; particles stop
+     * following you. Rebuilding the placement from the entity keeps them with
+     * the player. A form nested on a bone lands on its parent's spot rather
+     * than the bone's, which is still far better than standing still.
+    }
+    }
+    private void updateFromEntity(IEntity entity)
+    {
+        Matrix4f matrix = new Matrix4f().rotateY(MathUtils.toRad(-entity.getBodyYaw()));
+
+        matrix.mul(this.createTransform().createMatrix());
+
+        Vector3f translation = matrix.getTranslation(new Vector3f());
+
+        this.pos.set(entity.getX() + translation.x, entity.getY() + translation.y, entity.getZ() + translation.z);
+        this.rot.set(matrix);
+        this.vel.set(0F, 0F, 1F);
+        this.rot.transform(this.vel);
+    }
+
+    /**
+     * One tick of the emitter's own timing: a burst every {@code frequency} ticks.
+     */
+    private void emitTick(ParticleSink sink)
+    {
+        if (this.form.paused.get())
+        {
+            return;
+        }
+
+        if (this.tick <= 0)
+        {
+            this.emit(sink);
+
+            this.tick = this.form.frequency.get();
+        }
+
+        this.tick -= 1;
+    }
+
+    /**
+     * Scatter one burst of particles, handing each one to whoever keeps them
+     * &mdash; the world, or the editor's preview scene.
+     */
+    private void emit(ParticleSink sink)
+    {
+        Matrix3f m = Matrices.TEMP_3F;
+        Vector3f v = Vectors.TEMP_3F;
         Vector3f temp3f = new Vector3f();
 
-        if (world != null && Minecraft.getInstance().level != null && !paused)
+        ParticleOptions effect = this.getEffect();
+        float velocity = this.form.velocity.get();
+        int count = this.form.count.get();
+
+        for (int i = 0; i < count; i++)
         {
-            if (!this.trackedParticles.isEmpty())
+            float velocityX = this.vel.x * velocity;
+            float velocityY = this.vel.y * velocity;
+            float velocityZ = this.vel.z * velocity;
+            float sh = MathUtils.toRad(this.form.scatteringYaw.get()) * (float) (Math.random() - 0.5D);
+            float sv = MathUtils.toRad(this.form.scatteringPitch.get()) * (float) (Math.random() - 0.5D);
+
+            m.identity()
+                .rotateY(sh)
+                .rotateX(sv)
+                .transform(v.set(velocityX, velocityY, velocityZ));
+
+            temp3f.set(
+                (Math.random() * 2F - 1F) * this.form.offsetX.get(),
+                (Math.random() * 2F - 1F) * this.form.offsetY.get(),
+                (Math.random() * 2F - 1F) * this.form.offsetZ.get()
+            );
+
+            if (this.form.local.get())
             {
-                Iterator<TrackedParticle> iterator = this.trackedParticles.iterator();
-
-                while (iterator.hasNext())
-                {
-                    TrackedParticle tracked = iterator.next();
-
-                    if (!tracked.particle.isAlive())
-                    {
-                        iterator.remove();
-                        continue;
-                    }
-
-                    int maxAge = tracked.particle.lifetime;
-                    int age = tracked.particle.age;
-
-                    float progress = maxAge > 0 ? (float) age / (float) maxAge : 1F;
-                    progress = MathUtils.clamp(progress, 0F, 1F);
-
-                    float r = Lerps.lerp(tracked.startColor.r, tracked.endColor.r, progress);
-                    float g = Lerps.lerp(tracked.startColor.g, tracked.endColor.g, progress);
-                    float b = Lerps.lerp(tracked.startColor.b, tracked.endColor.b, progress);
-                    float a = Lerps.lerp(tracked.startColor.a, tracked.endColor.a, progress);
-
-                    if (tracked.particle instanceof SingleQuadParticle bbp)
-                    {
-                        bbp.setColor(r, g, b);
-                        bbp.setAlpha(a);
-                    }
-                }
+                this.rot.transform(temp3f);
             }
 
-            float velocity = this.form.velocity.get();
-            int count = this.form.count.get();
-            int frequency = this.form.frequency.get();
+            double x = this.pos.x + temp3f.x;
+            double y = this.pos.y + temp3f.y;
+            double z = this.pos.z + temp3f.z;
 
-            if (this.tick <= 0)
-            {
-                Matrix3f m = Matrices.TEMP_3F;
-                Vector3f v = Vectors.TEMP_3F;
-                ParticleSettings settings = this.form.settings.get();
-                ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.getValue(settings.particle);
-                ParticleOptions effect = ParticleTypes.FLAME;
-
-                if (type != null)
-                {
-                    HolderLookup.Provider registries = world.registryAccess();
-                    String path = settings.particle != null ? settings.particle.getPath() : "";
-                    String args = settings.arguments.trim();
-
-                    float colorR = -1F;
-                    float colorG = -1F;
-                    float colorB = -1F;
-                    float colorA = 1F;
-
-                    boolean hasExplicitArgColor = false;
-
-                    if (!args.isEmpty())
-                    {
-                        try
-                        {
-                            String[] split = args.split("\\s+");
-
-                            if (split.length >= 3)
-                            {
-                                colorR = Float.parseFloat(split[0]);
-                                colorG = Float.parseFloat(split[1]);
-                                colorB = Float.parseFloat(split[2]);
-                                hasExplicitArgColor = true;
-
-                                if (split.length >= 4)
-                                {
-                                    colorA = Float.parseFloat(split[3]);
-                                }
-                            }
-                        }
-                        catch (Exception e)
-                        {}
-                    }
-
-                    Color color1 = this.form.color.get();
-                    Color color2 = this.form.color2.get();
-                    int colorMode = this.form.colorMode.get();
-
-                    boolean isEffect = path.contains("effect");
-                    boolean isDust = path.contains("dust");
-                    boolean hasCustomRgb = colorMode != 0
-                        || hasExplicitArgColor
-                        || (color1 != null && (color1.r != 1F || color1.g != 1F || color1.b != 1F));
-                    boolean hasCustomAlpha = (color1 != null && color1.a != 1F) || (hasExplicitArgColor && colorA != 1F);
-
-                    if (colorR < 0F && color1 != null && (hasCustomRgb || hasCustomAlpha || isEffect || isDust))
-                    {
-                        colorR = color1.r;
-                        colorG = color1.g;
-                        colorB = color1.b;
-                        colorA = color1.a;
-                    }
-
-                    boolean parsedCustom = false;
-
-                    if (colorR >= 0F)
-                    {
-                        if (isEffect)
-                        {
-                            @SuppressWarnings("unchecked")
-                            ParticleType<ColorParticleOption> entityEffectType = (ParticleType<ColorParticleOption>) ParticleTypes.ENTITY_EFFECT;
-                            effect = ColorParticleOption.create(entityEffectType, colorR, colorG, colorB);
-                            parsedCustom = true;
-                        }
-                        else if (path.equals("dust_color_transition"))
-                        {
-                            float scale = colorA > 0F ? colorA : 1F;
-                            int rgb = new Color(colorR, colorG, colorB).getRGBColor();
-                            int rgb2 = (colorMode == 1 && color2 != null) ? color2.getRGBColor() : rgb;
-
-                            effect = new DustColorTransitionOptions(rgb, rgb2, scale);
-                            parsedCustom = true;
-                        }
-                        else if (isDust)
-                        {
-                            float scale = colorA > 0F ? colorA : 1F;
-                            int rgb = new Color(colorR, colorG, colorB).getRGBColor();
-
-                            effect = new DustParticleOptions(rgb, scale);
-                            parsedCustom = true;
-                        }
-                    }
-
-                    if (!parsedCustom)
-                    {
-                        if (type instanceof SimpleParticleType simple)
-                        {
-                            effect = simple;
-                        }
-                        else if (registries != null)
-                        {
-                            String full = settings.particle.toString();
-
-                            if (!args.isEmpty())
-                            {
-                                full += " " + args;
-                            }
-
-                            try
-                            {
-                                effect = ParticleArgument.readParticle(new StringReader(full), registries);
-                            }
-                            catch (Exception e)
-                            {
-                                /* Manual fallbacks for common complex particles using direct registry lookups */
-                                if (!args.isEmpty())
-                                {
-                                    try
-                                    {
-                                        Identifier id = Identifier.tryParse(args.contains(":") ? args : "minecraft:" + args);
-
-                                        if (id != null)
-                                        {
-                                            /* Try to find as block first */
-                                            Block block = BuiltInRegistries.BLOCK.getValue(id);
-
-                                            if (block != Blocks.AIR)
-                                            {
-                                                effect = new BlockParticleOption(ParticleTypes.BLOCK, block.defaultBlockState());
-                                            }
-                                            else
-                                            {
-                                                /* Try to find as item */
-                                                Item item = BuiltInRegistries.ITEM.getValue(id);
-
-                                                if (item != Items.AIR)
-                                                {
-                                                    effect = new ItemParticleOption(ParticleTypes.ITEM, item);
-                                                }
-                                            }
-                                        }
-                                    }
-                                    catch (Exception e2)
-                                    {}
-                                }
-                            }
-                        }
-                    }
-
-                    List<FormIllusionRenderer.EmissionSite> sites = FormIllusionRenderer.collectEmissionSites(this.form, entity);
-                    boolean distribute = FormIllusionRenderer.shouldDistributeParticles(this.form) && sites.size() > 1;
-                    Matrix3f siteRot = new Matrix3f();
-                    Vector3f siteForward = new Vector3f();
-                    Vector3f siteOrigin = new Vector3f();
-
-                    if (distribute)
-                    {
-                        for (int i = 0; i < count; i++)
-                        {
-                            this.resolveEmissionSite(sites.get(i % sites.size()), siteRot, siteForward, siteOrigin);
-                            this.spawnParticle(world, effect, path, velocity, colorR, colorG, colorB, colorA, color1, color2, colorMode, hasCustomRgb, hasCustomAlpha, siteRot, siteForward, siteOrigin, m, v, temp3f);
-                        }
-                    }
-                    else
-                    {
-                        for (FormIllusionRenderer.EmissionSite site : sites)
-                        {
-                            this.resolveEmissionSite(site, siteRot, siteForward, siteOrigin);
-
-                            for (int i = 0; i < count; i++)
-                            {
-                                this.spawnParticle(world, effect, path, velocity, colorR, colorG, colorB, colorA, color1, color2, colorMode, hasCustomRgb, hasCustomAlpha, siteRot, siteForward, siteOrigin, m, v, temp3f);
-                            }
-                        }
-                    }
-
-                    this.tick = frequency;
-                }
-            }
-
-            this.tick -= 1;
+            sink.spawn(effect, x, y, z, v.x, v.y, v.z);
         }
     }
 
-    private void resolveEmissionSite(FormIllusionRenderer.EmissionSite site, Matrix3f siteRot, Vector3f siteForward, Vector3f siteOrigin)
+    private ParticleOptions getEffect()
     {
-        Matrix4f local = new Matrix4f().translation(site.localX, site.localY, site.localZ);
-
-        if (site.transform != null && !site.transform.isDefault())
-        {
-            local.mul(site.transform.createMatrix());
-        }
-
-        local.transformPosition(siteOrigin.set(0F, 0F, 0F));
-        this.rot.transform(siteOrigin);
-
-        siteRot.set(this.rot);
-
-        if (site.transform != null && !site.transform.isDefault())
-        {
-            Matrix3f extra = new Matrix3f();
-
-            site.transform.createMatrix().get3x3(extra);
-            siteRot.mul(extra);
-        }
-
-        siteForward.set(0F, 0F, 1F);
-        siteRot.transform(siteForward);
+        /* The registry manager the parser needs lives on the world. Nobody hands
+         * one down here — the editor's preview emits without an entity — and on
+         * the client there is only ever the one world, so take it from there */
+        return createEffect(this.form.settings.get(), Minecraft.getInstance().level);
     }
 
-    private void spawnParticle(Level world, ParticleOptions effect, String path, float velocity, float colorR, float colorG, float colorB, float colorA, Color color1, Color color2, int colorMode, boolean hasCustomRgb, boolean hasCustomAlpha, Matrix3f siteRot, Vector3f siteForward, Vector3f siteOrigin, Matrix3f m, Vector3f v, Vector3f temp3f)
+    /**
+     * Builds the particle effect from the form's settings. For the two common parametric
+     * particles the arguments string is just a bare id for convenience — {@code dirt} for
+     * {@code minecraft:block}, {@code apple} for {@code minecraft:item} — and the rest of the
+     * structure is filled in here. Otherwise (or when a {@code {...}} compound is given) it is
+     * parsed exactly like the vanilla {@code /particle} command, so every particle type still
+     * works. Falls back to flame when nothing parses.
+     */
+    private static ParticleOptions createEffect(ParticleSettings settings, Level world)
     {
-        float velocityX = siteForward.x * velocity;
-        float velocityY = siteForward.y * velocity;
-        float velocityZ = siteForward.z * velocity;
-        float sh = MathUtils.toRad(this.form.scatteringYaw.get()) * (float) (Math.random() - 0.5D);
-        float sv = MathUtils.toRad(this.form.scatteringPitch.get()) * (float) (Math.random() - 0.5D);
+        String args = settings.arguments == null ? "" : settings.arguments.trim();
 
-        m.identity()
-            .rotateY(sh)
-            .rotateX(sv)
-            .transform(v.set(velocityX, velocityY, velocityZ));
-
-        float pR = colorR;
-        float pG = colorG;
-        float pB = colorB;
-        float pA = colorA;
-
-        if (colorMode == 2 && color1 != null && color2 != null)
+        try
         {
-            float factor = (float) Math.random();
+            ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.getValue(settings.particle);
+            boolean bareId = !args.isEmpty() && args.charAt(0) != '{';
 
-            pR = Lerps.lerp(color1.r, color2.r, factor);
-            pG = Lerps.lerp(color1.g, color2.g, factor);
-            pB = Lerps.lerp(color1.b, color2.b, factor);
-            pA = Lerps.lerp(color1.a, color2.a, factor);
-        }
-
-        if (pR >= 0F)
-        {
-            if (path.equals("note"))
+            if (bareId && type == ParticleTypes.BLOCK)
             {
-                int ir = (int) Math.min(255F, Math.max(0F, pR * 255F));
-                int ig = (int) Math.min(255F, Math.max(0F, pG * 255F));
-                int ib = (int) Math.min(255F, Math.max(0F, pB * 255F));
-                float[] hsb = java.awt.Color.RGBtoHSB(ir, ig, ib, null);
-
-                v.x = hsb[0];
-                v.y = 0F;
-                v.z = 0F;
-            }
-            else if (path.contains("effect") || path.equals("witch"))
-            {
-                v.x = pR;
-                v.y = pG;
-                v.z = pB;
-            }
-        }
-
-        temp3f.set(
-            (Math.random() * 2F - 1F) * this.form.offsetX.get(),
-            (Math.random() * 2F - 1F) * this.form.offsetY.get(),
-            (Math.random() * 2F - 1F) * this.form.offsetZ.get()
-        );
-
-        if (this.form.local.get())
-        {
-            siteRot.transform(temp3f);
-        }
-
-        double x = this.pos.x + siteOrigin.x + temp3f.x;
-        double y = this.pos.y + siteOrigin.y + temp3f.y;
-        double z = this.pos.z + siteOrigin.z + temp3f.z;
-
-        Minecraft mc = Minecraft.getInstance();
-        Particle particleObj = (mc.level != null && mc.particleEngine != null) ? mc.particleEngine.createParticle(effect, x, y, z, v.x, v.y, v.z) : null;
-
-        if (particleObj instanceof SingleQuadParticle bbp)
-        {
-            if (hasCustomRgb && pR >= 0F)
-            {
-                bbp.setColor(pR, pG, pB);
+                return new BlockParticleOption(ParticleTypes.BLOCK, BuiltInRegistries.BLOCK.get(Identifier.parse(args)).defaultBlockState());
             }
 
-            if (hasCustomAlpha && pA >= 0F)
+            if (bareId && type == ParticleTypes.ITEM)
             {
-                bbp.setAlpha(pA);
+                return new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(BuiltInRegistries.ITEM.get(Identifier.parse(args))));
             }
 
-            if (colorMode == 1 && color1 != null && color2 != null)
-            {
-                this.trackedParticles.add(new TrackedParticle(bbp, color1, color2));
-            }
+            StringReader reader = new StringReader(settings.particle.toString() + args);
+
+            return ParticleEffectArgumentType.readParameters(reader, world.getRegistryManager());
         }
-        else if (particleObj == null && world instanceof ClientLevel clientWorld)
+        catch (Exception e)
         {
-            clientWorld.addAlwaysVisibleParticle(effect, x, y, z, v.x, v.y, v.z);
+            return ParticleTypes.FLAME;
         }
+    }
+
+    private interface ParticleSink
+    {
+        public void spawn(ParticleOptions effect, double x, double y, double z, double velocityX, double velocityY, double velocityZ);
     }
 }

@@ -15,7 +15,7 @@ public class LinkUtils
     /**
      * A synthetic link that resolves to a 1x1 texture of the given color, used as the
      * default texture for flat-color materials. The color is ARGB-hex encoded into the
-     * link's path; {@link Link#COLOR} marks the source and the
+     * link's path; {@link mchorse.bbs_mod.resources.Link#COLOR} marks the source and the
      * texture manager generates the pixels on demand.
      */
     public static Link color(float r, float g, float b)

@@ -1,40 +1,26 @@
 package mchorse.bbs_mod.mixin.client.iris;
 
-import mchorse.bbs_mod.client.SunPathRotation;
-
+import mchorse.bbs_mod.client.BBSRendering;
 import net.irisshaders.iris.shadows.ShadowMatrices;
-
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
-
-/**
- * Bakes BBS sun-path yaw into Iris {@code shadowModelView}.
- * <p>
- * Cascade / frustum fitting uses this matrix, so the yaw must live here —
- * warping positions only in GLSL leaves long shadows clipped at some camera angles.
- * Uses {@link SunPathRotation#getLightYawDegrees()} so {@code M * R_y(lightYaw)} matches
- * the old GLSL world-position warp (correct cast direction). Celestial / frustum light
- * uses sky yaw so culling stays aligned with that light.
- */
-@Mixin(value = ShadowMatrices.class, remap = false)
+@Mixin(ShadowMatrices.class)
 public class ShadowMatricesMixin
 {
-    @Inject(method = "createBaselineModelViewMatrix", at = @At("RETURN"), require = 0)
-    private static void bbs$yawShadowBaseline(PoseStack target, float shadowAngle, float sunPathRotation,
-        float nearPlane, float farPlane, CallbackInfo ci)
+    @Inject(method = "createBaselineModelViewMatrix", at = @At("RETURN"), remap = false)
+    private static void rotateSunHorizontally(PoseStack matrices, float shadowAngle, float sunPathRotation, float nearPlane, float farPlane, CallbackInfo info)
     {
-        float degrees = SunPathRotation.getLightYawDegrees();
+        float rotation = BBSRendering.getSunHorizontalRotation();
 
-        if (degrees == 0F || target == null)
+        if (rotation != 0F)
         {
-            return;
+            /* The shadow view needs the inverse of the light's world rotation. */
+            matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-rotation));
         }
-
-        target.rotate(Axis.YP.rotationDegrees(degrees));
     }
 }

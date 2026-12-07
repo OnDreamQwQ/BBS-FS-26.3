@@ -1,10 +1,11 @@
 package mchorse.bbs_mod.particles.components.appearance;
 
-import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.client.Options;
+import net.minecraft.core.BlockPos;
+
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.forms.renderers.utils.FormColorEffects;
 import mchorse.bbs_mod.math.molang.MolangException;
 import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.math.molang.expressions.MolangExpression;
@@ -13,23 +14,21 @@ import mchorse.bbs_mod.particles.components.ParticleComponentBase;
 import mchorse.bbs_mod.particles.emitter.Particle;
 import mchorse.bbs_mod.particles.emitter.ParticleEmitter;
 import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.joml.Vectors;
-
-import net.minecraft.core.BlockPos;
-import net.minecraft.util.LightCoordsUtil;
-
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.world.entity.LivingEntity;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-
+import net.minecraft.core.Direction;
 public class ParticleComponentAppearanceBillboard extends ParticleComponentBase implements IComponentParticleRender
 {
     /* Options */
@@ -339,37 +338,6 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
     @Override
     public void render(ParticleEmitter emitter, VertexFormat format, Particle particle, BufferBuilder builder, Matrix4f matrix, int overlay, float transition)
     {
-        this.renderWorld(emitter, format, particle, builder, matrix, overlay, transition, null);
-    }
-
-    public void renderGlowOverlay(ParticleEmitter emitter, Particle particle, BufferBuilder builder, Matrix4f matrix, int overlay, float transition, Color glowColor)
-    {
-        this.renderWorld(emitter, DefaultVertexFormat.POSITION_TEX_COLOR, particle, builder, matrix, overlay, transition, glowColor);
-    }
-
-    public void renderUIGlowOverlay(Particle particle, BufferBuilder builder, Matrix4f matrix, float transition, Color glowColor)
-    {
-        this.calculateUVs(particle, null, transition);
-
-        this.w = this.h = 0.5F;
-        float angle = Lerps.lerp(particle.prevRotation, particle.rotation, transition);
-
-        this.vertices[0].set(-this.w / 2, -this.h / 2, 0, 1);
-        this.vertices[1].set(this.w / 2, -this.h / 2, 0, 1);
-        this.vertices[2].set(this.w / 2, this.h / 2, 0, 1);
-        this.vertices[3].set(-this.w / 2, this.h / 2, 0, 1);
-        this.transform.identity();
-        this.transform.scale(2.5F);
-
-        this.rotation.identity();
-        this.rotation.rotateZ(angle / 180 * (float) Math.PI);
-        this.transform.mul(this.rotation);
-
-        this.buildGlow(builder, matrix, particle, glowColor);
-    }
-
-    private void renderWorld(ParticleEmitter emitter, VertexFormat format, Particle particle, BufferBuilder builder, Matrix4f matrix, int overlay, float transition, Color glowColor)
-    {
         this.calculateUVs(particle, emitter, transition);
 
         /* Render the particle */
@@ -483,7 +451,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
             }
         }
 
-        if (format != DefaultVertexFormat.PARTICLE)
+        if (format != DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT)
         {
             this.n.set(0F, 0F, 1F);
 
@@ -498,14 +466,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         this.transform.scale(scale);
         this.transform.setTranslation(new Vector3f((float) px, (float) py, (float) pz));
 
-        if (glowColor != null)
-        {
-            this.buildGlow(builder, matrix, particle, glowColor);
-        }
-        else
-        {
-            this.build(builder, format, matrix, emitter, particle, overlay);
-        }
+        this.build(builder, format, matrix, particle, overlay);
     }
 
     /**
@@ -545,7 +506,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         }
     }
 
-    private void build(BufferBuilder builder, VertexFormat format, Matrix4f matrix, ParticleEmitter emitter, Particle particle, int overlay)
+    private void build(BufferBuilder builder, VertexFormat format, Matrix4f matrix, Particle particle, int overlay)
     {
         float u1 = this.u1 / (float) this.textureWidth;
         float u2 = this.u2 / (float) this.textureWidth;
@@ -557,89 +518,35 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
             this.transform.transform(vertex);
         }
 
-        this.writeVertex(builder, format, matrix, this.vertices[0], u2, v2, overlay, emitter, particle);
-        this.writeVertex(builder, format, matrix, this.vertices[1], u1, v2, overlay, emitter, particle);
-        this.writeVertex(builder, format, matrix, this.vertices[2], u1, v1, overlay, emitter, particle);
-        this.writeVertex(builder, format, matrix, this.vertices[2], u1, v1, overlay, emitter, particle);
-        this.writeVertex(builder, format, matrix, this.vertices[3], u2, v1, overlay, emitter, particle);
-        this.writeVertex(builder, format, matrix, this.vertices[0], u2, v2, overlay, emitter, particle);
+        this.writeVertex(builder, format, matrix, this.vertices[0], u2, v2, overlay, particle);
+        this.writeVertex(builder, format, matrix, this.vertices[1], u1, v2, overlay, particle);
+        this.writeVertex(builder, format, matrix, this.vertices[2], u1, v1, overlay, particle);
+        this.writeVertex(builder, format, matrix, this.vertices[2], u1, v1, overlay, particle);
+        this.writeVertex(builder, format, matrix, this.vertices[3], u2, v1, overlay, particle);
+        this.writeVertex(builder, format, matrix, this.vertices[0], u2, v2, overlay, particle);
     }
 
-    private void buildGlow(BufferBuilder builder, Matrix4f matrix, Particle particle, Color glowColor)
+    private void writeVertex(BufferBuilder builder, VertexFormat format, Matrix4f matrix, Vector4f vertex, float u, float v, int overlay, Particle particle)
     {
-        float u1 = this.u1 / (float) this.textureWidth;
-        float u2 = this.u2 / (float) this.textureWidth;
-        float v1 = this.v1 / (float) this.textureHeight;
-        float v2 = this.v2 / (float) this.textureHeight;
-
-        for (Vector4f vertex : this.vertices)
+        if (format == DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT)
         {
-            this.transform.transform(vertex);
-        }
-
-        Color color = new Color(glowColor.r, glowColor.g, glowColor.b, glowColor.a * particle.a);
-
-        this.writeGlowVertex(builder, matrix, this.vertices[0], u2, v2, color);
-        this.writeGlowVertex(builder, matrix, this.vertices[1], u1, v2, color);
-        this.writeGlowVertex(builder, matrix, this.vertices[2], u1, v1, color);
-        this.writeGlowVertex(builder, matrix, this.vertices[2], u1, v1, color);
-        this.writeGlowVertex(builder, matrix, this.vertices[3], u2, v1, color);
-        this.writeGlowVertex(builder, matrix, this.vertices[0], u2, v2, color);
-    }
-
-    private void writeGlowVertex(BufferBuilder builder, Matrix4f matrix, Vector4f vertex, float u, float v, Color color)
-    {
-        builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
-            .setUv(u, v)
-            .setColor(color.r, color.g, color.b, color.a);
-    }
-
-    private Color resolveDisplayColor(ParticleEmitter emitter, Particle particle)
-    {
-        Color color = new Color(particle.r, particle.g, particle.b, particle.a);
-
-        if (emitter != null && emitter.glowSettings != null)
-        {
-            Color legacyGlow = emitter.legacyGlow == null ? new Color(1F, 1F, 1F, 1F) : emitter.legacyGlow;
-            float glowIntensity = emitter.glowSettings.resolveIntensity(legacyGlow);
-
-            if (glowIntensity < 0F)
-            {
-                FormColorEffects.blendFormGlowBrighten(color, emitter.glowSettings, legacyGlow);
-            }
-        }
-
-        return color;
-    }
-
-    private void writeVertex(BufferBuilder builder, VertexFormat format, Matrix4f matrix, Vector4f vertex, float u, float v, int overlay, ParticleEmitter emitter, Particle particle)
-    {
-        Color color = this.resolveDisplayColor(emitter, particle);
-
-        if (format == DefaultVertexFormat.PARTICLE)
-        {
-            /* VertexFormats.POSITION_TEXTURE_COLOR_LIGHT */
+            /* DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT */
             builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
                 .setUv(u, v)
-                .setColor(color.r, color.g, color.b, color.a)
-                .setLight(this.light);
-        }
-        else if (format == DefaultVertexFormat.POSITION_TEX_COLOR)
-        {
-            /* VertexFormats.POSITION_TEXTURE_COLOR */
-            builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
-                .setUv(u, v)
-                .setColor(color.r, color.g, color.b, color.a);
+                .setColor(particle.r, particle.g, particle.b, particle.a)
+                .setLight(this.light)
+                ;
         }
         else
         {
-            /* VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL */
+            /* DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL */
             builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
-                .setColor(color.r, color.g, color.b, color.a)
+                .setColor(particle.r, particle.g, particle.b, particle.a)
                 .setUv(u, v)
                 .setOverlay(overlay)
                 .setLight(this.light)
-                .setNormal(this.n.x, this.n.y, this.n.z);
+                .setNormal(this.n.x, this.n.y, this.n.z)
+                ;
         }
     }
 
@@ -688,10 +595,14 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
 
     private void writeVertexUI(BufferBuilder builder, Matrix4f matrix, Vector4f vertex, float u, float v, Particle particle)
     {
+        /* POSITION_TEXTURE_COLOR_LIGHT: the UI preview now draws through BBSShaders.getParticlesLayer() (which
+         * declares a lightmap sampler), so emit a full-bright light — the original POSITION_TEXTURE_COLOR had no
+         * lightmap, and full-bright leaves the sampled colour unchanged, matching the original appearance. */
         builder.addVertex(matrix, vertex.x, vertex.y, 0F)
             .setUv(u, v)
             .setColor(particle.r, particle.g, particle.b, particle.a)
-            .setLight(LightTexture.FULL_BRIGHT);
+            .setLight(LightmapTextureManager.MAX_LIGHT_COORDINATE)
+            ;
     }
 
     public void calculateUVs(Particle particle, ParticleEmitter emitter, float transition)
@@ -744,9 +655,9 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         {
             Vector3d pos = particle.getGlobalPosition(emitter);
             BlockPos blockPos = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
-            int lightLevel = LightCoordsUtil.getLightCoords(emitter.world, blockPos);
+            /* TODO(26.3): int lightLevel = LevelRenderer.getLightmapCoordinates(emitter.world, blockPos); */
 
-            this.light = lightLevel;
+            /* TODO(26.3): this.light = lightLevel; */
         }
     }
 

@@ -1,21 +1,22 @@
 package mchorse.bbs_mod.settings.ui;
+import net.minecraft.locale.Language;
 
-import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.l10n.L10n;
-import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.base.BaseValueNumber;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
+import mchorse.bbs_mod.ui.framework.elements.input.UINumericInput;
+import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
-import mchorse.bbs_mod.ui.framework.elements.utils.UIText;
 import mchorse.bbs_mod.ui.utils.UI;
 
 import java.util.List;
@@ -66,39 +67,36 @@ public class UIValueFactory
             callback.accept(toggle);
         });
 
-        value.postCallback((changed, flag) -> booleanToogle.setValue(value.get()));
-
         booleanToogle.tooltip(L10n.lang(getValueCommentKey(value)));
 
         return booleanToogle;
     }
 
-    public static UIToggle booleanUINoLabel(ValueBoolean value, Consumer<UIToggle> callback)
+    public static UINumericInput<?> intUI(ValueInt value, Consumer<Double> callback)
     {
-        UIToggle booleanToogle = new UIToggle(IKey.raw(""), value.get(), callback == null ? (toggle) -> value.set(toggle.getValue()) : (toggle) ->
-        {
-            value.set(toggle.getValue());
-            callback.accept(toggle);
-        });
-
-        value.postCallback((changed, flag) -> booleanToogle.setValue(value.get()));
-
-        return booleanToogle;
-    }
-
-    public static UITrackpad intUI(ValueInt value, Consumer<Double> callback)
-    {
-        UITrackpad trackpad = new UITrackpad(callback == null ? (v) -> value.set(v.intValue()) : (v) ->
+        UINumericInput<?> trackpad = numericUI(value, callback == null ? (v) -> value.set(v.intValue()) : (v) ->
         {
             value.set(v.intValue());
             callback.accept(v);
         });
 
-        trackpad.limit(value.getMin(), value.getMax(), true).delayedInput();
-        trackpad.setValue(value.get());
+        trackpad.limit(value.getMin(), value.getMax(), true);
+        trackpad.delayedInput();
+        trackpad.valueBinding(() -> trackpad.setValue(value.get()));
         trackpad.tooltip(L10n.lang(getValueCommentKey(value)));
 
         return trackpad;
+    }
+
+    /**
+     * The field a numeric setting is edited with. Values that declare
+     * themselves sliders get a track, the rest keep the drag field — see
+     * {@link BaseValueNumber#slider()} for what earns one. A step of 0 is the
+     * track cutting one out of the range itself.
+     */
+    private static UINumericInput<?> numericUI(BaseValueNumber<?> value, Consumer<Double> callback)
+    {
+        return value.isSlider() ? new UISliderTrackpad(callback).snap(value.getSliderStep()) : new UITrackpad(callback);
     }
 
     public static UIColor colorUI(ValueInt value, Consumer<Integer> callback)
@@ -116,36 +114,38 @@ public class UIValueFactory
             color.withAlpha();
         }
 
-        color.setColor(value.get());
+        color.valueBinding(() -> color.setColor(value.get()));
 
         return color;
     }
 
-    public static UITrackpad floatUI(ValueFloat value, Consumer<Double> callback)
+    public static UINumericInput<?> floatUI(ValueFloat value, Consumer<Double> callback)
     {
-        UITrackpad trackpad = new UITrackpad(callback == null ? (v) -> value.set(v.floatValue()) : (v) ->
+        UINumericInput<?> trackpad = numericUI(value, callback == null ? (v) -> value.set(v.floatValue()) : (v) ->
         {
             value.set(v.floatValue());
             callback.accept(v);
         });
 
-        trackpad.limit(value.getMin(), value.getMax()).delayedInput();
-        trackpad.setValue(value.get());
+        trackpad.limit(value.getMin(), value.getMax());
+        trackpad.delayedInput();
+        trackpad.valueBinding(() -> trackpad.setValue(value.get()));
         trackpad.tooltip(L10n.lang(getValueCommentKey(value)));
 
         return trackpad;
     }
 
-    public static UITrackpad doubleUI(ValueDouble value, Consumer<Double> callback)
+    public static UINumericInput<?> doubleUI(ValueDouble value, Consumer<Double> callback)
     {
-        UITrackpad trackpad = new UITrackpad(callback == null ? value::set : (v) ->
+        UINumericInput<?> trackpad = numericUI(value, callback == null ? value::set : (v) ->
         {
             value.set(v);
             callback.accept(v);
         });
 
-        trackpad.limit(value.getMin(), value.getMax()).delayedInput();
-        trackpad.setValue(value.get().floatValue());
+        trackpad.limit(value.getMin(), value.getMax());
+        trackpad.delayedInput();
+        trackpad.valueBinding(() -> trackpad.setValue(value.get().floatValue()));
         trackpad.tooltip(L10n.lang(getValueCommentKey(value)));
 
         return trackpad;
@@ -159,7 +159,7 @@ public class UIValueFactory
             callback.accept(string);
         });
 
-        textbox.setText(value.get());
+        textbox.valueBinding(() -> textbox.setText(value.get()));
         textbox.tooltip(L10n.lang(getValueLabelKey(value)));
 
         return textbox;
@@ -168,34 +168,12 @@ public class UIValueFactory
     public static UIElement column(UIElement control, BaseValue value)
     {
         UIElement element = new UIElement();
+
         control.removeTooltip();
+        element.row(0).preferred(0).height(20);
+        element.add(UIValueFactory.label(value), control);
 
-        String comment = L10n.lang(UIValueFactory.getValueCommentKey(value)).get();
-        boolean hasComment = !comment.isEmpty()
-            && !comment.startsWith("bbs.settings.")
-            && !comment.startsWith("cml.settings.")
-            && (BBSSettings.hideSettingDescriptions == null || !BBSSettings.hideSettingDescriptions.get());
-
-        if (hasComment)
-        {
-            UILabel title = UIValueFactory.label(value);
-            title.relative(element).w(1F).h(11);
-            UIText desc = new UIText(L10n.lang(UIValueFactory.getValueCommentKey(value)))
-                .color(0xFF777788, true);
-            desc.relative(element).w(1F);
-
-            // Stack title, desc, and control vertically (without stretch so control keeps its custom width!)
-            element.column(3).vertical().padding(0).height(0);
-            element.add(title, desc.marginTop(1), control.marginTop(2));
-        }
-        else
-        {
-            element.row(0).preferred(0).height(20);
-            element.add(UIValueFactory.label(value), control);
-            control.marginTop(0);
-        }
-
-        return element;
+        return commetTooltip(element, value);
     }
 
     public static UILabel label(BaseValue value)

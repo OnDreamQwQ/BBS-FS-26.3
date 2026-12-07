@@ -12,6 +12,7 @@ import mchorse.bbs_mod.ui.particles.utils.UIMolangExpression;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 
+import net.minecraft.core.Position;
 /**
  * Position motion: linear acceleration/drag (dynamic) or relative position (parametric), plus the
  * initial speed. The dynamic/parametric toggle here only affects position — see

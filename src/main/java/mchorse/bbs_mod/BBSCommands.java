@@ -12,7 +12,6 @@ import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.settings.Settings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.utils.skin.SkinCommands;
 
 import net.minecraft.IdentifierException;
 import net.minecraft.commands.CommandBuildContext;
@@ -72,7 +71,6 @@ public class BBSCommands
         registerCheatsCommand(bbs, environment);
         registerBoomCommand(bbs, environment, hasPermissions);
         registerStructureSaveCommand(bbs, environment, hasPermissions);
-        SkinCommands.attach(bbs, hasPermissions);
 
         dispatcher.register(bbs);
     }
@@ -150,7 +148,7 @@ public class BBSCommands
                         {
                             for (ServerPlayer player : ctx.getSource().getLevel().players())
                             {
-                                if (player.blockPosition().distSqr(pos) <= (Math.pow(BBSSettings.modelBlockAnimationStateDistance.get(), 2)))
+                                if (player.blockPosition().distSqr(pos) <= (Math.pow(16.0, 2)))
                                 {
                                     ServerNetwork.sendModelBlockState(player, pos, animationState);
                                 }

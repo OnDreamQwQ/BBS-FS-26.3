@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.particles;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -19,7 +20,7 @@ import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -40,32 +41,38 @@ public class ParticleScheme extends ValueGroup {
 
     /* Particle's components */
     public List<ParticleComponentBase> components = new ArrayList<>();
-    public List<IComponentEmitterInitialize> emitterInitializes;
-    public List<IComponentEmitterUpdate> emitterUpdates;
-    public List<IComponentParticleInitialize> particleInitializes;
-    public List<IComponentParticleUpdate> particleUpdates;
-    public List<IComponentParticleRender> particleRender;
+    public List<IComponentEmitterInitialize> emitterInitializes = Collections.emptyList();
+    public List<IComponentEmitterUpdate> emitterUpdates = Collections.emptyList();
+    public List<IComponentParticleInitialize> particleInitializes = Collections.emptyList();
+    public List<IComponentParticleUpdate> particleUpdates = Collections.emptyList();
+    public List<IComponentParticleRender> particleRender = Collections.emptyList();
 
     /* MoLang integration */
     public final ParticleMolangParser parser;
     public Particle particle;
     public ParticleEmitter emitter;
 
-    public static ParticleScheme parse(String json) {
+    public static ParticleScheme parse(String json)
+    {
         return parse(DataToString.mapFromString(json));
     }
 
-    public static ParticleScheme parse(MapType json) {
-        try {
+    public static ParticleScheme parse(MapType json)
+    {
+        try
+        {
             return PARSER.fromData(json);
-        } catch (Exception e) {
+        }
+        catch (Exception e)
+        {
             e.printStackTrace();
         }
 
         return null;
     }
 
-    public static MapType toData(ParticleScheme scheme) {
+    public static MapType toData(ParticleScheme scheme)
+    {
         return PARSER.toData(scheme);
     }
 
@@ -73,11 +80,13 @@ public class ParticleScheme extends ValueGroup {
      * Probably it's very expensive, but it's much easier than implementing copy methods
      * to every component in the particle system...
      */
-    public static ParticleScheme dupe(ParticleScheme scheme) {
+    public static ParticleScheme dupe(ParticleScheme scheme)
+    {
         return parse(toData(scheme));
     }
 
-    public ParticleScheme() {
+    public ParticleScheme()
+    {
         super("");
 
         this.parser = new ParticleMolangParser(this);
@@ -239,6 +248,8 @@ public class ParticleScheme extends ValueGroup {
         {
             e.printStackTrace();
         }
+
+        this.setup();
     }
 
     @Override

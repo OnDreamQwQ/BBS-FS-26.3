@@ -1,57 +1,68 @@
 package mchorse.bbs_mod.ui.framework.elements.overlay;
+import mchorse.bbs_mod.utils.BBSKeys;
 
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.Keys;
-import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.events.UIOverlayCloseEvent;
 import mchorse.bbs_mod.ui.framework.elements.utils.EventPropagation;
+import mchorse.bbs_mod.ui.framework.elements.utils.UIDraggable;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.utils.Direction;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
+import org.joml.Vector2i;
 
 import java.util.function.Consumer;
 
 public class UIOverlayPanel extends UIElement
 {
+    /** Side of the square grip in the bottom right corner. */
+    private static final int GRIP = 10;
+
+    /** Nothing useful fits into a panel smaller than this. */
+    private static final int MIN_WIDTH = 160;
+    private static final int MIN_HEIGHT = 60;
+
     public UILabel title;
     public UIElement icons;
     public UIIcon close;
     public UIElement content;
 
     private boolean moving;
-    private boolean resizing;
-    private boolean resizable;
     private int lastX;
     private int lastY;
-    private int resizeMargin = 12;
-    private int minWidth = 180;
-    private int minHeight = 120;
-    private int resizeMinWidth = 180;
-    private int resizeMinHeight = 120;
-    private boolean resizeFromLeft;
 
     private int initialOffsetX;
     private int initialOffsetY;
-    private int initialWidthOffset;
-    private int initialHeightOffset;
+
+    /**
+     * Whether the overlay opened this panel without a size. Only then is the panel's own opinion
+     * about its height in charge; a call site that passed one meant it.
+     */
+    private boolean sizeless;
+
+    /** The corner grip, on the panels that offer sizing; null on the ones that don't. */
+    private UIDraggable grip;
+
+    /** Whether the user sized this panel, i.e. whether the size is worth remembering. */
+    private boolean resized;
 
     public UIOverlayPanel(IKey title)
     {
         super();
 
-        this.title = UI.label(title).color(Colors.WHITE);
+        this.title = UI.label(title);
         this.close = new UIIcon(Icons.CLOSE, (b) -> this.close());
-        this.close.tooltip(UIKeys.GENERAL_CLOSE, Direction.LEFT);
         this.content = new UIElement();
         this.icons = new UIElement();
 
-        this.title.labelAnchor(0.5F, 0.5F).relative(this).xy(0.5F, 0).anchor(0.5F, 0).w(0.8F).h(20);
+        this.title.labelAnchor(0, 0.5F).relative(this).xy(6, 0).w(0.6F).h(20);
         this.icons.relative(this).x(1F, -20).y(0).w(20).h(1F).column(0).stretch();
         this.content.relative(this).xy(0, 20).w(1F, -20).h(1F, -20);
 
@@ -60,80 +71,109 @@ public class UIOverlayPanel extends UIElement
         this.add(this.title, this.icons, this.content);
 
         this.mouseEventPropagataion(EventPropagation.BLOCK_INSIDE);
-        this.resizable = true;
+    }
+
+    /** Marks the panel as opened without a size; called by {@link UIOverlay}. */
+    public void sizeless()
+    {
+        this.sizeless = true;
+    }
+
+    /**
+     * Whether the user may size this panel. A panel that measures itself has nothing to gain from
+     * being stretched &mdash; its height gets recomputed from its content anyway &mdash; so only
+     * the ones that take the size they were given offer a grip.
+     */
+    public boolean isResizable()
+    {
+        return true;
+    }
+
+    public boolean wasResized()
+    {
+        return this.resized;
+    }
+
+    /**
+     * Adds the corner grip. Called by {@link UIOverlay} rather than from the constructor: whether a
+     * panel is resizable can depend on fields its subclass sets after {@code super(...)} has run.
+     */
+    public void setupResize()
+    {
+        if (this.grip != null || !this.isResizable())
+        {
+            return;
+        }
+
+        this.grip = new UIDraggable(this::dragSize);
+        this.grip.rendering(this::renderGrip);
+        /* TODO(26.3): this.grip.cursors(BBSKeys.GLFW_RESIZE_NWSE_CURSOR, BBSKeys.GLFW_RESIZE_NWSE_CURSOR); */
+        this.grip.reference(() -> new Vector2i(this.area.ex(), this.area.ey()));
+        this.grip.relative(this).x(1F, -GRIP).y(1F, -GRIP).wh(GRIP, GRIP);
+
+        /* Last child: children are offered the click in reverse, so the grip gets it before the
+         * content underneath it does */
+        this.add(this.grip);
+    }
+
+    private void dragSize(UIContext context)
+    {
+        UIElement parent = this.getParent();
+        float anchorX = this.flex.x.anchor;
+        float anchorY = this.flex.y.anchor;
+
+        /* Past the overlay's own size the bounds resizer starts sliding the panel to keep it on
+         * screen, which moves the anchor the corner is solved against, and the grip runs away from
+         * the hand */
+        int maxWidth = Math.max(parent.area.w, MIN_WIDTH);
+        int maxHeight = Math.max(parent.area.h, MIN_HEIGHT);
+
+        /* The panel is placed by its anchor, so a centered one grows in both directions and its
+         * corner travels at half the speed of the size. Solving for the corner rather than adding
+         * the mouse delta keeps the grip under the hand. */
+        if (anchorX < 1F)
+        {
+            int origin = this.area.x + (int) (this.area.w * anchorX);
+            int width = (int) ((context.mouseX - origin) / (1F - anchorX));
+
+            this.flex.w.max = 0;
+            this.flex.w.set(0F, MathUtils.clamp(width, MIN_WIDTH, maxWidth));
+        }
+
+        if (anchorY < 1F)
+        {
+            int origin = this.area.y + (int) (this.area.h * anchorY);
+            int height = (int) ((context.mouseY - origin) / (1F - anchorY));
+
+            this.flex.h.max = 0;
+            this.flex.h.set(0F, MathUtils.clamp(height, MIN_HEIGHT, maxHeight));
+        }
+
+        this.resized = true;
+
+        parent.resize();
+    }
+
+    private void renderGrip(UIContext context)
+    {
+        int color = this.grip.area.isInside(context) ? Colors.LIGHTEST_GRAY : Colors.GRAY;
+        int x = this.grip.area.x + 1;
+        int y = this.grip.area.y + 1;
+
+        /* The lower right triangle of a 3x3 dot grid, i.e. three diagonal ticks */
+        for (int row = 0; row < 3; row ++)
+        {
+            for (int column = 2 - row; column < 3; column ++)
+            {
+                context.batcher.box(x + column * 3, y + row * 3, x + column * 3 + 2, y + row * 3 + 2, color);
+            }
+        }
     }
 
     public void setInitialOffset(int x, int y)
     {
         this.initialOffsetX = x;
         this.initialOffsetY = y;
-    }
-
-    public void setInitialSizeOffset(int w, int h)
-    {
-        this.initialWidthOffset = w;
-        this.initialHeightOffset = h;
-    }
-
-    public UIOverlayPanel resizable()
-    {
-        return this.resizable(true);
-    }
-
-    public UIOverlayPanel resizable(boolean value)
-    {
-        this.resizable = value;
-
-        return this;
-    }
-
-    public UIOverlayPanel minSize(int width, int height)
-    {
-        this.minWidth = Math.max(60, width);
-        this.minHeight = Math.max(60, height);
-
-        return this;
-    }
-
-    public int getMinWidth()
-    {
-        return this.minWidth;
-    }
-
-    public int getMinHeight()
-    {
-        return this.minHeight;
-    }
-
-    public UIOverlayPanel resizeMargin(int margin)
-    {
-        this.resizeMargin = Math.max(6, margin);
-
-        return this;
-    }
-
-    public UIOverlayPanel resizeFromLeft()
-    {
-        this.resizeFromLeft = true;
-
-        return this;
-    }
-
-    public String getKey()
-    {
-        String className = this.getClass().getSimpleName();
-
-        if (className.isEmpty())
-        {
-            className = this.getClass().getSuperclass().getSimpleName();
-        }
-
-        if (this.title != null && this.title.label != null && this.title.label.get() != null && !this.title.label.get().isEmpty())
-        {
-            return className + "_" + this.title.label.get();
-        }
-
-        return className;
     }
 
     public void onClose(Consumer<UIOverlayCloseEvent> callback)
@@ -154,35 +194,50 @@ public class UIOverlayPanel extends UIElement
     public void confirm()
     {}
 
+    /**
+     * The width this panel asks for when it is opened without one; a negative value leaves the
+     * overlay's own default in charge.
+     */
+    public int getPreferredWidth()
+    {
+        return -1;
+    }
+
+    /**
+     * The height this panel wants once its children are laid out, or -1 to keep whatever height it
+     * was opened with. A panel that knows what is inside it &mdash; a message with one block under
+     * it &mdash; returns the sum, so a two line question doesn't get a half screen box with the
+     * button parked at the bottom of it.
+     */
+    public int getContentHeight()
+    {
+        return -1;
+    }
+
+    @Override
+    public void resize()
+    {
+        super.resize();
+
+        int height = this.getContentHeight();
+
+        /* The pass above laid the children out, so their heights are known now: take the sum and
+         * lay them out again against it. One extra pass settles it &mdash; the width doesn't change
+         * with the height, and neither does the text wrap the sum is made of. */
+        if (this.sizeless && height > 0 && height != this.area.h)
+        {
+            /* The sum counted everything that has to fit, so the screen share's cap no longer
+             * applies: capping it here would cut the block off the bottom of a long message */
+            this.flex.h.max = 0;
+            this.flex.h.set(0F, height);
+
+            super.resize();
+        }
+    }
+
     @Override
     public boolean subMouseClicked(UIContext context)
     {
-        if (this.isResizeHandleInside(context))
-        {
-            if (Window.isCtrlPressed())
-            {
-                this.flex.w.offset = this.initialWidthOffset;
-                this.flex.h.offset = this.initialHeightOffset;
-
-                if (this.getParent() != null)
-                {
-                    this.getParent().resize();
-                }
-
-                UIOverlay.saveOverlayState(this);
-
-                return true;
-            }
-
-            this.resizing = true;
-            this.resizeMinWidth = this.minWidth;
-            this.resizeMinHeight = this.minHeight;
-            this.lastX = context.mouseX;
-            this.lastY = context.mouseY;
-
-            return true;
-        }
-
         if (this.title.area.isInside(context))
         {
             if (Window.isCtrlPressed())
@@ -190,12 +245,7 @@ public class UIOverlayPanel extends UIElement
                 this.flex.x.offset = this.initialOffsetX;
                 this.flex.y.offset = this.initialOffsetY;
 
-                if (this.getParent() != null)
-                {
-                    this.getParent().resize();
-                }
-
-                UIOverlay.saveOverlayState(this);
+                this.getParent().resize();
 
                 return true;
             }
@@ -213,12 +263,6 @@ public class UIOverlayPanel extends UIElement
     @Override
     public boolean subMouseReleased(UIContext context)
     {
-        if (this.resizing || this.moving)
-        {
-            UIOverlay.saveOverlayState(this);
-        }
-
-        this.resizing = false;
         this.moving = super.subMouseReleased(context);
 
         return false;
@@ -227,23 +271,21 @@ public class UIOverlayPanel extends UIElement
     @Override
     public boolean subKeyPressed(UIContext context)
     {
-        if (!context.isFocused())
+        if (!context.isFocused() && context.isPressed(Keys.CLOSE))
         {
-            if (context.isPressed(Keys.CLOSE))
-            {
-                if (this.getParent() instanceof UIOverlay)
-                {
-                    this.close();
+            this.close();
 
-                    return true;
-                }
-            }
-            else if (context.isPressed(Keys.CONFIRM))
-            {
-                this.confirm();
+            return true;
+        }
 
-                return true;
-            }
+        /* Enter is not gated on focus, unlike the closing escape: children are offered the key
+         * first, so whoever spends it on itself (a text area, a list) has already taken it, and
+         * what reaches the panel is the Enter of someone done filling the dialog in */
+        if (context.isPressed(Keys.CONFIRM) || context.isPressed(BBSKeys.GLFW_KEY_ENTER) || context.isPressed(BBSKeys.GLFW_KEY_KP_ENTER))
+        {
+            this.confirm();
+
+            return true;
         }
 
         return super.subKeyPressed(context);
@@ -252,53 +294,6 @@ public class UIOverlayPanel extends UIElement
     @Override
     public void render(UIContext context)
     {
-        if (this.resizing && (context.mouseX != this.lastX || context.mouseY != this.lastY))
-        {
-            int dx = context.mouseX - this.lastX;
-            int dy = context.mouseY - this.lastY;
-            if (this.resizeFromLeft)
-            {
-                int maxW = Integer.MAX_VALUE;
-
-                if (this.getParent() != null)
-                {
-                    maxW = this.area.ex() - this.getParent().area.x;
-                }
-
-                int desiredW = Math.min(maxW, Math.max(this.resizeMinWidth, this.area.w - dx));
-                int deltaW = desiredW - this.area.w;
-
-                this.flex.w.offset += deltaW;
-            }
-            else
-            {
-                int maxW = Integer.MAX_VALUE;
-                int maxH = Integer.MAX_VALUE;
-
-                if (this.getParent() != null)
-                {
-                    maxW = this.getParent().area.ex() - this.area.x;
-                    maxH = this.getParent().area.ey() - this.area.y;
-                }
-
-                int desiredW = Math.min(maxW, Math.max(this.resizeMinWidth, this.area.w + dx));
-                int desiredH = Math.min(maxH, Math.max(this.resizeMinHeight, this.area.h + dy));
-                int deltaW = desiredW - this.area.w;
-                int deltaH = desiredH - this.area.h;
-
-                this.flex.w.offset += deltaW;
-                this.flex.h.offset += deltaH;
-            }
-
-            if (this.getParent() != null)
-            {
-                this.getParent().resize();
-            }
-
-            this.lastX = context.mouseX;
-            this.lastY = context.mouseY;
-        }
-
         if (this.moving && (context.mouseX != this.lastX || context.mouseY != this.lastY))
         {
             int dx = context.mouseX - this.lastX;
@@ -318,53 +313,17 @@ public class UIOverlayPanel extends UIElement
             this.lastY = context.mouseY;
         }
 
-        float transition = 1.0F;
-        UIElement parent = this.getParent();
-
-        if (parent instanceof UIOverlay)
-        {
-            transition = ((UIOverlay) parent).getOpenTransition();
-        }
-
-        /* Keep close/open scale subtle. Scaling by raw transition (~0..1) shrinks the
-         * dark panel toward a speck and reads as a full-view blot on some frames. */
-        boolean animateScale = transition < 0.999F;
-
-        if (animateScale)
-        {
-            float scale = 0.92F + 0.08F * transition;
-            float cx = this.area.mx();
-            float cy = this.area.my();
-
-            context.render.batcher.getContext().pose().pushMatrix();
-            context.render.batcher.getContext().pose().translate(cx, cy);
-            context.render.batcher.getContext().pose().scale(scale, scale);
-            context.render.batcher.getContext().pose().translate(-cx, -cy);
-        }
-
         this.renderBackground(context);
 
         super.render(context);
-
-        if (animateScale)
-        {
-            context.batcher.flushDraw();
-            context.batcher.getContext().pose().popMatrix();
-        }
     }
 
     protected void renderBackground(UIContext context)
     {
-        context.batcher.dropShadow(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 10, 0x44000000, 0x00000000);
+        context.batcher.dropShadow(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 10, BBSSettings.panelShadowOpaqueColor(), BBSSettings.panelShadowTransparentColor());
 
-        // Main background
-        context.batcher.box(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 0xFF141418);
-        context.batcher.outline(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 0xFF2A2A35, 1);
-
-        // Header Row
-        int headerH = 20;
-        context.batcher.box(this.area.x, this.area.y, this.area.ex(), this.area.y + headerH, 0xFF1A1A22);
-        context.batcher.outline(this.area.x, this.area.y, this.area.ex(), this.area.y + headerH, 0xFF2A2A35, 1);
+        this.area.render(context.batcher, BBSSettings.raisedSurface());
+        this.icons.area.render(context.batcher, BBSSettings.chromeSurface());
 
         if (this.close.area.isInside(context))
         {
@@ -375,37 +334,6 @@ public class UIOverlayPanel extends UIElement
         {
             context.batcher.icon(Icons.ALL_DIRECTIONS, Colors.GRAY, this.area.mx(), this.title.area.my(), 0.5F, 0.5F);
         }
-
-        if (this.resizable)
-        {
-            int resizeColor = this.isResizeHandleInside(context) ? Colors.WHITE : Colors.GRAY;
-            int left = this.area.x;
-            int right = this.area.ex();
-            int bottom = this.area.ey();
-
-            if (this.resizeFromLeft)
-            {
-                context.batcher.box(left + 1, bottom - 1, left + 9, bottom, resizeColor);
-                context.batcher.box(left, bottom - 9, left + 1, bottom - 1, resizeColor);
-            }
-            else
-            {
-                context.batcher.box(right - 9, bottom - 1, right - 1, bottom, resizeColor);
-                context.batcher.box(right - 1, bottom - 9, right, bottom - 1, resizeColor);
-            }
-        }
-    }
-
-    private boolean isResizeHandleInside(UIContext context)
-    {
-        boolean side = this.resizeFromLeft
-            ? context.mouseX <= this.area.x + this.resizeMargin
-            : context.mouseX >= this.area.ex() - this.resizeMargin;
-
-        return this.resizable
-            && this.area.isInside(context)
-            && side
-            && context.mouseY >= this.area.ey() - this.resizeMargin;
     }
 
     public void onClose()

@@ -5,8 +5,6 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.utils.clips.Clip;
-
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 
 public class DamageActionClip extends ActionClip
@@ -34,9 +32,9 @@ public class DamageActionClip extends ActionClip
 
         if (actor != null)
         {
-            ServerLevel serverWorld = player.level();
+            net.minecraft.server.level.ServerLevel world = player.level();
 
-            actor.hurtServer(serverWorld, serverWorld.damageSources().mobAttack(player), damage);
+            actor.hurtServer(world, world.damageSources().mobAttack(player), damage);
         }
     }
 

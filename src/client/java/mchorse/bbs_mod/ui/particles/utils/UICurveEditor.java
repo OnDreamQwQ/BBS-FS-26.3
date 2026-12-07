@@ -37,7 +37,7 @@ public class UICurveEditor extends UIElement
     {
         this.section = section;
 
-        this.name = UI.label(IKey.EMPTY, 20).labelAnchor(0, 0.5F).background();
+        this.name = UI.label(IKey.DISCARDING, 20).labelAnchor(0, 0.5F).background();
         this.rename = new UIIcon(Icons.EDIT, this::rename);
         this.rename.tooltip(UIKeys.SNOWSTORM_CURVES_RENAME);
         this.delete = new UIIcon(Icons.REMOVE, this::remove);

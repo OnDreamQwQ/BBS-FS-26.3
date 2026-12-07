@@ -1,302 +1,129 @@
 package mchorse.bbs_mod.ui.forms.editors.panels;
+import net.minecraft.client.resources.model.sprite.Material;
 
 import mchorse.bbs_mod.forms.forms.StructureForm;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransform;
-import mchorse.bbs_mod.forms.forms.utils.GlowSettings;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.forms.forms.utils.StructureLightSettings;
-import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.forms.structure.StructureManager;
+import mchorse.bbs_mod.l10n.L10n;
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
-import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIFormColorAdjustments;
-import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIFormColorLayout;
-import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIFormColorTransform;
-import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIFormOutlineControls;
-import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIFormPaintTransform;
-import mchorse.bbs_mod.ui.forms.editors.utils.UIStructureOverlayPanel;
-import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
-import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
-import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIListOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIStringOverlayPanel;
 import mchorse.bbs_mod.ui.utils.UI;
-import mchorse.bbs_mod.utils.colors.Color;
-
+import mchorse.bbs_mod.ui.utils.UIUtils;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.colors.Colors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.Registry;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.biome.Biome;
+import org.joml.Vector3f;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Main properties panel for {@link StructureForm}: structure file picker (the world's
+ * {@code generated} folder plus BBS's own {@code structures} assets folder, which the icon next
+ * to it opens), biome picker (client world's biome registry) and the anchor offset. The tint is
+ * not repeated here — the "Material" tab picks it up from the form's {@code color} value like it
+ * does for every other form.
+ */
 public class UIStructureFormPanel extends UIFormPanel<StructureForm>
 {
-    public UIButton pickStructure;
-    public UIButton pickBiome;
-    public UITextbox structureFile;
-    public UIColor color;
-    public UIFormColorTransform colorTransform;
-    public UIFormColorAdjustments colorAdjustments;
-    public UIColor paintColor;
-    public UITrackpad paintIntensity;
-    public UIFormPaintTransform paintTransform;
-    public UIColor glowingColor;
-    public UITrackpad glowIntensity;
-    public UIFormColorTransform glowTransform;
-    public UIElement glowSection;
-    public UIFormOutlineControls outlineControls;
-    public UIToggle toggleLight;
-    public UITrackpad lightIntensity;
-    public UITrackpad scaleX;
-    public UITrackpad scaleY;
-    public UITrackpad scaleZ;
-    public UIToggle toggleFluid;
-    public UIToggle toggleSolidHitbox;
-    /* Pivot controls removed per request; structure pivots automatically */
+    public UIButton structure;
+    public UIIcon openFolder;
+    public UIButton biome;
+    public UITrackpad originX;
+    public UITrackpad originY;
+    public UITrackpad originZ;
 
     public UIStructureFormPanel(UIForm editor)
     {
         super(editor);
 
-        this.pickStructure = new UIButton(UIKeys.FORMS_EDITORS_STRUCTURE_PICK_STRUCTURE, (b) -> this.pickStructure());
-        this.structureFile = new UITextbox(100, (s) -> this.form.structureFile.set(s)).path().border();
-        this.color = new UIColor((c) ->
+        this.structure = new UIButton(L10n.lang("bbs.ui.forms.editors.structure.pick_structure"), (b) -> this.openStructurePicker());
+        this.openFolder = new UIIcon(Icons.FOLDER, (b) ->
         {
-            Color color = this.form.color.get().copy();
-            Color value = Color.rgba(c);
+            File folder = StructureManager.getAssetsFolder();
 
-            color.set(value.r, value.g, value.b, value.a);
-            this.form.color.set(color);
-        }).withAlpha();
-        this.colorTransform = new UIFormColorTransform(() -> this.form.color.get(), (color) -> this.form.color.set(color));
-        this.colorAdjustments = new UIFormColorAdjustments(() -> this.form.color.get(), (color) ->
-        {
-            this.form.color.setRuntimeValue(null);
-            this.form.color.set(color);
+            folder.mkdirs();
+            UIUtils.openFolder(folder);
         });
-        this.paintColor = new UIColor((c) ->
-        {
-            Color color = Color.rgba(c);
-            PaintSettings settings = this.form.paintSettings.get().copy();
+        this.openFolder.tooltip(L10n.lang("bbs.ui.forms.editors.structure.open_folder"));
+        this.biome = new UIButton(L10n.lang("bbs.ui.forms.editors.structure.pick_biome"), (b) -> this.openBiomePicker());
+        this.originX = this.createOriginTrackpad(Colors.RED, UIKeys.GENERAL_X);
+        this.originY = this.createOriginTrackpad(Colors.GREEN, UIKeys.GENERAL_Y);
+        this.originZ = this.createOriginTrackpad(Colors.BLUE, UIKeys.GENERAL_Z);
 
-            color.a = settings.intensity;
-            this.form.paintColor.set(color);
-
-            settings.r = color.r;
-            settings.g = color.g;
-            settings.b = color.b;
-            settings.applyAutoShaderShadow();
-            this.form.paintSettings.set(settings);
-        });
-        this.paintColor.tooltip(UIKeys.FORMS_EDITORS_PAINT_COLOR);
-        this.paintIntensity = new UITrackpad((value) ->
-        {
-            PaintSettings settings = this.form.paintSettings.get().copy();
-            float intensity = PaintSettings.clampIntensity(value.floatValue());
-
-            settings.intensity = intensity;
-            settings.applyAutoShaderShadow();
-            this.form.paintSettings.set(settings);
-
-            Color legacy = this.form.paintColor.get().copy();
-
-            legacy.a = intensity;
-            this.form.paintColor.set(legacy);
-        });
-        this.paintIntensity.increment(0.05D).values(0.1D, 0.05D, 0.2D).limit(PaintSettings.MIN_INTENSITY, PaintSettings.MAX_INTENSITY);
-        this.paintIntensity.tooltip(UIKeys.FORMS_EDITORS_PAINT_INTENSITY);
-        this.paintTransform = new UIFormPaintTransform(() -> this.form.paintSettings.get(), (settings) -> this.form.paintSettings.set(settings));
-        this.glowingColor = new UIColor((c) ->
-        {
-            Color copy = this.form.glowingColor.get().copy();
-            Color color = Color.rgba(c);
-
-            copy.r = color.r;
-            copy.g = color.g;
-            copy.b = color.b;
-            copy.a = 1F;
-            this.form.glowingColor.set(copy);
-
-            GlowSettings settings = this.form.glowSettings.get().copy();
-
-            settings.r = copy.r;
-            settings.g = copy.g;
-            settings.b = copy.b;
-            this.form.glowSettings.set(settings);
-        });
-        this.glowingColor.tooltip(UIKeys.FORMS_EDITORS_GLOW);
-        this.glowIntensity = new UITrackpad((value) ->
-        {
-            GlowSettings settings = this.form.glowSettings.get().copy();
-
-            settings.intensity = value.floatValue();
-            this.form.glowSettings.set(settings);
-        });
-        this.glowIntensity.increment(0.05D).values(0.1D, 0.05D, 0.2D);
-        this.glowIntensity.tooltip(UIKeys.FORMS_EDITORS_GLOW_INTENSITY);
-        this.glowTransform = new UIFormColorTransform(() -> this.form.glowingColor.get(), (color) ->
-        {
-            this.form.glowingColor.set(color);
-
-            GlowSettings settings = this.form.glowSettings.get().copy();
-
-            settings.transform = color.transform == null ? new EffectTransform() : color.transform.copy();
-            this.form.glowSettings.set(settings);
-        });
-        this.glowSection = UIFormColorLayout.createGlowSection(this.glowingColor, this.glowIntensity, this.glowTransform);
-        this.pickBiome = new UIButton(UIKeys.FORMS_EDITORS_STRUCTURE_PICK_BIOME, (b) -> this.pickBiome());
-        // Inicializar con valor por defecto; se sincroniza en startEdit
-        this.toggleLight = new UIToggle(UIKeys.FORMS_EDITORS_STRUCTURE_LIGHT, false, (t) -> this.toggleLight(t));
-        this.lightIntensity = new UITrackpad((v) -> this.setLightIntensity(v.intValue()))
-                .integer()
-                .limit(1D, 15D);
-        this.toggleFluid = new UIToggle(UIKeys.FORMS_EDITORS_STRUCTURE_FLUID, false, (t) -> this.form.renderFluid.set(t.getValue()));
-        this.toggleSolidHitbox = new UIToggle(UIKeys.FORMS_EDITORS_STRUCTURE_HITBOX, false, (t) -> this.form.solidHitbox.set(t.getValue()));
-        this.toggleSolidHitbox.tooltip(UIKeys.FORMS_EDITORS_STRUCTURE_HITBOX_TOOLTIP);
-
-        this.scaleX = new UITrackpad((v) -> this.form.scaleX.set(v.floatValue())).limit(0.01D, 100D);
-        this.scaleX.tooltip(UIKeys.FORMS_EDITORS_STRUCTURE_SCALE_X);
-        this.scaleY = new UITrackpad((v) -> this.form.scaleY.set(v.floatValue())).limit(0.01D, 100D);
-        this.scaleY.tooltip(UIKeys.FORMS_EDITORS_STRUCTURE_SCALE_Y);
-        this.scaleZ = new UITrackpad((v) -> this.form.scaleZ.set(v.floatValue())).limit(0.01D, 100D);
-        this.scaleZ.tooltip(UIKeys.FORMS_EDITORS_STRUCTURE_SCALE_Z);
-
-        // Pivot UI removed; calculate center moved to Transform panel
-
-        this.outlineControls = new UIFormOutlineControls(() -> this.form, () -> this.options.resize());
-
-        /* Quitar etiquetas; mostrar solo los controles */
-        this.options.add(
-            UIFormColorLayout.sectionLabel(UIKeys.FORMS_EDITOR_FORM),
-            UIFormColorLayout.colorWithTransform(this.color, this.colorTransform),
-            UIFormColorLayout.createExtraSection(
-                this.glowSection,
-                UIFormColorLayout.paintColorRowWithTransform(this.paintColor, this.paintIntensity, this.paintTransform),
-                this.colorAdjustments.marginTop(4)
-            ).marginTop(4),
-            this.outlineControls.createSection().marginTop(4)
-        );
-        this.options.add(this.pickStructure);
-        this.options.add(this.pickBiome);
-        this.options.add(this.toggleLight);
-        this.options.add(this.toggleFluid);
-        this.options.add(this.toggleSolidHitbox);
-        this.options.add(UI.label(UIKeys.FORMS_EDITORS_STRUCTURE_LIGHT_INTENSITY_LABEL).marginTop(6), this.lightIntensity);
-        this.options.add(UI.label(UIKeys.FORMS_EDITORS_STRUCTURE_SIZE).marginTop(10));
-        this.options.add(UI.row(this.scaleX, this.scaleY, this.scaleZ));
-
-        // Pivot controls removed
+        /* Both buttons name what they pick, so they carry no label of their own */
+        this.options.add(UI.row(this.structure, this.openFolder), this.biome);
+        this.options.add(UI.label(L10n.lang("bbs.ui.forms.editors.structure.origin")), UI.row(this.originX, this.originY, this.originZ));
     }
 
-    private void pickStructure()
+    /** One axis of the origin offset, colored like the axis it moves along. */
+    private UITrackpad createOriginTrackpad(int color, IKey axis)
     {
-        UIStructureOverlayPanel overlay = new UIStructureOverlayPanel(
-                UIKeys.FORMS_EDITORS_STRUCTURE_PICK_STRUCTURE,
-                (link) -> this.setStructure(link)
-        );
+        UITrackpad trackpad = new UITrackpad((v) -> this.updateOrigin());
 
-        String current = this.form.structureFile.get();
-        if (current == null || current.isEmpty())
-        {
-            overlay.set("");
-        }
-        else
-        {
-            try
-            {
-                overlay.set(Link.create(current));
-            }
-            catch (Exception e)
-            {
-                overlay.set("");
-            }
-        }
-        /* Igualar tamaño al overlay usado en el panel de keyframes */
-        UIOverlay.addOverlay(this.getContext(), overlay, 280, 0.5F);
+        trackpad.block().onlyNumbers();
+        trackpad.tooltip(IKey.constant("%s (%s)").format(L10n.lang("bbs.ui.forms.editors.structure.origin"), axis));
+        trackpad.textbox.setColor(color);
+
+        return trackpad;
     }
 
-    private void pickBiome()
+    private void updateOrigin()
     {
-        UIListOverlayPanel overlay = new UIListOverlayPanel(UIKeys.FORMS_EDITORS_STRUCTURE_PICK_BIOME, (value) ->
-        {
-            String id = value == null ? "" : value;
-            this.form.biomeId.set(id);
-        });
+        this.form.origin.set(new Vector3f(
+            (float) this.originX.getValue(),
+            (float) this.originY.getValue(),
+            (float) this.originZ.getValue()
+        ));
+    }
 
-        // Construir lista de biomas de forma segura
+    private void openStructurePicker()
+    {
+        /* Re-scan so structures saved after the world was opened (or re-saved) show up */
+        StructureManager.invalidate();
+
+        UIStringOverlayPanel panel = new UIStringOverlayPanel(
+            L10n.lang("bbs.ui.forms.editors.structure.pick_structure"),
+            StructureManager.getStructureIds(),
+            (str) -> this.form.structure.set(str == null ? "" : str)
+        );
+
+        panel.set(this.form.structure.get());
+        UIOverlay.addOverlay(this.getContext(), panel, 240, 280);
+    }
+
+    private void openBiomePicker()
+    {
         List<String> ids = new ArrayList<>();
-        try
+        ClientLevel world = Minecraft.getInstance().level;
+
+        if (world != null)
         {
-            if (Minecraft.getInstance().level != null)
+            /* 1.21.11: DynamicRegistryManager.get() is gone — getOrThrow is the direct replacement. */
+            for (Identifier id : world.getRegistryManager().getOrThrow(Registries.BIOME).getIds())
             {
-                Registry<Biome> reg = Minecraft.getInstance().level.registryAccess().lookupOrThrow(Registries.BIOME);
-                for (Identifier id : reg.keySet())
-                {
-                    ids.add(id.toString());
-                }
+                ids.add(id.toString());
             }
         }
-        catch (Throwable ignored) {}
 
-        overlay.addValues(ids);
-        overlay.setValue(this.form.biomeId.get());
-        UIOverlay.addOverlay(this.getContext(), overlay, 280, 0.5F);
-    }
+        UIStringOverlayPanel panel = new UIStringOverlayPanel(
+            L10n.lang("bbs.ui.forms.editors.structure.pick_biome"),
+            false,
+            ids,
+            (str) -> this.form.biome.set(str)
+        );
 
-    private void toggleLight(UIToggle t)
-    {
-        StructureLightSettings settings = this.form.structureLight.get();
-        boolean enabled = t.getValue();
-
-        if (settings == null)
-        {
-            settings = new StructureLightSettings();
-        }
-        else
-        {
-            settings = settings.copy();
-        }
-
-        settings.enabled = enabled;
-
-        this.form.structureLight.set(settings);
-        this.form.emitLight.set(enabled);
-    }
-
-    private void setLightIntensity(int intensity)
-    {
-        StructureLightSettings settings = this.form.structureLight.get();
-
-        if (settings == null)
-        {
-            settings = new StructureLightSettings();
-        }
-        else
-        {
-            settings = settings.copy();
-        }
-
-        settings.intensity = intensity;
-
-        this.form.structureLight.set(settings);
-        this.form.lightIntensity.set(intensity);
-    }
-
-
-    /* calculate center moved to Transform panel */
-
-
-    private void setStructure(Link link)
-    {
-        String path = link == null ? "" : link.toString();
-
-        this.form.structureFile.set(path);
-        this.structureFile.setText(path);
+        panel.set(this.form.biome.get());
+        UIOverlay.addOverlay(this.getContext(), panel, 240, 280);
     }
 
     @Override
@@ -304,37 +131,10 @@ public class UIStructureFormPanel extends UIFormPanel<StructureForm>
     {
         super.startEdit(form);
 
-        this.structureFile.setText(form.structureFile.get());
-        this.color.setColor(form.color.get().getARGBColor());
-        this.colorTransform.syncFromForm();
-        this.colorAdjustments.prepareSession();
-        this.colorAdjustments.syncFromForm();
-        PaintSettings paint = form.paintSettings.get();
-        Color paintDisplay = new Color();
+        Vector3f origin = form.origin.get();
 
-        paint.resolveColor(form.paintColor.get(), paintDisplay);
-        this.paintColor.setColor(paintDisplay.getRGBColor());
-        this.paintIntensity.setValue(paint.intensity);
-        this.paintTransform.syncFromForm();
-        GlowSettings glow = form.glowSettings.get();
-        Color glowDisplay = new Color();
-
-        glow.resolveColor(form.glowingColor.get(), glowDisplay);
-        this.glowingColor.setColor(glowDisplay.getRGBColor());
-        this.glowIntensity.setValue(glow.intensity);
-        this.glowTransform.syncFromForm();
-        this.outlineControls.syncFromForm(form);
-        StructureLightSettings s = form.structureLight.get();
-        boolean enabled = (s != null) ? s.enabled : form.emitLight.get();
-        int intensity = (s != null) ? s.intensity : form.lightIntensity.get();
-
-        this.toggleLight.setValue(enabled);
-        this.lightIntensity.setValue((double) intensity);
-        this.scaleX.setValue((double) form.scaleX.get());
-        this.scaleY.setValue((double) form.scaleY.get());
-        this.scaleZ.setValue((double) form.scaleZ.get());
-        this.toggleFluid.setValue(form.renderFluid.get());
-        this.toggleSolidHitbox.setValue(form.solidHitbox.get());
-        // Pivot controls removed
+        this.originX.setValue(origin.x);
+        this.originY.setValue(origin.y);
+        this.originZ.setValue(origin.z);
     }
 }

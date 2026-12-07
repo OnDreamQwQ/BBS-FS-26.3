@@ -1,58 +1,44 @@
 package mchorse.bbs_mod.cubic.animation;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
 import mchorse.bbs_mod.bobj.BOBJBone;
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.IModelInstance;
-import mchorse.bbs_mod.cubic.animation.gecko.config.GeckoAnimationsConfig;
-import mchorse.bbs_mod.cubic.animation.gecko.controllers.GeckoAnimationController;
-import mchorse.bbs_mod.cubic.animation.gecko.model.GeckoAnimationContext;
-import mchorse.bbs_mod.cubic.animation.gecko.routes.GeckoAnimationRouteRegistry;
-import mchorse.bbs_mod.cubic.animation.gecko.routes.GeckoLimbRole;
-import mchorse.bbs_mod.cubic.animation.gecko.services.GeckoAnimationBlendService;
-import mchorse.bbs_mod.cubic.animation.gecko.services.GeckoAnimationEventBus;
-import mchorse.bbs_mod.cubic.animation.gecko.services.GeckoAnimationService;
-import mchorse.bbs_mod.cubic.animation.gecko.services.GeckoBOBJLimbService;
-import mchorse.bbs_mod.cubic.animation.gecko.services.GeckoModelLimbService;
 import mchorse.bbs_mod.cubic.data.animation.Animation;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
-import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.entities.MCEntity;
-import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.pose.Pose;
-
-import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 public class ProceduralAnimator implements IAnimator
 {
+    /**
+     * {@code HumanoidModel.setAngles}' riding block, in vanilla's own terms - radians and
+     * vanilla's signs - off the 1.20.4 bytecode, the same way the arm poses were taken. Each
+     * rig converts them into its own units and directions where they're applied.
+     */
+    private static final float RIDING_ARM_PITCH = -0.62831855F;
+    private static final float RIDING_LEG_PITCH = -1.4137167F;
+    private static final float RIDING_LEG_YAW = 0.31415927F;
+    private static final float RIDING_LEG_ROLL = 0.07853982F;
+
     public ActionPlayback basePre;
     public ActionPlayback basePost;
-    public ActionPlayback riding;
-    public ActionPlayback ridingIdle;
 
     private IModelInstance model;
-    private GeckoAnimationsConfig geckoAnimations = new GeckoAnimationsConfig();
-    private final GeckoAnimationController geckoController = new GeckoAnimationController(
-        new GeckoAnimationService(
-            new GeckoAnimationRouteRegistry(),
-            new GeckoModelLimbService(),
-            new GeckoBOBJLimbService(),
-            new GeckoAnimationBlendService(),
-            new GeckoAnimationEventBus()
-        )
-    );
 
     @Override
     public List<String> getActions()
@@ -64,13 +50,9 @@ public class ProceduralAnimator implements IAnimator
     public void setup(IModelInstance model, ActionsConfig actions, boolean fade)
     {
         this.model = model;
-        ActionsConfig safeActions = actions == null ? new ActionsConfig() : actions;
-        this.geckoAnimations = safeActions.geckoAnimations;
 
-        this.basePre = this.createAction(this.basePre, safeActions.getConfig("base_pre"), true);
-        this.basePost = this.createAction(this.basePost, safeActions.getConfig("base_post"), true);
-        this.riding = this.createAction(this.riding, safeActions.getConfig("riding"), true);
-        this.ridingIdle = this.createAction(this.ridingIdle, safeActions.getConfig("riding_idle"), true);
+        this.basePre = this.createAction(this.basePre, actions.getConfig("base_pre"), true);
+        this.basePost = this.createAction(this.basePost, actions.getConfig("base_post"), true);
     }
 
     /**
@@ -145,111 +127,60 @@ public class ProceduralAnimator implements IAnimator
         }
 
         IModel model = armature.getModel();
+        java.util.Map<String, String> assignments = armature.getProceduralBones();
+        String headBone = ProceduralBone.HEAD.resolve(model, assignments);
+        String torsoBone = ProceduralBone.TORSO.resolve(model, assignments);
+        String rightArmBone = ProceduralBone.RIGHT_ARM.resolve(model, assignments);
+        String leftArmBone = ProceduralBone.LEFT_ARM.resolve(model, assignments);
+        String rightLegBone = ProceduralBone.RIGHT_LEG.resolve(model, assignments);
+        String leftLegBone = ProceduralBone.LEFT_LEG.resolve(model, assignments);
+        String anchorBone = ProceduralBone.ANCHOR.resolve(model, assignments);
         ItemStack main = target.getEquipmentStack(EquipmentSlot.MAINHAND);
         ItemStack offhand = target.getEquipmentStack(EquipmentSlot.OFFHAND);
 
         boolean isRolling = target.getRoll() > 4;
-        boolean isInSwimmingPose = target.getEntityPose() == net.minecraft.world.entity.Pose.SWIMMING;
+        boolean isInSwimmingPose = target.getEntityPose() == Pose.SWIMMING;
 
         /* Common variables */
         float handSwingProgress = target.getHandSwingProgress(transition);
         float age = target.getAge() + transition;
-        float bodyYaw = (float) Lerps.lerpYaw(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
-        float headYaw = (float) Lerps.lerpYaw(target.getPrevHeadYaw(), target.getHeadYaw(), transition);
-        float yaw = headYaw - bodyYaw;
+        float yBodyRot = Lerps.lerp(target.getPrevBodyYaw(), target.getBodyYaw(), transition);
+        float headYaw = Lerps.lerp(target.getPrevHeadYaw(), target.getHeadYaw(), transition);
+        float yaw = headYaw - yBodyRot;
         float pitch = (float) Lerps.lerp(target.getPrevPitch(), target.getPitch(), transition);
         float limbSpeed = target.getLimbSpeed(transition);
         float limbPhase = target.getLimbPos(transition);
-        Vec3 entityVelocity = target.getVelocity();
-        double dx = target.getX() - target.getPrevX();
-        double dz = target.getZ() - target.getPrevZ();
-        float velocityHorizontalSpeed = (float) Math.sqrt(entityVelocity.x * entityVelocity.x + entityVelocity.z * entityVelocity.z) * 20F;
-        float displacementHorizontalSpeed = (float) Math.sqrt(dx * dx + dz * dz) * 20F;
-        float horizontalSpeed = Math.max(velocityHorizontalSpeed, displacementHorizontalSpeed);
-        float bodyYawRad = MathUtils.toRad(bodyYaw);
-        float forwardX = -Mth.sin(bodyYawRad);
-        float forwardZ = Mth.cos(bodyYawRad);
-        float velocityForwardSpeed = ((float) entityVelocity.x * forwardX + (float) entityVelocity.z * forwardZ) * 20F;
-        float displacementForwardSpeed = ((float) dx * forwardX + (float) dz * forwardZ) * 20F;
-        float forwardSpeed = Math.abs(velocityForwardSpeed) >= Math.abs(displacementForwardSpeed) ? velocityForwardSpeed : displacementForwardSpeed;
-        /* Film-driven entities: gate swing/gecko soft-fill on real prev→pos displacement.
-         * - ActorEntity: ActionPlayer lookahead velocity creates a one-frame void
-         *   (velocity says walking, LimbAnimator still idle); filling from velocity
-         *   caused idle→walk microsnaps.
-         * - StubEntity: ReplayKeyframes.apply() can still write vX/vZ (or leftover
-         *   velocity) while XYZ is frozen after truncating position keys — soft-fill
-         *   then synthesizes ghost arm/leg swing. Actors already used displacement
-         *   only; stubs must match so stationary replays stay idle. */
-        boolean filmDriven = target instanceof StubEntity
-            || (target instanceof MCEntity mcEntity && mcEntity.getMcEntity() instanceof ActorEntity);
-
-        if (filmDriven)
-        {
-            horizontalSpeed = displacementHorizontalSpeed;
-            forwardSpeed = displacementForwardSpeed;
-        }
-
-        if (!target.isRiding() && !target.isSitting())
-        {
-            if (limbSpeed < 0.01F && horizontalSpeed > 0.08F)
-            {
-                float synthesized = Mth.clamp(horizontalSpeed / 4F, 0F, 1F);
-
-                /* Soft-fill like one vanilla updateLimbs(0.4) step from real
-                 * motion — complements the void without a phase jump. */
-                limbSpeed = synthesized * 0.4F;
-                limbPhase = limbPhase + limbSpeed;
-
-                if (displacementHorizontalSpeed > 10F)
-                {
-                    limbPhase = age * 0.6662F;
-                }
-            }
-            else if (limbPhase == 0F && horizontalSpeed > 0.08F)
-            {
-                float synthesized = Mth.clamp(horizontalSpeed / 4F, 0F, 1F);
-
-                limbSpeed = Math.max(limbSpeed, synthesized * 0.4F);
-                limbPhase = limbPhase + Math.max(limbSpeed, 0.01F);
-            }
-        }
-        else
-        {
-            limbSpeed = 0F;
-            horizontalSpeed = 0F;
-            forwardSpeed = 0F;
-        }
-
-        boolean riding = target.isRiding() || target.isSitting();
-        boolean isMainHandBlocking = target.getActiveHand() == InteractionHand.MAIN_HAND;
-        Map<GeckoLimbRole, String> roleBones = ProceduralPoseDefaults.buildRoleBoneMap(model);
-        String rightArmBone = this.roleBone(roleBones, GeckoLimbRole.RIGHT_ARM, "right_arm");
-        String leftArmBone = this.roleBone(roleBones, GeckoLimbRole.LEFT_ARM, "left_arm");
-        String rightLegBone = this.roleBone(roleBones, GeckoLimbRole.RIGHT_LEG, "right_leg");
-        String leftLegBone = this.roleBone(roleBones, GeckoLimbRole.LEFT_LEG, "left_leg");
-        String torsoBone = this.roleBone(roleBones, GeckoLimbRole.TORSO, "torso");
-
         float leaningPitch = target.getLeaningPitch(transition);
-        float flyProgress = target.getFallFlyingProgress(transition);
-        String headBone = armature.getHeadBone();
+
+        /* Holding something up stops the swimming stroke - vanilla checks isUsingItem, and a
+         * use pose is exactly what that resolves to here. */
+        boolean usingItem = ItemUsePose.get(target, true) != null || ItemUsePose.get(target, false) != null;
 
         float coefficient = 1F;
 
         if (isRolling)
         {
-            coefficient = (float) (target.getVelocity().lengthSqr() / 2D);
-            coefficient = Math.min(1F, coefficient * coefficient * coefficient);
+            coefficient = (float) (target.getVelocity().lengthSqr() / 0.2D);
+            coefficient = Math.max(1F, coefficient * coefficient * coefficient);
         }
 
         model.resetPose();
 
-        if (riding)
-        {
-            this.applyRidingPoseOrAnimation(target, armature, model, transition);
-        }
-        else if (target.isSneaking())
+        if (target.isSneaking())
         {
             model.applyPose(armature.getSneakingPose());
+
+            /* The code below finalizes bones in euler, and the sneaking pose fully lives in its euler
+             * readback — drop the composed orientation so the euler writes stay authoritative. */
+            for (ModelGroup group : model.getAllGroups())
+            {
+                group.orient = null;
+            }
+
+            for (BOBJBone bone : model.getAllBOBJBones())
+            {
+                bone.orient = null;
+            }
         }
 
         /* For regular models */
@@ -257,58 +188,73 @@ public class ProceduralAnimator implements IAnimator
         {
             ModelGroup leftArm = null;
             ModelGroup rightArm = null;
+            ModelGroup leftLeg = null;
+            ModelGroup rightLeg = null;
             ModelGroup torso = null;
+            ModelGroup headGroup = null;
 
             for (ModelGroup group : model.getAllGroups())
             {
-                if (group.id.equals("anchor"))
+                if (!anchorBone.isEmpty() && group.id.equals(anchorBone))
                 {
-                    if (target.isSleeping())
+                    if (target.isUsingRiptide())
                     {
-                        group.current.rotate.x = 90.0F;
-                        group.current.translate.y -= 14F;
+                        /* Riptide spin was rotate.x·rotate2.y (a pitch then a Y spin
+                         * composed after); with rotate2 gone, hold that exact
+                         * composition as a quaternion (degrees for cubic current). */
+                        group.current.rotationMode = Transform.RotationMode.QUATERNION;
+                        group.current.quat.set(Matrices.toQuaternionZYXDegrees(-90.0F - pitch, 0F, 0F)
+                            .mul(Matrices.toQuaternionZYXDegrees(0F, age * -75.0F, 0F)));
                     }
-                    else if (target.isUsingRiptide())
+
+                    if (target.isFallFlying())
                     {
-                        group.current.rotate.x = -90.0F - pitch;
-                        group.current.rotate2.y = age * -75.0F;
+                        float roll = target.getRoll() + transition;
+                        float riptide = Mth.clamp(roll * roll / 100F, 0F, 1F);
+
+                        if (!target.isUsingRiptide())
+                        {
+                            group.current.rotate.x = riptide * (-90 - pitch);
+                        }
+
+                        Vec3 look = target.getRotationVec(transition);
+                        Vec3 velocity = target.lerpVelocity(transition);
+                        double vl = velocity.horizontalDistanceSqr();
+                        double ll = look.horizontalDistanceSqr();
+
+                        if (vl > 0 && ll > 0)
+                        {
+                            double m = (velocity.x * look.x + velocity.z * look.z) / Math.sqrt(vl * ll);
+                            double n = velocity.x * look.z - velocity.z * look.x;
+
+                            group.current.rotate.y = MathUtils.toDeg((float)(Math.signum(n) * Math.acos(m)));
+                        }
                     }
-                    else if (flyProgress > 0F || target.isFallFlying())
-                    {
-                        group.current.rotate.x = Mth.lerp(flyProgress, 0F, -90.0F - pitch);
-                        group.current.rotate.y = 0F;
-                        group.current.rotate.z = 0F;
-                    }
-                    else if (target.isCrawling())
-                    {
-                        group.current.rotate.x = -90.0F - pitch;
-                        group.current.translate.y -= 0.5F * 16F;
-                        group.current.translate.z += 0.3F * 16F;
-                    }
-                    else if (leaningPitch > 0F || target.isSwimming())
+                    else if (leaningPitch > 0F)
                     {
                         float newPitch = target.isTouchingWater() ? -90F - pitch : -90F;
 
-                        group.current.rotate.x = Mth.lerp(leaningPitch > 0F ? leaningPitch : 1F, 0F, newPitch);
+                        group.current.rotate.x = Mth.lerp(leaningPitch, 0F, newPitch);
 
-                        if (target.getEntityPose() == net.minecraft.world.entity.Pose.SWIMMING || target.isSwimming())
+                        if (target.getEntityPose() == Pose.SWIMMING)
                         {
                             group.current.translate.y -= 0.5F * 16F;
                             group.current.translate.z += 0.3F * 16F;
                         }
                     }
                 }
-                else if (group.id.equals(headBone))
+                else if (!headBone.isEmpty() && group.id.equals(headBone))
                 {
+                    headGroup = group;
+                    /* The look direction must not erase the authored sneaking head offset. */
+                    float sneakX = target.isSneaking() ? group.current.rotate.x - group.initial.rotate.x : 0F;
+                    float sneakY = target.isSneaking() ? group.current.rotate.y - group.initial.rotate.y : 0F;
+                    if (target.isSneaking()) group.current.rotate.x = group.initial.rotate.x;
                     group.current.rotate.y = -yaw;
 
                     if (isRolling)
                     {
                         group.current.rotate.x = 45;
-                    }
-                    else if (flyProgress > 0F || target.isFallFlying() || target.getEntityPose() == net.minecraft.world.entity.Pose.FALL_FLYING)
-                    {
-                        group.current.rotate.x = this.lerpAngle(flyProgress, -pitch, -pitch + 90F);
                     }
                     else if (leaningPitch > 0F)
                     {
@@ -318,166 +264,104 @@ public class ProceduralAnimator implements IAnimator
                     {
                         group.current.rotate.x = -pitch;
                     }
+                    group.current.rotate.x += sneakX;
+                    group.current.rotate.y += sneakY;
                 }
-                else if (group.id.equals(rightArmBone))
+                else if (!rightArmBone.isEmpty() && group.id.equals(rightArmBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            group.current.rotate.x = 0F;
-                            group.current.rotate.y = 0F;
-                            group.current.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.12F + limbPhase * 0.2F;
-                            float strokePhase = (float) (Math.sin(swimProgress) * 0.5F + 0.5F);
-                            float armPitch = 180F - strokePhase * 90F;
-                            float armSweep = strokePhase * 90F;
-
-                            group.current.rotate.x = armPitch;
-                            group.current.rotate.y = -armSweep;
-                            group.current.rotate.z = 0F;
-                        }
-                        else if (target.isBlocking() && isMainHandBlocking)
-                        {
-                            group.current.rotate.x = 45F;
-                            group.current.rotate.y = 25F;
-                            group.current.rotate.z = 15F;
-                        }
-                        else
-                        {
-                            group.current.rotate.x += MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F) * 2.0F * limbSpeed * 0.5F / coefficient);
-                            group.current.rotate.z += MathUtils.toDeg(1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F));
-                            group.current.rotate.x += MathUtils.toDeg(1F * Mth.sin(-age * 0.067F) * 0.05F);
-
-                            if (!main.isEmpty())
-                            {
-                                group.current.rotate.x = group.current.rotate.x * 0.5F + 18F;
-                            }
-                        }
-                    }
+                    group.current.rotate.x += MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F) * 2.0F * limbSpeed * 0.5F / coefficient);
+                    group.current.rotate.z += MathUtils.toDeg(1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F));
+                    group.current.rotate.x += MathUtils.toDeg(1F * Mth.sin(-age * 0.067F) * 0.05F);
 
                     rightArm = group;
                 }
-                else if (group.id.equals(leftArmBone))
+                else if (!leftArmBone.isEmpty() && group.id.equals(leftArmBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            group.current.rotate.x = 0F;
-                            group.current.rotate.y = 0F;
-                            group.current.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.12F + limbPhase * 0.2F;
-                            float strokePhase = (float) (Math.sin(swimProgress) * 0.5F + 0.5F);
-                            float armPitch = 180F - strokePhase * 90F;
-                            float armSweep = strokePhase * 90F;
-
-                            group.current.rotate.x = armPitch;
-                            group.current.rotate.y = armSweep;
-                            group.current.rotate.z = 0F;
-                        }
-                        else if (target.isBlocking() && !isMainHandBlocking)
-                        {
-                            group.current.rotate.x = 45F;
-                            group.current.rotate.y = -25F;
-                            group.current.rotate.z = -15F;
-                        }
-                        else
-                        {
-                            group.current.rotate.x += MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 2.0F * limbSpeed * 0.5F / coefficient);
-                            group.current.rotate.z += MathUtils.toDeg(-1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F));
-                            group.current.rotate.x += MathUtils.toDeg(-1F * Mth.sin(-age * 0.067F) * 0.05F);
-
-                            if (!offhand.isEmpty())
-                            {
-                                group.current.rotate.x = group.current.rotate.x * 0.5F + 18F;
-                            }
-                        }
-                    }
+                    group.current.rotate.x += MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 2.0F * limbSpeed * 0.5F / coefficient);
+                    group.current.rotate.z += MathUtils.toDeg(-1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F));
+                    group.current.rotate.x += MathUtils.toDeg(-1F * Mth.sin(-age * 0.067F) * 0.05F);
 
                     leftArm = group;
                 }
-                else if (group.id.equals(torsoBone))
+                else if (!torsoBone.isEmpty() && group.id.equals(torsoBone))
                 {
                     torso = group;
                 }
-                else if (group.id.equals(rightLegBone))
+                else if (!rightLegBone.isEmpty() && group.id.equals(rightLegBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            group.current.rotate.x = 0F;
-                            group.current.rotate.y = 0F;
-                            group.current.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.15F + limbPhase * 0.2F;
-                            group.current.rotate.x = (float) Math.cos(swimProgress * 0.5F) * 18F;
-                            group.current.rotate.y = 0F;
-                            group.current.rotate.z = 0F;
-                        }
-                        else
-                        {
-                            group.current.rotate.x = MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 1.4F * limbSpeed / coefficient);
-                        }
-                    }
+                    group.current.rotate.x = MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 1.4F * limbSpeed / coefficient);
+
+                    rightLeg = group;
                 }
-                else if (group.id.equals(leftLegBone))
+                else if (!leftLegBone.isEmpty() && group.id.equals(leftLegBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            group.current.rotate.x = 0F;
-                            group.current.rotate.y = 0F;
-                            group.current.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.15F + limbPhase * 0.2F;
-                            group.current.rotate.x = -(float) Math.cos(swimProgress * 0.5F) * 18F;
-                            group.current.rotate.y = 0F;
-                            group.current.rotate.z = 0F;
-                        }
-                        else
-                        {
-                            group.current.rotate.x = MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F) * 1.4F * limbSpeed / coefficient);
-                        }
-                    }
+                    group.current.rotate.x = MathUtils.toDeg(Mth.cos(limbPhase * 0.6662F) * 1.4F * limbSpeed / coefficient);
+
+                    leftLeg = group;
                 }
             }
 
-            if (!riding && leftArm != null && rightArm != null)
+            /* Vanilla seats a rider right here, after the base angles and before the arms are
+             * posed: hips up, knees apart, arms dropped. Cubic bones are degrees and read
+             * x = -pitch, y = -yaw, z = +roll. */
+            if (target.isRiding())
             {
-                ProceduralItemUsePoses.applyModel(target, leftArm, rightArm, main, offhand, pitch, yaw, transition);
+                if (rightArm != null) rightArm.current.rotate.x += -MathUtils.toDeg(RIDING_ARM_PITCH);
+                if (leftArm != null) leftArm.current.rotate.x += -MathUtils.toDeg(RIDING_ARM_PITCH);
+
+                if (rightLeg != null)
+                {
+                    rightLeg.current.rotate.x = -MathUtils.toDeg(RIDING_LEG_PITCH);
+                    rightLeg.current.rotate.y = -MathUtils.toDeg(RIDING_LEG_YAW);
+                    rightLeg.current.rotate.z = MathUtils.toDeg(RIDING_LEG_ROLL);
+                }
+
+                if (leftLeg != null)
+                {
+                    leftLeg.current.rotate.x = -MathUtils.toDeg(RIDING_LEG_PITCH);
+                    leftLeg.current.rotate.y = MathUtils.toDeg(RIDING_LEG_YAW);
+                    leftLeg.current.rotate.z = -MathUtils.toDeg(RIDING_LEG_ROLL);
+                }
             }
 
-            if (!riding && handSwingProgress > 0F && leftArm != null && rightArm != null)
+            /* Vanilla poses the arms right here, after the base angles and before
+             * the swing: an item lowers the arm, a drawn bow / raised shield /
+             * charged crossbow take over both. Cubic bones are degrees and read
+             * x = -pitch, y = -yaw (the terms above are written that way). */
+            if (leftArm != null && rightArm != null)
             {
+                ModelGroup head = headGroup;
+                ModelGroup rightGroup = rightArm;
+                ModelGroup leftGroup = leftArm;
+
+                VanillaArmPoses.apply(
+                    cubicBone(rightGroup), cubicBone(leftGroup),
+                    head == null ? MathUtils.toRad(pitch) : -MathUtils.toRad(head.current.rotate.x),
+                    head == null ? MathUtils.toRad(yaw) : -MathUtils.toRad(head.current.rotate.y),
+                    main, offhand,
+                    ItemUsePose.get(target, true), ItemUsePose.get(target, false),
+                    target.isSneaking(), handSwingProgress > 0F
+                );
+            }
+
+            if (handSwingProgress > 0F && torso != null && leftArm != null && rightArm != null)
+            {
+                ModelGroup group;
                 float swingFactor = handSwingProgress;
-                float swingBodyYaw = -MathUtils.toDeg(Mth.sin(Mth.sqrt(swingFactor) * MathUtils.PI * 2F) * 0.2F);
 
-                if (torso != null)
-                {
-                    torso.current.rotate.y = swingBodyYaw;
-                }
+                torso.current.rotate.y = -MathUtils.toDeg(Mth.sin(Mth.sqrt(swingFactor) * MathUtils.PI * 2F) * 0.2F);
 
-                leftArm.current.translate.z += (float) Math.sin(MathUtils.toRad(swingBodyYaw)) * 5F;
-                leftArm.current.translate.x += (float) Math.cos(MathUtils.toRad(swingBodyYaw)) * 5F - 5F;
-                rightArm.current.translate.z -= (float) Math.sin(MathUtils.toRad(swingBodyYaw)) * 5F;
-                rightArm.current.translate.x -= (float) Math.cos(MathUtils.toRad(swingBodyYaw)) * 5F - 5F;
+                leftArm.current.translate.z += (float) Math.sin(MathUtils.toRad(torso.current.rotate.y)) * 5F;
+                leftArm.current.translate.x += (float) Math.cos(MathUtils.toRad(torso.current.rotate.y)) * 5F - 5F;
+                rightArm.current.translate.z -= (float) Math.sin(MathUtils.toRad(torso.current.rotate.y)) * 5F;
+                rightArm.current.translate.x -= (float) Math.cos(MathUtils.toRad(torso.current.rotate.y)) * 5F - 5F;
 
-                rightArm.current.rotate.y += swingBodyYaw;
-                leftArm.current.rotate.y += swingBodyYaw;
-                leftArm.current.rotate.x += swingBodyYaw;
+                group = rightArm;
+                group.current.rotate.y += torso.current.rotate.y;
+                group = leftArm;
+                group.current.rotate.y += torso.current.rotate.y;
+                group = leftArm;
+                group.current.rotate.x += torso.current.rotate.y;
 
                 swingFactor = 1F - handSwingProgress;
                 swingFactor *= swingFactor;
@@ -486,13 +370,20 @@ public class ProceduralAnimator implements IAnimator
 
                 float headPitch = 0F;
                 float swing1 = Mth.sin(swingFactor * MathUtils.PI);
-                float swing2 = Mth.sin(handSwingProgress * MathUtils.PI) * -(headPitch - 0.7F) * 0.75F;
-
-                /* Apply swing on the attacking arm's own pitch (vanilla BipedEntityModel).
-                 * Using the other arm's pitch as base made the arm snap when progress hit 0. */
-                rightArm.current.rotate.x += MathUtils.toDeg(swing1 * 1.2F + swing2);
-                rightArm.current.rotate.y += swingBodyYaw * 2F;
+                float swign2 = Mth.sin(handSwingProgress * MathUtils.PI) * -(headPitch - 0.7F) * 0.75F;
+                rightArm.current.rotate.x = group.current.rotate.x + MathUtils.toDeg(swing1 * 1.2F + swign2);
+                rightArm.current.rotate.y += torso.current.rotate.y * 2F;
                 rightArm.current.rotate.z += MathUtils.toDeg(Mth.sin(handSwingProgress * MathUtils.PI) * -0.4F);
+            }
+
+            /* Last, the way vanilla does it: the stroke overrides the walk the limbs were given
+             * above, weighted by how flat the body has gone. */
+            if (leaningPitch > 0F)
+            {
+                VanillaSwimPose.apply(
+                    cubicBone(rightArm), cubicBone(leftArm), cubicBone(rightLeg), cubicBone(leftLeg),
+                    leaningPitch, limbPhase, handSwingProgress, usingItem
+                );
             }
         }
         /* For BOBJ models */
@@ -500,57 +391,75 @@ public class ProceduralAnimator implements IAnimator
         {
             BOBJBone bobjLeftArm = null;
             BOBJBone bobjRightArm = null;
+            BOBJBone bobjLeftLeg = null;
+            BOBJBone bobjRightLeg = null;
+            BOBJBone bobjHead = null;
+            BOBJBone bobjTorso = null;
 
             for (BOBJBone bone : model.getAllBOBJBones())
             {
-                if (bone.name.equals("anchor"))
+                if (!anchorBone.isEmpty() && bone.name.equals(anchorBone))
                 {
-                    if (target.isSleeping())
+                    if (target.isUsingRiptide())
                     {
-                        bone.transform.rotate.x = MathUtils.toRad(90.0F);
-                        bone.transform.translate.y -= MathUtils.toRad(14F);
+                        /* See the cubic riptide above; BOBJ channels are radians. */
+                        bone.transform.rotationMode = Transform.RotationMode.QUATERNION;
+                        bone.transform.quat.set(Matrices.toQuaternionZYXRadians(MathUtils.toRad(-90.0F - pitch), 0F, 0F)
+                            .mul(Matrices.toQuaternionZYXRadians(0F, MathUtils.toRad(age * -75.0F), 0F)));
                     }
-                    else if (target.isUsingRiptide())
+
+                    if (target.isFallFlying())
                     {
-                        bone.transform.rotate.x = MathUtils.toRad(-90.0F - pitch);
-                        bone.transform.rotate2.y = MathUtils.toRad(age * -75.0F);
+                        float roll = target.getRoll() + transition;
+                        float riptide = Mth.clamp(roll * roll / 100F, 0F, 1F);
+
+                        if (!target.isUsingRiptide())
+                        {
+                            bone.transform.rotate.x = MathUtils.toRad(riptide * (-90 - pitch));
+                        }
+
+                        Vec3 look = target.getRotationVec(transition);
+                        Vec3 velocity = target.lerpVelocity(transition);
+                        double vl = velocity.horizontalDistanceSqr();
+                        double ll = look.horizontalDistanceSqr();
+
+                        if (vl > 0 && ll > 0)
+                        {
+                            double m = (velocity.x * look.x + velocity.z * look.z) / Math.sqrt(vl * ll);
+                            double n = velocity.x * look.z - velocity.z * look.x;
+
+                            bone.transform.rotate.y = (float)(Math.signum(n) * Math.acos(m));
+                        }
                     }
-                    else if (flyProgress > 0F || target.isFallFlying())
-                    {
-                        bone.transform.rotate.x = MathUtils.toRad(Mth.lerp(flyProgress, 0F, -90.0F - pitch));
-                        bone.transform.rotate.y = 0F;
-                        bone.transform.rotate.z = 0F;
-                    }
-                    else if (target.isCrawling())
-                    {
-                        bone.transform.rotate.x = MathUtils.toRad(-90.0F - pitch);
-                        bone.transform.translate.y -= MathUtils.toRad(0.5F * 16F);
-                        bone.transform.translate.z += MathUtils.toRad(0.3F * 16F);
-                    }
-                    else if (leaningPitch > 0F || target.isSwimming())
+                    else if (leaningPitch > 0F)
                     {
                         float newPitch = target.isTouchingWater() ? -90F - pitch : -90F;
 
-                        bone.transform.rotate.x = MathUtils.toRad(Mth.lerp(leaningPitch > 0F ? leaningPitch : 1F, 0F, newPitch));
+                        bone.transform.rotate.x = MathUtils.toRad(Mth.lerp(leaningPitch, 0F, newPitch));
 
-                        if (target.getEntityPose() == net.minecraft.world.entity.Pose.SWIMMING || target.isSwimming())
+                        if (target.getEntityPose() == Pose.SWIMMING)
                         {
                             bone.transform.translate.y -= MathUtils.toRad(0.5F * 16F);
                             bone.transform.translate.z += MathUtils.toRad(0.3F * 16F);
                         }
                     }
                 }
-                else if (bone.name.equals(headBone))
+                else if (!torsoBone.isEmpty() && bone.name.equals(torsoBone))
                 {
+                    bobjTorso = bone;
+                }
+                else if (!headBone.isEmpty() && bone.name.equals(headBone))
+                {
+                    bobjHead = bone;
+                    /* BOBJ pose offsets are already radians; its reset transform is identity. */
+                    float sneakX = target.isSneaking() ? bone.transform.rotate.x : 0F;
+                    float sneakY = target.isSneaking() ? bone.transform.rotate.y : 0F;
+                    if (target.isSneaking()) bone.transform.rotate.x = 0F;
                     bone.transform.rotate.y = MathUtils.toRad(-yaw);
 
                     if (isRolling)
                     {
                         bone.transform.rotate.x = -MathUtils.toRad(45);
-                    }
-                    else if (flyProgress > 0F || target.isFallFlying() || target.getEntityPose() == net.minecraft.world.entity.Pose.FALL_FLYING)
-                    {
-                        bone.transform.rotate.x = -MathUtils.toRad(this.lerpAngle(flyProgress, -pitch, -pitch + 90F));
                     }
                     else if (leaningPitch > 0F)
                     {
@@ -560,157 +469,97 @@ public class ProceduralAnimator implements IAnimator
                     {
                         bone.transform.rotate.x = -MathUtils.toRad(-pitch);
                     }
+                    bone.transform.rotate.x += sneakX;
+                    bone.transform.rotate.y += sneakY;
                 }
-                else if (bone.name.equals(rightArmBone))
+                else if (!rightArmBone.isEmpty() && bone.name.equals(rightArmBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            bone.transform.rotate.x = 0F;
-                            bone.transform.rotate.y = 0F;
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.12F + limbPhase * 0.2F;
-                            float strokePhase = (float) (Math.sin(swimProgress) * 0.5F + 0.5F);
-                            float armPitch = 180F - strokePhase * 90F;
-                            float armSweep = strokePhase * 90F;
-
-                            bone.transform.rotate.x = MathUtils.toRad(armPitch);
-                            bone.transform.rotate.y = -MathUtils.toRad(armSweep);
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else if (target.isBlocking() && isMainHandBlocking)
-                        {
-                            bone.transform.rotate.x = MathUtils.toRad(45F);
-                            bone.transform.rotate.y = MathUtils.toRad(25F);
-                            bone.transform.rotate.z = MathUtils.toRad(15F);
-                        }
-                        else
-                        {
-                            bone.transform.rotate.x += Mth.cos(limbPhase * 0.6662F) * 2.0F * limbSpeed * 0.5F / coefficient;
-                            bone.transform.rotate.z -= 1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F);
-                            bone.transform.rotate.x += 1F * Mth.sin(-age * 0.067F) * 0.05F;
-
-                            if (!main.isEmpty())
-                            {
-                                bone.transform.rotate.x = bone.transform.rotate.x * 0.5F + MathUtils.toRad(18F);
-                            }
-                        }
-                    }
+                    bone.transform.rotate.x += Mth.cos(limbPhase * 0.6662F) * 2.0F * limbSpeed * 0.5F / coefficient;
+                    bone.transform.rotate.z -= 1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F);
+                    bone.transform.rotate.x += 1F * Mth.sin(-age * 0.067F) * 0.05F;
 
                     bobjRightArm = bone;
                 }
-                else if (bone.name.equals(leftArmBone))
+                else if (!leftArmBone.isEmpty() && bone.name.equals(leftArmBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            bone.transform.rotate.x = 0F;
-                            bone.transform.rotate.y = 0F;
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.12F + limbPhase * 0.2F;
-                            float strokePhase = (float) (Math.sin(swimProgress) * 0.5F + 0.5F);
-                            float armPitch = 180F - strokePhase * 90F;
-                            float armSweep = strokePhase * 90F;
-
-                            bone.transform.rotate.x = MathUtils.toRad(armPitch);
-                            bone.transform.rotate.y = MathUtils.toRad(armSweep);
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else if (target.isBlocking() && !isMainHandBlocking)
-                        {
-                            bone.transform.rotate.x = MathUtils.toRad(45F);
-                            bone.transform.rotate.y = -MathUtils.toRad(25F);
-                            bone.transform.rotate.z = -MathUtils.toRad(15F);
-                        }
-                        else
-                        {
-                            bone.transform.rotate.x += Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 2.0F * limbSpeed * 0.5F / coefficient;
-                            bone.transform.rotate.z -= -1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F);
-                            bone.transform.rotate.x += -1F * Mth.sin(-age * 0.067F) * 0.05F;
-
-                            if (!offhand.isEmpty())
-                            {
-                                bone.transform.rotate.x = bone.transform.rotate.x * 0.5F + MathUtils.toRad(18F);
-                            }
-                        }
-                    }
+                    bone.transform.rotate.x += Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 2.0F * limbSpeed * 0.5F / coefficient;
+                    bone.transform.rotate.z -= -1F * (Mth.cos(-age * 0.09F) * 0.05F + 0.05F);
+                    bone.transform.rotate.x += -1F * Mth.sin(-age * 0.067F) * 0.05F;
 
                     bobjLeftArm = bone;
                 }
-                else if (bone.name.equals(rightLegBone))
+                else if (!rightLegBone.isEmpty() && bone.name.equals(rightLegBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            bone.transform.rotate.x = 0F;
-                            bone.transform.rotate.y = 0F;
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.15F + limbPhase * 0.2F;
-                            bone.transform.rotate.x = MathUtils.toRad((float) Math.cos(swimProgress * 0.5F) * 18F);
-                            bone.transform.rotate.y = 0F;
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else
-                        {
-                            bone.transform.rotate.x = Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 1.4F * limbSpeed / coefficient;
-                        }
-                    }
+                    bone.transform.rotate.x = Mth.cos(limbPhase * 0.6662F + 3.1415927F) * 1.4F * limbSpeed / coefficient;
+
+                    bobjRightLeg = bone;
                 }
-                else if (bone.name.equals(leftLegBone))
+                else if (!leftLegBone.isEmpty() && bone.name.equals(leftLegBone))
                 {
-                    if (!riding)
-                    {
-                        if (target.isFallFlying())
-                        {
-                            bone.transform.rotate.x = 0F;
-                            bone.transform.rotate.y = 0F;
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else if (target.isSwimming())
-                        {
-                            float swimProgress = age * 0.15F + limbPhase * 0.2F;
-                            bone.transform.rotate.x = -MathUtils.toRad((float) Math.cos(swimProgress * 0.5F) * 18F);
-                            bone.transform.rotate.y = 0F;
-                            bone.transform.rotate.z = 0F;
-                        }
-                        else
-                        {
-                            bone.transform.rotate.x = Mth.cos(limbPhase * 0.6662F) * 1.4F * limbSpeed / coefficient;
-                        }
-                    }
+                    bone.transform.rotate.x = Mth.cos(limbPhase * 0.6662F) * 1.4F * limbSpeed / coefficient;
+
+                    bobjLeftLeg = bone;
                 }
             }
 
-            if (!riding && bobjLeftArm != null && bobjRightArm != null)
+            /* Same seat for BOBJ rigs: already radians, and their limbs read x = -pitch,
+             * y = +yaw, z = -roll (the arm bob above writes them that way). */
+            if (target.isRiding())
             {
-                ProceduralItemUsePoses.applyBobj(target, bobjLeftArm, bobjRightArm, main, offhand, pitch, yaw, transition);
+                if (bobjRightArm != null) bobjRightArm.transform.rotate.x += -RIDING_ARM_PITCH;
+                if (bobjLeftArm != null) bobjLeftArm.transform.rotate.x += -RIDING_ARM_PITCH;
+
+                if (bobjRightLeg != null)
+                {
+                    bobjRightLeg.transform.rotate.x = -RIDING_LEG_PITCH;
+                    bobjRightLeg.transform.rotate.y = RIDING_LEG_YAW;
+                    bobjRightLeg.transform.rotate.z = -RIDING_LEG_ROLL;
+                }
+
+                if (bobjLeftLeg != null)
+                {
+                    bobjLeftLeg.transform.rotate.x = -RIDING_LEG_PITCH;
+                    bobjLeftLeg.transform.rotate.y = -RIDING_LEG_YAW;
+                    bobjLeftLeg.transform.rotate.z = RIDING_LEG_ROLL;
+                }
             }
 
-            if (!riding && handSwingProgress > 0F && bobjLeftArm != null && bobjRightArm != null)
+            /* Same stage for BOBJ rigs: radians, and their arms read x = -pitch,
+             * y = +yaw (the swing block below writes them that way), while their
+             * head reads x = +pitch, y = -yaw. */
+            if (bobjLeftArm != null && bobjRightArm != null)
             {
+                BOBJBone head = bobjHead;
+
+                VanillaArmPoses.apply(
+                    bobjBone(bobjRightArm), bobjBone(bobjLeftArm),
+                    head == null ? MathUtils.toRad(pitch) : head.transform.rotate.x,
+                    head == null ? MathUtils.toRad(yaw) : -head.transform.rotate.y,
+                    main, offhand,
+                    ItemUsePose.get(target, true), ItemUsePose.get(target, false),
+                    target.isSneaking(), handSwingProgress > 0F
+                );
+            }
+
+            if (handSwingProgress > 0F && bobjLeftArm != null && bobjRightArm != null)
+            {
+                BOBJBone group;
                 float swingFactor = handSwingProgress;
                 float rotate = -MathUtils.toDeg(Mth.sin(Mth.sqrt(swingFactor) * MathUtils.PI * 2F) * 0.2F);
+
+                if (bobjTorso != null) bobjTorso.transform.rotate.y = -MathUtils.toRad(rotate);
 
                 bobjLeftArm.transform.translate.z -= ((float) Math.sin(MathUtils.toRad(rotate)) * 5F) / 16F;
                 bobjLeftArm.transform.translate.x -= ((float) Math.cos(MathUtils.toRad(rotate)) * 5F - 5F) / 16F;
                 bobjRightArm.transform.translate.z += ((float) Math.sin(MathUtils.toRad(rotate)) * 5F) / 16F;
                 bobjRightArm.transform.translate.x += ((float) Math.cos(MathUtils.toRad(rotate)) * 5F - 5F) / 16F;
 
-                bobjRightArm.transform.rotate.y -= MathUtils.toRad(rotate);
-                bobjLeftArm.transform.rotate.y -= MathUtils.toRad(rotate);
-                bobjLeftArm.transform.rotate.x += MathUtils.toRad(rotate);
+                group = bobjRightArm;
+                group.transform.rotate.y -= MathUtils.toRad(rotate);
+                group = bobjLeftArm;
+                group.transform.rotate.y -= MathUtils.toRad(rotate);
+                group = bobjLeftArm;
+                group.transform.rotate.x += MathUtils.toRad(rotate);
 
                 swingFactor = 1F - handSwingProgress;
                 swingFactor *= swingFactor;
@@ -719,41 +568,20 @@ public class ProceduralAnimator implements IAnimator
 
                 float headPitch = 0F;
                 float swing1 = Mth.sin(swingFactor * MathUtils.PI);
-                float swing2 = Mth.sin(handSwingProgress * MathUtils.PI) * -(headPitch - 0.7F) * 0.75F;
-
-                /* Same as the non-BOBJ path: swing offsets the attacking arm, do not
-                 * replace its pitch with the other arm's (caused end-of-swipe snaps). */
-                bobjRightArm.transform.rotate.x += swing1 * 1.2F + swing2;
+                float swign2 = Mth.sin(handSwingProgress * MathUtils.PI) * -(headPitch - 0.7F) * 0.75F;
+                bobjRightArm.transform.rotate.x = MathUtils.toRad(group.transform.rotate.x + MathUtils.toDeg(swing1 * 1.2F + swign2));
                 bobjRightArm.transform.rotate.y -= MathUtils.toRad(rotate * 2F);
                 bobjRightArm.transform.rotate.z -= Mth.sin(handSwingProgress * MathUtils.PI) * -0.4F;
             }
+
+            if (leaningPitch > 0F)
+            {
+                VanillaSwimPose.apply(
+                    bobjBone(bobjRightArm), bobjBone(bobjLeftArm), bobjBone(bobjRightLeg), bobjBone(bobjLeftLeg),
+                    leaningPitch, limbPhase, handSwingProgress, usingItem
+                );
+            }
         }
-
-        GeckoAnimationContext geckoContext = new GeckoAnimationContext();
-        geckoContext.handSwing = handSwingProgress;
-        geckoContext.age = age;
-        geckoContext.yaw = yaw;
-        geckoContext.pitch = pitch;
-        geckoContext.limbSpeed = limbSpeed;
-        geckoContext.limbPhase = limbPhase;
-        geckoContext.movementCoefficient = coefficient;
-        geckoContext.roll = target.getRoll() + transition;
-        geckoContext.forwardSpeed = forwardSpeed;
-        geckoContext.horizontalSpeed = horizontalSpeed;
-        geckoContext.verticalSpeed = (float) entityVelocity.y * 20F;
-        geckoContext.onGround = target.isOnGround();
-        geckoContext.sneaking = target.isSneaking();
-        geckoContext.riding = target.isRiding() || target.isSitting();
-        geckoContext.sprinting = target.isSprinting();
-        geckoContext.swimming = target.getEntityPose() == net.minecraft.world.entity.Pose.SWIMMING;
-        geckoContext.fallFlying = target.isFallFlying();
-        geckoContext.usingRiptide = target.isUsingRiptide();
-        geckoContext.hasMainHandItem = !main.isEmpty();
-        geckoContext.hasOffHandItem = !offhand.isEmpty();
-        geckoContext.preview = target instanceof StubEntity;
-        geckoContext.previewWheelSpeed = this.geckoAnimations.previewWheelSpeed;
-
-        this.geckoController.apply(target, model, this.model == null ? null : this.model.getAnimations(), this.geckoAnimations, geckoContext);
 
         if (this.basePost != null)
         {
@@ -761,69 +589,110 @@ public class ProceduralAnimator implements IAnimator
         }
     }
 
+    /**
+     * A cubic bone spoken in vanilla: degrees flipped into radians, x = -pitch, y = -yaw,
+     * z = +roll (the arm bob above writes the roll that way).
+     */
+    private static VanillaBone cubicBone(ModelGroup group)
+    {
+        if (group == null)
+        {
+            return null;
+        }
+
+        return new VanillaBone()
+        {
+            @Override
+            public float pitch()
+            {
+                return -MathUtils.toRad(group.current.rotate.x);
+            }
+
+            @Override
+            public void pitch(float pitch)
+            {
+                group.current.rotate.x = -MathUtils.toDeg(pitch);
+            }
+
+            @Override
+            public float yaw()
+            {
+                return -MathUtils.toRad(group.current.rotate.y);
+            }
+
+            @Override
+            public void yaw(float yaw)
+            {
+                group.current.rotate.y = -MathUtils.toDeg(yaw);
+            }
+
+            @Override
+            public float roll()
+            {
+                return MathUtils.toRad(group.current.rotate.z);
+            }
+
+            @Override
+            public void roll(float roll)
+            {
+                group.current.rotate.z = MathUtils.toDeg(roll);
+            }
+        };
+    }
+
+    /**
+     * A BOBJ bone spoken in vanilla: already radians, x = -pitch, y = +yaw, z = -roll.
+     */
+    private static VanillaBone bobjBone(BOBJBone bone)
+    {
+        if (bone == null)
+        {
+            return null;
+        }
+
+        return new VanillaBone()
+        {
+            @Override
+            public float pitch()
+            {
+                return -bone.transform.rotate.x;
+            }
+
+            @Override
+            public void pitch(float pitch)
+            {
+                bone.transform.rotate.x = -pitch;
+            }
+
+            @Override
+            public float yaw()
+            {
+                return bone.transform.rotate.y;
+            }
+
+            @Override
+            public void yaw(float yaw)
+            {
+                bone.transform.rotate.y = yaw;
+            }
+
+            @Override
+            public float roll()
+            {
+                return -bone.transform.rotate.z;
+            }
+
+            @Override
+            public void roll(float roll)
+            {
+                bone.transform.rotate.z = -roll;
+            }
+        };
+    }
+
     @Override
     public void playAnimation(String name)
     {}
-
-    private ActionPlayback getRidingAction(IEntity target)
-    {
-        IEntity mount = target.getMountTarget();
-        boolean mountMoves = false;
-
-        if (mount != null)
-        {
-            double mdx = mount.getX() - mount.getPrevX();
-            double mdz = mount.getZ() - mount.getPrevZ();
-
-            mountMoves = Math.abs(mdx) > 0.003D || Math.abs(mdz) > 0.003D;
-        }
-
-        if (!mountMoves && this.ridingIdle != null)
-        {
-            return this.ridingIdle;
-        }
-
-        return this.riding;
-    }
-
-    private void applyRidingPoseOrAnimation(IEntity target, IModelInstance armature, IModel model, float transition)
-    {
-        Pose ridingPose = armature.getRidingPose();
-
-        if (ridingPose != null && !ridingPose.isEmpty())
-        {
-            /* Anchor offset is for pose-editor preview; world position is handled by mount sync */
-            Pose applied = ridingPose.copy();
-            String anchorBone = model.getAnchor();
-
-            if (anchorBone == null || anchorBone.isEmpty())
-            {
-                anchorBone = "anchor";
-            }
-
-            applied.transforms.remove(anchorBone);
-            model.applyPose(applied);
-
-            return;
-        }
-
-        ActionPlayback ridingAction = this.getRidingAction(target);
-
-        if (ridingAction == null)
-        {
-            return;
-        }
-
-        ridingAction.update();
-        ridingAction.apply(target, model, transition, 1F, false);
-    }
-
-    private String roleBone(Map<GeckoLimbRole, String> roleBones, GeckoLimbRole role, String fallback)
-    {
-        String bone = roleBones.get(role);
-
-        return bone != null ? bone : fallback;
-    }
 
     protected float lerpAngle(float a, float b, float magnitude)
     {
@@ -834,5 +703,4 @@ public class ProceduralAnimator implements IAnimator
 
         return b + a * factor;
     }
-
 }

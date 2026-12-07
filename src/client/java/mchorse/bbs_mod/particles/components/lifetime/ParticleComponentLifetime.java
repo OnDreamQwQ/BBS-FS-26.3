@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.particles.components.lifetime;
 
+
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.Constant;

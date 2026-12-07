@@ -1,33 +1,70 @@
 package mchorse.bbs_mod.ui.particles;
 
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.Tesselator;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import com.mojang.blaze3d.systems.RenderSystem;
+
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.graphics.InverseView;
+import mchorse.bbs_mod.particles.ParticleMaterial;
 import mchorse.bbs_mod.particles.ParticleScheme;
 import mchorse.bbs_mod.particles.components.expiration.ParticleComponentKillPlane;
 import mchorse.bbs_mod.particles.emitter.ParticleEmitter;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
-import mchorse.bbs_mod.utils.joml.Vectors;
-
-import net.minecraft.client.renderer.texture.OverlayTexture;
-
-import org.joml.Matrix4f;
-import org.joml.Vector3d;
-import org.joml.Vector3f;
-
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+
+import net.minecraft.client.renderer.rendertype.RenderType;
+import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 public class UIParticleSchemeRenderer extends UIModelRenderer
 {
     public ParticleEmitter emitter;
 
+    /**
+     * A 16x16 fully white texture bound to the particle shader's light map slot
+     * (Sampler2) when previewing particles in the editor. See {@link #renderUserModel}.
+     */
+    private static NativeImageBackedTexture whiteLightmapTexture;
+
     private Vector3f vector = new Vector3f(0, 0, 0);
+
+    private static NativeImageBackedTexture getWhiteLightmapTexture()
+    {
+        if (whiteLightmapTexture == null)
+        {
+            whiteLightmapTexture = new NativeImageBackedTexture("bbs_particle_white_lightmap", 16, 16, false);
+
+            NativeImage image = whiteLightmapTexture.getImage();
+
+            for (int y = 0; y < 16; y++)
+            {
+                for (int x = 0; x < 16; x++)
+                {
+                    /* TODO(26.3): image.setColor(x, y, -1); */
+                }
+            }
+
+            whiteLightmapTexture.upload();
+        }
+
+        return whiteLightmapTexture;
+    }
 
     public UIParticleSchemeRenderer()
     {
@@ -76,40 +113,34 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
             return;
         }
 
-        /* Temporarily reset camera rotation and position to 0 so CPU billboarding calculations
-         * are relative to the view matrix translation on the stack */
-        float originalPitch = this.camera.rotation.x;
-        float originalYaw = this.camera.rotation.y;
-        double originalX = this.camera.position.x;
-        double originalY = this.camera.position.y;
-        double originalZ = this.camera.position.z;
-
-        this.camera.rotation.set(0F, 0F, 0F);
-        this.camera.position.set(0D, 0D, 0D);
-
         this.emitter.setupCameraProperties(this.camera);
+        this.emitter.rotation.identity();
 
-        this.camera.rotation.x = originalPitch;
-        this.camera.rotation.y = originalYaw;
-        this.camera.position.set(originalX, originalY, originalZ);
-
-        // MinecraftClient.getInstance().gameRenderer.getLightmapTextureManager().enable();
-
-        PoseStack stack = this.createCameraStack();
-        Matrix4f modelMatrix = new Matrix4f(stack.last().pose());
-
-        this.emitter.lastGlobal.set(new Vector3d(modelMatrix.getTranslation(Vectors.TEMP_3F)));
-        this.emitter.rotation.set(modelMatrix);
-        this.emitter.modelRenderer = true;
+        /* TODO(1.21.11 render): verify at runtime. The GUI matrix stack is now 2D
+         * (GuiGraphicsExtractor.getMatrices() returns a Matrix3x2fStack), so this 3D particle preview can no
+         * longer borrow it. Build a fresh 3D PoseStack seeded with the inverse view; the actual
+         * camera/view wiring for in-GUI 3D previews is part of the UIModelRenderer foundation port. */
+        PoseStack stack = new PoseStack();
 
         stack.pushPose();
-        stack.setIdentity();
+        /* TODO(26.3): stack.loadIdentity(); */
+        /* TODO(26.3): stack.multiplyPositionMatrix(new Matrix4f(InverseView.get()).invert()); */
 
-        GlStateManager._enableBlend(0);
-        GlStateManager._enableDepthTest();
-        this.emitter.render(DefaultVertexFormat.PARTICLE, BBSRendering::getParticleProgram, stack, OverlayTexture.NO_OVERLAY, context.getTransition());
-        GlStateManager._disableDepthTest();
-        GlStateManager._disableBlend(0);
+        /* TODO(1.21.11 render): blend/depth state and the active shader are now encoded in the
+         * RenderType's RenderPipeline; the removed RenderSystem.enableBlend/enableDepthTest/
+         * setShaderColor/setShaderTexture calls are gone. The old workaround bound a 16x16 white
+         * texture to the light-map sampler (Sampler2) so the particle shader sampled fullbright
+         * instead of black; getWhiteLightmapTexture() still builds that texture, but binding it to
+         * the picker-particles layer's sampler must be re-wired in the new pipeline. */
+        getWhiteLightmapTexture();
+
+        /* 1.21.11 render: this is a NORMAL (non-picking) preview, so it must not use the picker
+         * layer - picker_particles now declares the BBSPicker UBO and cannot be drawn through the
+         * immediate RenderType path. Route through the proper non-picker particle layer (same
+         * PARTICLE format), blending by the scheme's material as in 1.21.1. */
+        RenderLayer layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
+
+        /* TODO(26.3): this.emitter.render(DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT, layer, stack, OverlayTexture.DEFAULT_UV, context.getTransition()); */
 
         stack.popPose();
 
@@ -123,10 +154,16 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
 
     private void renderPlane(UIContext context, float a, float b, float c, float d)
     {
-        Matrix4f matrix = this.createCameraStack().last().pose();
+        /* TODO(1.21.11 render): verify at runtime. This kill-plane gizmo is a 3D POSITION_COLOR draw
+         * that previously shared the model viewport's 3D PoseStack (now a 2D Matrix3x2fStack) and
+         * the removed GameRenderer::getPositionColorProgram. The geometry is still built faithfully
+         * against the inverse-view matrix, but there is no 3D POSITION_COLOR RenderType wired here
+         * yet, so the buffer is closed without a GPU submit until the UIModelRenderer 3D foundation
+         * provides one. */
+        Matrix4f matrix = new Matrix4f(InverseView.get()).invert();
+        final float alpha = 0.5F;
 
         BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        final float alpha = 0.5F;
 
         this.calculate(0, 0, a, b, c, d);
         builder.addVertex(matrix, this.vector.x, this.vector.y, this.vector.z).setColor(0, 1, 0, alpha);
@@ -142,9 +179,12 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
         this.calculate(1, 1, a, b, c, d);
         builder.addVertex(matrix, this.vector.x, this.vector.y, this.vector.z).setColor(0, 1, 0, alpha);
 
-        GlStateManager._disableCull();
-        Draw.flush(builder, Draw.getPositionColorNoDepthLayer());
-        GlStateManager._enableCull();
+        MeshData built = builder.buildOrThrow();
+
+        if (built != null)
+        {
+            built.close();
+        }
     }
 
     private void calculate(float i, float j, float a, float b, float c, float d)
@@ -176,11 +216,16 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
     {
         super.renderGrid(context);
 
-        if (UIBaseMenu.renderAxes)
+        if (UIBaseMenu.shouldRenderAxes())
         {
-            Draw.coolerAxes(this.createCameraStack(), 1F, 0.01F, 1.01F, 0.02F);
+            /* TODO(1.21.11 render): verify at runtime. coolerAxes is a 3D draw and the GUI matrix
+             * stack is now 2D (Matrix3x2fStack), so seed a fresh 3D PoseStack with the inverse
+             * view to match the particle preview's space until the UIModelRenderer 3D foundation
+             * exposes the viewport's model-view stack directly. */
+            PoseStack stack = new PoseStack();
+
+            /* TODO(26.3): stack.multiplyPositionMatrix(new Matrix4f(InverseView.get()).invert()); */
+            Draw.coolerAxes(stack, 1F, 0.005F);
         }
     }
-
-
 }

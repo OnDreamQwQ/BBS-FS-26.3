@@ -1,23 +1,43 @@
 package mchorse.bbs_mod.utils.keyframes.factories;
 
 import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Interpolations;
-import mchorse.bbs_mod.utils.interps.easings.EasingArgs;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
-import mchorse.bbs_mod.utils.pose.Transform;
-import mchorse.bbs_mod.utils.resources.LinkUtils;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 public class PoseKeyframeFactory implements IKeyframeFactory<Pose>
 {
+    @Override
+    public int contentHash(Pose value)
+    {
+        int hash = 1;
+
+        for (Map.Entry<String, PoseTransform> entry : value.transforms.entrySet())
+        {
+            hash += entry.getKey().hashCode() ^ entry.getValue().contentHash();
+        }
+
+        return hash;
+    }
+
     private static Set<String> keys = new HashSet<>();
+
+    /**
+     * Stands in for a bone one of the four keyframes says nothing about. The keys are the
+     * UNION of all four poses, so most of them are missing from most of the poses, and
+     * interpolating against the rest transform is what "silent about this bone" means.
+     *
+     * <p>Read-only by contract: it is only ever passed in as a source. Reading a pose used
+     * to insert, so interpolation silently grew every keyframe it played through — a pose
+     * ended up holding every bone any of its neighbours mentioned.
+     */
+    private static final PoseTransform REST = new PoseTransform();
 
     private Pose i = new Pose();
 
@@ -37,7 +57,7 @@ public class PoseKeyframeFactory implements IKeyframeFactory<Pose>
     @Override
     public BaseType toData(Pose value)
     {
-        return value == null ? new MapType() : value.toData();
+        return value.toData();
     }
 
     @Override
@@ -49,69 +69,60 @@ public class PoseKeyframeFactory implements IKeyframeFactory<Pose>
     @Override
     public Pose copy(Pose value)
     {
-        return value == null ? new Pose() : value.copy();
+        return value.copy();
     }
 
     @Override
     public Pose interpolate(Keyframe<Pose> preA, Keyframe<Pose> a, Keyframe<Pose> b, Keyframe<Pose> postB, IInterp interpolation, float x)
     {
-        keys.clear();
-
-        Pose pA = preA.getValue();
-        Pose A = a.getValue();
-        Pose B = b.getValue();
-        Pose pB = postB.getValue();
-
-        if (pA != A && pA != null) keys.addAll(pA.transforms.keySet());
-        if (A != null) keys.addAll(A.transforms.keySet());
-        if (B != null) keys.addAll(B.transforms.keySet());
-        if (pB != B && pB != null) keys.addAll(pB.transforms.keySet());
-
-        for (PoseTransform value : this.i.transforms.values())
+        if (interpolation.has(Interpolations.AUTO) || interpolation.has(Interpolations.AUTO_CLAMPED))
         {
-            value.identity();
+            Pose preAp = preA.getValue();
+            Pose ap = a.getValue();
+            Pose bp = b.getValue();
+            Pose postBp = postB.getValue();
+
+            this.collect(preAp, ap, bp, postBp);
+
+            boolean clamped = interpolation.has(Interpolations.AUTO_CLAMPED);
+            float pt = preA.getTick();
+            float at = a.getTick();
+            float bt = b.getTick();
+            float qt = postB.getTick();
+
+            for (String key : keys)
+            {
+                this.i.getOrCreate(key).autoLerp(at(preAp, key), at(ap, key), at(bp, key), at(postBp, key), pt, at, bt, qt, clamped, x);
+            }
+
+            return this.i;
         }
 
-        double w0 = 1.0, w1 = 1.0, w2 = 1.0, w3 = 1.0;
-        
-        if (interpolation == Interpolations.NURBS)
-        {
-            EasingArgs args = a.getInterpolation().getArgs();
-            
-            w0 = args.v3 != 0 ? args.v3 : getWeight(preA);
-            w1 = args.v1 != 0 ? args.v1 : 1.0;
-            w2 = args.v2 != 0 ? args.v2 : getWeight(b);
-            w3 = args.v4 != 0 ? args.v4 : getWeight(postB);
-        }
+        return IKeyframeFactory.super.interpolate(preA, a, b, postB, interpolation, x);
+    }
+
+    @Override
+    public Pose interpolate(Pose preA, Pose a, Pose b, Pose postB, IInterp interpolation, float x)
+    {
+        this.collect(preA, a, b, postB);
 
         for (String key : keys)
         {
-            Transform transform = this.i.get(key);
-            Transform preATransform = pA.get(key);
-            Transform aTransform = A.get(key);
-            Transform bTransform = B.get(key);
-            Transform postBTransform = pB.get(key);
-
-            transform.lerp(preATransform, aTransform, bTransform, postBTransform, interpolation, x, w0, w1, w2, w3);
-
-            if (transform instanceof PoseTransform result)
-            {
-                this.interpolateBoneTexture(result, a, aTransform, bTransform, x);
-            }
+            this.i.getOrCreate(key).lerp(at(preA, key), at(a, key), at(b, key), at(postB, key), interpolation, x);
         }
 
         return this.i;
     }
 
-    private double getWeight(Keyframe<?> kf)
+    /** The bone's transform in that pose, or the rest one when the pose is silent about it. */
+    private static PoseTransform at(Pose pose, String key)
     {
-        if (kf == null) return 1.0;
-        double w = kf.getInterpolation().getArgs().v1;
-        return w == 0 ? 1.0 : w;
+        PoseTransform transform = pose == null ? null : pose.get(key);
+
+        return transform == null ? REST : transform;
     }
 
-    @Override
-    public Pose interpolate(Pose preA, Pose a, Pose b, Pose postB, IInterp interpolation, float x)
+    private void collect(Pose preA, Pose a, Pose b, Pose postB)
     {
         keys.clear();
 
@@ -123,49 +134,6 @@ public class PoseKeyframeFactory implements IKeyframeFactory<Pose>
         for (PoseTransform value : this.i.transforms.values())
         {
             value.identity();
-        }
-
-        for (String key : keys)
-        {
-            Transform transform = this.i.get(key);
-            Transform preATransform = preA.get(key);
-            Transform aTransform = a.get(key);
-            Transform bTransform = b.get(key);
-            Transform postBTransform = postB.get(key);
-
-            transform.lerp(preATransform, aTransform, bTransform, postBTransform, interpolation, x);
-
-            if (transform instanceof PoseTransform poseTransform
-                && aTransform instanceof PoseTransform aPose
-                && bTransform instanceof PoseTransform bPose)
-            {
-                poseTransform.applyStepTexture(aPose, bPose, x);
-            }
-        }
-
-        return this.i;
-    }
-
-    private void interpolateBoneTexture(PoseTransform result, Keyframe<Pose> a, Transform aTransform, Transform bTransform, float x)
-    {
-        PoseTransform aPose = aTransform instanceof PoseTransform ? (PoseTransform) aTransform : new PoseTransform();
-        PoseTransform bPose = bTransform instanceof PoseTransform ? (PoseTransform) bTransform : new PoseTransform();
-        Link aTexture = aPose.texture;
-        Link bTexture = bPose.texture;
-
-        if (a.isBend() && aTexture != null && bTexture != null && !aTexture.equals(bTexture))
-        {
-            result.texture = LinkUtils.copy(aTexture);
-            result.textureBlendTo = LinkUtils.copy(bTexture);
-            result.textureBlend = (float) a.getInterpolation().interpolate(0D, 1D, x);
-        }
-        else
-        {
-            result.textureBlendTo = null;
-            PoseTransform pick = x >= 1F ? bPose : aPose;
-
-            result.texture = pick.texture != null ? LinkUtils.copy(pick.texture) : null;
-            result.textureBlend = 1F;
         }
     }
 }

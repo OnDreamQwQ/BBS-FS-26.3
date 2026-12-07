@@ -4,7 +4,7 @@ import mchorse.bbs_mod.math.Variable;
 import mchorse.bbs_mod.math.molang.MolangParser;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -12,7 +12,7 @@ import java.util.StringJoiner;
 public class MolangMultiStatement extends MolangExpression
 {
     public List<MolangExpression> expressions = new ArrayList<>();
-    public Map<String, Variable> locals = new HashMap<>();
+    public Map<String, Variable> locals = new WeakHashMap<>();
 
     public MolangMultiStatement(MolangParser context)
     {

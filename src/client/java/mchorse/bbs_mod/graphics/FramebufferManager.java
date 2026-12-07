@@ -2,13 +2,13 @@ package mchorse.bbs_mod.graphics;
 
 import mchorse.bbs_mod.resources.Link;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
 public class FramebufferManager
 {
-    public final Map<Link, Framebuffer> framebuffers = new HashMap<>();
+    public final Map<Link, Framebuffer> framebuffers = new WeakHashMap<>();
     private FramebufferPool formFramebuffers;
 
     public FramebufferPool getFormFramebuffers()

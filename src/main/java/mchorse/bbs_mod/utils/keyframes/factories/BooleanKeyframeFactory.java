@@ -7,6 +7,12 @@ import mchorse.bbs_mod.utils.interps.IInterp;
 public class BooleanKeyframeFactory implements IKeyframeFactory<Boolean>
 {
     @Override
+    public int contentHash(Boolean value)
+    {
+        return value.hashCode();
+    }
+
+    @Override
     public Boolean fromData(BaseType data)
     {
         return data.isNumeric() && data.asNumeric().boolValue();
@@ -25,6 +31,12 @@ public class BooleanKeyframeFactory implements IKeyframeFactory<Boolean>
     }
 
     @Override
+    public boolean isStepped()
+    {
+        return true;
+    }
+
+    @Override
     public Boolean copy(Boolean value)
     {
         return value;
@@ -33,9 +45,6 @@ public class BooleanKeyframeFactory implements IKeyframeFactory<Boolean>
     @Override
     public Boolean interpolate(Boolean preA, Boolean a, Boolean b, Boolean postB, IInterp interpolation, float x)
     {
-        /* Discrete hold: keep the left keyframe for the whole segment.
-         * Never threshold at 0.5 / use easing — that creates mid-segment “ghost”
-         * flips on visible/render tracks (value changes before the next keyframe). */
         return a;
     }
 }

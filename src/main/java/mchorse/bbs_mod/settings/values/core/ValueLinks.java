@@ -6,14 +6,14 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
 import mchorse.bbs_mod.utils.resources.LinkUtils;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class ValueLinks extends BaseValueBasic<Map<String, Link>>
 {
     public ValueLinks(String id)
     {
-        super(id, new HashMap<>());
+        super(id, new WeakHashMap<>());
     }
 
     public Link getLink(String key)
@@ -73,5 +73,11 @@ public class ValueLinks extends BaseValueBasic<Map<String, Link>>
                 }
             }
         }
+    }
+
+    @Override
+    protected Map<String, Link> copyValue(Map<String, Link> value)
+    {
+        return value == null ? null : new WeakHashMap<>(value);
     }
 }

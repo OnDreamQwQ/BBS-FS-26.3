@@ -2,9 +2,7 @@
 
 uniform sampler2D Sampler0;
 
-layout(std140) uniform SubtitleParameters
-{
-    mat4 SubtitleTransform;
+layout(std140) uniform SubtitlesInfo {
     vec2 Blur;
     vec2 TextureSize;
 };

@@ -1,0 +1,93 @@
+package mchorse.bbs_mod.client.render;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.graphics.texture.TextureFormat;
+
+/**
+ * A reusable device-owned colour target for custom-shader GUI effects (marching ants, pixelate/
+ * erase, subtitle blur). The two-phase GUI composites recorded elements at the END of the frame,
+ * so an immediate custom pass drawn mid-record would be overpainted; the working pattern (proven
+ * by the stencil hover highlight) is: render the effect into an off-screen texture with a manual
+ * pass, then blit that texture back through the RECORDED {@code texturedBox(int glId, ...)} path,
+ * which composites at the right spot in the element order.
+ *
+ * <p>Extracted from {@code StencilFormFramebuffer.ensureHighlightTarget} so every effect doesn't
+ * re-spell the ensure/release dance. One instance per viewport/effect — a shared static target
+ * breaks as soon as two live viewports record blits of it in the same frame (the second write
+ * wins for both, composite happens later).
+ */
+public class OffscreenTarget
+{
+    private final String label;
+
+    private GpuTexture texture;
+    private GpuTextureView view;
+    private int width = -1;
+    private int height = -1;
+
+    public OffscreenTarget(String label)
+    {
+        this.label = label;
+    }
+
+    /** (Re)build the target at {@code w}x{@code h}. Cheap no-op while the size is unchanged. */
+    public GpuTextureView ensure(int w, int h)
+    {
+        if (this.view != null && this.width == w && this.height == h)
+        {
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        }
+
+        this.release();
+
+        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） createTexture
+        this.view = RenderSystem.getDevice().createTextureView(this.texture);
+
+        this.width = w;
+        this.height = h;
+
+        return this.view;
+    }
+
+    public GpuTextureView getView()
+    {
+        return this.view;
+    }
+
+    /** Raw GL id, for the recorded {@code texturedBox(int, ...)} blit back over the viewport. */
+    public int getGlId()
+    {
+        return this.texture == null ? -1 : ((GlTexture) this.texture).glId();
+    }
+
+    public int getWidth()
+    {
+        return this.width;
+    }
+
+    public int getHeight()
+    {
+        return this.height;
+    }
+
+    public void release()
+    {
+        if (this.view != null)
+        {
+            this.view.close();
+            this.view = null;
+        }
+
+        if (this.texture != null)
+        {
+            this.texture.close();
+            this.texture = null;
+        }
+
+        this.width = -1;
+        this.height = -1;
+    }
+}

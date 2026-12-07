@@ -1,118 +1,61 @@
 package mchorse.bbs_mod.utils.iris;
 
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.CollectionUtils;
-
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.server.packs.resources.ResourceManager;
-
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
-
 import org.lwjgl.opengl.GL11;
 
-import java.io.IOException;
-
-public class IrisTextureWrapper extends AbstractTexture
+/**
+ * A BBS texture, by its link, dressed as a vanilla texture for Iris.
+ *
+ * <p>This is what BBS registers with Iris' texture tracker for every texture it binds, and what
+ * {@link IrisTextureWrapperLoader} hands back for the {@code _n} / {@code _s} maps next to it. The
+ * link is resolved on every hand-over, so a texture that is still loading, or an animated one whose
+ * frames are separate GL names, resolves to whatever is current — {@code index} picks the frame.</p>
+ *
+ * <p>A link that resolves to nothing falls back to the texture it was given (the pack's flat default
+ * normal or specular), which is how a model with no {@code _n} file beside it still renders.</p>
+ */
+public class IrisTextureWrapper extends IrisPbrTexture
 {
-    public enum PBRMapType
-    {
-        NONE,
-        NORMAL,
-        SPECULAR
-    }
-
     public final Link texture;
     public final AbstractTexture fallback;
     public final int index;
-    public final float normalIntensity;
-    public final float specularIntensity;
-    public final PBRMapType pbrMapType;
+
+    private int width = 1;
+    private int height = 1;
 
     public IrisTextureWrapper(Link texture, int index)
     {
-        this(texture, null, index, 1F, 1F, PBRMapType.NONE);
-    }
-
-    public IrisTextureWrapper(Link texture, int index, float normalIntensity, float specularIntensity)
-    {
-        this(texture, null, index, normalIntensity, specularIntensity, PBRMapType.NONE);
+        this(texture, null, index);
     }
 
     public IrisTextureWrapper(Link texture, AbstractTexture fallback, int index)
     {
-        this(texture, fallback, index, 1F, 1F, PBRMapType.NONE);
-    }
-
-    public IrisTextureWrapper(Link texture, AbstractTexture fallback, int index, float normalIntensity, float specularIntensity, PBRMapType pbrMapType)
-    {
         this.texture = texture;
         this.fallback = fallback;
         this.index = index;
-        this.normalIntensity = normalIntensity;
-        this.specularIntensity = specularIntensity;
-        this.pbrMapType = pbrMapType;
-    }
-
-    public void load(ResourceManager manager) throws IOException
-    {}
-
-    private AbstractTexture resolveGpuTexture()
-    {
-        Texture source = BBSModClient.getTextures().getTexture(this.texture, GL11.GL_NEAREST, true);
-
-        if (source == null || source == BBSModClient.getTextures().getError())
-        {
-            if (this.fallback != null)
-            {
-                return this.fallback;
-            }
-
-            source = BBSModClient.getTextures().getError();
-        }
-
-        if (this.index >= 0 && source.getParent() != null)
-        {
-            Texture frame = CollectionUtils.getSafe(source.getParent().textures, this.index);
-
-            if (frame != null)
-            {
-                source = frame;
-            }
-        }
-
-        /* Iris 1.21.11 samples GpuTexture objects. Preserve animated frames and
-         * processed PBR intensity without transferring ownership of their GL ids. */
-        int id = source == BBSModClient.getTextures().getError() ? source.id : this.getGlId();
-
-        return Minecraft.getInstance().getTextureManager().getTexture(
-            AdoptedTexture.identifier(id, source.width, source.height, source.isLinear()));
     }
 
     @Override
-    public GpuTexture getTexture()
+    public GpuTexture getGlTexture()
     {
-        return this.resolveGpuTexture().getTexture();
+        GpuTexture resolved = super.getGlTexture();
+
+        return resolved == null && this.fallback != null ? this.fallback.getGlTexture() : resolved;
     }
 
     @Override
-    public GpuTextureView getTextureView()
-    {
-        return this.resolveGpuTexture().getTextureView();
-    }
-
-    public int getGlId()
+    protected int glId()
     {
         Texture texture = BBSModClient.getTextures().getTexture(this.texture, GL11.GL_NEAREST, true);
 
         if (texture == null || texture == BBSModClient.getTextures().getError())
         {
-            return (this.fallback != null && this.fallback.getTexture() instanceof GlTexture gt) ? gt.glId() : -1;
+            return -1;
         }
 
         if (this.index >= 0 && texture.getParent() != null)
@@ -125,32 +68,25 @@ public class IrisTextureWrapper extends AbstractTexture
             }
         }
 
-        if (this.pbrMapType == PBRMapType.NORMAL)
-        {
-            float intensity = IrisUtils.getActivePBRNormalIntensity();
-
-            if (Math.abs(intensity - 1F) < 0.0001F)
-            {
-                intensity = this.normalIntensity;
-            }
-
-            return IrisPBRTextureProcessor.getTextureId(texture, intensity, this.pbrMapType);
-        }
-        else if (this.pbrMapType == PBRMapType.SPECULAR)
-        {
-            float intensity = IrisUtils.getActivePBRSpecularIntensity();
-
-            if (Math.abs(intensity - 1F) < 0.0001F)
-            {
-                intensity = this.specularIntensity;
-            }
-
-            return IrisPBRTextureProcessor.getTextureId(texture, intensity, this.pbrMapType);
-        }
+        this.width = texture.width;
+        this.height = texture.height;
 
         return texture.id;
     }
 
+    @Override
+    protected int width()
+    {
+        return this.width;
+    }
+
+    @Override
+    protected int height()
+    {
+        return this.height;
+    }
+
+    @Override
     public void close()
     {
         BBSModClient.getTextures().delete(this.texture);

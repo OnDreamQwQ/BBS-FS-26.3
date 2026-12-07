@@ -1,47 +1,101 @@
 package mchorse.bbs_mod.actions;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ClientInformation;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.PermissionSet;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.stats.Stat;
-import net.minecraft.world.Container;
 import net.minecraft.world.MenuProvider;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.block.entity.SignTextSlot;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.scores.PlayerTeam;
-
-import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import mchorse.bbs_mod.BBSCommands;
 
 import com.google.common.collect.MapMaker;
-
+import com.mojang.authlib.GameProfile;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.world.scores.Team;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.stats.Stat;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 
 public class SuperFakePlayer extends ServerPlayer
 {
     private static final GameProfile PROFILE = new GameProfile(UUID.fromString("12345678-9ABC-DEF1-2345-6789ABCDEF69"), "[BBS Player]");
     private static final Map<SuperFakePlayer.FakePlayerKey, SuperFakePlayer> FAKE_PLAYER_MAP = new MapMaker().weakValues().makeMap();
-    private final Map<String, BlockPos> replayChestPositions = new HashMap<>();
 
     public static SuperFakePlayer get(ServerLevel world)
     {
-        Objects.requireNonNull(world, "World may not be null.");
+        Objects.requireNonNull(world, "Level may not be null.");
 
         return FAKE_PLAYER_MAP.computeIfAbsent(new SuperFakePlayer.FakePlayerKey(world, PROFILE), key -> new SuperFakePlayer(key.world, key.profile));
+    }
+
+    /** The world's actor if it already has one - nothing is born just to be asked. */
+    @Nullable
+    public static SuperFakePlayer getIfPresent(ServerLevel world)
+    {
+        return world == null ? null : FAKE_PLAYER_MAP.get(new SuperFakePlayer.FakePlayerKey(world, PROFILE));
+    }
+
+    /**
+     * Container lids the film is holding open, and the ones the actions of the
+     * tick being applied have asked for (LUCKYWAY). A real player holds a lid
+     * up by holding its screen open; an actor has no screen, so what it holds
+     * is kept here and asserted anew every tick by {@link #flushLids()} - a lid
+     * nobody asks for any more comes down, whether the film ran past the clip,
+     * was scrubbed backwards or stopped altogether.
+     */
+    private final Set<BlockPos> openLids = new HashSet<>();
+    private final Set<BlockPos> wantedLids = new HashSet<>();
+
+    public void wantLidOpen(BlockPos pos)
+    {
+        if (ContainerLid.isLidded(this.level(), pos))
+        {
+            this.wantedLids.add(pos.immutable());
+        }
+    }
+
+    /** Raises the lids this tick asked for and lowers the ones it didn't. */
+    public void flushLids()
+    {
+        for (BlockPos pos : this.wantedLids)
+        {
+            if (this.openLids.add(pos))
+            {
+                ContainerLid.setOpen(this.level(), pos, true);
+            }
+        }
+
+        Iterator<BlockPos> it = this.openLids.iterator();
+
+        while (it.hasNext())
+        {
+            BlockPos pos = it.next();
+
+            if (!this.wantedLids.contains(pos))
+            {
+                ContainerLid.setOpen(this.level(), pos, false);
+
+                it.remove();
+            }
+        }
+
+        this.wantedLids.clear();
     }
 
     protected SuperFakePlayer(ServerLevel world, GameProfile profile)
@@ -51,67 +105,55 @@ public class SuperFakePlayer extends ServerPlayer
         this.connection = new SuperFakePlayerNetworkHandler(this);
     }
 
-    @Override
-    public PermissionSet permissions()
+
+    public PermissionSet getPermissions()
     {
         return PermissionSet.ALL_PERMISSIONS;
     }
 
-    public boolean shouldBroadcastConsoleToOps()
+
+    public CommandSourceStack getCommandOutput()
     {
-        return false;
+        return this.createCommandSourceStack();
     }
 
-    public boolean shouldReceiveFeedback()
+    public void openReplayChest(String replayId, net.minecraft.core.BlockPos pos)
     {
-        return false;
+        /* TODO 26.3: replay chest viewer not ported yet */
     }
 
     @Override
     public void tick()
     {}
 
-    @Override
-    public void updateOptions(ClientInformation settings)
+
+    public void setClientOptions(ClientInformation settings)
     {}
 
-    @Override
-    public boolean isSpectator()
-    {
-        return false;
-    }
 
-    @Override
-    public boolean isCreative()
-    {
-        return false;
-    }
-
-    @Override
-    public void awardStat(Stat<?> stat, int amount)
+    public void increaseStat(Stat<?> stat, int amount)
     {}
 
     @Override
     public void resetStat(Stat<?> stat)
     {}
 
-    public boolean isInvulnerableTo(DamageSource damageSource)
+    @Override
+    public boolean isInvulnerableTo(ServerLevel world, DamageSource damageSource)
     {
         return true;
     }
 
     @Nullable
-    @Override
-    public PlayerTeam getTeam()
+
+    public Team getScoreboardTeam()
     {
         return null;
     }
 
-    @Override
-    public boolean startSleeping(BlockPos pos)
-    {
-        return false;
-    }
+
+    public void sleep(BlockPos pos)
+    {}
 
     @Override
     public boolean startRiding(Entity entity, boolean force, boolean shouldCancelInteract)
@@ -119,61 +161,25 @@ public class SuperFakePlayer extends ServerPlayer
         return false;
     }
 
-    @Override
-    public void openTextEdit(SignBlockEntity sign, SignTextSlot textSlot)
+
+    public void openEditSignScreen(SignBlockEntity sign, boolean front)
     {}
 
+    /**
+     * No window ever opens for an actor - the film draws its own, and a real
+     * one would drag a screen handler and an inventory into the shot. What the
+     * world loses along with it, the lid of a chest, is put back by
+     * {@link ContainerLid} instead.
+     */
     @Override
     public OptionalInt openMenu(@Nullable MenuProvider factory)
     {
-        return super.openMenu(factory);
+        return OptionalInt.empty();
     }
 
-    @Override
-    public void openHorseInventory(AbstractHorse horse, Container inventory)
+
+    public void openHorseInventory(AbstractHorse horse, Inventory inventory)
     {}
-
-    public void openReplayChest(String replayId, BlockPos pos)
-    {
-        if (replayId == null || replayId.isBlank() || pos == null)
-        {
-            return;
-        }
-
-        this.closeReplayChest(replayId);
-
-        BlockState state = this.level().getBlockState(pos);
-
-        if (state.getBlock() instanceof ChestBlock)
-        {
-            this.level().blockEvent(pos, state.getBlock(), 1, 1);
-            this.level().playSound(null, pos, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, 0.5F, this.level().getRandom().nextFloat() * 0.1F + 0.9F);
-            this.replayChestPositions.put(replayId, pos.immutable());
-        }
-    }
-
-    public void closeReplayChest(String replayId)
-    {
-        if (replayId == null || replayId.isBlank())
-        {
-            return;
-        }
-
-        BlockPos replayChestPos = this.replayChestPositions.remove(replayId);
-
-        if (replayChestPos == null)
-        {
-            return;
-        }
-
-        BlockState state = this.level().getBlockState(replayChestPos);
-
-        if (state.getBlock() instanceof ChestBlock)
-        {
-            this.level().blockEvent(replayChestPos, state.getBlock(), 1, 0);
-            this.level().playSound(null, replayChestPos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.5F, this.level().getRandom().nextFloat() * 0.1F + 0.9F);
-        }
-    }
 
     private record FakePlayerKey(ServerLevel world, GameProfile profile)
     {}

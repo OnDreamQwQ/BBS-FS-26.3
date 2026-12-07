@@ -1,69 +1,72 @@
 package mchorse.bbs_mod.forms.renderers;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.world.level.pathfinder.Target;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.api.client.events.FormPoseEvents;
+import mchorse.bbs_mod.api.client.render.RenderAttachment;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.BBSUniform;
-import mchorse.bbs_mod.forms.FormShake;
+import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
+import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.utils.FormLightingRender;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
-import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.keys.KeyCodes;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.interps.Lerps;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.world.InteractionHand;
-
-import org.joml.Matrix4f;
-
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.client.renderer.LightTexture;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.backend.opengl.GlProgram;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import net.minecraft.world.InteractionHand;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
-
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Supplier;
 
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.world.entity.Pose;
 public abstract class FormRenderer <T extends Form>
 {
-    private static boolean suppressFormDisplayName;
-    private static boolean renderToTexture;
-
     protected T form;
+    private Map<RenderAttachment<?>, Object> attachments;
 
-    public static void setSuppressFormDisplayName(boolean suppress)
+    @SuppressWarnings("unchecked")
+    public <V> V getAttachment(RenderAttachment<V> key)
     {
-        suppressFormDisplayName = suppress;
+        return this.attachments == null ? null : (V) this.attachments.get(key);
     }
 
-    public static void setRenderToTexture(boolean rtt)
+    public <V> void setAttachment(RenderAttachment<V> key, V value)
     {
-        renderToTexture = rtt;
+        if (value == null)
+        {
+            if (this.attachments != null) this.attachments.remove(key);
+        }
+        else
+        {
+            if (this.attachments == null) this.attachments = new IdentityHashMap<>();
+            this.attachments.put(key, value);
+        }
     }
-
-    public static boolean isRenderToTexture()
-    {
-        return renderToTexture;
-    }
-
-    private float animTime = 0F;
 
     public FormRenderer(T form)
     {
@@ -80,180 +83,25 @@ public abstract class FormRenderer <T extends Form>
         return Collections.emptyList();
     }
 
+    /**
+     * The shape of this form's skeleton, or null when it has none. The one question the bone
+     * widgets ask a form - the tree list, the pose editor's bone column, the bone picker menus -
+     * so they no longer have to know whether they are looking at a cubic model, a BOBJ armature or
+     * a vanilla entity model.
+     */
+    public IBoneHierarchy getBoneHierarchy()
+    {
+        return null;
+    }
+
     public final void renderUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        context.batcher.flush();
-        GlStateManager._depthMask(true);
-        GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
-
-        if (renderToTexture)
-        {
-            try
-            {
-                this.renderInUI(context, x1, y1, x2, y2);
-            }
-            finally
-            {
-                BBSRendering.restoreGuiRenderState();
-            }
-
-            context.batcher.flush();
-            GlStateManager._depthMask(true);
-            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
-
-            return;
-        }
-
-        /* Set up absolute/global coordinates for 3D rendering */
-        int cellX = context.globalX(x1);
-        int cellY = context.globalY(y1);
-        int cellW = x2 - x1;
-        int cellH = y2 - y1;
-
-        int renderX1 = cellX;
-        int renderY1 = cellY;
-        int renderX2 = cellX + cellW;
-        int renderY2 = cellY + cellH;
-
-        ScreenRectangle activeScissor = null;
-
-        if (context != null && context.batcher != null && context.batcher.getContext() != null)
-        {
-            activeScissor = context.batcher.getContext().scissorStack.peek();
-        }
-
-        int ix;
-        int iy;
-        int iw;
-        int ih;
-
-        if (activeScissor != null)
-        {
-            int sx1 = activeScissor.left();
-            int sy1 = activeScissor.top();
-            int sx2 = sx1 + activeScissor.width();
-            int sy2 = sy1 + activeScissor.height();
-
-            ix = Math.max(cellX, sx1);
-            iy = Math.max(cellY, sy1);
-            iw = Math.min(cellX + cellW, sx2) - ix;
-            ih = Math.min(cellY + cellH, sy2) - iy;
-        }
-        else
-        {
-            ix = cellX;
-            iy = cellY;
-            iw = cellW;
-            ih = cellH;
-
-            Area viewport = context.getViewport();
-
-            if (viewport != null)
-            {
-                int vx = Math.max(ix, viewport.x);
-                int vy = Math.max(iy, viewport.y);
-
-                iw = Math.min(ix + iw, viewport.x + viewport.w) - vx;
-                ih = Math.min(iy + ih, viewport.y + viewport.h) - vy;
-                ix = vx;
-                iy = vy;
-            }
-        }
-
-        if (iw <= 0 || ih <= 0)
-        {
-            /* Completely scrolled or scissored out of view */
-            return;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-        Window window = mc.getWindow();
-        double scaleX = (double) window.getWidth() / (double) context.menu.width;
-        double scaleY = (double) window.getHeight() / (double) context.menu.height;
-
-        int targetX = (int) Math.round(ix * scaleX);
-        int targetY = (int) Math.round((context.menu.height - (iy + ih)) * scaleY);
-        int targetW = (int) Math.round(iw * scaleX);
-        int targetH = (int) Math.round(ih * scaleY);
-
-        int fbW = window.getWidth();
-        int fbH = window.getHeight();
-
-        if (targetX < 0)
-        {
-            targetW += targetX;
-            targetX = 0;
-        }
-
-        if (targetY < 0)
-        {
-            targetH += targetY;
-            targetY = 0;
-        }
-
-        targetW = Math.min(targetW, fbW - targetX);
-        targetH = Math.min(targetH, fbH - targetY);
-
-        if (targetW <= 0 || targetH <= 0)
-        {
-            return;
-        }
-
-        boolean scissorWasEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
-        int[] prevScissor = null;
-
-        if (scissorWasEnabled)
-        {
-            prevScissor = new int[4];
-            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, prevScissor);
-        }
-
-        GlStateManager._enableScissorTest();
-        GlStateManager._scissorBox(targetX, targetY, targetW, targetH);
-        RenderSystem.enableScissorForRenderTypeDraws(targetX, targetY, targetW, targetH);
-
-        boolean is3D = this.is3D();
-        int rx1 = is3D ? renderX1 : x1;
-        int ry1 = is3D ? renderY1 : y1;
-        int rx2 = is3D ? renderX2 : x2;
-        int ry2 = is3D ? renderY2 : y2;
-        try
-        {
-            if (is3D)
-            {
-                this.renderFormGuiImage(context, x1, y1, cellW, cellH, scaleX, scaleY);
-            }
-            else
-            {
-                this.renderInUI(context, rx1, ry1, rx2, ry2);
-            }
-        }
-        finally
-        {
-            /* Soft GUI restore only — never unbind VAO/EBO here. Doing so blanks Batcher2D
-             * chrome and can null-deref in atio6axx on the next glDrawElements. */
-            BBSRendering.restoreGuiRenderState();
-            RenderSystem.disableScissorForRenderTypeDraws();
-
-            if (scissorWasEnabled && prevScissor != null)
-            {
-                GlStateManager._enableScissorTest();
-                GlStateManager._scissorBox(prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3]);
-            }
-            else
-            {
-                GlStateManager._disableScissorTest();
-            }
-        }
-
-        context.batcher.flush();
-        GlStateManager._depthMask(true);
-        GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        this.renderLive(context, x1, y1, x2, y2);
 
         FontRenderer font = context.batcher.getFont();
         String name = this.form.name.get();
 
-        if (!suppressFormDisplayName && !name.isEmpty())
+        if (!name.isEmpty())
         {
             name = font.limitToWidth(name, x2 - x1 - 3);
 
@@ -275,54 +123,95 @@ public abstract class FormRenderer <T extends Form>
         }
     }
 
-    private void renderFormGuiImage(UIContext context, int x, int y, int width, int height, double scaleX, double scaleY)
+    /**
+     * The form alone, without the name and hotkey cards {@link #renderUI} lays over it — for a
+     * host that draws its own captions around the picture.
+     */
+    public final void renderPreview(UIContext context, int x1, int y1, int x2, int y2)
     {
-        ModelPreviewRenderer preview = context.render.acquireFormPreview();
-        int textureWidth = Math.max(1, (int) Math.ceil(width * scaleX));
-        int textureHeight = Math.max(1, (int) Math.ceil(height * scaleY));
-        int[] viewport = new int[4];
-        int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int mouseX = context.mouseX;
-        int mouseY = context.mouseY;
-
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        RenderSystem.disableScissorForRenderTypeDraws();
-        GlStateManager._disableScissorTest();
-
-        try
-        {
-            /* Geometry is cell-local. Only the final GUI quad applies scrolling;
-             * mouse coordinates must use the same local space for preview orbit. */
-            context.mouseX = mouseX - x;
-            context.mouseY = mouseY - y;
-            preview.beginGui(textureWidth, textureHeight, width, height);
-            this.renderInUI(context, 0, 0, width, height);
-        }
-        finally
-        {
-            preview.end();
-            context.mouseX = mouseX;
-            context.mouseY = mouseY;
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
-            GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        }
-
-        /* The GUI quad captures DrawContext's scroll matrix and scissor. Root
-         * layers place it after cell backgrounds and before subsequent labels. */
-        context.batcher.newRootLayer();
-        context.batcher.texturedBox(preview.getColorView(), Colors.WHITE, x, y, width, height,
-            0, textureHeight, textureWidth, 0, textureWidth, textureHeight);
-        context.batcher.newRootLayer();
+        this.renderLive(context, x1, y1, x2, y2);
     }
 
-    public boolean is3D()
+    /** The picture of the form itself, without the cards {@link #renderUI} lays over it. */
+    public final void renderLive(UIContext context, int x1, int y1, int x2, int y2)
     {
-        return true;
+        /* The diffuse-light directions the old setupLevelDiffuseLighting bound here (lightA=(0,1,-0.2),
+         * lightB=(-0.85,0.85,1)) are now bound per model-form thumbnail in BbsFormGuiElementRenderer.lights():
+         * the UI form preview renders off-screen during the GUI prepare phase (two-phase GUI), so the lights
+         * must be set there at draw time, not here in the record phase. Other form types render flat 2D and
+         * need no diffuse lighting. */
+
+        this.renderInUI(context, x1, y1, x2, y2);
     }
 
     protected abstract void renderInUI(UIContext context, int x1, int y1, int x2, int y2);
+
+    /**
+     * Submit this form as a vanilla special GUI element so it renders off-screen during the GUI prepare phase
+     * and the deferred GUI composites it into the list/icon cell. The list draws each cell in the GUI record
+     * phase, where a direct immediate 3D draw can't composite (two-phase GUI, 1.21.6+), so 3D form types route
+     * their {@code renderInUI} through here — the same mechanism vanilla uses for entity/item thumbnails.
+     * {@link BbsFormGuiElementRenderer} then calls back into {@link #renderUIPreview} inside the FBO render pass.
+     * Form-type-agnostic: every renderer passes {@code this}; the cursor-driven yaw, the live 2D GUI matrix
+     * (carries the list's scroll translate) and the active scissor are captured here, exactly like the original
+     * which rendered onto {@code context.batcher.getContext().getMatrices()} bracketed by the GL scissor.
+     */
+    protected final void submitUIPreview(UIContext context, int x1, int y1, int x2, int y2)
+    {
+        context.batcher.flush();
+
+        float angle = MathUtils.toRad(context.mouseX - (x1 + x2) / 2) + MathUtils.PI;
+
+        if (BBSSettings.freezeModels.get())
+        {
+            angle = -MathUtils.PI + MathUtils.PI / 8;
+        }
+
+        GuiGraphicsExtractor dc = context.batcher.getContext();
+        /* TODO(26.3): Matrix3x2f pose = new Matrix3x2f(dc.getMatrices()); */
+
+        /* The live GUI scissor (set by the caller's batcher.clip — UIReplayList clips the preview to the
+         * row's square) rides along as the composite quad's scissorArea; without it the model renders
+         * full-size and overflows the cell instead of being cropped. It is correct under scroll because
+         * Batcher2D.clip neutralises the GUI matrix pose around DrawContext.enableScissor (which on
+         * 1.21.11 transforms the rect by that pose, double-shifting it by the scroll), so the stored
+         * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
+        /* TODO(26.3): ScreenRectangle scissor = dc.scissorStack.peekLast(); */
+
+        // TODO(26.3): addSpecialElement 调用已移除
+    }
+
+    /**
+     * Render this form into the special-element off-screen FBO bound by {@link BbsFormGuiElementRenderer} for a
+     * form-list thumbnail. The base renderer has set an ORTHOGRAPHIC projection and pre-translated {@code stack}
+     * to the cell (origin at the horizontal centre, {@code 0.85*height} down) then {@code scale(f, f, -f)}; an
+     * override applies the rest of the {@link #getUIPreviewMatrix} framing and draws. Default is
+     * a no-op: form types that still render their UI preview the old (2D/immediate) way don't submit a special
+     * element, so this is never called for them. The caller manages {@code ModelPreviewRenderer.ACTIVE} +
+     * diffuse lighting + restore.
+     */
+    public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
+    {}
+
+    /**
+     * The cell-relative framing for the special-element FBO preview path, shared by every 3D form type's
+     * {@link #renderUIPreview}. The base {@code BbsFormGuiElementRenderer} already pre-translated the stack to the
+     * cell (centre, {@code 0.85*height} down) and applied {@code scale(f, f, -f)}, so only the cell scale + 22.5°
+     * forward tilt + cursor-driven yaw remain. The original {@code ModelFormRenderer.getUIMatrix} used
+     * {@code scale(s, -s, s)}; the base's extra {@code -Z} means we flip Z here to net the same handedness.
+     */
+    public static Matrix4f getUIPreviewMatrix(float angle, int y1, int y2)
+    {
+        float cellScale = (y2 - y1) / 2.5F;
+
+        Matrix4f uiMatrix = new Matrix4f();
+
+        uiMatrix.scale(cellScale, -cellScale, -cellScale);
+        uiMatrix.rotateX(MathUtils.PI / 8F);
+        uiMatrix.rotateY(angle);
+
+        return uiMatrix;
+    }
 
     public boolean renderArm(PoseStack matrices, int light, AbstractClientPlayer player, InteractionHand hand)
     {
@@ -331,48 +220,49 @@ public abstract class FormRenderer <T extends Form>
 
     public final void render(FormRenderingContext context)
     {
-        this.animTime = context.entity != null ? context.entity.getAge() + context.transition : context.transition;
-
-        /* Transparent forms skip casting via opacity / vertex alpha in the shadow path.
-         * Color-track paint/blend/grade must not disable Form.shaderShadow. */
         if (!this.form.shaderShadow.get() && BBSRendering.isIrisShadowPass())
         {
             return;
         }
 
-        if (!this.form.render.get())
-        {
-            return;
-        }
-
-        this.form.applyStates(context.transition);
-
-        if (!this.form.visible.get())
-        {
-            this.form.unapplyStates();
-
-            return;
-        }
+        BBSProfiler.count(BBSProfiler.Section.FORM_RENDER);
 
         int light = context.light;
-        int savedColor = context.color;
-        boolean isPicking = context.stencilMap != null;
-
-        context.stack.pushPose();
-        if (context.world != null)
-        {
-            context.world.pushPose();
-        }
+        IEntity entity = context.entity;
+        PoseStack stack = context.stack;
+        PoseStack world = context.world;
+        PoseStack.Pose stackEntry = stack.last();
+        PoseStack.Pose worldEntry = world == null ? null : world.last();
+        boolean isPicking = context.isPicking();
 
         try
         {
-            this.applyTransforms(context.stack, false, context.getTransition());
-            if (context.world != null)
+            this.form.applyStates(context.transition);
+
+            /* A form the author marked unpickable stays out of the picking pass only -
+             * it still renders normally. States are unapplied by the finally below. */
+            if (!this.form.visible.get() || (isPicking && !this.form.pickable.get()))
             {
-                this.applyTransforms(context.world, false, context.getTransition());
+                return;
             }
 
-            context.light = FormLightingRender.apply(context.light, this.form.lightingSettings, this.form.lighting.get());
+            stack.pushPose();
+            if (world != null)
+            {
+                world.pushPose();
+            }
+            this.applyTransforms(stack, false, context.getTransition());
+            if (world != null)
+            {
+                this.applyTransforms(world, false, context.getTransition());
+            }
+
+            float lf = 1F - MathUtils.clamp(this.form.lighting.get(), 0F, 1F);
+            int u = context.light & '\uffff';
+            int v = context.light >> 16 & '\uffff';
+
+            u = (int) Lerps.lerp(u, LightTexture.FULL_BLOCK, lf);
+            context.light = u | v << 16;
 
             this.render3D(context);
 
@@ -385,22 +275,34 @@ public abstract class FormRenderer <T extends Form>
         }
         finally
         {
-            context.stack.popPose();
-            if (context.world != null)
+            /* FormUtilsClient catches render failures and continues the world frame. A
+             * single pop is insufficient when render3D/body parts left nested pushes. */
+            try
             {
-                context.world.popPose();
+                MatrixStackUtils.restore(stack, stackEntry);
             }
-
-            context.light = light;
-            context.color = savedColor;
-
-            this.form.unapplyStates();
+            finally
+            {
+                try
+                {
+                    if (world != null && world != stack)
+                    {
+                        MatrixStackUtils.restore(world, worldEntry);
+                    }
+                }
+                finally
+                {
+                    context.light = light;
+                    context.entity = entity;
+                    this.form.unapplyStates();
+                }
+            }
         }
     }
 
     protected void applyTransforms(PoseStack stack, boolean origin, float transition)
     {
-        Transform transform = this.createTransform();
+        Transform transform = this.createEvaluatedTransform(transition);
 
         if (origin)
         {
@@ -414,11 +316,26 @@ public abstract class FormRenderer <T extends Form>
 
     protected void applyTransforms(Matrix4f matrix, float transition)
     {
-        matrix.mul(this.createTransform().createMatrix());
+        matrix.mul(this.createEvaluatedTransform(transition).createMatrix());
     }
 
-    protected Transform createTransform()
+    /**
+     * The form's own transform as it is actually rendered: its transform, its overlay and
+     * whatever else was hung on it. Public because the film's orbit camera attaches to this
+     * frame - what the camera follows has to be what the eye sees, not just where the replay
+     * stands.
+     */
+    /** Saved animation plus overlays and external pose contributions. */
+    public Transform createEvaluatedTransform(float transition)
     {
+        Transform transform = this.createTransform();
+        FormPoseEvents.TRANSFORM.invoker().apply(this.form, transform, transition);
+        return transform;
+    }
+
+    public Transform createTransform()
+    {
+        this.form.syncOverlayTracks();
         Transform transform = new Transform();
 
         transform.copy(this.form.transform.get());
@@ -429,8 +346,6 @@ public abstract class FormRenderer <T extends Form>
             this.applyTransform(transform, t.get());
         }
 
-        FormShake.apply(transform, this.form, this.animTime);
-
         return transform;
     }
 
@@ -438,45 +353,41 @@ public abstract class FormRenderer <T extends Form>
     {
         transform.translate.add(overlay.translate);
         transform.scale.add(overlay.scale).sub(1, 1, 1);
-        transform.rotate.add(overlay.rotate);
-        transform.rotate2.add(overlay.rotate2);
-        transform.pivot.add(overlay.pivot);
+        transform.addRotation(overlay);
     }
 
-    protected Supplier<GlProgram> getShader(FormRenderingContext context, Supplier<GlProgram> normal, Supplier<GlProgram> picking)
+    /**
+     * Form-local displacement of the form's origin from its rest pose this frame, used to drag the
+     * entity's shadow under the form's perceived position. The base form simply reports its own
+     * transform's translation (so transform keyframes shift the shadow); subclasses can override to
+     * add their own motion (e.g. {@link ModelFormRenderer} folds in anchor-bone root motion). The
+     * caller maps the result to world axes with the render target.
+     */
+    public Vector3f getShadowDisplacement(IEntity entity, float transition)
     {
-        if (context.isPicking())
-        {
-            GlProgram program = picking.get();
+        PoseStack stack = new PoseStack();
 
-            if (program == null)
-            {
-                return normal;
-            }
+        stack.pushPose();
+        this.applyTransforms(stack, false, transition);
 
-            this.setupTarget(context, program);
+        Vector3f displacement = stack.last().pose().getTranslation(new Vector3f());
 
-            return () -> program;
-        }
+        stack.popPose();
 
-        return normal;
+        return displacement;
     }
 
-    public static void setupPickingUniform(GlProgram program, FormRenderingContext context)
+    /**
+     * Record the active picking index for the picker draw that follows.
+     *
+     * <p>The loose {@code uniform int Target} the picker shaders used is the BBSPicker std140 UBO now,
+     * uploaded per picker draw by {@link BBSPickerRenderer} — so this is the faithful equivalent of the
+     * 1.21.1 {@code program.getUniform("Target").set(getPickingIndex())}, minus the program: picker
+     * programs are RenderPipelines, chosen at the draw itself.
+     */
+    protected void setupTarget(FormRenderingContext context)
     {
-        if (program == null)
-        {
-            return;
-        }
-
-        int pickingIndex = context.getPickingIndex();
-
-        BBSUniform.set(program, "Target", pickingIndex);
-    }
-
-    protected void setupTarget(FormRenderingContext context, GlProgram program)
-    {
-        setupPickingUniform(program, context);
+        BBSPickerRenderer.setTarget(context.getPickingIndex());
     }
 
     protected void updateStencilMap(FormRenderingContext context)
@@ -489,72 +400,37 @@ public abstract class FormRenderer <T extends Form>
 
     public void renderBodyParts(FormRenderingContext context)
     {
-        if (this.form.parts.getAllTyped().isEmpty())
-        {
-            return;
-        }
-
-        List<BodyPart> parts = this.getSortedBodyParts(context);
-
-        if (ItemBodyPartBatch.renderBodyParts(this, parts, context))
-        {
-            return;
-        }
-
-        for (BodyPart part : parts)
+        for (BodyPart part : this.form.parts.getAllTyped())
         {
             this.renderBodyPart(part, context);
         }
-    }
-
-    protected List<BodyPart> getSortedBodyParts(FormRenderingContext context)
-    {
-        return new ArrayList<>(this.form.parts.getAllTyped());
     }
 
     protected void renderBodyPart(BodyPart part, FormRenderingContext context)
     {
         IEntity oldEntity = context.entity;
 
-        context.entity = part.useTarget.get() ? oldEntity : part.getEntity();
+        context.entity = part.getRenderEntity(oldEntity);
 
         if (part.getForm() != null)
         {
             context.stack.pushPose();
-
             if (context.world != null)
             {
                 context.world.pushPose();
             }
-
-            try
+            MatrixStackUtils.applyTransform(context.stack, part.transform.get());
+            if (context.world != null)
             {
-                MatrixStackUtils.applyTransform(context.stack, part.transform.get());
-
-                if (context.world != null)
-                {
-                    MatrixStackUtils.applyTransform(context.world, part.transform.get());
-                }
-
-                context.bodyPartNesting += 1;
-
-                try
-                {
-                    FormUtilsClient.render(part.getForm(), context);
-                }
-                finally
-                {
-                    context.bodyPartNesting -= 1;
-                }
+                MatrixStackUtils.applyTransform(context.world, part.transform.get());
             }
-            finally
-            {
-                context.stack.popPose();
 
-                if (context.world != null)
-                {
-                    context.world.popPose();
-                }
+            FormUtilsClient.render(part.getForm(), context);
+
+            context.stack.popPose();
+            if (context.world != null)
+            {
+                context.world.popPose();
             }
         }
 
@@ -563,6 +439,8 @@ public abstract class FormRenderer <T extends Form>
 
     public MatrixCache collectMatrices(IEntity entity, float transition)
     {
+        BBSProfiler.count(BBSProfiler.Section.COLLECT_MATRICES);
+
         MatrixCache map = new MatrixCache();
         PoseStack stack = new PoseStack();
 
@@ -573,6 +451,8 @@ public abstract class FormRenderer <T extends Form>
 
     public void collectMatrices(IEntity entity, PoseStack stack, MatrixCache matrices, String prefix, float transition)
     {
+        FormPoseEvents.PARENT_FRAME.invoker().capture(this.form, entity, stack.last().pose(), prefix, transition);
+
         Matrix4f mm = new Matrix4f();
         Matrix4f oo = new Matrix4f();
 
@@ -587,8 +467,6 @@ public abstract class FormRenderer <T extends Form>
 
         matrices.put(prefix, mm, oo);
 
-        int i = 0;
-
         for (BodyPart part : this.form.parts.getAllTyped())
         {
             Form form = part.getForm();
@@ -598,12 +476,10 @@ public abstract class FormRenderer <T extends Form>
                 stack.pushPose();
                 MatrixStackUtils.applyTransform(stack, part.transform.get());
 
-                FormUtilsClient.getRenderer(form).collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, String.valueOf(i)), transition);
+                FormUtilsClient.getRenderer(form).collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
 
                 stack.popPose();
             }
-
-            i += 1;
         }
 
         stack.popPose();

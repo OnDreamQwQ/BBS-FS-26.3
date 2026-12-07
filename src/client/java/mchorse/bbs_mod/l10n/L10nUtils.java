@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.l10n;
+import net.minecraft.locale.Language;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.MapType;
@@ -11,7 +13,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +27,7 @@ public class L10nUtils
         StringBuilder builder = new StringBuilder();
 
         /* Calculate per language file count of strings */
-        Map<Link, Integer> perFile = new HashMap<>();
+        Map<Link, Integer> perFile = new WeakHashMap<>();
 
         for (LangKey value : strings.values())
         {

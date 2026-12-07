@@ -7,6 +7,7 @@ public class ModelVertex
 {
     public Vector3f vertex = new Vector3f();
     public Vector2f uv = new Vector2f();
+    public Vector3f normal = new Vector3f();
 
     public void set(Vector3f vertex, Vector2f uv, Model model)
     {
@@ -19,13 +20,5 @@ public class ModelVertex
 
         this.uv.x /= model.textureWidth;
         this.uv.y /= model.textureHeight;
-    }
-
-    public ModelVertex copy()
-    {
-        ModelVertex v = new ModelVertex();
-        v.vertex.set(this.vertex);
-        v.uv.set(this.uv);
-        return v;
     }
 }

@@ -3,47 +3,48 @@ package mchorse.bbs_mod.ui.framework.elements;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.input.UIAnimatedCollapseShell;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
+import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
-import mchorse.bbs_mod.ui.framework.elements.utils.UISectionHeaderLabel;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.UIConstants;
+import mchorse.bbs_mod.ui.utils.resizers.ChildResizer;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
+import org.joml.Matrix3x2fStack;
 
-import java.util.Collections;
-import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Foldable group of widgets used by clip property panels.
- * Click the header to hide or show {@link #fields}.
- * Titles wrap up to {@link UISectionHeaderLabel#MAX_LINES} lines before ellipsis.
+ * A collapsible section: a clickable header bar (a fold arrow and a title sitting
+ * inside a tinted card) and a body of fields that toggles open and closed. Put any
+ * parameters into {@link #fields} and stack sections inside a scroll view. State is
+ * purely in-memory and resets when the panel is rebuilt.
  */
 public class UISection extends UIElement
 {
-    /* Same charcoal as the film workspace chrome (#191a1c), fully opaque. */
-    private static final int PANEL = 0xFF191A1C;
-    private static final int PANEL_HOVER = 0xFF222326;
-    private static final int MIN_BAR_H = 16;
-    private static final int BAR_V_PAD = 4;
+    private static final int HEADER_HEIGHT = 10;
+    private static final int ARROW_SIZE = 8;
+    /** Icon column of a header that has one: 16px icon plus the gap to the title. */
+    private static final int ICON_WIDTH = 20;
+    /** Inset of the card's contents, and so the padding the header strip reclaims around itself. */
+    private static final int PADDING = 4;
+
+    private static final Area HEADER = new Area();
+    private static final Area HOVER = new Area();
 
     public UILabel title;
     public UIElement fields;
-    private UIAnimatedCollapseShell shell;
-    private Consumer<Boolean> toggleCallback;
 
-    private boolean open = true;
-    private List<String> wrappedTitleLines = Collections.emptyList();
-    private String lastWrappedTitle;
-    private int lastWrapWidth = -1;
-    private int wrappedBarHeight = MIN_BAR_H;
+    private boolean expanded = true;
+    private Consumer<UISection> callback;
 
     public UISection()
     {
-        this(IKey.EMPTY);
+        /* TODO(26.3): this(IKey.EMPTY); */
     }
 
     public UISection(IKey title)
@@ -55,39 +56,220 @@ public class UISection extends UIElement
             @Override
             public void render(UIContext context)
             {
-                UISection.this.paintBar(context, this);
+                UISection.this.renderHeader(context, this);
             }
         };
-        this.title.h(MIN_BAR_H);
+        this.title.h(HEADER_HEIGHT);
 
         this.fields = new UIElement();
         this.fields.column().stretch().vertical().height(20);
-        this.shell = new UIAnimatedCollapseShell(this.fields);
 
-        this.column(UIConstants.MARGIN).stretch().vertical().padding(2);
-        this.add(this.title);
-        this.shell.setExpanded(true, this.title, false);
+        this.column(UIConstants.MARGIN).stretch().vertical().padding(PADDING);
+        this.add(this.title, this.fields);
     }
 
-    public UISection(IKey title, UIElement... elements)
+    public UISection title(IKey title)
     {
-        this(title);
+        this.title.label = title;
 
-        for (UIElement element : elements)
+        return this;
+    }
+
+    /**
+     * Notified whenever the fold state changes, so an owner can remember it —
+     * panels are rebuilt from scratch on many editor actions, and a section
+     * that always came back at its default would undo the user's fold.
+     */
+    public UISection onToggle(Consumer<UISection> callback)
+    {
+        /* Composes rather than replaces, so {@link #remember} stays a modifier a caller can add
+         * its own reaction on top of, instead of the two silently cancelling each other out. */
+        this.callback = this.callback == null ? callback : this.callback.andThen(callback);
+
+        return this;
+    }
+
+    /**
+     * Keep the fold in the owner's map across rebuilds: open as last left there
+     * ({@code defaultExpanded} on first sight) and write every toggle back under
+     * {@code key}. The map lives with the owner, so nothing here is static.
+     */
+    public UISection remember(Map<String, Boolean> folds, String key, boolean defaultExpanded)
+    {
+        this.setExpanded(folds.getOrDefault(key, defaultExpanded));
+
+        return this.onToggle((section) -> folds.put(key, section.isExpanded()));
+    }
+
+    public boolean isExpanded()
+    {
+        return this.expanded;
+    }
+
+    public void toggle()
+    {
+        this.setExpanded(!this.expanded);
+    }
+
+    public void setExpanded(boolean expanded)
+    {
+        if (this.expanded == expanded)
         {
-            this.fields.add(element);
+            return;
+        }
+
+        this.expanded = expanded;
+
+        if (expanded)
+        {
+            this.add(this.fields);
+        }
+        else
+        {
+            this.fields.removeFromParent();
+        }
+
+        if (this.callback != null)
+        {
+            this.callback.accept(this);
+        }
+
+        this.resizeParent();
+    }
+
+    /**
+     * Lay out again from an ancestor that can be resized on its own.
+     *
+     * <p>Not simply the immediate parent: a child of a column layout is placed by a
+     * {@link ChildResizer} that advances the column's running offset, so resizing such an element
+     * alone advances that offset a second time and slides the whole subtree down the page. Walking
+     * up to the first ancestor that isn't laid out that way (a scroll view, a panel) makes the pass
+     * start where the column resets its accumulator.</p>
+     */
+    public void resizeParent()
+    {
+        UIElement parent = this.getParent();
+
+        if (parent == null)
+        {
+            return;
+        }
+
+        while (parent.getParent() != null && parent.resizer() instanceof ChildResizer)
+        {
+            parent = parent.getParent();
+        }
+
+        parent.resize();
+    }
+
+    @Override
+    public void render(UIContext context)
+    {
+        context.batcher.box(this.area.x, this.area.y, this.area.ex(), this.area.ey(), BBSSettings.raisedSurface());
+
+        /* The header is clickable and nothing said so; it lifts under the cursor the way every row
+         * that answers to the cursor does — a hint, not a pick. See {@link RowStyle}. */
+        if (this.headerArea().isInside(context))
+        {
+            Area header = this.headerArea();
+
+            RowStyle.hover(context.batcher, header.x, header.y, header.w, header.h, 0);
+        }
+
+        /* The block is the raised (light) surface, so inputs inside it drop to the deep surface to
+         * stay readable - mirroring how the film editor scopes lightInputs for its dark panels. */
+        boolean lightInputs = BBSSettings.lightInputs;
+
+        BBSSettings.lightInputs = false;
+
+        try
+        {
+            super.render(context);
+        }
+        finally
+        {
+            BBSSettings.lightInputs = lightInputs;
         }
     }
 
-    public UIAnimatedCollapseShell getShell()
+    private void renderHeader(UIContext context, UILabel title)
     {
-        return this.shell;
+        Area header = title.area;
+
+        /* The 10px header has always set its text one row below true centre; an area one pixel
+         * taller reproduces that through the shared centring without moving anything. */
+        HEADER.set(header.x, header.y, header.w, header.h + 1);
+        renderHeader(context, HEADER, title.label, null, this.expanded, title.color);
+    }
+
+    /**
+     * The strip that toggles the section: the title row plus the card's padding around it, so the
+     * whole top edge of the card reacts rather than just the text line. Both the hover tint and the
+     * click test read it, which is what keeps what lights up and what responds the same rectangle.
+     */
+    private Area headerArea()
+    {
+        HOVER.set(this.area.x, this.area.y, this.area.w, this.title.area.ey() + PADDING - this.area.y);
+
+        return HOVER;
+    }
+
+    /**
+     * The one header look, usable without a section: an optional icon on the left, the
+     * title next to it, and - when {@code expanded} is given - the fold arrow on the right.
+     * Icon and text centre on the area's height, so callers shape the area to say where
+     * "centre" is.
+     */
+    public static void renderHeader(UIContext context, Area area, IKey title, Icon icon, Boolean expanded, int color)
+    {
+        FontRenderer font = context.batcher.getFont();
+        int x = area.x;
+        int right = area.ex();
+
+        if (icon != null)
+        {
+            context.batcher.icon(icon, Colors.WHITE, x, area.my(), 0F, 0.5F);
+            x += ICON_WIDTH;
+        }
+
+        if (expanded != null)
+        {
+            renderArrow(context, right - ARROW_SIZE / 2F, area.my(), expanded, color);
+            right -= ARROW_SIZE + 2;
+        }
+
+        String label = font.limitToWidth(title.get(), right - x);
+
+        context.batcher.textShadow(label, x, area.my(font.getHeight()), color);
+    }
+
+    /**
+     * Draw {@link Icons#ARROW_SMALL} centred at {@code cx}/{@code cy}, rotated for the open state.
+     */
+    public static void renderArrow(UIContext context, float cx, float cy, boolean expanded)
+    {
+        renderArrow(context, cx, cy, expanded, Colors.WHITE);
+    }
+
+    /** The same arrow, at the strength of whatever it belongs to — a resting row's arrow rests too. */
+    public static void renderArrow(UIContext context, float cx, float cy, boolean expanded, int color)
+    {
+        /* 1.21.11: the GUI stack is a 2D Matrix3x2fStack, so the rotation is a plain
+         * screen-space rotate about the translated origin instead of a Z quaternion. */
+        Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+
+        matrices.pushMatrix();
+        matrices.translate(cx, cy);
+        matrices.rotate(expanded ? MathUtils.PI / 2F : 0F);
+        context.batcher.icon(Icons.ARROW_SMALL, color, 0, 0, 0.5F, 0.5F);
+        matrices.popMatrix();
     }
 
     @Override
     public boolean subMouseClicked(UIContext context)
     {
-        if (this.title.area.isInside(context))
+        if (this.headerArea().isInside(context))
         {
             this.toggle();
 
@@ -95,175 +277,5 @@ public class UISection extends UIElement
         }
 
         return super.subMouseClicked(context);
-    }
-
-    @Override
-    public void render(UIContext context)
-    {
-        context.batcher.box(this.area.x, this.area.y, this.area.ex(), this.area.ey(), PANEL);
-        context.batcher.outline(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 0xFF2A2B2F);
-
-        super.render(context);
-    }
-
-    public UISection title(IKey title)
-    {
-        this.title.label = title;
-        this.lastWrappedTitle = null;
-        this.lastWrapWidth = -1;
-
-        return this;
-    }
-
-    public boolean isExpanded()
-    {
-        return this.open;
-    }
-
-    public void toggle()
-    {
-        this.setExpanded(!this.open);
-    }
-
-    public void setExpanded(boolean expanded)
-    {
-        boolean animate = BBSSettings.editorSimplifyAnimations != null && !BBSSettings.editorSimplifyAnimations.get();
-
-        this.setExpanded(expanded, animate);
-    }
-
-    /**
-     * @param animate when false, snaps open/closed (e.g. restoring saved layout prefs)
-     */
-    public void setExpanded(boolean expanded, boolean animate)
-    {
-        if (this.open == expanded)
-        {
-            return;
-        }
-
-        this.open = expanded;
-        this.shell.setExpanded(expanded, this.title, animate);
-
-        this.resizeClipPanels();
-
-        if (this.toggleCallback != null)
-        {
-            this.toggleCallback.accept(expanded);
-        }
-    }
-
-    /**
-     * Registers a toggle listener. Multiple calls chain callbacks in order.
-     */
-    public UISection onToggle(Consumer<Boolean> callback)
-    {
-        if (callback == null)
-        {
-            return this;
-        }
-
-        if (this.toggleCallback == null)
-        {
-            this.toggleCallback = callback;
-        }
-        else
-        {
-            Consumer<Boolean> previous = this.toggleCallback;
-
-            this.toggleCallback = (expanded) ->
-            {
-                previous.accept(expanded);
-                callback.accept(expanded);
-            };
-        }
-
-        return this;
-    }
-
-    /**
-     * Reflow the owning clip property scroll (multi-column layout). Resizing only this
-     * section can leave sibling widgets (e.g. Additive) on a stale column cursor.
-     */
-    private void resizeClipPanels()
-    {
-        UIElement element = this;
-
-        while (element != null)
-        {
-            if (element instanceof UIScrollView)
-            {
-                element.resize();
-
-                return;
-            }
-
-            element = element.getParent();
-        }
-
-        if (this.getParent() != null)
-        {
-            this.getParent().resize();
-        }
-    }
-
-    private void paintBar(UIContext context, UILabel title)
-    {
-        Area bar = title.area;
-        FontRenderer font = context.batcher.getFont();
-        boolean hover = bar.isInside(context);
-
-        Icon chevron = this.open ? Icons.UNCOLLAPSED : Icons.COLLAPSED;
-        int ix = bar.x + 4;
-        int textX = ix + chevron.w + 4;
-        int maxW = Math.max(8, bar.ex() - textX - 4);
-
-        this.ensureWrappedTitle(font, title, maxW);
-
-        context.batcher.box(bar.x, bar.y, bar.ex(), bar.ey(), hover ? PANEL_HOVER : PANEL);
-        context.batcher.icon(chevron, hover ? Colors.WHITE : 0xFFCCCCCC, ix, bar.my() - chevron.h / 2);
-
-        if (!this.wrappedTitleLines.isEmpty())
-        {
-            int textHeight = UISectionHeaderLabel.textHeight(font, this.wrappedTitleLines.size());
-            int textY = bar.my() - textHeight / 2;
-
-            for (String line : this.wrappedTitleLines)
-            {
-                context.batcher.textShadow(line, textX, textY, Colors.WHITE);
-                textY += UISectionHeaderLabel.LINE_HEIGHT;
-            }
-        }
-
-        if (this.open)
-        {
-            context.batcher.box(bar.x, bar.ey(), bar.ex(), bar.ey() + 1, 0xFF2A2B2F);
-        }
-    }
-
-    private void ensureWrappedTitle(FontRenderer font, UILabel title, int maxWidth)
-    {
-        String text = title.label == null ? "" : title.label.get();
-
-        if (text.equals(this.lastWrappedTitle) && maxWidth == this.lastWrapWidth)
-        {
-            return;
-        }
-
-        List<String> lines = UISectionHeaderLabel.wrap(font, text, maxWidth);
-        int height = UISectionHeaderLabel.barHeight(font, lines.isEmpty() ? 1 : lines.size(), MIN_BAR_H, BAR_V_PAD);
-
-        this.wrappedTitleLines = lines;
-        this.lastWrappedTitle = text;
-        this.lastWrapWidth = maxWidth;
-
-        if (height == this.wrappedBarHeight)
-        {
-            return;
-        }
-
-        this.wrappedBarHeight = height;
-        title.h(height);
-        this.resizeClipPanels();
     }
 }

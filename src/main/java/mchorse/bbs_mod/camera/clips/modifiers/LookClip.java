@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.camera.clips.modifiers;
+import net.minecraft.world.entity.Relative;
 
 import mchorse.bbs_mod.camera.data.Angle;
 import mchorse.bbs_mod.camera.data.Point;

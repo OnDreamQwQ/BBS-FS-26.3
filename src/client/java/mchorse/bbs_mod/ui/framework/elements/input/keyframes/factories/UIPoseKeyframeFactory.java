@@ -1,53 +1,41 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories;
 
-import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.MobFormRenderer;
+import mchorse.bbs_mod.forms.renderers.mob.MobRig;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
-import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.settings.values.IValueListener;
+import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
-import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.pose.UIPoseEditor;
-import mchorse.bbs_mod.utils.Axis;
 import mchorse.bbs_mod.utils.CollectionUtils;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
 
-import org.joml.Vector3d;
-
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
 {
     public UIPoseFactoryEditor poseEditor;
 
-    /**
-     * -1 = not built yet; 0 = narrow stack; 1 = wide two-column.
-     * Rebuild only when this flips — every resize used to wipe the tree and
-     * orphan open Color/Glow shells so footer buttons vanished.
-     */
-    private int layoutMode = -1;
+    /* Which arrangement the fields are in (null until the first layout), so a resize
+     * that stays on the same side of the threshold doesn't rebuild the subtree */
+    private Boolean wide;
 
     public UIPoseKeyframeFactory(Keyframe<Pose> keyframe, UIKeyframes editor)
     {
@@ -61,169 +49,56 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         {
             ModelInstance model = ((ModelFormRenderer) FormUtilsClient.getRenderer(modelForm)).getModel();
 
-            /* Hacer que el selector de textura del hueso abra la carpeta
-             * de la textura base del modelo cuando no haya override */
-            this.poseEditor.setDefaultTextureSupplier(() ->
-            {
-                Link base = modelForm.texture.get();
-                if (base != null)
-                {
-                    return base;
-                }
-
-                ModelInstance m = ((ModelFormRenderer) FormUtilsClient.getRenderer(modelForm)).getModel();
-                return m != null ? m.texture : null;
-            });
-
             if (model != null)
             {
-                this.poseEditor.setPose(keyframe.getValue(), model.poseGroup);
-                this.poseEditor.fillGroups(model.model, model.flippedParts, false);
-
-                this.poseEditor.refreshCurrentBone();
+                this.poseEditor.setPose(keyframe.getValue(), model.getPoseGroup());
+                this.poseEditor.fillGroups(model.model, model.getFlippedParts(), false, model.getDisabledBones());
             }
         }
         else if (FormUtils.getForm(sheet.property) instanceof MobForm mobForm)
         {
-            List<String> bones = FormUtilsClient.getRenderer(mobForm).getBones();
+            MobRig rig = MobFormRenderer.getRig(mobForm);
 
-            this.poseEditor.setPose(keyframe.getValue(), "");
-            this.poseEditor.fillGroups(bones, false);
+            this.poseEditor.setPose(keyframe.getValue(), mobForm.mobID.get());
 
+            if (rig == null)
+            {
+                this.poseEditor.fillGroups(FormUtilsClient.getRenderer(mobForm).getBones(), false);
+            }
+            else
+            {
+                /* No flipped-parts table: vanilla part names are already left_/right_, which is
+                 * exactly what Pose's own mirror rule matches. */
+                this.poseEditor.fillGroups(rig, null, false, null);
+            }
         }
 
         this.scroll.add(this.poseEditor);
     }
 
-    @Override
-    public void update()
-    {
-        super.update();
-
-        if (this.poseEditor != null)
-        {
-            this.poseEditor.setPose(this.keyframe.getValue(), this.poseEditor.getPoseGroupKey());
-            this.poseEditor.refreshCurrentBone();
-        }
-    }
-
+    /**
+     * Only the choice of arrangement lives here — this popup is the one that knows its own width,
+     * since the user resizes it. Building the arrangement is {@link UIPoseEditor}'s own job, so this
+     * editor stays identical to the form editor's pose panel instead of drifting from it.
+     */
     @Override
     public void resize()
     {
-        int mode = this.resolveLayoutMode();
+        boolean wide = this.getFlex().getW() > UIPoseEditor.WIDE_WIDTH;
 
-        if (mode != this.layoutMode || this.poseEditor.getChildren().isEmpty())
+        if (this.wide == null || this.wide != wide)
         {
-            this.rebuildPoseLayout(mode == 1);
-            this.layoutMode = mode;
+            this.wide = wide;
+            this.poseEditor.buildLayout(wide);
+
+            /* Ew... */
+            for (UIElement child : this.scroll.getChildren(UIElement.class))
+            {
+                child.noCulling();
+            }
         }
 
         super.resize();
-
-        /* Width is often still 0 on the first pass; rebuild once area is known. */
-        int after = this.resolveLayoutMode();
-
-        if (after != this.layoutMode)
-        {
-            this.rebuildPoseLayout(after == 1);
-            this.layoutMode = after;
-            super.resize();
-        }
-    }
-
-    private int resolveLayoutMode()
-    {
-        int w = this.getFlex().getW();
-
-        if (w <= 0)
-        {
-            w = this.area.w;
-        }
-
-        return w > 240 ? 1 : 0;
-    }
-
-    private void rebuildPoseLayout(boolean wide)
-    {
-        /* Closing shells before wipe avoids orphan ACTIVE shells after removeAll. */
-        if (this.poseEditor.colorAdjustments != null)
-        {
-            this.poseEditor.colorAdjustments.setExpanded(false);
-        }
-
-        if (this.poseEditor.colorTransform != null)
-        {
-            this.poseEditor.colorTransform.setExpanded(false);
-        }
-
-        if (this.poseEditor.paintTransform != null)
-        {
-            this.poseEditor.paintTransform.setExpanded(false);
-        }
-
-        if (this.poseEditor.glowTransform != null)
-        {
-            this.poseEditor.glowTransform.setExpanded(false);
-        }
-
-        this.poseEditor.removeAll();
-
-        /* Rebuilding the pose editor tree while a child trackpad is focused
-         * leaves a stale textbox focus that freezes further edits. */
-        UIContext context = this.getContext();
-
-        if (context != null && context.activeElement instanceof UIElement focused
-            && focused.getParent(UIPoseFactoryEditor.class) == this.poseEditor)
-        {
-            context.unfocus();
-        }
-
-        boolean categoriesEnabled = BBSSettings.modelBlockCategoriesPanelEnabled != null && BBSSettings.modelBlockCategoriesPanelEnabled.get();
-        UIElement footer = this.poseEditor.createPoseFooter();
-
-        if (wide)
-        {
-            /* 5 transform rows at 20px + 4×5px column margins; Fix trackpad sits above. */
-            int transformHeight = 20 * 5 + 5 * 4;
-            int boneListHeight = 20 + 5 + transformHeight;
-
-            this.poseEditor.transform.h(transformHeight);
-            this.poseEditor.groups.h(boneListHeight);
-            this.poseEditor.categories.h(Math.max(UIStringList.DEFAULT_HEIGHT, boneListHeight - 20));
-
-            UIElement left = UI.column(
-                UI.label(UIKeys.POSE_CONTEXT_FIX),
-                this.poseEditor.fix,
-                this.poseEditor.transform
-            );
-
-            UIElement groupsRow = categoriesEnabled ? UI.row(this.poseEditor.groups, this.poseEditor.categories) : UI.row(this.poseEditor.groups);
-            UIElement right = UI.column(
-                UI.label(UIKeys.FORMS_EDITOR_BONE),
-                groupsRow
-            );
-
-            this.poseEditor.add(UI.row(left, right));
-            this.poseEditor.add(footer);
-        }
-        else
-        {
-            UIElement groupsRow = categoriesEnabled ? UI.row(this.poseEditor.groups, this.poseEditor.categories) : UI.row(this.poseEditor.groups);
-            this.poseEditor.add(
-                UI.label(UIKeys.FORMS_EDITOR_BONE),
-                groupsRow,
-                footer,
-                UI.label(UIKeys.POSE_CONTEXT_FIX),
-                this.poseEditor.fix,
-                this.poseEditor.transform
-            );
-        }
-
-        /* Ew... */
-        for (UIElement child : this.scroll.getChildren(UIElement.class))
-        {
-            child.noCulling();
-        }
     }
 
     public static class UIPoseFactoryEditor extends UIPoseEditor
@@ -231,46 +106,61 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         private UIKeyframes editor;
         private Keyframe<Pose> keyframe;
 
-        public void refreshCurrentBone()
-        {
-            String currentBone = this.getCurrentBone();
-
-            if (currentBone == null || currentBone.isEmpty())
-            {
-                currentBone = this.groups.list.getCurrentFirst();
-            }
-
-            this.pickBone(currentBone);
-        }
-
         public static void apply(UIKeyframes editor, Keyframe keyframe, Consumer<Pose> consumer)
         {
-            for (UIKeyframeSheet sheet : editor.getGraph().getSheets())
+            UIReplaysEditorUtils.forEachSelectedKeyframe(editor, keyframe, (selected) ->
             {
-                if (sheet.channel.getFactory() != keyframe.getFactory()) continue;
+                Pose pose = (Pose) selected.getValue();
 
-                for (Keyframe kf : sheet.selection.getSelected())
-                {
-                    if (kf.getValue() instanceof Pose pose)
-                    {
-                        Color c = kf.getColor();
-
-                        if (c != null && c.a < 0.99F)
-                        {
-                            kf.setColor(Color.rgba((c.getRGBColor() | 0xFF000000)));
-                        }
-
-                        kf.preNotify();
-                        consumer.accept(pose);
-                        kf.postNotify();
-                    }
-                }
-            }
+                selected.preNotify();
+                consumer.accept(pose);
+                selected.postNotify();
+            });
         }
 
         public static void apply(UIKeyframes editor, Keyframe keyframe, String group, Consumer<PoseTransform> consumer)
         {
-            apply(editor, keyframe, (pose) -> consumer.accept(pose.get(group)));
+            apply(editor, keyframe, (pose) -> consumer.accept(pose.getOrCreate(group)));
+        }
+
+        /**
+         * Applies the consumer to each named bone on every selected keyframe pose (one keyframe notify round).
+         */
+        public static void apply(UIKeyframes editor, Keyframe keyframe, List<String> boneNames, Consumer<PoseTransform> consumer)
+        {
+            if (boneNames == null || boneNames.isEmpty())
+            {
+                return;
+            }
+
+            apply(editor, keyframe, (pose) ->
+            {
+                for (String bone : boneNames)
+                {
+                    consumer.accept(pose.getOrCreate(bone));
+                }
+            });
+        }
+
+        /**
+         * Like {@link #apply(UIKeyframes, Keyframe, List, Consumer)} but hands the bone
+         * name alongside its {@link PoseTransform}, so callers can decide per bone (e.g.
+         * mirror editing via {@link UIPoseEditor#applyToBone}).
+         */
+        public static void applyBones(UIKeyframes editor, Keyframe keyframe, List<String> boneNames, BiConsumer<String, PoseTransform> consumer)
+        {
+            if (boneNames == null || boneNames.isEmpty())
+            {
+                return;
+            }
+
+            apply(editor, keyframe, (pose) ->
+            {
+                for (String bone : boneNames)
+                {
+                    consumer.accept(bone, pose.getOrCreate(bone));
+                }
+            });
         }
 
         public UIPoseFactoryEditor(UIKeyframes editor, Keyframe<Pose> keyframe)
@@ -280,21 +170,22 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
             this.editor = editor;
             this.keyframe = keyframe;
 
+            /* This popup is short and the user resizes it, so the list asks for less than the form
+             * editor's does — it expands into the leftover anyway, and this is the floor it hits
+             * when the fields alone already fill the popup. */
+            this.groups.list.h(UIStringList.DEFAULT_HEIGHT * 4);
+
             ((UIPoseTransforms) this.transform).setKeyframe(this);
         }
 
+        /**
+         * This editor is shown in a popup, which is not under the film editor in the widget tree —
+         * the timeline that spawned it is, so the bone selection is looked up from there.
+         */
         @Override
-        protected boolean useModelGizmoDrag()
+        protected UIElement selectionAnchor()
         {
-            /* Film pose uses FilmPoseGizmoDrag axis sign correction instead of setModel(). */
-            return false;
-        }
-
-        @Override
-        protected float getGizmoTranslationScale()
-        {
-            /* BOBJ bones translate in blocks; cubic groups use model pixels (/16). */
-            return ModelFormRenderer.isBobjModel(this.model) ? 1F : 16F;
+            return this.editor;
         }
 
         private String getGroup(PoseTransform transform)
@@ -302,100 +193,30 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
             return CollectionUtils.getKey(this.getPose().transforms, transform);
         }
 
-        /** Acceso seguro a huesos de la categoría actual del grupo de pose. */
-        public List<String> getCategoryBones(String category)
-        {
-            if (category == null || category.isEmpty())
-            {
-                return Collections.emptyList();
-            }
-
-            return this.boneCategories.getBones(this.getPoseGroupKey(), category);
-        }
-
-        public List<String> getLiveMirrorBonesForReplayEditor()
-        {
-            return this.getLiveMirrorBones();
-        }
-
-        public boolean shouldInvertLiveMirrorRotationZForReplayEditor(List<String> targets)
-        {
-            return this.shouldInvertLiveMirrorRotationZ(targets);
-        }
-
         @Override
         protected UIPropTransform createTransformEditor()
         {
-            /* Same ring / translate sign tuning as UIModelPoseEditor; film drag prepare clears
-             * trackball euler flips when using the arcball sphere. */
-            UIPoseTransforms editor = new UIPoseTransforms();
-
-            editor.enableHotkeys();
-            editor.translationScale(this.getGizmoTranslationScale());
-
-            if (ModelFormRenderer.isBobjModel(this.model))
-            {
-                editor.bobjPoseGizmoTuning();
-            }
-            else
-            {
-                editor.poseModelGizmoTuning();
-                editor.invertModelPoseTrackballXZ();
-                editor.invertModelPoseTrackballDragY();
-            }
-
-            return editor;
-        }
-
-        @Override
-        public void fillGroups(IModel model, Map<String, String> flippedParts, boolean reset)
-        {
-            super.fillGroups(model, flippedParts, reset);
-
-            if (this.transform != null)
-            {
-                boolean bobj = ModelFormRenderer.isBobjModel(model);
-
-                this.transform.translationScale(bobj ? 1F : 16F);
-                this.transform.setAxisProjectedTranslation(bobj);
-
-                if (bobj)
-                {
-                    this.transform.configurePoseRingTuning(true);
-                }
-                else
-                {
-                    this.transform.configurePoseRingTuning(false);
-                }
-            }
+            return new UIPoseTransforms().enableHotkeys();
         }
 
         @Override
         protected void pastePose(MapType data)
         {
-            String current = this.getCurrentBone();
-
-            if (current == null || current.isEmpty())
-            {
-                current = this.groups.list.getCurrentFirst();
-            }
+            List<String> current = new ArrayList<>(this.groups.list.getCurrent());
 
             apply(this.editor, this.keyframe, (pose) -> pose.fromData(data));
-            this.pickBone(current);
+            this.groups.list.setCurrent(current);
+            this.pickBones(this.groups.list.getCurrent());
         }
 
         @Override
         protected void flipPose()
         {
-            String current = this.getCurrentBone();
-
-            if (current == null || current.isEmpty())
-            {
-                current = this.groups.list.getCurrentFirst();
-            }
+            List<String> current = new ArrayList<>(this.groups.list.getCurrent());
 
             apply(this.editor, this.keyframe, (pose) -> pose.flip(this.flippedParts));
-            this.pickBone(current);
+            this.groups.list.setCurrent(current);
+            this.pickBones(this.groups.list.getCurrent());
         }
 
         @Override
@@ -405,117 +226,31 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
         }
 
         @Override
+        protected void setBoneVisible(PoseTransform transform, boolean value)
+        {
+            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) -> poseT.visible = value);
+        }
+
+        @Override
         protected void setColor(PoseTransform transform, int value)
         {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) ->
-            {
-                Color rgba = Color.rgba(value);
-
-                poseT.color.set(rgba.r, rgba.g, rgba.b, rgba.a);
-            });
+            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) -> poseT.color.set(value));
         }
 
         @Override
-        protected void editPoseColor(Consumer<Color> editor)
+        protected void setLighting(PoseTransform poseTransform, float value)
         {
-            String group = this.getCurrentBone();
-
-            if (group == null || group.isEmpty())
-            {
-                group = this.groups.list.getCurrentFirst();
-            }
-
-            if (group == null || group.isEmpty())
-            {
-                return;
-            }
-
-            apply(this.editor, this.keyframe, group, (poseT) -> editor.accept(poseT.color));
+            apply(this.editor, this.keyframe, this.getGroup(poseTransform), (poseT) -> poseT.lighting = value);
         }
 
         @Override
-        protected void editPosePaintColor(Consumer<Color> editor)
+        protected void setOverlay(PoseTransform poseTransform, int value)
         {
-            String group = this.getCurrentBone();
-
-            if (group == null || group.isEmpty())
-            {
-                group = this.groups.list.getCurrentFirst();
-            }
-
-            if (group == null || group.isEmpty())
-            {
-                return;
-            }
-
-            apply(this.editor, this.keyframe, group, (poseT) -> editor.accept(poseT.paintColor));
-        }
-
-        @Override
-        protected void setPaintColor(PoseTransform transform, int value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) ->
-            {
-                float intensity = poseT.paintColor.a;
-
-                poseT.paintColor.set(value);
-                poseT.paintColor.a = intensity;
-                poseT.shaderShadow = PaintSettings.resolveAutoShaderShadowForPoseAlpha(poseT.paintColor.a);
-            });
-        }
-
-        @Override
-        protected void setPaintIntensity(PoseTransform transform, float value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) ->
-            {
-                poseT.paintColor.a = PaintSettings.clampIntensity(value);
-                poseT.shaderShadow = PaintSettings.resolveAutoShaderShadowForPoseAlpha(poseT.paintColor.a);
-            });
-        }
-
-        @Override
-        protected void setGlowingColor(PoseTransform transform, int value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) ->
-            {
-                poseT.glowingColor.set(value);
-                poseT.glowingColor.a = 1F;
-            });
-        }
-
-        @Override
-        protected void setGlowIntensity(PoseTransform transform, float value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) -> poseT.glowIntensity = value);
-        }
-
-        @Override
-        protected void setGlowRadius(PoseTransform transform, float value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) -> poseT.glowRadius = value);
-        }
-
-        @Override
-        protected void setLighting(PoseTransform poseTransform, boolean value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(poseTransform), (poseT) -> poseT.lighting = value ? 0F : 1F);
-        }
-
-        @Override
-        protected void setNoshadingOpacity(PoseTransform poseTransform, boolean value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(poseTransform), (poseT) -> poseT.noshadingOpacity = value);
-        }
-
-        @Override
-        protected void setTextureBlend(PoseTransform transform, float value)
-        {
-            apply(this.editor, this.keyframe, this.getGroup(transform), (poseT) -> poseT.textureBlend = 1F);
+            apply(this.editor, this.keyframe, this.getGroup(poseTransform), (poseT) -> poseT.overlay.set(value));
         }
     }
 
-    public static class UIPoseTransforms extends UIPropTransform
+    public static class UIPoseTransforms extends UIKeyframePropTransform
     {
         private UIPoseFactoryEditor editor;
 
@@ -524,290 +259,61 @@ public class UIPoseKeyframeFactory extends UIKeyframeFactory<Pose>
             this.editor = editor;
         }
 
-        private void checkAutoKeyframe()
+        @Override
+        protected boolean supportsMirror()
         {
-            if (BBSSettings.realtimeKeyframes.get())
-            {
-                UIFilmPanel filmPanel = this.editor.getParent(UIFilmPanel.class);
-
-                if (filmPanel != null)
-                {
-                    int cursor = filmPanel.getCursor();
-
-                    if (cursor != this.editor.keyframe.getTick())
-                    {
-                        UIKeyframeSheet sheet = this.editor.editor.getGraph().getSheet(this.editor.keyframe);
-
-                        if (sheet != null)
-                        {
-                            // Use interpolated pose at current cursor position instead of copying previous keyframe
-                            Pose pose = (Pose) sheet.channel.interpolate(cursor);
-                            String currentBone = this.editor.getCurrentBone();
-
-                            if (currentBone == null || currentBone.isEmpty())
-                            {
-                                currentBone = this.editor.groups.list.getCurrentFirst();
-                            }
-                            int index = sheet.channel.insert(cursor, pose);
-                            Keyframe<Pose> newKeyframe = sheet.channel.get(index);
-
-                            this.editor.keyframe = newKeyframe;
-                            this.editor.setPose(newKeyframe.getValue(), this.editor.getPoseGroupKey());
-
-                            if (currentBone != null)
-                            {
-                                this.editor.groups.list.setCurrentScroll(currentBone);
-                            }
-
-                            this.editor.refreshCurrentBone();
-
-                            // Explicitly update the transform editor's reference to the new keyframe's bone data
-                            // This prevents the 'accumulation' bug where dx/dy/dz are calculated against the OLD keyframe
-                            // but applied to the NEW keyframe, leading to exponential growth.
-                            if (currentBone != null)
-                            {
-                                PoseTransform pt = newKeyframe.getValue().get(currentBone);
-                                if (pt != null)
-                                {
-                                    this.setTransform(pt);
-                                }
-                            }
-
-                            sheet.selection.clear();
-                            sheet.selection.add(newKeyframe);
-                        }
-                    }
-                }
-            }
+            return true;
         }
 
-        private void ensureTransformSync()
+        @Override
+        protected void applyToSelection(Consumer<Transform> consumer)
         {
-            String currentBone = this.editor.getCurrentBone();
+            Map<String, UIPoseEditor.BoneEdit> targets = this.editor.resolveBoneEdits(this.isMirrorEdit(), this.isAlternateInvert());
 
-            if (currentBone == null || currentBone.isEmpty())
-            {
-                currentBone = this.editor.groups.list.getCurrentFirst();
-            }
-
-            if (currentBone != null)
-            {
-                PoseTransform pt = this.editor.keyframe.getValue().get(currentBone);
-
-                if (pt != null && pt != this.getTransform())
-                {
-                    this.setTransform(pt);
-                }
-            }
+            UIPoseFactoryEditor.applyBones(this.editor.editor, this.editor.keyframe, new ArrayList<>(targets.keySet()),
+                (bone, poseT) -> this.editor.applyToBone(targets.get(bone), poseT, consumer));
         }
 
-        /**
-         * Targets affected by editing. If a category is selected, return all
-         * bones in that category; otherwise return the currently selected group.
-         */
-        private List<String> targets()
+        @Override
+        protected UIKeyframes getKeyframes()
         {
-            boolean categoriesEnabled = BBSSettings.modelBlockCategoriesPanelEnabled != null && BBSSettings.modelBlockCategoriesPanelEnabled.get();
-            String selectedCategory = categoriesEnabled && this.editor.categories != null ? this.editor.categories.getCurrentFirst() : null;
-            if (selectedCategory == null || selectedCategory.isEmpty())
+            return this.editor.editor;
+        }
+
+        @Override
+        protected Transform getAutoKeyTransform(float tick)
+        {
+            UIKeyframeSheet sheet = this.editor.editor.getGraph().getSheet(this.editor.keyframe);
+            Keyframe<Pose> target = sheet == null ? null : sheet.ensureKeyframe(tick);
+            String bone = this.editor.getGroup();
+
+            if (target == null || bone == null)
             {
-                List<String> liveMirror = this.editor.getLiveMirrorBonesForReplayEditor();
-                if (!liveMirror.isEmpty())
-                {
-                    return liveMirror;
-                }
-
-                String currentBone = this.editor.getCurrentBone();
-
-                if (currentBone == null || currentBone.isEmpty())
-                {
-                    currentBone = this.editor.getGroup();
-                }
-
-                return Collections.singletonList(currentBone);
+                return null;
             }
 
-            return this.editor.getCategoryBones(selectedCategory);
+            return target.getValue().getOrCreate(bone);
         }
 
         @Override
         protected void reset()
         {
-            for (String key : this.targets())
+            this.applyToTarget((poseT) ->
             {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) ->
-                {
-                    poseT.translate.set(0F, 0F, 0F);
-                    poseT.scale.set(1F, 1F, 1F);
-                    poseT.rotate.set(0F, 0F, 0F);
-                    poseT.rotate2.set(0F, 0F, 0F);
-                    poseT.pivot.set(0F, 0F, 0F);
-                });
-            }
+                poseT.translate.set(0F, 0F, 0F);
+                poseT.scale.set(1F, 1F, 1F);
+                poseT.resetRotation();
+            });
             this.refillTransform();
         }
 
         @Override
-        public void pasteTranslation(Vector3d translation)
+        public void endGesture()
         {
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) -> poseT.translate.set(translation));
-            }
-            this.refillTransform();
-        }
-
-        @Override
-        public void pasteScale(Vector3d scale)
-        {
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) -> poseT.scale.set(scale));
-            }
-            this.refillTransform();
-        }
-
-        @Override
-        public void pasteRotation(Vector3d rotation)
-        {
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) -> poseT.rotate.set(Vectors.toRad(rotation)));
-            }
-            this.refillTransform();
-        }
-
-        @Override
-        public void pasteRotation2(Vector3d rotation)
-        {
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) -> poseT.rotate2.set(Vectors.toRad(rotation)));
-            }
-            this.refillTransform();
-        }
-
-        @Override
-        public void pastePivot(Vector3d pivot)
-        {
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) -> poseT.pivot.set((float) pivot.x, (float) pivot.y, (float) pivot.z));
-            }
-            this.refillTransform();
-        }
-
-        @Override
-        public void setT(Axis axis, double x, double y, double z)
-        {
-            this.checkAutoKeyframe();
-            this.ensureTransformSync();
-            Transform transform = this.getTransform();
-            float dx = (float) (x - transform.translate.x);
-            float dy = (float) (y - transform.translate.y);
-            float dz = (float) (z - transform.translate.z);
-
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) ->
-                {
-                    poseT.translate.x += dx;
-                    poseT.translate.y += dy;
-                    poseT.translate.z += dz;
-                });
-            }
-        }
-
-        @Override
-        public void setS(Axis axis, double x, double y, double z)
-        {
-            this.checkAutoKeyframe();
-            this.ensureTransformSync();
-            Transform transform = this.getTransform();
-            float dx = (float) (x - transform.scale.x);
-            float dy = (float) (y - transform.scale.y);
-            float dz = (float) (z - transform.scale.z);
-
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) ->
-                {
-                    poseT.scale.x += dx;
-                    poseT.scale.y += dy;
-                    poseT.scale.z += dz;
-                });
-            }
-        }
-
-        @Override
-        public void setR(Axis axis, double x, double y, double z)
-        {
-            this.checkAutoKeyframe();
-            this.ensureTransformSync();
-            Transform transform = this.getTransform();
-            float dx = MathUtils.toRad((float) x) - transform.rotate.x;
-            float dy = MathUtils.toRad((float) y) - transform.rotate.y;
-            float dz = MathUtils.toRad((float) z) - transform.rotate.z;
-            List<String> targets = this.targets();
-            boolean invertAxes = this.editor.shouldInvertLiveMirrorRotationZForReplayEditor(targets);
-            String sourceBone = this.editor.getCurrentBone();
-
-            for (String key : targets)
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) ->
-                {
-                    boolean mirroredBone = invertAxes && !key.equals(sourceBone);
-                    poseT.rotate.x += mirroredBone ? -dx : dx;
-                    poseT.rotate.y += mirroredBone ? -dy : dy;
-                    poseT.rotate.z += mirroredBone ? -dz : dz;
-                });
-            }
-        }
-
-        @Override
-        public void setR2(Axis axis, double x, double y, double z)
-        {
-            this.checkAutoKeyframe();
-            this.ensureTransformSync();
-            Transform transform = this.getTransform();
-            float dx = MathUtils.toRad((float) x) - transform.rotate2.x;
-            float dy = MathUtils.toRad((float) y) - transform.rotate2.y;
-            float dz = MathUtils.toRad((float) z) - transform.rotate2.z;
-            List<String> targets = this.targets();
-            boolean invertAxes = this.editor.shouldInvertLiveMirrorRotationZForReplayEditor(targets);
-            String sourceBone = this.editor.getCurrentBone();
-
-            for (String key : targets)
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) ->
-                {
-                    boolean mirroredBone = invertAxes && !key.equals(sourceBone);
-                    poseT.rotate2.x += mirroredBone ? -dx : dx;
-                    poseT.rotate2.y += mirroredBone ? -dy : dy;
-                    poseT.rotate2.z += mirroredBone ? -dz : dz;
-                });
-            }
-        }
-
-        @Override
-        public void setP(Axis axis, double x, double y, double z)
-        {
-            this.checkAutoKeyframe();
-            this.ensureTransformSync();
-            Transform transform = this.getTransform();
-            float dx = (float) x - transform.pivot.x;
-            float dy = (float) y - transform.pivot.y;
-            float dz = (float) z - transform.pivot.z;
-
-            for (String key : this.targets())
-            {
-                UIPoseFactoryEditor.apply(this.editor.editor, this.editor.keyframe, key, (poseT) ->
-                {
-                    poseT.pivot.x += dx;
-                    poseT.pivot.y += dy;
-                    poseT.pivot.z += dz;
-                });
-            }
+            /* Film pose edits land on the selected keyframe(s) (not via a notifier callback),
+             * so seal those to close the undo block — consecutive drags stay distinct. */
+            UIReplaysEditorUtils.forEachSelectedKeyframe(this.editor.editor, this.editor.keyframe,
+                (selected) -> selected.preNotify(IValueListener.FLAG_UNMERGEABLE));
         }
     }
 }

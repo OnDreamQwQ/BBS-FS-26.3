@@ -1,104 +1,53 @@
 package mchorse.bbs_mod.cubic.model;
 
-import java.util.LinkedList;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingDeque;
 
 /**
- * Background model loader. Uses several worker threads so opening a morph
- * category does not sit on one BBS spinner for every model in sequence.
+ * The background side of model loading: one permanent daemon worker over a thread-safe deque.
+ *
+ * <p>Keys are taken newest first — a model is queued the frame its cell first renders, so the
+ * last key queued is what is on screen right now, and it loads before whatever was scrolled
+ * past. The old loader was a plain {@code LinkedList} shared between threads with a
+ * stop-and-restart worker: a key enqueued in the wrong moment was lost, and since the manager
+ * marks a key as requested exactly once, its cell stayed empty until a full reload.</p>
  */
-public class ModelLoader implements Runnable
+public class ModelLoader
 {
-    private static final int WORKER_COUNT = Math.max(4, Math.min(8, Runtime.getRuntime().availableProcessors()));
-
     private final ModelManager manager;
-    private final LinkedList<String> queue = new LinkedList<>();
-    private final Set<String> loading = ConcurrentHashMap.newKeySet();
-    private int activeWorkers;
+    private final LinkedBlockingDeque<String> queue = new LinkedBlockingDeque<>();
+
+    private Thread thread;
 
     public ModelLoader(ModelManager manager)
     {
         this.manager = manager;
     }
 
-    public void add(String key)
+    public synchronized void add(String key)
     {
-        this.add(key, false);
-    }
-
-    /**
-     * @param priority when true, jump to the front of the queue (visible UI cells).
-     */
-    public synchronized void add(String key, boolean priority)
-    {
-        if (key == null || key.isEmpty())
+        if (this.thread == null)
         {
-            return;
+            this.thread = new Thread(this::work, "BBS model loader");
+            this.thread.setDaemon(true);
+            this.thread.start();
         }
 
-        if (this.loading.contains(key))
-        {
-            if (priority && this.queue.remove(key))
-            {
-                this.queue.addFirst(key);
-            }
-
-            return;
-        }
-
-        if (priority)
-        {
-            this.queue.addFirst(key);
-        }
-        else
-        {
-            this.queue.offer(key);
-        }
-
-        this.loading.add(key);
-        this.ensureWorkersLocked();
+        this.queue.offerFirst(key);
     }
 
-    public boolean isLoading(String key)
-    {
-        return key != null && this.loading.contains(key);
-    }
-
-    public synchronized int getQueuedCount()
-    {
-        return this.queue.size() + this.activeWorkers;
-    }
-
-    private void ensureWorkersLocked()
-    {
-        while (this.activeWorkers < WORKER_COUNT && !this.queue.isEmpty())
-        {
-            this.activeWorkers += 1;
-            Thread thread = new Thread(this, "BBS model loader-" + this.activeWorkers);
-
-            thread.setDaemon(true);
-            thread.start();
-        }
-    }
-
-    @Override
-    public void run()
+    private void work()
     {
         while (true)
         {
             String model;
 
-            synchronized (this)
+            try
             {
-                model = this.queue.poll();
-
-                if (model == null)
-                {
-                    this.activeWorkers -= 1;
-
-                    return;
-                }
+                model = this.queue.takeFirst();
+            }
+            catch (InterruptedException e)
+            {
+                return;
             }
 
             try
@@ -108,10 +57,6 @@ public class ModelLoader implements Runnable
             catch (Exception e)
             {
                 e.printStackTrace();
-            }
-            finally
-            {
-                this.loading.remove(model);
             }
         }
     }

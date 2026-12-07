@@ -2,9 +2,8 @@ package mchorse.bbs_mod.settings.values.mc;
 
 import mchorse.bbs_mod.settings.values.base.BaseKeyframeFactoryValue;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
-
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
 
 public class ValueBlockState extends BaseKeyframeFactoryValue<BlockState>
 {

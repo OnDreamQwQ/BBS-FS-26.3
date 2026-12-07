@@ -1,275 +1,150 @@
 package mchorse.bbs_mod.ui.film;
 
-import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
-import mchorse.bbs_mod.forms.renderers.utils.FormTextureBlendRenderer;
-import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
+import mchorse.bbs_mod.camera.clips.misc.VideoOverlay;
+import mchorse.bbs_mod.video.VideoPlayer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
-import mchorse.bbs_mod.utils.Quad;
-import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
-
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
-
-import org.joml.Matrix3x2fStack;
-import org.joml.Matrix4f;
-import org.joml.Vector4f;
-
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import org.joml.Matrix3x2fStack;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 
-import java.util.Collections;
 import java.util.List;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 public class UIImageRenderer
 {
-    private static final Quad uvQuad = new Quad();
-    private static final Matrix4f matrix = new Matrix4f();
-    private static final RenderPipeline[] PIPELINES = new RenderPipeline[9];
-
-    private static RenderPipeline getPipeline(int blendMode)
+    /**
+     * The virtual frame's width in units: always {@link Placement#HEIGHT} tall,
+     * as wide as the frame's aspect ratio makes it.
+     */
+    public static float getUnitWidth()
     {
-        int mode = Math.max(0, Math.min(8, blendMode));
+        com.mojang.blaze3d.pipeline.RenderTarget fb = Minecraft.getInstance().getFramebuffer();
 
-        if (PIPELINES[mode] == null)
-        {
-            BlendFunction blend;
-
-            switch (mode)
-            {
-                case 1: /* Multiply: dst * src */
-                    blend = new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.ZERO, BlendFactor.ZERO, BlendFactor.ONE);
-                    break;
-                case 2: /* Screen: 1 - (1-src)*(1-dst) */
-                    blend = new BlendFunction(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
-                    break;
-                case 3: /* Add / Linear Dodge: src + dst */
-                    blend = new BlendFunction(BlendFactor.ONE, BlendFactor.ONE, BlendFactor.ONE, BlendFactor.ONE);
-                    break;
-                case 4: /* Saturation */
-                    blend = new BlendFunction(BlendFactor.SRC_COLOR, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA);
-                    break;
-                case 5: /* Incrustation (Silhouette Luma) */
-                    blend = new BlendFunction(BlendFactor.ZERO, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.ZERO, BlendFactor.ONE_MINUS_SRC_ALPHA);
-                    break;
-                case 6: /* Exclusion */
-                    blend = new BlendFunction(BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
-                    break;
-                case 7: /* Overlay */
-                    blend = new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.SRC_COLOR, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
-                    break;
-                case 8: /* Color Dodge */
-                    blend = new BlendFunction(BlendFactor.SRC_COLOR, BlendFactor.ONE, BlendFactor.SRC_ALPHA, BlendFactor.ONE);
-                    break;
-                default:
-                    blend = BlendFunction.TRANSLUCENT;
-                    break;
-            }
-
-            RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/image_overlay_" + mode))
-                .withColorTargetState(new ColorTargetState(blend))
-                .withCull(false);
-
-            PIPELINES[mode] = RenderPipelines.register(builder.build());
-        }
-
-        return PIPELINES[mode];
-    }
-
-    public static void renderImages(Batcher2D batcher, List<ImageOverlay> images, int width, int height)
-    {
-        if (images == null || images.isEmpty() || width <= 0 || height <= 0)
-        {
-            return;
-        }
-
-        Matrix3x2fStack matrices = batcher.getContext().pose();
-
-        for (ImageOverlay overlay : images)
-        {
-            if (overlay.texture == null || overlay.color.a <= 0F || overlay.opacity <= 0F)
-            {
-                continue;
-            }
-
-            float widthPercent = overlay.width / 100F;
-            float heightPercent = overlay.height / 100F;
-            /* Keep sub-pixel size so width/height keyframes interpolate smoothly
-             * instead of stair-stepping on whole pixels (worse over long spans). */
-            float fw = widthPercent == 0F ? 0F : width * widthPercent;
-            float fh = heightPercent == 0F ? 0F : height * heightPercent;
-
-            if (fw == 0F || fh == 0F)
-            {
-                continue;
-            }
-
-            float x = width * overlay.windowX + overlay.x;
-            float y = height * overlay.windowY + overlay.y;
-
-            FormTextureBlendRenderer.draw(overlay.textureBlend, overlay.texture, (link, alphaFactor) ->
-            {
-                Texture texture = BBSModClient.getTextures().getTexture(link);
-
-                if (texture == null)
-                {
-                    return;
-                }
-
-                float[] uv = computeUV(overlay, texture);
-                Color drawColor = overlay.color.copy();
-
-                drawColor.a *= alphaFactor;
-
-                int color = drawColor.getARGBColor();
-
-                if (Colors.getA(color) <= 0F)
-                {
-                    color = Colors.opaque(color);
-                }
-
-                float drawX = -fw * overlay.anchorX;
-                float drawY = -fh * overlay.anchorY;
-
-                matrices.pushMatrix();
-                matrices.translate(x, y);
-
-                if (overlay.rotation != 0F)
-                {
-                    matrices.rotate((float) Math.toRadians(overlay.rotation));
-                }
-
-                if (overlay.rotationX != 0F)
-                {
-                    matrices.scale(1F, (float) Math.cos(Math.toRadians(overlay.rotationX)));
-                }
-
-                if (overlay.rotationY != 0F)
-                {
-                    matrices.scale((float) Math.cos(Math.toRadians(overlay.rotationY)), 1F);
-                }
-
-                texture.setFilterMipmap(overlay.linear, overlay.mipmap);
-
-                RenderPipeline pipeline = getPipeline(overlay.blendMode);
-                Identifier id = AdoptedTexture.identifier(texture);
-
-                if (id != null)
-                {
-                    batcher.getContext().blit(
-                        pipeline,
-                        id,
-                        (int) drawX,
-                        (int) drawY,
-                        uv[0] / texture.width,
-                        uv[1] / texture.height,
-                        (int) fw,
-                        (int) fh,
-                        (int) (uv[2] - uv[0]),
-                        (int) (uv[3] - uv[1]),
-                        texture.width,
-                        texture.height,
-                        color
-                    );
-                }
-
-                texture.setFilterMipmap(false, false);
-
-                matrices.popMatrix();
-            });
-        }
-    }
-
-    public static void renderImage(Batcher2D batcher, ImageOverlay overlay, int width, int height)
-    {
-        if (overlay == null)
-        {
-            return;
-        }
-
-        renderImages(batcher, Collections.singletonList(overlay), width, height);
-    }
-
-    public static void renderImage(PoseStack stack, Batcher2D batcher, ImageOverlay overlay, int frameW, int frameH)
-    {
-        renderImage(batcher, overlay, frameW, frameH);
-    }
-
-    public static void renderImages(PoseStack stack, Batcher2D batcher, List<ImageOverlay> images, int frameW, int frameH)
-    {
-        renderImages(batcher, images, frameW, frameH);
+        return fb.textureWidth * Placement.HEIGHT / fb.textureHeight;
     }
 
     public static void renderImages(PoseStack stack, Batcher2D batcher, List<ImageOverlay> images)
     {
-        Minecraft mc = Minecraft.getInstance();
-        int width = mc.getWindow().getGuiScaledWidth();
-        int height = mc.getWindow().getGuiScaledHeight();
-
-        renderImages(batcher, images, width, height);
-    }
-
-    public static void renderImage(PoseStack stack, Batcher2D batcher, ImageOverlay overlay)
-    {
-        Minecraft mc = Minecraft.getInstance();
-        int width = mc.getWindow().getGuiScaledWidth();
-        int height = mc.getWindow().getGuiScaledHeight();
-
-        renderImage(batcher, overlay, width, height);
-    }
-
-    private static float[] computeUV(ImageOverlay overlay, Texture texture)
-    {
-        float w = texture.width;
-        float h = texture.height;
-        float ow = w;
-        float oh = h;
-        Vector4f crop = overlay.crop;
-        float uvTLx = crop.x / w;
-        float uvTLy = crop.y / h;
-        float uvBRx = 1F - crop.z / w;
-        float uvBRy = 1F - crop.w / h;
-
-        uvQuad.p1.set(uvTLx, uvTLy, 0);
-        uvQuad.p2.set(uvBRx, uvTLy, 0);
-        uvQuad.p3.set(uvTLx, uvBRy, 0);
-        uvQuad.p4.set(uvBRx, uvBRy, 0);
-
-        if (overlay.resizeCrop)
+        if (images.isEmpty())
         {
-            uvTLx = 0F;
-            uvTLy = 0F;
-            uvBRx = 1F;
-            uvBRy = 1F;
-
-            uvQuad.p1.set(uvTLx, uvTLy, 0);
-            uvQuad.p2.set(uvBRx, uvTLy, 0);
-            uvQuad.p3.set(uvTLx, uvBRy, 0);
-            uvQuad.p4.set(uvBRx, uvBRy, 0);
+            return;
         }
 
-        /* UV shift only — image rotation is applied in screen space above. */
-        if (overlay.offsetX != 0F || overlay.offsetY != 0F)
-        {
-            matrix.identity()
-                .translate(overlay.offsetX / ow, overlay.offsetY / oh, 0);
+        float width = getUnitWidth();
+        float height = Placement.HEIGHT;
 
-            uvQuad.transform(matrix);
+        /* 1.21.11: the unit frame arrives as a scale on the GUI's own 2D stack rather than as a
+         * global ortho projection. There is no global projection left to swap, and Batcher2D draws
+         * through DrawContext#getMatrices() (a Matrix3x2fStack), so a projection swap would not
+         * reach it anyway; scaling unit coordinates onto the GUI's is what the ortho did. The
+         * depth/cull/blend bracket goes with it — the GUI pipeline owns that state now. */
+        Matrix3x2fStack matrices = batcher.getContext().getMatrices();
+
+        matrices.pushMatrix();
+        matrices.scale(batcher.getContext().getScaledWindowWidth() / width,
+            batcher.getContext().getScaledWindowHeight() / height);
+
+        for (ImageOverlay image : images)
+        {
+            float alpha = Colors.getA(image.color);
+
+            if (alpha <= 0)
+            {
+                continue;
+            }
+
+            Texture texture;
+
+            if (image instanceof VideoOverlay video)
+            {
+                /* The overlay is the clip's own object, so it IS the decoder's owner:
+                 * two clips playing the same file sit on different timestamps and
+                 * cannot share one. */
+                VideoPlayer player = video.video == null ? null : BBSModClient.getVideos().getPlayer(video, video.video);
+
+                texture = player == null ? null : player.getFrame(video.seconds);
+
+                if (texture == null)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                if (image.texture == null || !BBSModClient.getTextures().has(image.texture))
+                {
+                    continue;
+                }
+
+                texture = BBSModClient.getTextures().getTexture(image.texture);
+
+                if (texture == BBSModClient.getTextures().getError())
+                {
+                    continue;
+                }
+            }
+
+            texture.bind();
+            texture.setFilter(image.smooth ? GL11.GL_LINEAR : GL11.GL_NEAREST);
+            texture.setWrap(GL13.GL_CLAMP_TO_EDGE);
+
+            Placement placement = image.placement;
+            float w;
+            float h;
+            float x;
+            float y;
+            float anchorX;
+            float anchorY;
+
+            if (image.fullscreen)
+            {
+                w = width;
+                h = height;
+                x = width / 2F;
+                y = height / 2F;
+                anchorX = 0.5F;
+                anchorY = 0.5F;
+            }
+            else
+            {
+                w = texture.width * placement.scaleX;
+                h = texture.height * placement.scaleY;
+                x = width * placement.windowX + placement.offsetX;
+                y = height * placement.windowY + placement.offsetY;
+                anchorX = placement.anchorX;
+                anchorY = placement.anchorY;
+            }
+
+            image.box.set(x - w * anchorX, y - h * anchorY, w, h, width);
+
+            Transform transform = new Transform();
+
+            transform.lerp(image.transform, 1F - image.factor);
+
+            matrices.pushMatrix();
+            matrices.translate(x, y);
+
+            /* The overlay's placement transform, flattened onto the screen plane: an overlay lives
+             * in the frame, so of its three rotations only the one about the view axis has any
+             * meaning here, and the 2D GUI stack carries exactly that. Out-of-plane rotation of
+             * overlays was deferred when placement was built, so nothing is lost that worked. */
+            matrices.translate(transform.translate.x, transform.translate.y);
+            matrices.rotate(transform.rotate.z);
+            matrices.scale(transform.scale.x, transform.scale.y);
+
+            batcher.texturedBox(texture, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);
+
+            matrices.popMatrix();
         }
 
-        float u1 = Math.min(Math.min(uvQuad.p1.x, uvQuad.p2.x), Math.min(uvQuad.p3.x, uvQuad.p4.x)) * w;
-        float v1 = Math.min(Math.min(uvQuad.p1.y, uvQuad.p2.y), Math.min(uvQuad.p3.y, uvQuad.p4.y)) * h;
-        float u2 = Math.max(Math.max(uvQuad.p1.x, uvQuad.p2.x), Math.max(uvQuad.p3.x, uvQuad.p4.x)) * w;
-        float v2 = Math.max(Math.max(uvQuad.p1.y, uvQuad.p2.y), Math.max(uvQuad.p3.y, uvQuad.p4.y)) * h;
-
-        return new float[] {u1, v1, u2, v2};
+        matrices.popMatrix();
     }
 }

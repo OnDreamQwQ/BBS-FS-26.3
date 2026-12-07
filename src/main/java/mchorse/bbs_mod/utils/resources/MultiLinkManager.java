@@ -3,14 +3,14 @@ package mchorse.bbs_mod.utils.resources;
 import mchorse.bbs_mod.resources.Link;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class MultiLinkManager
 {
     private static int id = 0;
-    private static Map<Link, List<Pair>> map = new HashMap<>();
+    private static Map<Link, List<Pair>> map = new WeakHashMap<>();
 
     public static int getId(MultiLink location)
     {

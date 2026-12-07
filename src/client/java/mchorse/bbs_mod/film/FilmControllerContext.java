@@ -1,40 +1,27 @@
 package mchorse.bbs_mod.film;
 
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.MultiBufferSource;
 import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.forms.utils.GlowSettings;
-import mchorse.bbs_mod.forms.forms.utils.Illusion;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.forms.forms.utils.ShadowSettings;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
-import mchorse.bbs_mod.ui.utils.gizmo.TransformOrientation;
-import mchorse.bbs_mod.utils.MatrixStackUtils;
-import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
-
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-
 import org.joml.Matrix4f;
-
-import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Camera;
+import mchorse.bbs_mod.client.renderer.MultiBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import io.netty.util.collection.IntObjectMap;
+import java.util.Map;
 
 public class FilmControllerContext
 {
     public final static FilmControllerContext instance = new FilmControllerContext();
 
-    public IntObjectMap<IEntity> entities;
+    /** The film's entities keyed by their replay's stable id, in replay-list order. */
+    public Map<String, IEntity> entities;
     public IEntity entity;
     public Replay replay;
-    public Film film;
     public Camera camera;
     public PoseStack stack;
     public MultiBufferSource consumers;
@@ -43,81 +30,45 @@ public class FilmControllerContext
     public float transition;
     public int color;
     public float shadowRadius;
-    public float shadowRadiusX;
-    public float shadowRadiusZ;
-    public float shadowOpacity;
-    public float shadowOffsetX;
-    public float shadowOffsetY;
-    public float shadowOffsetZ;
 
-    /* Tick (with sub-tick transition) at which the replay's form properties were applied
-     * this frame; NaN when the render path doesn't know it (illusion delay needs it) */
-    public float propertyTick = Float.NaN;
+    /** What the gizmo is on this frame — bone, anchor or the replay's own placement — and
+     *  the frame it is placed and drawn in. ONE field for the whole cascade: the passes that
+     *  draw the gizmo and the pass that picks it are built from the same answer, so a target
+     *  cannot reach one of them and not the other. {@link FilmTarget#NONE} draws nothing. */
+    public FilmTarget gizmoTarget = FilmTarget.NONE;
 
-    /* Film timeline tick used to restore other replays' form properties after temporary sampling */
-    public int filmTick = -1;
+    /** The film camera's world&rarr;camera rotation, used to reorient the gizmo. */
+    public Matrix4f gizmoView;
 
-    public String bone;
-    public boolean local;
-    public TransformOrientation orientation = TransformOrientation.PARENT;
+    /** Final display height in UI pixels, even when the scene uses a larger framebuffer. */
+    public float gizmoViewportHeight;
 
     public String bone2;
-    public boolean local2;
-    public TransformOrientation orientation2 = TransformOrientation.PARENT;
+
+    /** The preview axes' frame; always LOCAL today — the preview shows the bone's own axes. */
+    public TransformSpace space2 = TransformSpace.LOCAL;
 
     public String nameTag = "";
     public boolean relative;
-    public boolean isShadowPass;
-    /**
-     * True when tools (gizmo / stencil) use a live {@code ActorEntity} / FP player
-     * instead of the editor StubEntity. Skips look-at/IK so bone matrices match
-     * {@code ActorEntityRenderer}, and skips drawing the body in the world pass
-     * (the physical entity already draws it).
-     */
-    public boolean physicalActor;
-    public Matrix4f localGroupTransform;
-    public Matrix4f viewMatrix;
-    public PaintSettings groupPaint;
-    public GlowSettings groupGlow;
-    public Color groupColorGrade;
-    public Illusion groupIllusion;
 
     private FilmControllerContext()
     {}
 
     private void reset()
     {
-        this.film = null;
-        this.propertyTick = Float.NaN;
-        this.filmTick = -1;
         this.map = null;
         this.shadowRadius = 0F;
-        this.shadowRadiusX = 0F;
-        this.shadowRadiusZ = 0F;
-        this.shadowOpacity = 1F;
-        this.shadowOffsetX = 0F;
-        this.shadowOffsetY = 0F;
-        this.shadowOffsetZ = 0F;
         this.color = Colors.WHITE;
-        this.bone = null;
-        this.local = false;
-        this.orientation = TransformOrientation.PARENT;
+        this.gizmoTarget = FilmTarget.NONE;
+        this.gizmoView = null;
+        this.gizmoViewportHeight = 0F;
         this.bone2 = null;
-        this.local2 = false;
-        this.orientation2 = TransformOrientation.PARENT;
+        this.space2 = TransformSpace.LOCAL;
         this.nameTag = "";
         this.relative = false;
-        this.isShadowPass = false;
-        this.physicalActor = false;
-        this.localGroupTransform = null;
-        this.viewMatrix = null;
-        this.groupPaint = null;
-        this.groupGlow = null;
-        this.groupColorGrade = null;
-        this.groupIllusion = null;
     }
 
-    public FilmControllerContext setup(IntObjectMap<IEntity> entities, IEntity entity, Replay replay, LevelRenderContext context)
+    public FilmControllerContext setup(Map<String, IEntity> entities, IEntity entity, Replay replay, LevelRenderContext context)
     {
         this.reset();
 
@@ -125,30 +76,14 @@ public class FilmControllerContext
         this.entity = entity;
         this.replay = replay;
         this.camera = Minecraft.getInstance().gameRenderer.mainCamera();
-
-        if (context.poseStack() == null)
-        {
-            this.stack = new PoseStack();
-            MatrixStackUtils.multiply(this.stack, RenderSystem.getModelViewMatrixCopy());
-        }
-        else if (!BBSRendering.isIrisShadersEnabled())
-        {
-            /* Match WorldRenderer entity pass: empty MatrixStack, then camera-relative
-             * entity transform only. View rotation stays in ModelViewMat / BBSRendering.camera. */
-            this.stack = new PoseStack();
-        }
-        else
-        {
-            this.stack = context.poseStack();
-        }
-
-        this.consumers = FormUtilsClient.getProvider();
+        this.stack = context.poseStack();
+        /* TODO(26.3): this.consumers = context.consumers(); */
         this.transition = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         return this;
     }
 
-    public FilmControllerContext setup(IntObjectMap<IEntity> entities, IEntity entity, Replay replay, Camera camera, PoseStack stack, MultiBufferSource consumers, float transition)
+    public FilmControllerContext setup(Map<String, IEntity> entities, IEntity entity, Replay replay, Camera camera, PoseStack stack, MultiBufferSource consumers, float transition)
     {
         this.reset();
 
@@ -159,27 +94,6 @@ public class FilmControllerContext
         this.stack = stack;
         this.consumers = consumers;
         this.transition = transition;
-
-        return this;
-    }
-
-    public FilmControllerContext film(Film film)
-    {
-        this.film = film;
-
-        return this;
-    }
-
-    public FilmControllerContext propertyTick(float propertyTick)
-    {
-        this.propertyTick = propertyTick;
-
-        return this;
-    }
-
-    public FilmControllerContext filmTick(int filmTick)
-    {
-        this.filmTick = filmTick;
 
         return this;
     }
@@ -198,67 +112,18 @@ public class FilmControllerContext
         return this;
     }
 
-    public FilmControllerContext viewMatrix(Matrix4f viewMatrix)
-    {
-        this.viewMatrix = viewMatrix;
-
-        return this;
-    }
-
     public FilmControllerContext shadow(boolean shadow, float shadowRadius)
     {
-        return this.shadow(shadow, shadowRadius, shadowRadius, 1F, 0F, 0F, 0F);
-    }
-
-    public FilmControllerContext shadow(boolean shadow, float shadowRadius, float shadowOpacity)
-    {
-        return this.shadow(shadow, shadowRadius, shadowRadius, shadowOpacity, 0F, 0F, 0F);
-    }
-
-    public FilmControllerContext shadow(boolean shadow, float shadowRadiusX, float shadowRadiusZ, float shadowOpacity)
-    {
-        return this.shadow(shadow, shadowRadiusX, shadowRadiusZ, shadowOpacity, 0F, 0F, 0F);
-    }
-
-    public FilmControllerContext shadow(boolean shadow, ShadowSettings settings)
-    {
-        if (settings == null)
-        {
-            return this.shadow(shadow, 0.5F, 0.5F, 1F, 0F, 0F, 0F);
-        }
-
-        return this.shadow(shadow, settings.widthX, settings.widthZ, settings.opacity, settings.offsetX, settings.offsetY, settings.offsetZ);
-    }
-
-    public FilmControllerContext shadow(boolean shadow, float shadowRadiusX, float shadowRadiusZ, float shadowOpacity, float offsetX, float offsetY, float offsetZ)
-    {
-        if (shadow)
-        {
-            this.shadowRadiusX = Math.max(0F, shadowRadiusX);
-            this.shadowRadiusZ = Math.max(0F, shadowRadiusZ);
-            this.shadowRadius = Math.max(this.shadowRadiusX, this.shadowRadiusZ);
-            this.shadowOpacity = shadowOpacity;
-            this.shadowOffsetX = offsetX;
-            this.shadowOffsetY = offsetY;
-            this.shadowOffsetZ = offsetZ;
-        }
-        else
-        {
-            this.shadowRadiusX = 0F;
-            this.shadowRadiusZ = 0F;
-            this.shadowRadius = 0F;
-            this.shadowOpacity = 0F;
-            this.shadowOffsetX = 0F;
-            this.shadowOffsetY = 0F;
-            this.shadowOffsetZ = 0F;
-        }
+        this.shadowRadius = shadow ? shadowRadius : 0F;
 
         return this;
     }
 
     public FilmControllerContext shadow(float shadowRadius)
     {
-        return this.shadow(true, shadowRadius, shadowRadius, 1F, 0F, 0F, 0F);
+        this.shadowRadius = shadowRadius;
+
+        return this;
     }
 
     public FilmControllerContext color(int overlayColor)
@@ -268,30 +133,33 @@ public class FilmControllerContext
         return this;
     }
 
-    public FilmControllerContext bone(String bone, boolean local)
+    /** What the gizmo edits and the frame it is edited in, as one answer. */
+    public FilmControllerContext gizmoTarget(FilmTarget target)
     {
-        return this.bone(bone, local ? TransformOrientation.LOCAL : TransformOrientation.PARENT);
-    }
-
-    public FilmControllerContext bone(String bone, TransformOrientation orientation)
-    {
-        this.bone = bone;
-        this.orientation = orientation == null ? TransformOrientation.PARENT : orientation;
-        this.local = this.orientation.isLocal();
+        this.gizmoTarget = target == null ? FilmTarget.NONE : target;
 
         return this;
     }
 
-    public FilmControllerContext bone2(String bone, boolean local)
+    /** The film camera's view rotation, needed to reorient the gizmo. */
+    public FilmControllerContext gizmoView(Matrix4f view)
     {
-        return this.bone2(bone, local ? TransformOrientation.LOCAL : TransformOrientation.PARENT);
+        this.gizmoView = view;
+
+        return this;
     }
 
-    public FilmControllerContext bone2(String bone, TransformOrientation orientation)
+    public FilmControllerContext gizmoViewportHeight(float height)
+    {
+        this.gizmoViewportHeight = height;
+
+        return this;
+    }
+
+    public FilmControllerContext bone2(String bone, TransformSpace space)
     {
         this.bone2 = bone;
-        this.orientation2 = orientation == null ? TransformOrientation.PARENT : orientation;
-        this.local2 = this.orientation2.isLocal();
+        this.space2 = space == null ? TransformSpace.LOCAL : space;
 
         return this;
     }
@@ -306,20 +174,6 @@ public class FilmControllerContext
     public FilmControllerContext relative(boolean relative)
     {
         this.relative = relative;
-
-        return this;
-    }
-
-    public FilmControllerContext isShadowPass(boolean isShadowPass)
-    {
-        this.isShadowPass = isShadowPass;
-
-        return this;
-    }
-
-    public FilmControllerContext physicalActor(boolean physicalActor)
-    {
-        this.physicalActor = physicalActor;
 
         return this;
     }

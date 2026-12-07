@@ -2,12 +2,12 @@ package mchorse.bbs_mod.ui.utils.icons;
 
 import mchorse.bbs_mod.resources.Link;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class Icons
 {
-    public static final Map<String, Icon> ICONS = new HashMap<>();
+    public static final Map<String, Icon> ICONS = new WeakHashMap<>();
     public static final Link ATLAS = Link.assets("textures/icons.png");
 
     public static final Icon NONE = new Icon(null, "none", 0, 0);
@@ -23,8 +23,12 @@ public class Icons
     public static final Icon FILTER = register(new Icon(ATLAS, "filter", 128, 0));
     public static final Icon MOVE_UP = register(new Icon(ATLAS, "move_up", 144, 0, 16, 8));
     public static final Icon MOVE_DOWN = register(new Icon(ATLAS, "move_down", 144, 8, 16, 8));
+    /* The drawn cells: arrows meeting in the middle sit at x=32, arrows pushing apart at x=16. */
+    public static final Icon COLLAPSE_ALL = register(new Icon(ATLAS, "collapse_all", 32, 176));
+    public static final Icon EXPAND_ALL = register(new Icon(ATLAS, "expand_all", 16, 176));
     public static final Icon LOCKED = register(new Icon(ATLAS, "locked", 160, 0));
     public static final Icon UNLOCKED = register(new Icon(ATLAS, "unlocked", 176, 0));
+    public static final Icon LAYOUT = register(new Icon(ATLAS, "layout", 240, 144));
     public static final Icon COPY = register(new Icon(ATLAS, "copy", 192, 0));
     public static final Icon PASTE = register(new Icon(ATLAS, "paste", 208, 0));
     public static final Icon CUT = register(new Icon(ATLAS, "cut", 224, 0));
@@ -48,16 +52,6 @@ public class Icons
     public static final Icon RIGHT_HANDLE = register(new Icon(ATLAS, "right_handle", 208, 16));
     public static final Icon REVERSE = register(new Icon(ATLAS, "reverse", 224, 16));
     public static final Icon BLOCK = register(new Icon(ATLAS, "block", 240, 16));
-
-    public static final Link STRUCTURE_PICKER_ATLAS = Link.assets("textures/structure_picker_icons.png");
-    public static final Icon SP_BLOCK = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_block", 0, 0, 16, 16, 128, 16));
-    public static final Icon SP_RECTANGLE = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_rectangle", 16, 0, 16, 16, 128, 16));
-    public static final Icon SP_CUBE = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_cube", 32, 0, 16, 16, 128, 16));
-    public static final Icon SP_CIRCLE = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_circle", 48, 0, 16, 16, 128, 16));
-    public static final Icon SP_SPHERE = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_sphere", 64, 0, 16, 16, 128, 16));
-    public static final Icon SP_TRIANGLE = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_triangle", 80, 0, 16, 16, 128, 16));
-    public static final Icon SP_CONE = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_cone", 96, 0, 16, 16, 128, 16));
-    public static final Icon SP_CYLINDER = register(new Icon(STRUCTURE_PICKER_ATLAS, "sp_cylinder", 112, 0, 16, 16, 128, 16));
 
     public static final Icon FAVORITE = register(new Icon(ATLAS, "favorite", 0, 32));
     public static final Icon VISIBLE = register(new Icon(ATLAS, "visible", 16, 32));
@@ -194,34 +188,22 @@ public class Icons
     public static final Icon SIX_STAR = register(new Icon(ATLAS, "six_star", 192, 144));
     public static final Icon LIKE = register(new Icon(ATLAS, "like", 208, 144));
     public static final Icon DISLIKE = register(new Icon(ATLAS, "dislike", 224, 144));
-    public static final Icon PICKAXE = register(new Icon(ATLAS, "pickaxe", 240, 144));
 
-    public static final Icon COLLAPSED = register(new Icon(ATLAS, "collapsed", 0, 160));
-    public static final Icon UNCOLLAPSED = register(new Icon(ATLAS, "uncollapsed", 16, 160));
-    public static final Icon NEWS = register(new Icon(ATLAS, "news", 32, 160));
-    public static final Icon NEWS_UNREAD = register(new Icon(ATLAS, "news_unread", 48, 160));
-    public static final Icon NOTIFICATION = register(new Icon(ATLAS, "notification", 64, 160));
-    public static final Icon IK = register(new Icon(ATLAS, "ik", 80, 160));
-    public static final Icon DYNAMIC_BONES = register(new Icon(ATLAS, "dynamic_bones", 96, 160));
-    public static final Icon MODELS_SETTINGS = register(new Icon(ATLAS, "models_settings", 112, 160));
-    public static final Icon LOADING_BBS_1 = register(new Icon(ATLAS, "loading_bbs_1", 128, 160));
-    public static final Icon LOADING_BBS_2 = register(new Icon(ATLAS, "loading_bbs_2", 144, 160));
-    public static final Icon LOADING_BBS_3 = register(new Icon(ATLAS, "loading_bbs_3", 160, 160));
-    public static final Icon GEOMETRY_EDITOR = register(new Icon(ATLAS, "geometry_editor", 176, 160));
-    public static final Icon CHEST = register(new Icon(ATLAS, "chest", 192, 160));
-    public static final Icon MAIN_HAND = register(new Icon(ATLAS, "main_hand", 208, 160));
-    public static final Icon SECONDARY_HAND = register(new Icon(ATLAS, "secondary_hand", 224, 160));
-    public static final Icon HELMET = register(new Icon(ATLAS, "helmet", 240, 160));
+    public static final Icon HORIZONTAL = register(new Icon(ATLAS, "horizontal", 0, 160));
+    public static final Icon VERTICAL = register(new Icon(ATLAS, "vertical", 16, 160));
+    public static final Icon ARROW_SMALL = register(new Icon(ATLAS, "arrow_small", 80, 160));
+    public static final Icon SPACE_GLOBAL = register(new Icon(ATLAS, "space_global", 160, 160));
+    public static final Icon SPACE_LOCAL = register(new Icon(ATLAS, "space_local", 176, 160));
+    public static final Icon SPACE_VIEW = register(new Icon(ATLAS, "space_view", 192, 160));
+    public static final Icon SPACE_PARENT = register(new Icon(ATLAS, "space_parent", 208, 160));
+    public static final Icon IK = register(new Icon(ATLAS, "ik", 224, 160));
+    public static final Icon PHYSICS = register(new Icon(ATLAS, "physics", 240, 160));
 
-    public static final Icon CHESTPLATE = register(new Icon(ATLAS, "chestplate", 0, 176));
-    public static final Icon LEGINGS = register(new Icon(ATLAS, "armor", 16, 176));
-    public static final Icon BOOTS = register(new Icon(ATLAS, "boots", 32, 176));
-    public static final Icon BRUSH = register(new Icon(ATLAS, "brush", 48, 176));
-    public static final Icon ERASER = register(new Icon(ATLAS, "eraser", 64, 176));
-    public static final Icon DROPPER = register(new Icon(ATLAS, "dropper", 80, 176));
-    public static final Icon GRADIENT = register(new Icon(ATLAS, "gradient", 96, 176));
-    public static final Icon CROSSED_OUT_EYE = register(new Icon(ATLAS, "crossed_out_eye", 112, 176));
-    public static final Icon WARNING = register(new Icon(ATLAS, "warning", 128, 176));
+    public static final Icon HOTBAR = register(new Icon(ATLAS, "hotbar", 0, 176));
+    public static final Icon PICTURE = register(new Icon(ATLAS, "picture", 64, 176));
+    public static final Icon DISCORD = register(new Icon(ATLAS, "discord", 48, 176));
+    public static final Icon FLIP_HORIZONTAL = register(new Icon(ATLAS, "flip_horizontal", 80, 176));
+    public static final Icon FLIP_VERTICAL = register(new Icon(ATLAS, "flip_vertical", 96, 176));
 
     public static final Icon INTERP_LINEAR = register(new Icon(ATLAS, "interp_linear", 0, 192));
     public static final Icon INTERP_CONST = register(new Icon(ATLAS, "interp_const", 16, 192));
@@ -237,8 +219,9 @@ public class Icons
     public static final Icon INTERP_SINE_INOUT = register(new Icon(ATLAS, "interp_sine_inout", 176, 192));
     public static final Icon INTERP_CIRCLE_INOUT = register(new Icon(ATLAS, "interp_circle_inout", 192, 192));
     public static final Icon INTERP_BEZIER = register(new Icon(ATLAS, "interp_bezier", 208, 192));
-    public static final Icon INTERP_CUSTOM = register(new Icon(ATLAS, "interp_custom", 224, 192));
-    public static final Icon INTERP_ADD = register(new Icon(ATLAS, "interp_add", 240, 192));
+    public static final Icon INTERP_BSPLINE = register(new Icon(ATLAS, "interp_bspline", 208, 208));
+    public static final Icon INTERP_AUTO = register(new Icon(ATLAS, "interp_auto", 224, 192));
+    public static final Icon INTERP_AUTO_CLAMPED = register(new Icon(ATLAS, "interp_auto_clamped", 224, 208));
 
     public static final Icon INTERP_QUAD_OUT = register(new Icon(ATLAS, "interp_quad_out", 48, 208));
     public static final Icon INTERP_CUBIC_OUT = register(new Icon(ATLAS, "interp_cubic_out", 64, 208));
@@ -262,17 +245,9 @@ public class Icons
     public static final Icon INTERP_SINE_IN = register(new Icon(ATLAS, "interp_sine_in", 176, 224));
     public static final Icon INTERP_CIRCLE_IN = register(new Icon(ATLAS, "interp_circle_in", 192, 224));
 
-    public static final Icon INTERP_BSPLINE = register(new Icon(ATLAS, "interp_bspline", 0, 208));
-    public static final Icon INTERP_AKIMA = register(new Icon(ATLAS, "interp_akima", 16, 208));
-    public static final Icon INTERP_TCB = register(new Icon(ATLAS, "interp_tcb", 32, 208));
-    public static final Icon INTERP_NURBS = register(new Icon(ATLAS, "interp_nurbs", 0, 224));
-
     public static final Icon CHECKBOARD = register(new Icon(ATLAS, "checkboard", 0, 240));
     public static final Icon DISABLED = register(new Icon(ATLAS, "disabled", 16, 240));
     public static final Icon CURSOR = register(new Icon(ATLAS, "cursor", 32, 240));
-    public static final Icon VERTICAL = register(new Icon(ATLAS, "vertical", 16, 160));
-    public static final Icon HORIZONTAL = register(new Icon(ATLAS, "horizontal", 0, 160));
-    public static final Icon LAYOUT = register(new Icon(ATLAS, "layout", 240, 144));
 
     public static final Icon MOUSE_BODY = new Icon(ATLAS, "mouse_body", 241, 237, 14, 18);
     public static final Icon MOUSE_LMB = new Icon(ATLAS, "mouse_lmb", 242, 229, 6, 7);
@@ -280,6 +255,15 @@ public class Icons
     public static final Icon KEY_CAP_LEFT = new Icon(ATLAS, "key_cap", 220, 236, 4, 20);
     public static final Icon KEY_CAP_RIGHT = new Icon(ATLAS, "key_cap", 236, 236, 4, 20);
     public static final Icon KEY_CAP_REPEATABLE = new Icon(ATLAS, "key_cap_repeatable", 224, 236, 12, 20);
+
+    public static final Icon ERASER = new Icon(ATLAS, "eraser", 32, 160, 16, 16);
+    public static final Icon EYEDROPPER = new Icon(ATLAS, "eyedropper", 48, 160, 16, 16);
+    public static final Icon BRUSH = new Icon(ATLAS, "brush", 64, 160, 16, 16);
+
+    public static final Icon ARMOR_HELMET = new Icon(ATLAS, "armor_helmet", 96, 160, 16, 16);
+    public static final Icon ARMOR_CHESTPLATE = new Icon(ATLAS, "armor_chestplate", 112, 160, 16, 16);
+    public static final Icon ARMOR_LEGGINGS = new Icon(ATLAS, "armor_leggings", 128, 160, 16, 16);
+    public static final Icon ARMOR_BOOTS = new Icon(ATLAS, "armor_boots", 144, 160, 16, 16);
 
     public static Icon register(Icon icon)
     {

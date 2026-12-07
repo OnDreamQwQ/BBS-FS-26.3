@@ -1,4 +1,6 @@
 package mchorse.bbs_mod.audio;
+import net.minecraft.client.resources.sounds.Sound;
+
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
@@ -18,15 +20,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 public class SoundManager implements IWatchDogListener
 {
+    /**
+     * An owned source whose owner stopped asking for it this long is orphaned: the clip
+     * was deleted, or the film it belongs to was rebuilt. Nothing announces either.
+     */
+    private static final long OWNED_IDLE_MS = 5_000;
+
     private AssetProvider provider;
-    private Map<Link, SoundBuffer> buffers = new HashMap<>();
+    private Map<Link, SoundBuffer> buffers = new WeakHashMap<>();
     private List<SoundPlayer> sounds = new ArrayList<>();
 
     public SoundManager(AssetProvider provider)
@@ -140,31 +148,21 @@ public class SoundManager implements IWatchDogListener
 
     public SoundBuffer get(Link link, boolean includeWaveform)
     {
-        if (link == null)
-        {
-            return null;
-        }
-
         if (!this.buffers.containsKey(link))
         {
             return this.load(link, includeWaveform);
         }
 
-        SoundBuffer buffer = this.buffers.get(link);
+        SoundBuffer player = this.buffers.get(link);
 
-        if (buffer != null && includeWaveform && buffer.getWaveform() == null)
+        if (player != null && includeWaveform && player.getWaveform() == null)
         {
-            /* Drop unique/live players before freeing the AL buffer — otherwise
-             * playUnique() can return a SoundPlayer whose buffer was deleted
-             * (common when opening cross-world films then pasting/playing audio). */
-            this.stop(link);
-            buffer.delete();
-            this.buffers.remove(link);
+            player.delete();
 
             return this.load(link, true);
         }
 
-        return buffer;
+        return player;
     }
 
     public SoundPlayer play(Link link)
@@ -184,47 +182,46 @@ public class SoundManager implements IWatchDogListener
         return null;
     }
 
-    public SoundPlayer playUnique(Link link)
+    /**
+     * The owner's own source for this file, made on the first ask.
+     *
+     * <p>Keyed by the OWNER, not by the file: two clips playing the same audio sit at
+     * different positions, and one shared source can only be at one of them - the
+     * later clip used to simply overwrite the earlier one's playback.</p>
+     */
+    public SoundPlayer playUnique(Object owner, Link link)
     {
-        if (link == null)
-        {
-            return null;
-        }
-
         Iterator<SoundPlayer> it = this.sounds.iterator();
 
         while (it.hasNext())
         {
             SoundPlayer player = it.next();
 
-            if (!player.isUnique())
+            if (player.getOwner() != owner)
             {
                 continue;
             }
 
-            SoundBuffer buffer = player.getBuffer();
-
-            /* Stale unique players after buffer reload / deleteSounds races. */
-            if (buffer == null || !buffer.isValid())
+            if (player.getBuffer().getId().equals(link))
             {
-                player.stop();
-                player.delete();
-                it.remove();
+                player.refresh();
 
-                continue;
-            }
-
-            if (link.equals(buffer.getId()))
-            {
                 return player;
             }
+
+            /* The owner points at another file now - its old source has nothing left to play */
+            player.stop();
+            player.delete();
+            it.remove();
+
+            break;
         }
 
         SoundBuffer buffer = this.get(link, true);
 
         if (buffer != null)
         {
-            SoundPlayer player = new SoundPlayer(buffer).unique();
+            SoundPlayer player = new SoundPlayer(buffer).unique().owner(owner);
 
             player.setRelative(true);
             player.play();
@@ -236,30 +233,39 @@ public class SoundManager implements IWatchDogListener
         return null;
     }
 
-    public void stop(Link link)
+    /**
+     * Dispose of an owner's source (a clip whose context is shutting down).
+     */
+    public void stopOwned(Object owner)
     {
-        if (link == null)
-        {
-            return;
-        }
-
         Iterator<SoundPlayer> it = this.sounds.iterator();
 
         while (it.hasNext())
         {
             SoundPlayer player = it.next();
-            SoundBuffer buffer = player.getBuffer();
 
-            if (buffer != null && link.equals(buffer.getId()))
+            if (player.getOwner() == owner)
+            {
+                player.stop();
+                player.delete();
+                it.remove();
+            }
+        }
+    }
+
+    public void stop(Link link)
+    {
+        Iterator<SoundPlayer> it = this.sounds.iterator();
+
+        while (it.hasNext())
+        {
+            SoundPlayer player = it.next();
+
+            if (player.getBuffer().getId().equals(link))
             {
                 player.stop();
                 player.delete();
 
-                it.remove();
-            }
-            else if (buffer == null)
-            {
-                player.delete();
                 it.remove();
             }
         }
@@ -269,14 +275,17 @@ public class SoundManager implements IWatchDogListener
 
     public void update()
     {
+        long now = System.currentTimeMillis();
         Iterator<SoundPlayer> it = this.sounds.iterator();
 
         while (it.hasNext())
         {
             SoundPlayer player = it.next();
+            boolean orphaned = player.getOwner() != null && now - player.getLastUsed() > OWNED_IDLE_MS;
 
-            if (player.canBeRemoved())
+            if (player.canBeRemoved() || orphaned)
             {
+                player.stop();
                 player.delete();
                 it.remove();
             }
@@ -314,11 +323,11 @@ public class SoundManager implements IWatchDogListener
         {
             Iterator<SoundPlayer> it = this.sounds.iterator();
 
-            while (it.hasNext())
+            if (it.hasNext())
             {
                 SoundPlayer player = it.next();
 
-                if (player.getBuffer() == buffer || player.getBuffer() == null)
+                if (player.getBuffer() == buffer)
                 {
                     it.remove();
                     player.delete();

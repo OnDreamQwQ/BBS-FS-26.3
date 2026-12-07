@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.importers.types;
+import net.minecraft.world.entity.HumanoidArm;
 
 import mchorse.bbs_mod.importers.ImporterContext;
 import mchorse.bbs_mod.importers.ImporterUtils;
@@ -7,7 +8,6 @@ import mchorse.bbs_mod.math.Operation;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.utils.PNGEncoder;
 import mchorse.bbs_mod.utils.resources.Pixels;
-
 import org.joml.Vector2i;
 
 import java.io.File;
@@ -26,7 +26,7 @@ public class OldSkinImporter implements IImporter
             /* Copy the entire skin */
             drawImage(source, destination, 0, 0, 64, 32, 0, 0, 64, 32, s);
 
-            /* Arm */
+            /* HumanoidArm */
             drawImage(source, destination, 24, 48, 20, 52, 4, 16, 8, 20, s);
             drawImage(source, destination, 28, 48, 24, 52, 8, 16, 12, 20, s);
             drawImage(source, destination, 20, 52, 16, 64, 8, 20, 12, 32, s);

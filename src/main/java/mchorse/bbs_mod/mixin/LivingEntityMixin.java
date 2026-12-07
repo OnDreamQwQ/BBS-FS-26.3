@@ -1,172 +1,116 @@
 package mchorse.bbs_mod.mixin;
 
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.actions.AttackDamage;
-import mchorse.bbs_mod.actions.types.AttackActionClip;
-import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.structure.ModelBlockSolidCollisions;
-import mchorse.bbs_mod.morphing.IMorphProvider;
-import mchorse.bbs_mod.network.ServerNetwork;
+import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
+import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.actions.types.AttackActionClip;
+import mchorse.bbs_mod.actions.types.item.ReleaseUseItemActionClip;
+import mchorse.bbs_mod.morphing.MorphHitbox;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.projectile.Projectile;
-
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Items;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public class LivingEntityMixin
 {
-    /**
-     * Record the amount passed into {@link LivingEntity#hurtServer} after a successful
-     * hit. That value already includes vanilla attack cooldown, critical hits,
-     * strength, and weapon enchants — do <b>not</b> replace it with full weapon
-     * damage ({@link AttackDamage#fromAttacker}), or spam-clicks replay as full hits.
-     */
-    @Inject(method = "hurtServer", at = @At("RETURN"))
-    private void onDamage(ServerLevel world, DamageSource source, float amount, CallbackInfoReturnable<Boolean> info)
+    @Inject(method = "applyDamage", at = @At("HEAD"))
+    public void onApplyDamage(ServerLevel world, DamageSource source, float amount, CallbackInfo info)
     {
-        if (!Boolean.TRUE.equals(info.getReturnValue()))
-        {
-            return;
-        }
-
-        LivingEntity target = (LivingEntity) (Object) this;
         Entity attacker = source.getEntity();
 
-        /* Player melee → ActionRecorder on the player replay (existing path). */
-        if (source.isDirect() && attacker instanceof ServerPlayer player)
+        if (source.isDirect() && attacker != null && attacker.getClass() == ServerPlayer.class)
         {
-            float recorded = amount;
-
-            if (AttackDamage.isMobKiller(player.getMainHandItem()))
-            {
-                recorded = AttackDamage.MOB_KILLER_DAMAGE;
-            }
-            else if (recorded < 0F)
-            {
-                recorded = 0F;
-            }
-
-            float damageToStore = recorded;
-
-            BBSMod.getActions().addAction(player, () ->
+            BBSMod.getActions().addAction((ServerPlayer) attacker, () ->
             {
                 AttackActionClip clip = new AttackActionClip();
 
-                clip.damage.set(damageToStore);
-
-                if (target instanceof ActorEntity actorEntity)
-                {
-                    Replay replay = actorEntity.getReplay();
-
-                    if (replay != null)
-                    {
-                        clip.target.set(replay.getId());
-                    }
-                }
+                clip.damage.set(amount);
 
                 return clip;
             });
         }
-
-        /* Mob autocapture combat clips (client places them on captured replays). */
-        if (!(target.level() instanceof ServerLevel serverWorld))
-        {
-            return;
-        }
-
-        if (!BBSMod.getActions().hasActiveRecorders(serverWorld))
-        {
-            return;
-        }
-
-        float recorded = Math.max(0F, amount);
-        byte kind;
-        int sourceEntityId = -1;
-        Entity sourceEntity = source.getDirectEntity();
-
-        if (source.is(DamageTypes.THORNS))
-        {
-            kind = ServerNetwork.MOB_COMBAT_KIND_DAMAGE;
-        }
-        else if (sourceEntity instanceof Projectile projectile)
-        {
-            Entity owner = projectile.getOwner();
-
-            if (owner != null)
-            {
-                kind = ServerNetwork.MOB_COMBAT_KIND_PROJECTILE;
-                sourceEntityId = owner.getId();
-            }
-            else
-            {
-                kind = ServerNetwork.MOB_COMBAT_KIND_DAMAGE;
-            }
-        }
-        else if (source.isDirect() && attacker instanceof LivingEntity)
-        {
-            kind = ServerNetwork.MOB_COMBAT_KIND_MELEE;
-            sourceEntityId = attacker.getId();
-        }
-        else
-        {
-            /* Magic / environmental / other — Damage clip on the victim if captured. */
-            kind = ServerNetwork.MOB_COMBAT_KIND_DAMAGE;
-        }
-
-        BBSMod.getActions().broadcastMobCombatHit(serverWorld, target.getId(), sourceEntityId, recorded, kind);
     }
 
-    @Inject(method = "getDefaultDimensions", at = @At("RETURN"), cancellable = true)
-    public void onGetBaseDimensions(Pose pose, CallbackInfoReturnable<EntityDimensions> info)
+    @Inject(method = "getBaseDimensions", at = @At("RETURN"), cancellable = true)
+    public void onGetBaseDimensions(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<EntityDimensions> info)
     {
-        if (this instanceof IMorphProvider provider)
+        EntityDimensions dimensions = MorphHitbox.override((LivingEntity) (Object) this, info.getReturnValue());
+
+        if (dimensions != null)
         {
-            Form form = provider.getMorph().getForm();
-
-            if (form != null && form.hitbox.get())
-            {
-                LivingEntity entity = (LivingEntity) (Object) this;
-                EntityDimensions dimensions = info.getReturnValue();
-                float height = form.hitboxHeight.get() * (entity.isShiftKeyDown() ? form.hitboxSneakMultiplier.get() : 1F);
-                /* 1.21+ stores eye height on EntityDimensions; Camera/F3+B use standingEyeHeight
-                 * from dimensions.eyeHeight(), not Entity.getEyeHeight(pose). fixed/changing()
-                 * only bake the default (~0.85 * height), so form.hitboxEyeHeight must be applied. */
-                float eyeHeight = form.hitboxEyeHeight.get() * height;
-                EntityDimensions shaped = dimensions.fixed()
-                    ? EntityDimensions.fixed(form.hitboxWidth.get(), height)
-                    : EntityDimensions.scalable(form.hitboxWidth.get(), height);
-
-                info.setReturnValue(shaped.withEyeHeight(eyeHeight));
-            }
+            info.setReturnValue(dimensions);
         }
     }
 
     /**
-     * LivingEntity overrides {@link Entity#maxUpStep()}, so the boost must live here
-     * (not on Entity) or players never receive the higher step for short solid hitboxes.
+     * The exact vanilla moment a drawn bow fires or a trident launches:
+     * stopUsingItem() calls onStoppedUsing() with the remaining use ticks, so
+     * this is where the release is recorded - with the very charge the take
+     * had. The getClass() check keeps the playback fake player out.
      */
-    @Inject(method = "maxUpStep", at = @At("RETURN"), cancellable = true)
-    private void bbs$boostSolidHitboxStepHeight(CallbackInfoReturnable<Float> info)
+    @Inject(method = "stopUsingItem", at = @At("HEAD"))
+    public void onStopUsingItem(CallbackInfo info)
     {
-        Entity entity = (Entity) (Object) this;
-        float boosted = ModelBlockSolidCollisions.boostStepHeight(entity, info.getReturnValueF());
-
-        if (boosted > info.getReturnValueF())
+        if ((Object) this instanceof ServerPlayer player && player.getClass() == ServerPlayer.class)
         {
-            info.setReturnValue(boosted);
+            ItemStack active = player.getActiveItem();
+
+            if (active.isEmpty())
+            {
+                return;
+            }
+
+            boolean mainHand = player.getUsedItemHand() == InteractionHand.MAIN_HAND;
+            int charge = active.getUseDuration(player) - player.getUseItemRemainingTicks();
+            ItemStack stack = active.copy();
+            ItemStack recordedProjectile = player.getProjectile(active).copy();
+
+            /* Creative players shoot without ammo and vanilla substitutes a
+             * plain arrow, but the fake player has no creative mode - so the
+             * substitute is baked into the clip instead */
+            if (recordedProjectile.isEmpty() && stack.getItem() instanceof ProjectileWeaponItem && player.getAbilities().instabuild)
+            {
+                recordedProjectile = new ItemStack(Items.ARROW);
+            }
+
+            ItemStack projectile = recordedProjectile;
+
+            /* TridentItem.onStoppedUsing's own fork, evaluated here because it
+             * asks the WORLD, not the item: a riptide trident released in water
+             * or rain launches its owner and is never thrown. The playback fake
+             * player always stands dry, so the answer has to be recorded. */
+            boolean riptide = charge >= 10 && EnchantmentHelper.getTridentSpinAttackStrength(active, player) > 0F && player.isInWaterOrRain();
+
+            BBSMod.getActions().addAction(player, () ->
+            {
+                ReleaseUseItemActionClip clip = new ReleaseUseItemActionClip();
+
+                clip.itemStack.set(stack);
+                clip.hand.set(mainHand);
+                clip.charge.set(charge);
+                clip.projectile.set(projectile);
+                clip.riptide.set(riptide);
+
+                return clip;
+            });
         }
     }
+
+    /* @Inject(method = "swingHand(Lnet/minecraft/util/Hand;Z)V", at = @At("HEAD"), cancellable = true)
+    public void onSwingHand(InteractionHand hand, boolean fromServerPlayer, CallbackInfo info)
+    {
+        info.cancel();
+    } */
 }

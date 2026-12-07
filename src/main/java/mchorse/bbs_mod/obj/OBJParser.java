@@ -2,14 +2,13 @@ package mchorse.bbs_mod.obj;
 
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.IOUtils;
-
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,7 +26,7 @@ public class OBJParser
     public List<Vector2f> textures = new ArrayList<Vector2f>();
     public List<Vector3f> normals = new ArrayList<Vector3f>();
     public List<OBJDataMesh> objects = new ArrayList<OBJDataMesh>();
-    public Map<String, OBJMaterial> materials = new HashMap<String, OBJMaterial>();
+    public Map<String, OBJMaterial> materials = new WeakHashMap<String, OBJMaterial>();
 
     /**
      * Drop only the first argument
@@ -244,12 +243,7 @@ public class OBJParser
             /* Collect faces */
             else if (first.equals("f"))
             {
-                List<OBJFace> faceList = mesh.groups.get(material);
-                if (faceList == null) {
-                    faceList = new ArrayList<OBJFace>();
-                    mesh.groups.put(material, faceList);
-                }
-                
+                List<OBJFace> faceList = mesh.groups.computeIfAbsent(material, k -> new ArrayList<>());
                 String[] faces = dropFirstArgument(tokens);
 
                 if (faces.length == 4)
@@ -278,7 +272,7 @@ public class OBJParser
      */
     public Map<String, MeshesOBJ> compile()
     {
-        Map<String, MeshesOBJ> meshes = new HashMap<>();
+        Map<String, MeshesOBJ> meshes = new WeakHashMap<>();
 
         for (OBJDataMesh obj : this.objects)
         {

@@ -1,646 +1,249 @@
 package mchorse.bbs_mod.ui.film.controller;
 
-import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.camera.Camera;
-import mchorse.bbs_mod.camera.controller.ICameraController;
-import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.forms.forms.utils.Anchor;
-import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
-import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
-import mchorse.bbs_mod.graphics.window.Window;
-import mchorse.bbs_mod.ui.Keys;
-import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.utils.Area;
-import mchorse.bbs_mod.ui.utils.Gizmo;
-import mchorse.bbs_mod.ui.utils.keys.KeyAction;
-import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.Pair;
-import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.joml.Vectors;
+import java.util.Map;
 
-import net.minecraft.client.Minecraft;
-
-import org.joml.Intersectionf;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Vector2f;
-import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-import org.joml.Vector3i;
-import org.joml.Vector4i;
 
-public class OrbitFilmCameraController implements ICameraController
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.Camera;
+import mchorse.bbs_mod.film.FilmMatrices;
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.utils.Anchor;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
+import mchorse.bbs_mod.forms.renderers.utils.FormFrameCache;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.camera.OrbitViewportController;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.utils.Pair;
+import mchorse.bbs_mod.utils.interps.Lerps;
+
+/**
+ * The film's orbit: what it turns around is the selected replay, and — while attached — the
+ * orbit hangs off that replay's own frame, so the camera rides along as the actor moves and
+ * turns. Everything about flying the viewport itself lives in {@link OrbitViewportController}.
+ */
+public class OrbitFilmCameraController extends OrbitViewportController
 {
-    private static final float MIN_DISTANCE = 0.5F;
-    private static final float DEFAULT_ORBIT_DISTANCE = 3F;
-    private static final float SCROLL_STEP = 0.5F;
-    /** Ignore sub-threshold mouse motion so a plain click does not nudge the camera. */
-    private static final int DRAG_ACTIVATE_PX = 3;
+    private final UIFilmController controller;
 
-    private UIFilmController controller;
-
-    public boolean enabled;
-
-    private int dragging = -1;
-    /** Accumulated |dx|+|dy| while waiting to treat the press as a real drag. */
-    private int dragSlop;
-    public Vector2f rotation = new Vector2f();
-    private float roll;
-    private Vector2i last = new Vector2i();
-    private Vector3f position = new Vector3f();
-
-    private float distance;
-    private float offsetY;
-    private boolean center;
-
-    protected Vector3i velocityPosition = new Vector3i();
-    protected Vector4i velocityAngle = new Vector4i();
-
-    private boolean animating;
-    private float animProgress;
-    private final Vector3d animFromPosition = new Vector3d();
-    private final Vector3d animToPosition = new Vector3d();
-    private final Vector3f animFromRotation = new Vector3f();
-    private final Vector3f animToRotation = new Vector3f();
-
-    /* While a gizmo handle is dragged, keep the orbit pose fixed so editing Transform /
-     * Anchor cannot chase the camera (shake + runaway rotation). */
-    private boolean frozenForGizmoDrag;
-    private final Vector3d frozenDragPosition = new Vector3d();
-    private final Vector3f frozenDragRotation = new Vector3f();
+    /*
+     * When attached, pivot and rotation are stored relative to the selected
+     * replay's anchor (where the replay is and which way it faces, its own
+     * transform included), and world values are composed on the fly. Detached,
+     * the anchor is identity, so the same math passes world values through
+     * untouched. Rebasing between anchors preserves the world state, so
+     * attaching, detaching and switching replays never moves the camera.
+     */
+    private boolean attached = true;
+    private Replay anchorReplay;
 
     public OrbitFilmCameraController(UIFilmController controller)
     {
+        super();
+
         this.controller = controller;
     }
 
-    public boolean isAnimating()
+    /* What the viewport is */
+
+    @Override
+    protected UIContext getContext()
     {
-        return this.animating;
+        return this.controller.getContext();
     }
 
-    public int canStart(UIContext context)
+    @Override
+    protected Area getViewport()
     {
-        if (this.animating)
-        {
-            return -1;
-        }
-
-        if (context.mouseButton == 0)
-        {
-            return 0;
-        }
-
-        if (context.mouseButton == 1)
-        {
-            return 1;
-        }
-
-        if (context.mouseButton == 2)
-        {
-            return 2;
-        }
-
-        return -1;
+        return this.controller.panel.preview.getViewport();
     }
 
-    /**
-     * @return {@code true} if a drag was armed (callers should consume the click only then)
-     */
-    public boolean start(UIContext context)
+    @Override
+    protected Camera getViewportCamera()
     {
-        if (!this.canInteract() || !this.canStartMouseOrbit(context))
-        {
-            return false;
-        }
-
-        int button = this.canStart(context);
-
-        if (button < 0)
-        {
-            return false;
-        }
-
-        this.center = button == 2 && Window.isKeyPressed(Keys.FLIGHT_ORBIT.getMainKey());
-        this.dragging = button;
-        this.dragSlop = 0;
-        this.last.set(context.mouseX, context.mouseY);
-
-        if (this.center)
-        {
-            Vector3f rayDirection = this.rotateVector(0F, 0F, -1F, this.rotation.y, this.rotation.x, false);
-            Vector3f normal = Vectors.TEMP_3F.set(rayDirection).mul(-1F, 0F, -1F).normalize();
-
-            float t = Intersectionf.intersectRayPlane(this.position, rayDirection, new Vector3f(0, this.offsetY, 0), normal, 0.0001F);
-            Vector3f p = new Vector3f(rayDirection).mul(t).add(this.position);
-
-            p.x = 0;
-            p.z = 0;
-
-            this.distance = this.position.distance(p);
-            this.offsetY = p.y;
-        }
-
-        return true;
+        return this.controller.panel.getCamera();
     }
 
-    public void stop()
-    {
-        if (this.center)
-        {
-            this.position.set(this.rotateVector(0F, 0F, 1F, this.rotation.y, this.rotation.x, false).mul(this.distance));
-            this.position.add(0, this.offsetY, 0);
-        }
-
-        this.dragging = -1;
-        this.dragSlop = 0;
-        this.center = false;
-    }
-
-    public boolean keyPressed(UIContext context, Area area)
-    {
-        if (!this.enabled || context.isFocused())
-        {
-            return false;
-        }
-
-        boolean releasing = context.getKeyAction() == KeyAction.RELEASED;
-        boolean releaseCleanup = releasing
-            && (!this.velocityPosition.equals(0, 0, 0) || !this.velocityAngle.equals(0, 0, 0, 0));
-
-        /* Flight keys (WASD/Space/arrows) follow canInteract(): either flight mode,
-         * or orbit-without-flight when that setting is enabled. With the setting off
-         * (default), Space stays free for play/pause while orbit POV is selected. */
-        if (this.canInteract() || area.isInside(context) || releaseCleanup)
-        {
-            if (!this.canInteract() && !releasing)
-            {
-                return false;
-            }
-
-            /* Restrict: keyboard orbit only while the cursor is in the 3D viewport.
-             * Key releases still clear velocity so WASD cannot stick outside. */
-            if (!releasing && !this.canUseOrbitKeys(context))
-            {
-                return false;
-            }
-
-            int x = this.getFactor(context, Keys.FLIGHT_LEFT, Keys.FLIGHT_RIGHT, this.velocityPosition.x);
-            int y = this.getFactor(context, Keys.FLIGHT_UP, Keys.FLIGHT_DOWN, this.velocityPosition.y);
-            int z = this.getFactor(context, Keys.FLIGHT_FORWARD, Keys.FLIGHT_BACKWARD, this.velocityPosition.z);
-            int pitch = this.getFactor(context, Keys.FLIGHT_TILT_UP, Keys.FLIGHT_TILT_DOWN, this.velocityAngle.x);
-            int yaw = this.getFactor(context, Keys.FLIGHT_PAN_LEFT, Keys.FLIGHT_PAN_RIGHT, this.velocityAngle.y);
-            boolean changed = x != this.velocityPosition.x || y != this.velocityPosition.y || z != this.velocityPosition.z || pitch != this.velocityAngle.x || yaw != this.velocityAngle.y;
-
-            this.velocityPosition.set(x, y, z);
-            this.velocityAngle.x = pitch;
-            this.velocityAngle.y = yaw;
-
-            return changed;
-        }
-
-        return false;
-    }
-
-    protected int getFactor(UIContext context, KeyCombo positive, KeyCombo negative, int x)
-    {
-        if (context.isPressed(positive.getMainKey()))
-        {
-            return 1;
-        }
-        else if (context.isPressed(negative.getMainKey()))
-        {
-            return -1;
-        }
-        else if (
-            (context.isReleased(positive.getMainKey()) && x > 0) ||
-            (context.isReleased(negative.getMainKey()) && x < 0)
-        ) {
-            return 0;
-        }
-
-        return x;
-    }
-
-    public void handleOrbiting(UIContext context)
-    {
-        if (this.dragging < 0 || !this.canInteract())
-        {
-            return;
-        }
-
-        int x = context.mouseX;
-        int y = context.mouseY;
-        int dx = x - this.last.x;
-        int dy = y - this.last.y;
-
-        /* Click vs drag: absorb tiny motion (and click-frame coordinate jitter) so a
-         * stationary press does not rotate toward the nearest viewport corner. */
-        if (this.dragSlop < DRAG_ACTIVATE_PX)
-        {
-            this.dragSlop += Math.abs(dx) + Math.abs(dy);
-            this.last.set(x, y);
-
-            return;
-        }
-
-        float angleSpeed = this.controller.panel.dashboard.orbit.getAngleSpeed();
-
-        if (this.dragging == 0 || this.dragging == 2)
-        {
-            this.rotation.add(
-                -dy * angleSpeed,
-                -dx * angleSpeed
-            );
-        }
-        else if (this.dragging == 1)
-        {
-            this.roll += dx * angleSpeed;
-        }
-
-        this.last.set(x, y);
-    }
-
-    public boolean scroll(int step)
-    {
-        if (this.center)
-        {
-            float next = this.distance - step * SCROLL_STEP;
-
-            this.distance = Math.max(MIN_DISTANCE, next);
-        }
-        else
-        {
-            float next = this.position.z + step * SCROLL_STEP;
-
-            this.position.z = next > -MIN_DISTANCE ? -MIN_DISTANCE : next;
-        }
-
-        return true;
-    }
-
-    public boolean update(UIContext context)
-    {
-        if (!this.enabled || context.isFocused())
-        {
-            return false;
-        }
-
-        boolean changed = false;
-
-        if (this.animating)
-        {
-            float delta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false) / 20F;
-
-            float duration = Math.max(0.1F, BBSSettings.editorOrbitTransitionDuration.get());
-
-            this.animProgress = Math.min(1F, this.animProgress + delta / duration);
-
-            if (this.animProgress >= 1F)
-            {
-                this.animating = false;
-            }
-
-            changed = true;
-        }
-
-        if (this.canInteract())
-        {
-            boolean keysOk = this.canUseOrbitKeys(context);
-
-            if (!keysOk)
-            {
-                this.velocityPosition.set(0, 0, 0);
-                this.velocityAngle.set(0, 0, 0, 0);
-            }
-
-            if (keysOk && this.velocityPosition.lengthSquared() > 0 && !this.center)
-            {
-                this.position.add(this.rotateVector(-this.velocityPosition.x, this.velocityPosition.y, -this.velocityPosition.z, this.rotation.y, this.rotation.x).mul(this.getSpeed()));
-
-                changed = true;
-            }
-            else if (this.center)
-            {
-                /* Keep center-orbit pose in sync even if the cursor left the viewport
-                 * mid-drag (mouse orbit is allowed to continue until release). */
-                this.position.set(this.rotateVector(0F, 0F, 1F, this.rotation.y, this.rotation.x).mul(this.distance));
-                this.position.add(0, this.offsetY, 0);
-            }
-
-            if (keysOk && this.velocityAngle.lengthSquared() > 0)
-            {
-                float angleSpeed = this.controller.panel.dashboard.orbit.getAngleSpeed() * this.getSpeed() * 4F;
-
-                this.rotation.x -= this.velocityAngle.x * angleSpeed;
-                this.rotation.y -= this.velocityAngle.y * angleSpeed;
-
-                changed = true;
-            }
-        }
-        else
-        {
-            this.velocityPosition.set(0, 0, 0);
-            this.velocityAngle.set(0, 0, 0, 0);
-        }
-
-        return changed;
-    }
-
+    @Override
     protected float getSpeed()
     {
         return this.controller.panel.dashboard.orbit.getSpeed();
     }
 
-    protected Vector3f rotateVector(float x, float y, float z, float yaw, float pitch)
-    {
-        return this.rotateVector(x, y, z, yaw, pitch, BBSSettings.editorHorizontalFlight.get());
-    }
-
-    protected Vector3f rotateVector(float x, float y, float z, float yaw, float pitch, boolean horizontal)
-    {
-        Matrix3f rotation = new Matrix3f();
-        Vector3f rotate = new Vector3f(x, y, z);
-
-        rotation.rotateY(yaw);
-
-        if (!horizontal)
-        {
-            rotation.rotateX(pitch);
-        }
-
-        rotation.transform(rotate);
-
-        return rotate;
-    }
-
-    public void syncFromCamera(Camera camera, float transition)
-    {
-        Vector3f anchor = this.getAnchor(transition);
-
-        if (anchor == null)
-        {
-            return;
-        }
-
-        float renderYaw = this.getRenderYaw(transition);
-        Vector3f offsetWorld = new Vector3f(
-            (float) (camera.position.x - anchor.x),
-            (float) (camera.position.y - anchor.y),
-            (float) (camera.position.z - anchor.z)
-        );
-        Vector3f localOffset = this.rotateVector(offsetWorld.x, offsetWorld.y, offsetWorld.z, -renderYaw, 0F);
-
-        if (this.center)
-        {
-            this.distance = localOffset.length();
-            this.offsetY = localOffset.y;
-        }
-        else
-        {
-            this.position.set(localOffset);
-        }
-
-        this.rotation.x = -camera.rotation.x;
-        this.rotation.y = -camera.rotation.y - renderYaw;
-        this.roll = camera.rotation.z;
-    }
-
-    public Vector3f getAnchorPoint(float transition)
-    {
-        return this.getAnchor(transition);
-    }
-
-    public void pickTarget(Replay replay, Camera camera, Vector3f oldAnchor, float transition)
-    {
-        this.animateToTarget(camera, oldAnchor, transition);
-    }
-
-    public void animateToTarget(Camera fromCamera, Vector3f oldAnchor, float transition)
-    {
-        Vector3f newAnchor = this.getAnchor(transition);
-
-        if (newAnchor == null)
-        {
-            return;
-        }
-
-        this.animFromPosition.set(fromCamera.position);
-        this.animFromRotation.set(fromCamera.rotation);
-
-        float renderYaw = this.getRenderYaw(transition);
-        float orbitDistance = this.getOrbitDistance();
-        Vector3f offset = this.rotateVector(0F, 0F, 1F, this.rotation.y + renderYaw, this.rotation.x, false).mul(orbitDistance);
-
-        offset.y += this.offsetY;
-
-        Camera toCamera = new Camera();
-
-        toCamera.position.set(newAnchor);
-        toCamera.position.add(offset);
-        toCamera.rotation.set(-this.rotation.x, -(this.rotation.y + renderYaw), this.roll);
-
-        this.syncFromCamera(toCamera, transition);
-
-        if (!BBSSettings.editorOrbitSmoothTransition.get())
-        {
-            this.animating = false;
-            this.animProgress = 1F;
-
-            return;
-        }
-
-        this.animToPosition.set(toCamera.position);
-        this.animToRotation.set(toCamera.rotation);
-
-        this.animating = true;
-        this.animProgress = 0F;
-        this.dragging = -1;
-        this.center = false;
-    }
-
     /**
-     * Whether orbit mouse/keyboard controls are active: always while flying,
-     * or without flight when {@link BBSSettings#editorOrbitWithoutFlight} is on
-     * (off by default so Space can still play/pause in orbit POV).
+     * Flight moves the camera itself, so WASD walks the pivot only when it is off - and by
+     * default not even then: walking the viewport is what flight is for, and the setting keeps
+     * WASD out of the orbit until it is asked for.
      */
-    private boolean canInteract()
+    @Override
+    protected boolean canMove()
     {
-        if (this.controller.panel.isFlying())
-        {
-            return true;
-        }
-
-        return BBSSettings.editorOrbitWithoutFlight.get()
-            && this.controller.getPovMode() == UIFilmController.CAMERA_MODE_ORBIT;
+        return !this.controller.panel.isFlying() && !BBSSettings.editorOrbitMovementRequiresFlight.get();
     }
 
-    /**
-     * Mouse orbit may start only inside the letterboxed 3D viewport when Restrict is on.
-     * An already-armed drag may continue outside until mouse release ({@link #handleOrbiting}).
-     */
-    private boolean canStartMouseOrbit(UIContext context)
+    /** While flying, the wheel is the flight camera's speed dial, not the orbit's zoom. */
+    @Override
+    protected boolean canZoom()
     {
-        if (!BBSSettings.editorOrbitRestrictToViewport.get())
-        {
-            return true;
-        }
-
-        return this.isInsideOrbitViewport(context);
+        return !this.controller.panel.isFlying();
     }
 
-    /**
-     * Keyboard orbit (WASD / arrows) follows the same Restrict gate as mouse start.
-     * Subject to change later if free-roam keys outside the viewport are preferred again.
-     */
-    private boolean canUseOrbitKeys(UIContext context)
+    /** While flying, every button belongs to the flight camera: free look, roll and FOV. */
+    @Override
+    protected boolean canStart(UIContext context)
     {
-        if (!BBSSettings.editorOrbitRestrictToViewport.get())
-        {
-            return true;
-        }
-
-        return this.isInsideOrbitViewport(context);
+        return !this.controller.panel.isFlying() && super.canStart(context);
     }
 
-    private boolean isInsideOrbitViewport(UIContext context)
+    /* The replay it turns around */
+
+    @Override
+    protected Vector3f getSubjectPivot(float transition)
     {
-        Area viewport = this.controller.panel.preview.getAbsoluteViewport();
+        Vector3d target = this.getOrbitTarget(transition);
 
-        return viewport != null && viewport.isInside(context);
-    }
-
-    private float getOrbitDistance()
-    {
-        if (this.center)
-        {
-            return Math.max(MIN_DISTANCE, this.distance);
-        }
-
-        float length = this.position.length();
-
-        return length > MIN_DISTANCE ? length : DEFAULT_ORBIT_DISTANCE;
+        return target == null ? null : new Vector3f((float) target.x, (float) target.y, (float) target.z);
     }
 
     @Override
-    public void setup(Camera camera, float transition)
+    protected boolean hasSubject()
     {
-        if (this.animating)
+        return this.controller.panel.getData() != null && !this.controller.panel.getData().replays.getList().isEmpty();
+    }
+
+    /** Kept for the call sites that speak of replays; the orbit itself only knows subjects. */
+    public void teleportPivotToReplay()
+    {
+        this.teleportPivotToSubject();
+    }
+
+    /* The replay it hangs off */
+
+    public boolean isAttached()
+    {
+        return this.attached;
+    }
+
+    public void toggleAttachment()
+    {
+        this.attached = !this.attached;
+
+        this.updateAnchor(this.getCurrentTransition());
+    }
+
+    @Override
+    protected void updateAnchor(float transition)
+    {
+        Replay target = null;
+        IEntity entity = null;
+
+        if (this.attached)
         {
-            float t = this.smoothStep(this.animProgress);
+            target = this.controller.panel.replayEditor.getReplay();
+            entity = target == null ? null : this.resolveEntity(target);
 
-            camera.position.x = Lerps.lerp((float) this.animFromPosition.x, (float) this.animToPosition.x, t);
-            camera.position.y = Lerps.lerp((float) this.animFromPosition.y, (float) this.animToPosition.y, t);
-            camera.position.z = Lerps.lerp((float) this.animFromPosition.z, (float) this.animToPosition.z, t);
-            camera.rotation.x = Lerps.lerp(this.animFromRotation.x, this.animToRotation.x, t);
-            camera.rotation.y = this.lerpAngle(this.animFromRotation.y, this.animToRotation.y, t);
-            camera.rotation.z = Lerps.lerp(this.animFromRotation.z, this.animToRotation.z, t);
+            if (entity == null)
+            {
+                target = this.anchorReplay;
+                entity = target == null ? null : this.resolveEntity(target);
+            }
 
-            return;
+            if (entity == null)
+            {
+                target = null;
+            }
         }
 
-        if (Gizmo.INSTANCE.isDragging())
+        if (target != this.anchorReplay)
         {
-            if (!this.frozenForGizmoDrag)
+            this.rebase(target, entity, transition);
+        }
+        else if (entity != null)
+        {
+            this.writeAnchor(entity, transition);
+        }
+    }
+
+    private void rebase(Replay replay, IEntity entity, float transition)
+    {
+        this.rebaseAnchor(() ->
+        {
+            this.anchorReplay = replay;
+
+            if (entity == null)
             {
-                this.computeCamera(camera, transition);
-                this.frozenDragPosition.set(camera.position);
-                this.frozenDragRotation.set(camera.rotation);
-                this.frozenForGizmoDrag = true;
+                this.anchorPosition.set(0D, 0D, 0D);
+                this.anchorYaw = 0F;
             }
             else
             {
-                camera.position.set(this.frozenDragPosition);
-                camera.rotation.set(this.frozenDragRotation);
+                this.writeAnchor(entity, transition);
             }
-
-            return;
-        }
-
-        this.frozenForGizmoDrag = false;
-        this.computeCamera(camera, transition);
+        });
     }
 
-    private void computeCamera(Camera camera, float transition)
+    /**
+     * The frame the camera hangs off: where the replay stands and which way it faces, its own
+     * transform folded in - so a form moved or turned by its transform (keyframed or not)
+     * carries the camera along instead of sliding out from under it.
+     *
+     * <p>Only the turn about the vertical is taken. The pivot and the rotation are stored in
+     * this frame and the camera has no roll of its own, so a form tipped on its side would tip
+     * the horizon with it; following the yaw is what "the camera stays with the actor" means,
+     * and the horizon staying level is what every other frame of this editor promises.</p>
+     */
+    private void writeAnchor(IEntity entity, float transition)
     {
-        Vector3f anchor = this.getAnchor(transition);
+        Matrix4f matrix = FilmMatrices.getMatrixForRenderWithRotation(entity, 0D, 0D, 0D, transition);
+        FormRenderer renderer = FormUtilsClient.getRenderer(entity.getForm());
 
-        if (anchor == null)
+        if (renderer != null)
         {
-            return;
+            matrix.mul(renderer.createTransform().createMatrix());
         }
 
-        float renderYaw = this.getRenderYaw(transition);
-        Vector3f offset = this.rotateVector(this.position.x, this.position.y, this.position.z, renderYaw, 0F);
+        Vector3f translation = matrix.getTranslation(new Vector3f());
+        Matrix4f axes = MatrixStackUtils.stripScale(matrix);
 
-        if (this.center)
-        {
-            offset = this.rotateVector(0F, 0F, 1F, this.rotation.y + renderYaw, this.rotation.x, false).mul(this.distance);
-            offset.add(0, this.offsetY, 0);
-        }
-
-        camera.position.set(anchor);
-        camera.position.add(offset);
-        camera.rotation.set(-this.rotation.x, -(this.rotation.y + renderYaw), this.roll);
+        this.anchorPosition.set(translation.x, translation.y, translation.z);
+        this.anchorYaw = (float) Math.atan2(-axes.m02(), axes.m00());
     }
 
-    private float getRenderYaw(float transition)
+    private IEntity resolveEntity(Replay replay)
     {
-        IEntity entity = this.getOrbitEntity();
-
-        if (entity == null)
-        {
-            return 0F;
-        }
-
-        return MathUtils.toRad(-Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), transition) + 180F);
+        return this.controller.getEntities().get(replay.getId());
     }
 
-    private IEntity getOrbitEntity()
+    @Override
+    public void reset()
+    {
+        super.reset();
+
+        this.anchorReplay = null;
+    }
+
+    /**
+     * Where the replay's model actually is: the middle of the pose it is standing in, carried
+     * into the world by the replay's own frame (so a form hung off another replay is found
+     * where it is drawn).
+     *
+     * <p>The middle is read from the frames themselves and from nothing else - not from the
+     * picking hitbox, which is a separate number the author sets by hand and which says nothing
+     * about a form that never declared one, and not from the anchor bone, whose pivot sits
+     * wherever the model editor left it (for a rig anchored at the waist, already half way up).
+     * The pose is the one thing that always describes the form as it is right now.</p>
+     */
+    private Vector3d getOrbitTarget(float transition)
     {
         IEntity entity = this.controller.getCurrentEntity();
-        Replay replay = this.controller.panel.replayEditor.getReplay();
-
-        if (replay != null && replay.isGroup.get())
-        {
-            Replay pivot = null;
-            String uuid = replay.uuid.get();
-
-            for (Replay r : this.controller.panel.getData().replays.getList())
-            {
-                if (r.group.get().contains(uuid))
-                {
-                    pivot = r;
-                    break;
-                }
-            }
-
-            if (pivot != null)
-            {
-                int index = this.controller.panel.getData().replays.getList().indexOf(pivot);
-                IEntity pivotEntity = this.controller.getEntities().get(index);
-
-                if (pivotEntity != null)
-                {
-                    entity = pivotEntity;
-                }
-            }
-        }
-
-        return entity;
-    }
-
-    private Vector3f getAnchor(float transition)
-    {
-        IEntity entity = this.getOrbitEntity();
 
         if (entity == null)
         {
@@ -648,96 +251,75 @@ public class OrbitFilmCameraController implements ICameraController
         }
 
         Form form = entity.getForm();
-        double h = entity.getPickingHitbox().h / 2;
         double x = Lerps.lerp(entity.getPrevX(), entity.getX(), transition);
-        double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition) + h;
+        double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition);
         double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
 
         if (form != null)
         {
-            MatrixCache map = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
-            String group = "anchor";
+            /* Shared with the anchor resolution below (nothing between them touches the pose): a form
+             * anchored within its own tree would otherwise evaluate the same pose twice. */
+            FormFrameCache frame = new FormFrameCache();
+            MatrixCache map = FormFrameCache.collect(frame, form, entity, transition);
+            Vector3f center = this.getPoseCenter(map);
 
-            if (form instanceof ModelForm modelForm)
-            {
-                ModelInstance model = ModelFormRenderer.getModel(modelForm);
-
-                if (model != null)
-                {
-                    String anchor = model.getAnchor();
-
-                    group = anchor.isEmpty() ? group : anchor;
-                }
-            }
-
-            Matrix4f anchorMatrix = map.get(group).matrix();
-
-            if (anchorMatrix != null)
+            if (center != null)
             {
                 Anchor v = form.anchor.get();
-                Matrix4f defaultMatrix = BaseFilmController.getMatrixForRenderWithRotation(entity, x, y, z, transition);
-                Pair<Matrix4f, Float> totalMatrix = BaseFilmController.getTotalMatrix(this.controller.getEntities(), v, defaultMatrix, x, y, z, transition, 0);
+                Matrix4f defaultMatrix = FilmMatrices.getMatrixForRenderWithRotation(entity, x, y, z, transition);
+                Pair<Matrix4f, Float> totalMatrix = FilmMatrices.getTotalMatrix(this.controller.getEntities(), v, defaultMatrix, x, y, z, transition, 0, false, frame);
 
                 if (totalMatrix.a != null)
                 {
                     defaultMatrix = totalMatrix.a;
                 }
 
-                defaultMatrix.mul(anchorMatrix);
+                defaultMatrix.transformPosition(center);
 
-                Vector3f translate = defaultMatrix.getTranslation(Vectors.TEMP_3F);
-
-                x += translate.x;
-                y += translate.y;
-                z += translate.z;
+                x += center.x;
+                y += center.y;
+                z += center.z;
             }
         }
 
-        return new Vector3f((float) x, (float) y, (float) z);
+        return new Vector3d(x, y, z);
     }
 
-    private float lerpAngle(float from, float to, float t)
+    private Vector3f getPoseCenter(MatrixCache map)
     {
-        float diff = to - from;
+        Vector3f min = null;
+        Vector3f max = null;
 
-        while (diff > MathUtils.PI)
+        for (Map.Entry<String, MatrixCacheEntry> entry : map.entrySet())
         {
-            diff -= MathUtils.PI * 2F;
+            Matrix4f matrix = entry.getValue().matrix();
+
+            if (matrix == null || entry.getKey().isEmpty())
+            {
+                continue;
+            }
+
+            Vector3f point = matrix.getTranslation(new Vector3f());
+
+            if (min == null)
+            {
+                min = new Vector3f(point);
+                max = new Vector3f(point);
+            }
+            else
+            {
+                min.min(point);
+                max.max(point);
+            }
         }
 
-        while (diff < -MathUtils.PI)
+        if (min == null)
         {
-            diff += MathUtils.PI * 2F;
+            Matrix4f root = map.get("").matrix();
+
+            return root == null ? null : root.getTranslation(new Vector3f());
         }
 
-        return from + diff * t;
-    }
-
-    private float smoothStep(float t)
-    {
-        return t * t * (3F - 2F * t);
-    }
-
-    @Override
-    public int getPriority()
-    {
-        return 20;
-    }
-
-    public void reset()
-    {
-        this.position.set(0F, 0F, -DEFAULT_ORBIT_DISTANCE);
-        this.distance = DEFAULT_ORBIT_DISTANCE;
-        this.offsetY = 0F;
-        this.rotation.set(0F, Math.PI);
-        this.roll = 0F;
-        this.dragging = -1;
-        this.dragSlop = 0;
-        this.center = false;
-        this.animating = false;
-        this.animProgress = 0F;
-        this.frozenForGizmoDrag = false;
-        this.velocityPosition.set(0);
-        this.velocityAngle.set(0);
+        return min.add(max).mul(0.5F);
     }
 }

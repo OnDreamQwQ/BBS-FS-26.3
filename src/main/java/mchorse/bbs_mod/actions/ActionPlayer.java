@@ -1,80 +1,73 @@
 package mchorse.bbs_mod.actions;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
 import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.actions.types.ActionClip;
-import mchorse.bbs_mod.actions.types.AttackActionClip;
-import mchorse.bbs_mod.actions.types.DamageActionClip;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.ActorReplayStateSync;
-import mchorse.bbs_mod.film.replays.FormProperties;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.entities.EntityState;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.mixin.EntityInvoker;
+import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ServerNetwork;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
-import mchorse.bbs_mod.settings.values.core.ValueForm;
-import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.DataPath;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.clips.Clip;
-
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.EnumMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public class ActionPlayer
 {
-    private static final int DEATH_ANIMATION_TICKS = 20;
     public Film film;
     public int tick;
     public boolean playing = true;
     public int countdown;
     public int exception;
-    /**
-     * Replay index currently driven by film-editor actor-control ({@code -1} = none).
-     * While set, {@link #tick()} must not snap that actor back to keyframe pose.
-     */
-    public int controlledReplay = -1;
     public PlayerType type;
 
     public boolean syncing;
-    public boolean stopDamage = true;
+    private boolean pendingResync;
 
     private ServerPlayer serverPlayer;
     private ServerLevel world;
     private int duration;
-    private boolean wasPlaying = true;
 
-    private Map<String, LivingEntity> actors = new HashMap<>();
-    /**
-     * Actor replays that finished a combat death this session. Kept out of
-     * {@link #ensureMissingActors()} so Play/Pause at the current tick cannot
-     * revive them mid-timeline (Alt+R / seek rebuild clears this).
-     */
-    private Set<String> combatFinishedIds = new HashSet<>();
+    private Map<String, LivingEntity> actors = new WeakHashMap<>();
 
-    private List<ItemStack> cachedInventory = new ArrayList<>();
     private Form cachedForm;
 
+    /**
+     * The film dresses the first person player for the duration of the playback, so what it
+     * takes over has to be given back. It borrows exactly what it drives - the hotbar, the
+     * armour and the off hand - and never the rest of the inventory, which no camera can see.
+     */
+    private boolean borrowedEquipment;
+    private List<ItemStack> cachedHotbar = new ArrayList<>();
+    private Map<EquipmentSlot, ItemStack> cachedEquipment = new EnumMap<>(EquipmentSlot.class);
+    private int cacheSelectedSlot;
+    private IEntity fpEntity;
+
     private float cacheHp;
-    private float cacheHunger;
+    private int cacheHunger;
     private int cacheXpLevel;
     private float cacheXpProgress;
 
@@ -88,7 +81,7 @@ public class ActionPlayer
         this.type = type;
 
         this.serverPlayer = serverPlayer;
-        this.duration = film.camera.calculateDuration();
+        this.duration = film.calculateDuration();
 
         this.updateReplayEntities();
 
@@ -96,11 +89,7 @@ public class ActionPlayer
 
         if (this.type == PlayerType.NORMAL && this.serverPlayer != null && fpReplay != null)
         {
-            for (int i = 0; i < this.serverPlayer.getInventory().getContainerSize(); i++)
-            {
-                this.cachedInventory.add(serverPlayer.getInventory().getItem(i).copy());
-                this.serverPlayer.getInventory().setItem(i, CollectionUtils.getSafe(fpReplay.inventory.getStacks(), i, ItemStack.EMPTY));
-            }
+            this.borrowEquipment(fpReplay.keyframes);
 
             Morph morph = Morph.getMorph(this.serverPlayer);
 
@@ -112,28 +101,86 @@ public class ActionPlayer
             ServerNetwork.sendMorphToTracked(this.serverPlayer, fpReplay.form.get());
 
             this.cacheHp = this.serverPlayer.getHealth();
-            this.cacheHunger = this.serverPlayer.getFoodData().getSaturationLevel();
+            this.cacheHunger = this.serverPlayer.getFoodData().getFoodLevel();
             this.cacheXpLevel = this.serverPlayer.experienceLevel;
             this.cacheXpProgress = this.serverPlayer.experienceProgress;
 
-            this.serverPlayer.setHealth(this.film.hp.get());
-            this.serverPlayer.getFoodData().setSaturation(this.film.hunger.get());
-            this.serverPlayer.experienceProgress = this.film.xpProgress.get();
-            this.serverPlayer.setExperienceLevels(this.film.xpLevel.get());
+            applyFilmPlayerSettingsTo(this.serverPlayer, this.film.hp.get(), this.film.hunger.get(), this.film.xpLevel.get(), this.film.xpProgress.get());
         }
     }
 
-    public void updateReplayEntities()
-    {
-        this.combatFinishedIds.clear();
+    /** Equipment slots the film drives directly; the hotbar is driven by slot index instead. */
+    private static final EquipmentSlot[] BORROWED_SLOTS = {EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
-        for (LivingEntity entity : this.actors.values())
+    private void borrowEquipment(ReplayKeyframes keyframes)
+    {
+        Inventory inventory = this.serverPlayer.getInventory();
+
+        this.borrowedEquipment = true;
+        this.cacheSelectedSlot = inventory.getSelectedSlot();
+        this.fpEntity = new MCEntity(this.serverPlayer);
+
+        for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
         {
-            if (!entity.isAlwaysTicking())
+            this.cachedHotbar.add(inventory.getItem(i).copy());
+
+            /* Cells the replay says nothing about are left to the world during playback (see
+             * ReplayKeyframes#applyEquipment), but they're still emptied once - otherwise the
+             * player's own things would wander into frame. */
+            if (!keyframes.drivesHotbarSlot(i))
             {
-                entity.discard();
+                inventory.setItem(i, ItemStack.EMPTY);
             }
         }
+
+        for (EquipmentSlot slot : BORROWED_SLOTS)
+        {
+            this.cachedEquipment.put(slot, this.serverPlayer.getItemBySlot(slot).copy());
+
+            if (keyframes.getEquipmentChannel(slot).isEmpty())
+            {
+                this.serverPlayer.setItemSlot(slot, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    private void returnEquipment()
+    {
+        Inventory inventory = this.serverPlayer.getInventory();
+
+        /* Playback can be stopped more than once (the film ends, then the manager stops it) */
+        this.borrowedEquipment = false;
+
+        for (int i = 0; i < this.cachedHotbar.size(); i++)
+        {
+            inventory.setItem(i, this.cachedHotbar.get(i));
+        }
+
+        for (Map.Entry<EquipmentSlot, ItemStack> entry : this.cachedEquipment.entrySet())
+        {
+            this.serverPlayer.setItemSlot(entry.getKey(), entry.getValue());
+        }
+
+        ServerNetwork.sendSelectedSlot(this.serverPlayer, this.cacheSelectedSlot);
+    }
+
+    public static void applyFilmPlayerSettingsTo(ServerPlayer player, float hp, float hunger, int xpLevel, float xpProgress)
+    {
+        player.setHealth(hp);
+        player.getFoodData().setFoodLevel((int) hunger);
+        player.setExperienceLevels(xpLevel);
+        player.experienceProgress = xpProgress;
+    }
+
+    /**
+     * Reconcile the bodies in the world with the replays that ask for one. Whoever is still wanted
+     * and still alive is left standing: this runs on every structural edit of the film, and razing
+     * the whole cast each time handed every actor a new entity id - clients kept pointing at ids
+     * that had just been discarded, and the bodies blinked out of the scene for a tick or two.
+     */
+    public void updateReplayEntities()
+    {
+        Map<String, LivingEntity> previous = new WeakHashMap<>(this.actors);
 
         this.actors.clear();
 
@@ -142,21 +189,48 @@ public class ActionPlayer
         for (int i = 0; i < list.size(); i++)
         {
             Replay replay = list.get(i);
+            boolean isActor = replay.actor.get() || replay.fp.get();
 
-            if (i == this.exception || !this.shouldTrackActor(replay) || !replay.enabled.get())
+            if (i == this.exception || !isActor || !replay.enabled.get())
             {
                 continue;
             }
 
-            if (this.shouldUseServerPlayer(replay))
+            if (replay.fp.get() && this.serverPlayer != null)
             {
-                this.actors.put(replay.getId(), this.serverPlayer);
+                if (this.type == PlayerType.NORMAL)
+                {
+                    this.actors.put(replay.getId(), this.serverPlayer);
+                }
             }
             else
             {
-                ActorEntity actor = this.spawnActor(replay);
+                LivingEntity kept = previous.remove(replay.getId());
 
-                this.actors.put(replay.getId(), actor);
+                /* Kept only when it is still an actor's body: a replay that just stopped being
+                 * first person leaves the player behind under the same key, and the player is
+                 * nobody's to keep driving as a puppet. */
+                if (kept instanceof ActorEntity actor && !actor.isRemoved())
+                {
+                    this.actors.put(replay.getId(), actor);
+                }
+                else
+                {
+                    this.actors.put(replay.getId(), this.spawnActor(replay));
+                }
+            }
+        }
+
+        for (LivingEntity entity : previous.values())
+        {
+            if (!entity.isAlwaysTicking())
+            {
+                if (entity instanceof ActorEntity actor)
+                {
+                    actor.dropPickedUp();
+                }
+
+                entity.discard();
             }
         }
 
@@ -167,34 +241,14 @@ public class ActionPlayer
     {
         ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, this.world);
 
+        actor.setReplay(this.film.getId(), replay.getId());
+        actor.setPickUpItems(replay.actorPickup.get());
         actor.setForm(FormUtils.copy(replay.form.get()));
-        actor.setReplayData(this.film, replay, this.tick);
 
         this.apply(actor, replay, this.tick, false);
-
-        if (!this.playing)
-        {
-            actor.setDeltaMovement(0D, 0D, 0D);
-        }
-
         this.world.addFreshEntity(actor);
 
         return actor;
-    }
-
-    private boolean shouldUseServerPlayer(Replay replay)
-    {
-        return replay.fp.get() && this.serverPlayer != null && this.type == PlayerType.NORMAL;
-    }
-
-    private boolean shouldTrackActor(Replay replay)
-    {
-        return replay.actor.get() || this.shouldUseServerPlayer(replay);
-    }
-
-    private boolean shouldSpawnActorEntity(Replay replay)
-    {
-        return replay.actor.get() && !this.shouldUseServerPlayer(replay);
     }
 
     private void broadcastActors()
@@ -206,43 +260,59 @@ public class ActionPlayer
     }
 
     /**
-     * Respawn actor-mode bodies missing from the map (e.g. after a combat death)
-     * so seeking / undo can revive them before actions re-apply.
+     * Actors are props the film puts out, not creatures the world keeps, and the world may take one
+     * away at any moment: a chunk that unloaded and came back drops its actor on the despawn flag.
+     * The film would then keep driving a corpse - the take simply loses a body and never gets it
+     * back. Anything missing is put back where its keyframes say it stands, and the map goes out
+     * again so clients stop pointing at a dead id.
+     *
+     * <p>A body someone KILLED is the exception, and the reason the removal is asked for by name:
+     * being hit is what the flag is for, and a death is a thing being filmed, not an accident to
+     * undo. Putting it straight back made an actor unkillable by any means - a blow, a mob, even
+     * {@code /kill} - because the next tick spawned a replacement. It stays down until the film is
+     * restarted, which is what builds the cast again.</p>
      */
-    private void ensureMissingActors()
+    private void reviveLostActors()
     {
-        List<Replay> list = this.film.replays.getList();
-        boolean changed = false;
+        List<String> lost = null;
 
-        for (int i = 0; i < list.size(); i++)
+        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
         {
-            Replay replay = list.get(i);
+            LivingEntity actor = entry.getValue();
 
-            if (i == this.exception || !this.shouldTrackActor(replay) || !replay.enabled.get())
+            if (!actor.isAlwaysTicking() && actor.isRemoved())
             {
-                continue;
-            }
+                if (lost == null)
+                {
+                    lost = new ArrayList<>();
+                }
 
-            LivingEntity existing = this.actors.get(replay.getId());
-
-            if (this.combatFinishedIds.contains(replay.getId()))
-            {
-                continue;
-            }
-
-            if (existing == null || existing.isRemoved())
-            {
-                LivingEntity actor = this.shouldUseServerPlayer(replay) ? this.serverPlayer : this.spawnActor(replay);
-
-                this.actors.put(replay.getId(), actor);
-                changed = true;
+                lost.add(entry.getKey());
             }
         }
 
-        if (changed)
+        if (lost == null)
         {
-            this.broadcastActors();
+            return;
         }
+
+        for (String id : lost)
+        {
+            Replay replay = (Replay) this.film.replays.get(id);
+            LivingEntity previous = this.actors.get(id);
+            boolean killed = previous != null && previous.getRemovalReason() == Entity.RemovalReason.KILLED;
+
+            if (killed || replay == null || !replay.enabled.get())
+            {
+                this.actors.remove(id);
+            }
+            else
+            {
+                this.actors.put(id, this.spawnActor(replay));
+            }
+        }
+
+        this.broadcastActors();
     }
 
     public ServerLevel getWorld()
@@ -250,79 +320,58 @@ public class ActionPlayer
         return this.world;
     }
 
-    public LivingEntity getActor(String replayId)
+    /**
+     * By uuid rather than by identity: dying and respawning hands the same person a brand new
+     * {@link ServerPlayer}, and a playback compared by reference then belonged to nobody.
+     * It outlived the disconnect that should have ended it, still holding the equipment it had
+     * borrowed - which the player never got back.
+     */
+    public boolean isPlayedBy(ServerPlayer player)
     {
-        return replayId == null || replayId.isEmpty() ? null : this.actors.get(replayId);
+        return this.serverPlayer != null && player != null && this.serverPlayer.getUUID().equals(player.getUUID());
     }
 
-    public Map<String, LivingEntity> getActors()
+    /** The same person, but the entity they are now - a respawn replaces the object entirely. */
+    private void refreshPlayer()
     {
-        return this.actors;
+        if (this.serverPlayer == null)
+        {
+            return;
+        }
+
+        ServerPlayer live = this.world.getServer().getPlayerList().getPlayer(this.serverPlayer.getUUID());
+
+        if (live != null)
+        {
+            this.serverPlayer = live;
+        }
     }
 
     public void apply(LivingEntity actor, Replay replay, float tick, boolean ticking)
     {
-        /* Once combat (Attack clip) has killed this actor, keep snapping to
-         * keyframed pose (no knockback hop) while death anim plays. */
-        if (actor instanceof ActorEntity && (actor.isDeadOrDying() || actor.getHealth() <= 0F))
-        {
-            if (actor.deathTime >= DEATH_ANIMATION_TICKS)
-            {
-                if (!actor.isRemoved())
-                {
-                    actor.discard();
-                }
-
-                this.combatFinishedIds.add(replay.getId());
-
-                return;
-            }
-
-            double x = replay.keyframes.x.interpolate(tick);
-            double y = replay.keyframes.y.interpolate(tick);
-            double z = replay.keyframes.z.interpolate(tick);
-            float yawHead = replay.keyframes.headYaw.interpolate(tick).floatValue();
-            float yawBody = replay.keyframes.bodyYaw.interpolate(tick).floatValue();
-            float pitch = replay.keyframes.pitch.interpolate(tick).floatValue();
-
-            actor.setDeltaMovement(0D, 0D, 0D);
-            actor.setPos(x, y, z);
-            actor.setYRot(yawHead);
-            actor.setYHeadRot(yawHead);
-            actor.setXRot(pitch);
-            actor.setYBodyRot(yawBody);
-
-            /* Seed deathTime so MobForm tip + discard can progress if entity.tick
-             * has not advanced it yet this phase. Do not read death_time keyframes
-             * into ActorEntity (scrubs stuck the red overlay). */
-            if (ticking && actor.deathTime <= 0)
-            {
-                actor.deathTime = 1;
-            }
-
-            if (actor instanceof ActorEntity actorEntity)
-            {
-                actorEntity.syncNameTag(replay);
-                actorEntity.updateTick((int) tick);
-            }
-
-            return;
-        }
+        /* Replay-local, the way the client already reads it when it draws: a looping replay wraps
+         * the film's tick into its own window. The server never wrapped, so a looping replay's body
+         * stood at the unwrapped tick - off in a part of the take the loop never reaches - while
+         * the drawn one played its loop. */
+        tick = replay.getTick((int) tick);
 
         double x = replay.keyframes.x.interpolate(tick);
         double y = replay.keyframes.y.interpolate(tick);
         double z = replay.keyframes.z.interpolate(tick);
         float yawHead = replay.keyframes.headYaw.interpolate(tick).floatValue();
-        float yawBody = replay.keyframes.bodyYaw.interpolate(tick).floatValue();
+        float yawBody = replay.keyframes.yBodyRot.interpolate(tick).floatValue();
         float pitch = replay.keyframes.pitch.interpolate(tick).floatValue();
-        boolean grounded = replay.keyframes.grounded.interpolate(tick) > 0;
 
         Vec3 pos = actor.position();
+        boolean grounded = replay.keyframes.grounded.interpolate(tick) > 0;
 
         if (ticking)
         {
-            actor.setOnGround(grounded);
-            actor.move(MoverType.SELF, new Vec3(x - pos.x, y - pos.y, z - pos.z));
+            /* Probe downwards so vanilla's collision registers the floor - see
+             * ReplayKeyframes#GRAVITY_PROBE. */
+            double dY = y - pos.y - (grounded ? ReplayKeyframes.GRAVITY_PROBE : 0D);
+
+            actor.move(MoverType.SELF, new Vec3(x - pos.x, dY, z - pos.z));
         }
 
         actor.setPos(x, y, z);
@@ -330,86 +379,81 @@ public class ActionPlayer
         actor.setYHeadRot(yawHead);
         actor.setXRot(pitch);
         actor.setYBodyRot(yawBody);
-        actor.setShiftKeyDown(replay.keyframes.sneaking.interpolate(tick) > 0);
+        boolean sneaking = EntityState.isOn(replay.keyframes.state(EntityState.SNEAKING).interpolate(tick));
+        boolean swimming = EntityState.isOn(replay.keyframes.state(EntityState.SWIMMING).interpolate(tick));
+        boolean gliding = EntityState.isOn(replay.keyframes.state(EntityState.GLIDING).interpolate(tick));
+
+        actor.setShiftKeyDown(sneaking);
         actor.setOnGround(grounded);
-        /* Apply full vanilla pose/action keyframes (sprinting, swimming, limbs, …) so
-         * actor-mode procedural/Gecko animators match stub playback. */
-        ActorReplayStateSync.applyFromKeyframes(replay.keyframes, tick, actor, actor.isPassenger(), ticking);
-        ActionPlayer.equipIfChanged(actor, EquipmentSlot.OFFHAND, replay.keyframes.offHand.interpolate(tick, ItemStack.EMPTY));
-        ActionPlayer.equipIfChanged(actor, EquipmentSlot.HEAD, replay.keyframes.armorHead.interpolate(tick, ItemStack.EMPTY));
-        ActionPlayer.equipIfChanged(actor, EquipmentSlot.CHEST, replay.keyframes.armorChest.interpolate(tick, ItemStack.EMPTY));
-        ActionPlayer.equipIfChanged(actor, EquipmentSlot.LEGS, replay.keyframes.armorLegs.interpolate(tick, ItemStack.EMPTY));
-        ActionPlayer.equipIfChanged(actor, EquipmentSlot.FEET, replay.keyframes.armorFeet.interpolate(tick, ItemStack.EMPTY));
+
+        /* The sprinting flag is tracked data, so setting it here is what makes the
+         * client spawn vanilla's sprinting particles for this actor. Swimming and gliding are
+         * the same kind of thing: the flag is what spreads the elytra's wings and lays the body
+         * flat on every client watching, and neither would happen from the frame alone. */
+        actor.setSprinting(EntityState.isOn(replay.keyframes.state(EntityState.SPRINTING).interpolate(tick)));
+        actor.setSwimming(swimming);
+        ((EntityInvoker) actor).bbs$setFlag(EntityState.FALL_FLYING_FLAG, gliding);
+        actor.setPose(EntityState.pose(gliding, swimming, sneaking));
+
+        /* Vanilla counts the roll up while flying, and an actor is placed rather than flown, so
+         * the recorded count is handed over - it's what ramps the elytra's dive. */
+        ((LivingEntityRollAccessor) actor).bbs$setRoll(replay.keyframes.roll.interpolate(tick).intValue());
+
+        /* Riding and creative flight are recorded but not written here: a replay doesn't mount
+         * anyone, and flight is a permission on a real player. Both only pick an animation. */
 
         if (actor instanceof ServerPlayer player)
         {
-            int selectedSlot = player.getInventory().getSelectedSlot();
-            Integer heldSlot = replay.keyframes.selectedSlot.interpolateHeld(this.tick);
-            int slot = MathUtils.clamp(heldSlot == null ? 0 : heldSlot, 0, 8);
-
-            if (selectedSlot != slot)
+            /* On a player equipStack() is a write into the real inventory, so the replay may
+             * only dress one whose equipment the film borrowed at startup and gives back on
+             * stop. A replay turned first person mid-playback borrowed nothing and dresses
+             * nobody. */
+            if (this.borrowedEquipment)
             {
-                ServerNetwork.sendSelectedSlot(player, slot);
-            }
-        }
-
-        ActionPlayer.equipIfChanged(actor, EquipmentSlot.MAINHAND, replay.keyframes.mainHand.interpolate(tick, ItemStack.EMPTY));
-
-        if (actor instanceof ActorEntity actorEntity)
-        {
-            actorEntity.syncNameTag(replay);
-
-            if (!ticking)
-            {
-                actor.setDeltaMovement(0D, 0D, 0D);
-            }
-            else
-            {
-                /* Aim LivingEntity's post-ActionPlayer integration at the *next*
-                 * keyframe. Backward Δ (t - (t-1)) matches constant speed, but on
-                 * deceleration overshoots tick+1 and reads as extra coast vs stubs.
-                 * Forward Δ keeps non-zero velocity for smooth interp without that
-                 * stop overshoot. Non-actor / ServerPlayer paths stay unchanged. */
-                double vx = replay.keyframes.x.interpolate(tick + 1) - x;
-                double vy = replay.keyframes.y.interpolate(tick + 1) - y;
-                double vz = replay.keyframes.z.interpolate(tick + 1) - z;
-
-                if (vy == 0D)
-                {
-                    vy = -0.0784;
-                }
-
-                double scale = actorEntity.consumePlaybackVelocityScale();
-
-                actor.setDeltaMovement(vx * scale, vy, vz * scale);
+                this.dressPlayer(player, replay.keyframes, tick);
             }
         }
         else
         {
-            double vx = x - replay.keyframes.x.interpolate(tick - 1);
-            double vy = y - replay.keyframes.y.interpolate(tick - 1);
-            double vz = z - replay.keyframes.z.interpolate(tick - 1);
-
-            if (vy == 0D)
-            {
-                vy = -0.0784;
-            }
-
-            actor.setDeltaMovement(vx, vy, vz);
+            actor.setItemSlot(EquipmentSlot.MAINHAND, replay.keyframes.getMainHandStack(tick));
+            actor.setItemSlot(EquipmentSlot.OFFHAND, replay.keyframes.offHand.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.HEAD, replay.keyframes.armorHead.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.CHEST, replay.keyframes.armorChest.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.LEGS, replay.keyframes.armorLegs.interpolate(tick, ItemStack.EMPTY));
+            actor.setItemSlot(EquipmentSlot.FEET, replay.keyframes.armorFeet.interpolate(tick, ItemStack.EMPTY));
         }
+
+        double vx = x - replay.keyframes.x.interpolate(tick - 1);
+        double vy = y - replay.keyframes.y.interpolate(tick - 1);
+        double vz = z - replay.keyframes.z.interpolate(tick - 1);
+
+        if (vy == 0D)
+        {
+            vy = -ReplayKeyframes.GRAVITY_PROBE;
+        }
+
+        actor.setDeltaMovement(vx, vy, vz);
 
         actor.fallDistance = replay.keyframes.fall.interpolate(tick).floatValue();
     }
 
-    private static void equipIfChanged(LivingEntity actor, EquipmentSlot slot, ItemStack stack)
+    /**
+     * Lay the replay's frame out onto the first person player: nine hotbar cells, the armour,
+     * the off hand and the selection. Nothing is put into the main hand - that's the selected
+     * cell, and it's already there.
+     */
+    private void dressPlayer(ServerPlayer player, ReplayKeyframes keyframes, float tick)
     {
-        ItemStack next = stack == null ? ItemStack.EMPTY : stack;
-        ItemStack current = actor.getItemBySlot(slot);
+        /* Selection first, so anything reading "the hand" during this frame reads the cell the
+         * frame means rather than the one it just left. */
+        int slot = keyframes.getSelectedSlot(tick);
 
-        if (!ItemStack.matches(current, next))
+        if (player.getInventory().getSelectedSlot() != slot)
         {
-            actor.setItemSlot(slot, next);
+            ServerNetwork.sendSelectedSlot(player, slot);
         }
+
+        keyframes.applyEquipment(tick, this.fpEntity);
     }
 
     public boolean tick()
@@ -421,12 +465,7 @@ public class ActionPlayer
             return false;
         }
 
-        boolean justResumed = this.playing && !this.wasPlaying;
-
-        this.wasPlaying = this.playing;
-
-        boolean actorsChanged = false;
-        List<String> removeIds = new ArrayList<>();
+        this.reviveLostActors();
 
         for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
         {
@@ -434,95 +473,8 @@ public class ActionPlayer
 
             if (replay != null)
             {
-                /* Editor actor-control owns this body — follow the editor player and
-                 * hold velocity at zero so the server entity does not keep sliding with
-                 * leftover keyframe/walk velocity while the client puppets.
-                 * Match by replay id, not Replay.equals() (deep form/actions compare). */
-                if (this.isControlledReplay(entry.getKey()))
-                {
-                    LivingEntity actor = entry.getValue();
-
-                    if (actor != null && this.serverPlayer != null)
-                    {
-                        actor.setPos(this.serverPlayer.getX(), this.serverPlayer.getY(), this.serverPlayer.getZ());
-                        actor.setYRot(this.serverPlayer.getYRot());
-                        actor.setYHeadRot(this.serverPlayer.getYHeadRot());
-                        actor.setYBodyRot(this.serverPlayer.getVisualRotationYInDegrees());
-                        actor.setXRot(this.serverPlayer.getXRot());
-                        actor.setDeltaMovement(0D, 0D, 0D);
-                        actor.needsSync = true;
-                        /* Drive procedural walk from the editor player's natural limbs,
-                         * not from teleport deltas on the snapped actor body. */
-                        ActorReplayStateSync.syncFromSource(actor, new MCEntity(this.serverPlayer), true);
-
-                        if (actor instanceof ActorEntity actorEntity)
-                        {
-                            actorEntity.updateTick(this.tick);
-                            actorEntity.setSuppressSprintParticles(true);
-                            actorEntity.setPauseNaturalAnimations(false);
-                        }
-                    }
-
-                    continue;
-                }
-
-                LivingEntity actor = entry.getValue();
-
-                /* After a combat death the body is discarded. Do not respawn from
-                 * later movement keyframes mid-playback — that teleports the actor
-                 * to where they "would have been". Seek/updateReplayEntities revives. */
-                if (actor == null || actor.isRemoved())
-                {
-                    removeIds.add(entry.getKey());
-                    this.combatFinishedIds.add(entry.getKey());
-                    actorsChanged = true;
-
-                    continue;
-                }
-
-                if (actor instanceof ActorEntity actorEntity)
-                {
-                    actorEntity.updateTick(this.tick);
-                    actorEntity.setSuppressSprintParticles(false);
-
-                    boolean pauseAnims = BBSSettings.editorActorPauseAnimations != null
-                        && BBSSettings.editorActorPauseAnimations.get()
-                        && !this.playing;
-
-                    actorEntity.setPauseNaturalAnimations(pauseAnims);
-
-                    if (justResumed)
-                    {
-                        actorEntity.markPlaybackResumed();
-                        actorEntity.setPauseNaturalAnimations(false);
-                    }
-                }
-
-                /* While paused: hold position without move()/walk velocity so
-                 * LivingEntity limb swing decays naturally (player-stop style). */
-                this.apply(actor, replay, this.tick, this.playing);
-
-                if (actor.isRemoved())
-                {
-                    removeIds.add(entry.getKey());
-                    this.combatFinishedIds.add(entry.getKey());
-                    actorsChanged = true;
-                }
-                else if (!this.playing)
-                {
-                    actor.setDeltaMovement(0D, 0D, 0D);
-                }
+                this.apply(entry.getValue(), replay, this.tick, true);
             }
-        }
-
-        for (String id : removeIds)
-        {
-            this.actors.remove(id);
-        }
-
-        if (actorsChanged)
-        {
-            this.broadcastActors();
         }
 
         if (!this.playing)
@@ -540,45 +492,14 @@ public class ActionPlayer
         return !this.syncing && this.tick >= this.duration;
     }
 
-    private boolean isControlledReplay(String replayId)
-    {
-        if (this.controlledReplay < 0 || replayId == null)
-        {
-            return false;
-        }
-
-        List<Replay> list = this.film.replays.getList();
-
-        return this.controlledReplay < list.size()
-            && replayId.equals(list.get(this.controlledReplay).getId());
-    }
-
     private void applyAction()
-    {
-        this.applyActionsFiltered(false);
-    }
-
-    /**
-     * Seek scrub: fire world clips (drops, swipe, …) like before, but skip
-     * Attack/Damage — cumulative HP is applied separately via silent calc so
-     * scrubbing cannot spam hits or forget earlier damage.
-     */
-    private void applyNonCombatActions()
-    {
-        this.applyActionsFiltered(true);
-    }
-
-    private void applyActionsFiltered(boolean skipCombatClips)
     {
         SuperFakePlayer fakePlayer = SuperFakePlayer.get(this.world);
         List<Replay> list = this.film.replays.getList();
 
         for (int i = 0; i < list.size(); i++)
         {
-            /* Outside RECORDING uses exception; editor puppet / viewport record uses
-             * controlledReplay — both must skip pre-recorded Attack/Swipe/etc. so the
-             * live player is the only source of those clips for that replay. */
-            if (i == this.exception || i == this.controlledReplay)
+            if (i == this.exception)
             {
                 continue;
             }
@@ -590,238 +511,65 @@ public class ActionPlayer
                 continue;
             }
 
-            /* Combat-dead actors are removed from the map; without this guard their
-             * Attack clips keep firing through SuperFakePlayer + bound target. */
-            if (this.combatFinishedIds.contains(replay.getId()))
-            {
-                continue;
-            }
-
             LivingEntity actor = this.actors.get(replay.getId());
 
-            if (actor != null && (actor.isDeadOrDying() || actor.getHealth() <= 0F || actor.deathTime > 0 || actor.isRemoved()))
-            {
-                continue;
-            }
-
-            /* Actor-mode replay with no living body (discarded mid-play): never
-             * fall back to FakePlayer combat / world clips as if still alive. */
-            if ((replay.actor.get() || replay.fp.get()) && (actor == null || actor.isRemoved()))
-            {
-                continue;
-            }
-
-            if (!skipCombatClips)
-            {
-                replay.applyActions(actor, fakePlayer, this.film, this.tick);
-
-                continue;
-            }
-
-            for (Clip clip : replay.actions.getClips(this.tick))
-            {
-                if (clip instanceof AttackActionClip || clip instanceof DamageActionClip)
-                {
-                    continue;
-                }
-
-                if (clip instanceof ActionClip actionClip)
-                {
-                    actionClip.apply(actor, fakePlayer, this.film, replay, this.tick);
-                }
-            }
+            /* Replay-local for the same reason the pose is - see apply(). The client answers its
+             * own clips on the wrapped tick, so an unwrapped one here had the two disagreeing. */
+            replay.applyActions(actor, fakePlayer, this.film, replay.getTick(this.tick));
         }
+
+        /* Chests the clips of this tick still hold open go up, the rest come
+         * down - including when the film was scrubbed rather than played */
+        fakePlayer.flushLids();
     }
 
     public void syncData(DataPath key, BaseType data)
     {
-        BaseValue baseValue = this.resolveValue(key);
+        /* findRecursively (not getRecursively) so an unresolvable path doesn't
+         * throw and abort the whole server task. */
+        BaseValue baseValue = this.film.findRecursively(key);
 
         if (baseValue != null)
         {
+            this.pendingResync = false;
             baseValue.fromData(data);
 
-            /* Full-film undos replace keyframes + actor flags together — respawn so
-             * ActorEntity is not left on a pre-undo pose after Ctrl+Z. */
-            if (baseValue instanceof Film
-                || baseValue.getId().equals("actor")
-                || baseValue.getId().equals("enabled")
-                || baseValue.getId().equals("replays"))
-            {
-                int keepTick = this.tick;
+            /* The edit may have moved the film's end - a keyframe past the camera's last clip, or
+             * a replay switched off - and the playback stops (and takes its actors down) by it. */
+            this.duration = this.film.calculateDuration();
 
+            if (baseValue == this.film || baseValue.getId().equals("actor") || baseValue.getId().equals("fp") || baseValue.getId().equals("enabled") || baseValue.getId().equals("replays"))
+            {
                 this.updateReplayEntities();
-                /* updateReplayEntities clears combatFinishedIds and respawns at full HP.
-                 * Re-run silent combat at the current film tick so dead actors stay dead
-                 * and the next hit still kills when it should. */
-                this.goTo(keepTick);
             }
-            else if (baseValue instanceof ValueForm || baseValue.getId().equals("form"))
+            else if (baseValue.getId().equals("actor_pickup") && baseValue.getParent() instanceof Replay replay)
             {
-                /* Form swaps must update ActorEntity / FP morph copies. reapplyActors alone
-                 * keeps the old mesh (and gizmo bone matrices) until Alt+R. */
-                this.syncActorFormsFromReplays();
-                this.reapplyActors();
+                if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
+                {
+                    actor.setPickUpItems(replay.actorPickup.get());
+                }
             }
-            else
+            else if (baseValue.getId().equals("form") && baseValue.getParent() instanceof Replay replay)
             {
-                /* Keyframes / properties: keep live actors on the
-                 * updated timeline without discarding entities. */
-                this.reapplyActors();
+                /* A costume change, not a change of cast: the body already standing there takes the
+                 * new form. Rebuilding the cast over it would hand every actor in the film a fresh
+                 * entity id, and until now nothing happened at all - the actor kept its old form
+                 * until something else forced a restart. */
+                if (this.actors.get(replay.getId()) instanceof ActorEntity actor)
+                {
+                    actor.setForm(FormUtils.copy(replay.form.get()));
+                }
             }
         }
-    }
-
-    /**
-     * Push {@link Replay#form} onto live actor bodies and notify clients.
-     * Stubs are rebuilt client-side via {@code createEntities}; actors are not.
-     */
-    private void syncActorFormsFromReplays()
-    {
-        Replay fpReplay = this.film.getFirstPersonReplay();
-
-        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
+        else if (!this.pendingResync && this.serverPlayer != null)
         {
-            Replay replay = (Replay) this.film.replays.get(entry.getKey());
-            LivingEntity actor = entry.getValue();
+            /* The client edited a path we don't have (e.g. a keyframe it just
+             * inserted but hasn't structurally synced yet). Ask it to re-send the
+             * whole film so we catch up; debounced until that full data arrives. */
+            this.pendingResync = true;
 
-            if (replay == null || actor == null || actor.isRemoved())
-            {
-                continue;
-            }
-
-            Form formCopy = FormUtils.copy(replay.form.get());
-
-            if (actor instanceof ActorEntity actorEntity)
-            {
-                actorEntity.setForm(formCopy);
-
-                for (ServerPlayer player : this.world.players())
-                {
-                    ServerNetwork.sendEntityForm(player, actorEntity);
-                }
-            }
-            else if (this.serverPlayer != null && actor == this.serverPlayer
-                && fpReplay != null && replay.getId().equals(fpReplay.getId()))
-            {
-                Morph morph = Morph.getMorph(this.serverPlayer);
-
-                if (morph != null)
-                {
-                    morph.setForm(formCopy);
-                }
-
-                ServerNetwork.sendMorphToTracked(this.serverPlayer, formCopy);
-            }
+            ServerNetwork.requestFilmResync(this.serverPlayer, this.film.getId());
         }
-    }
-
-    private void reapplyActors()
-    {
-        boolean actorsChanged = false;
-        List<String> removeIds = new ArrayList<>();
-
-        for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
-        {
-            Replay replay = (Replay) this.film.replays.get(entry.getKey());
-
-            if (replay != null)
-            {
-                LivingEntity actor = entry.getValue();
-
-                if (actor == null || actor.isRemoved())
-                {
-                    if (!this.shouldSpawnActorEntity(replay) || this.combatFinishedIds.contains(replay.getId()))
-                    {
-                        if (actor != null && actor.isRemoved())
-                        {
-                            removeIds.add(entry.getKey());
-                            actorsChanged = true;
-                        }
-
-                        continue;
-                    }
-
-                    actor = this.spawnActor(replay);
-                    entry.setValue(actor);
-                    actorsChanged = true;
-                }
-
-                this.apply(actor, replay, this.tick, false);
-
-                if (actor.isRemoved())
-                {
-                    removeIds.add(entry.getKey());
-                    this.combatFinishedIds.add(entry.getKey());
-                    actorsChanged = true;
-                }
-                else if (!this.playing)
-                {
-                    actor.setDeltaMovement(0D, 0D, 0D);
-                }
-            }
-        }
-
-        for (String id : removeIds)
-        {
-            this.actors.remove(id);
-        }
-
-        if (actorsChanged)
-        {
-            this.broadcastActors();
-        }
-    }
-
-    private BaseValue resolveValue(DataPath path)
-    {
-        BaseValue current = this.film;
-
-        int start = 0;
-
-        if (this.film != null && path.size() > 0)
-        {
-            String filmId = this.film.getId();
-
-            if (filmId != null && !filmId.isEmpty() && filmId.equals(path.strings.get(0)))
-            {
-                start = 1;
-            }
-        }
-
-        for (int i = start; i < path.size(); i++)
-        {
-            String part = path.strings.get(i);
-
-            if (current instanceof BaseValueGroup group)
-            {
-                BaseValue next = group.get(part);
-
-                if (next == null)
-                {
-                    if (group instanceof FormProperties formProps)
-                    {
-                        if (formProps.getParent() instanceof Replay replay)
-                        {
-                            next = formProps.getOrCreate(replay.form.get(), part);
-                        }
-                    }
-                }
-
-                if (next == null)
-                {
-                    return null;
-                }
-
-                current = next;
-            }
-            else
-            {
-                return null;
-            }
-        }
-
-        return current;
     }
 
     public void goTo(int tick)
@@ -829,27 +577,8 @@ public class ActionPlayer
         this.goTo(this.tick, tick);
     }
 
-    /**
-     * Play/Pause only: move the server tick without rebuilding combat or
-     * re-firing clips (avoids the cursor vs cursor+1 revive on pause).
-     */
-    public void syncPlaybackTick(int tick)
-    {
-        this.tick = Math.max(0, tick);
-        this.reapplyActors();
-    }
-
     public void goTo(int from, int tick)
     {
-        tick = Math.max(0, tick);
-        from = Math.max(0, from);
-
-        /* 1) Silent HP from all Attack/Damage clips in [0..tick] — preserves
-         * damage taken before the scrub window (fixes “final hit doesn’t kill”). */
-        this.syncCombatState(tick);
-
-        /* 2) Same delta walk as before for world clips (item drops, etc.).
-         * Combat clips are skipped here to avoid hit spam; HP already matches tick. */
         if (from != tick)
         {
             this.tick = from;
@@ -857,266 +586,76 @@ public class ActionPlayer
             while (this.tick != tick)
             {
                 this.tick += this.tick > tick ? -1 : 1;
-                this.applyNonCombatActions();
+
+                this.applyAction();
             }
         }
         else
         {
+            /* Nothing to replay, but the destination is still the destination: a rewind to the
+             * very frame the walk would have started from has to land there all the same. */
             this.tick = tick;
         }
 
-        this.reapplyActors();
-    }
-
-    public void syncCombatState(int tick)
-    {
-        tick = Math.max(0, tick);
-
-        Map<String, Float> health = this.computeSilentHealth(tick);
-
-        /* Default: rebuild finished-death set from timeline HP so scrubbing before
-         * a kill revives actors. Off = legacy: once dead this session, stay gone
-         * until Alt+R / updateReplayEntities clears the set. */
-        if (this.isReplayDeathTimelineSyncEnabled())
-        {
-            this.combatFinishedIds.clear();
-        }
-
-        for (Map.Entry<String, Float> entry : health.entrySet())
-        {
-            if (entry.getValue() <= 0F)
-            {
-                this.combatFinishedIds.add(entry.getKey());
-            }
-        }
-
-        this.discardFinishedActors();
-        this.ensureMissingActors();
-        this.applySilentHealthToActors(health);
-    }
-
-    private boolean isReplayDeathTimelineSyncEnabled()
-    {
-        return BBSSettings.replayDeathTimelineSync == null || BBSSettings.replayDeathTimelineSync.get();
-    }
-
-    /**
-     * Dry-run Attack/Damage into an HP map. Does not touch the world.
-     */
-    private Map<String, Float> computeSilentHealth(int tick)
-    {
-        Map<String, Float> health = new HashMap<>();
-        List<Replay> list = this.film.replays.getList();
-
-        for (int i = 0; i < list.size(); i++)
-        {
-            Replay replay = list.get(i);
-
-            if (i == this.exception || i == this.controlledReplay || !this.isCombatTrackedReplay(replay))
-            {
-                continue;
-            }
-
-            health.put(replay.getId(), 20F);
-        }
-
-        if (health.isEmpty() || tick < 0)
-        {
-            return health;
-        }
-
-        for (int t = 0; t <= tick; t++)
-        {
-            for (int i = 0; i < list.size(); i++)
-            {
-                if (i == this.exception || i == this.controlledReplay)
-                {
-                    continue;
-                }
-
-                Replay replay = list.get(i);
-
-                if (!replay.enabled.get())
-                {
-                    continue;
-                }
-
-                for (Clip clip : replay.actions.getClips(t))
-                {
-                    if (!this.shouldApplyActionClip(clip, t))
-                    {
-                        continue;
-                    }
-
-                    if (clip instanceof DamageActionClip damageClip)
-                    {
-                        this.applySilentDamage(health, replay.getId(), damageClip.damage.get());
-                    }
-                    else if (clip instanceof AttackActionClip attackClip)
-                    {
-                        String targetId = attackClip.target.get();
-
-                        if (targetId != null && !targetId.isEmpty())
-                        {
-                            this.applySilentDamage(health, targetId, attackClip.damage.get());
-                        }
-                    }
-                }
-            }
-        }
-
-        return health;
-    }
-
-    private boolean isCombatTrackedReplay(Replay replay)
-    {
-        return replay != null
-            && replay.enabled.get()
-            && replay.actor.get()
-            && !replay.fp.get();
-    }
-
-    private boolean shouldApplyActionClip(Clip clip, int tick)
-    {
-        if (!(clip instanceof ActionClip actionClip) || !actionClip.enabled.get())
-        {
-            return false;
-        }
-
-        int relative = tick - actionClip.tick.get();
-        int frequency = actionClip.frequency.get();
-
-        if (frequency == 0)
-        {
-            return relative == 0;
-        }
-
-        return relative >= 0 && relative % frequency == 0;
-    }
-
-    private void applySilentDamage(Map<String, Float> health, String replayId, float amount)
-    {
-        if (replayId == null || !health.containsKey(replayId))
-        {
-            return;
-        }
-
-        float current = health.get(replayId);
-
-        if (current <= 0F)
-        {
-            return;
-        }
-
-        if (amount >= AttackDamage.MOB_KILLER_DAMAGE)
-        {
-            health.put(replayId, 0F);
-
-            return;
-        }
-
-        if (amount <= 0F)
-        {
-            return;
-        }
-
-        health.put(replayId, Math.max(0F, current - amount));
-    }
-
-    private void applySilentHealthToActors(Map<String, Float> health)
-    {
-        for (Map.Entry<String, Float> entry : health.entrySet())
-        {
-            if (this.combatFinishedIds.contains(entry.getKey()))
-            {
-                continue;
-            }
-
-            LivingEntity actor = this.actors.get(entry.getKey());
-
-            if (actor == null || actor.isRemoved() || actor.isAlwaysTicking())
-            {
-                continue;
-            }
-
-            float hp = Math.max(0.01F, entry.getValue());
-
-            actor.deathTime = 0;
-            actor.setHealth(Math.min(hp, actor.getMaxHealth()));
-            actor.hurtTime = 0;
-            actor.setInvulnerableTime(0);
-
-            if (actor instanceof ActorEntity actorEntity)
-            {
-                actorEntity.setKeyframeHurtActive(false);
-            }
-        }
-    }
-
-    private void discardFinishedActors()
-    {
-        boolean changed = false;
-        List<String> removeIds = new ArrayList<>();
-
+        /* Poses after the actions and at the destination, not before: replaying the actions walks
+         * the tick counter, and an actor placed before that walk stands on the frame it is leaving
+         * rather than the one it was asked for. A restart jumps from 0, so that stale frame was
+         * the very beginning - the actor appeared at the origin for a tick before catching up. */
         for (Map.Entry<String, LivingEntity> entry : this.actors.entrySet())
         {
-            if (!this.combatFinishedIds.contains(entry.getKey()))
+            Replay replay = (Replay) this.film.replays.get(entry.getKey());
+
+            if (replay != null)
             {
-                continue;
+                this.apply(entry.getValue(), replay, this.tick, false);
             }
-
-            LivingEntity actor = entry.getValue();
-
-            if (actor != null && !actor.isAlwaysTicking() && !actor.isRemoved())
-            {
-                actor.discard();
-            }
-
-            removeIds.add(entry.getKey());
-            changed = true;
-        }
-
-        for (String id : removeIds)
-        {
-            this.actors.remove(id);
-        }
-
-        if (changed)
-        {
-            this.broadcastActors();
         }
     }
 
     public void stop()
     {
-        SuperFakePlayer fakePlayer = SuperFakePlayer.get(this.world);
+        SuperFakePlayer fakePlayer = SuperFakePlayer.getIfPresent(this.world);
 
-        for (Replay replay : this.film.replays.getList())
+        /* Nothing asks for a lid any more, so every one the film opened closes */
+        if (fakePlayer != null)
         {
-            fakePlayer.closeReplayChest(replay.getId());
+            fakePlayer.flushLids();
         }
-
-        fakePlayer.closeContainer();
 
         for (LivingEntity value : this.actors.values())
         {
             if (!value.isAlwaysTicking())
             {
+                /* Before the body goes: what it swept up during the take is the world's, not the
+                 * film's, and this is the last moment there is anywhere to put it back. */
+                if (value instanceof ActorEntity actor)
+                {
+                    actor.dropPickedUp();
+                }
+
                 value.discard();
             }
         }
 
-        if (this.type == PlayerType.NORMAL && this.serverPlayer != null && this.film.getFirstPersonReplay() != null)
+        /* Every way a playback ends comes through here - the film reaching its end, the editor
+         * stopping it, the player disconnecting, the server shutting down - so this is the one
+         * place that has to let damage control go. Releasing a hold that was already released
+         * does nothing, which is what makes stopping twice harmless. */
+        BBSMod.getActions().stopDamage(this.world, this);
+
+        /* Whether the equipment was borrowed, not whether it would be borrowed now: the film's
+         * first person replay can be toggled off mid-playback, and then there would be nothing
+         * to give back. */
+        if (this.borrowedEquipment)
         {
-            for (int i = 0; i < this.serverPlayer.getInventory().getContainerSize(); i++)
-            {
-                this.serverPlayer.getInventory().setItem(i, this.cachedInventory.get(i));
-            }
+            this.refreshPlayer();
+
+            this.returnEquipment();
 
             ServerNetwork.sendMorphToTracked(this.serverPlayer, this.cachedForm);
 
             this.serverPlayer.setHealth(this.cacheHp);
-            this.serverPlayer.getFoodData().setSaturation(this.cacheHunger);
+            this.serverPlayer.getFoodData().setFoodLevel(this.cacheHunger);
             this.serverPlayer.experienceProgress = this.cacheXpProgress;
             this.serverPlayer.setExperienceLevels(this.cacheXpLevel);
         }

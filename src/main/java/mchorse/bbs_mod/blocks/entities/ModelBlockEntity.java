@@ -1,32 +1,29 @@
 package mchorse.bbs_mod.blocks.entities;
+import net.minecraft.core.BlockPos;
+import mchorse.bbs_mod.BBSCommands;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.blocks.ModelBlock;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.events.ModelBlockEntityUpdateCallback;
+import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
-import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.LightForm;
-import mchorse.bbs_mod.forms.forms.utils.StructureLightSettings;
-import mchorse.bbs_mod.forms.structure.ModelBlockSolidCollisions;
-
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup.Provider;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 public class ModelBlockEntity extends BlockEntity
@@ -36,7 +33,6 @@ public class ModelBlockEntity extends BlockEntity
 
     private float lastYaw = Float.NaN;
     private float currentYaw = Float.NaN;
-    private int lastLightLevel = -1;
 
     public ModelBlockEntity(BlockPos pos, BlockState state)
     {
@@ -48,12 +44,6 @@ public class ModelBlockEntity extends BlockEntity
         BlockPos pos = this.getBlockPos();
         Form form = this.getProperties().getForm();
         String s = "(" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")";
-        String customName = this.getProperties().getName();
-
-        if (!customName.isEmpty())
-        {
-            return s + " " + customName;
-        }
 
         if (form != null)
         {
@@ -110,99 +100,24 @@ public class ModelBlockEntity extends BlockEntity
         this.currentYaw = currentYaw;
     }
 
-    public static void tick(Level world, BlockPos pos, BlockState state, ModelBlockEntity blockEntity)
+    public void tick(Level world, BlockPos pos, BlockState state)
     {
-        ModelBlockEntityUpdateCallback.EVENT.invoker().update(blockEntity);
-        /* Asegura que el StubEntity tenga posición y mundo correctos para cálculos de luz/bioma.
-         * Sin esto, el entity se queda en (0,0,0) y los renders toman luz de esa zona,
-         * provocando oscurecimiento en editor, miniatura y bloque de modelo. */
-        blockEntity.entity.setWorld(world);
+        ModelBlockEntityUpdateCallback.EVENT.invoker().update(this);
 
-        double x = pos.getX() + 0.5D;
-        double y = pos.getY();
-        double z = pos.getZ() + 0.5D;
+        this.properties.getEquipment().apply(this.entity);
 
-        blockEntity.entity.setPosition(x, y, z);
+        this.entity.update();
+        this.entity.setWorld(world);
+        this.properties.update(this.entity);
+    }
 
-        /* Initialize previous position/yaw on the very first tick to avoid
-         * a huge movement delta (spike) when the block is placed. */
-        try
-        {
-            if (blockEntity.entity.getAge() == 0)
-            {
-                blockEntity.entity.setPrevX(x);
-                blockEntity.entity.setPrevY(y);
-                blockEntity.entity.setPrevZ(z);
-
-                blockEntity.entity.setPrevYaw(blockEntity.entity.getYaw());
-                blockEntity.entity.setPrevHeadYaw(blockEntity.entity.getHeadYaw());
-                blockEntity.entity.setPrevPitch(blockEntity.entity.getPitch());
-                blockEntity.entity.setPrevBodyYaw(blockEntity.entity.getBodyYaw());
-                blockEntity.entity.setPrevPrevBodyYaw(blockEntity.entity.getPrevBodyYaw());
-
-                float[] extra = blockEntity.entity.getExtraVariables();
-                float[] prevExtra = blockEntity.entity.getPrevExtraVariables();
-
-                if (extra != null && prevExtra != null)
-                {
-                    for (int i = 0; i < Math.min(extra.length, prevExtra.length); i++)
-                    {
-                        prevExtra[i] = extra[i];
-                    }
-                }
-            }
-        }
-        catch (Exception e) {}
-
-        blockEntity.entity.update();
-        blockEntity.properties.update(blockEntity.entity);
-        ModelBlockSolidCollisions.updateRegistration(blockEntity);
-
-        if (!world.isClientSide())
-        {
-            int target = blockEntity.properties.getLightLevel();
-            Form form = blockEntity.properties.getForm();
-
-            if (form instanceof LightForm lightForm && lightForm.enabled.get())
-            {
-                int level = lightForm.level.get();
-
-                if (level < 0)
-                {
-                    level = 0;
-                }
-                else if (level > 15)
-                {
-                    level = 15;
-                }
-
-                target = level;
-            }
-            else if (form instanceof BlockForm blockForm)
-            {
-                StructureLightSettings sl = blockForm.structureLight.get();
-                boolean enabled = (sl != null) ? sl.enabled : blockForm.emitLight.get();
-                int intensity = (sl != null) ? sl.intensity : blockForm.lightIntensity.get();
-                BlockState formState = blockForm.blockState.get();
-
-                if (enabled && formState != null && formState.getLightEmission() > 0)
-                {
-                    target = Math.max(0, Math.min(15, Math.min(formState.getLightEmission(), intensity)));
-                }
-            }
-
-            if (target != blockEntity.lastLightLevel)
-            {
-                blockEntity.lastLightLevel = target;
-                blockEntity.properties.setLightLevel(target);
-
-                try
-                {
-                    world.setBlock(pos, state.setValue(ModelBlock.LIGHT_LEVEL, target), Block.UPDATE_CLIENTS);
-                }
-                catch (Exception e) {}
-            }
-        }
+    /**
+     * The block's physical shape, built from the body settings against the
+     * current form and transform.
+     */
+    public VoxelShape getShape()
+    {
+        return this.properties.getBody().buildShape(this.properties.getForm(), this.properties.getTransform());
     }
 
     @Nullable
@@ -213,19 +128,17 @@ public class ModelBlockEntity extends BlockEntity
     }
 
     @Override
-    public CompoundTag getUpdateTag(Provider registryLookup)
+    public CompoundTag getUpdateTag(HolderLookup.Provider registryLookup)
     {
-        return this.saveWithoutMetadata(registryLookup);
+        return this.saveWithFullMetadata(registryLookup);
     }
 
-    @Override
-    protected void saveAdditional(ValueOutput view)
+
+    protected void writeData(ValueOutput view)
     {
         super.saveAdditional(view);
 
-        /* Pass registryLookup — chunk load/save can run before BBSMod.getRegistryManager()
-         * is set; without it ItemStack decode/encode returns EMPTY and wipes equipment. */
-        MapType data = this.properties.toData(BBSMod.getRegistryManager());
+        MapType data = this.properties.toData();
         CompoundTag nbt = new CompoundTag();
 
         DataStorageUtils.writeToNbtCompound(nbt, "Properties", data);
@@ -242,77 +155,47 @@ public class ModelBlockEntity extends BlockEntity
 
         view.read("Properties", CompoundTag.CODEC).ifPresent((compound) -> nbt.put("Properties", compound));
 
+        this.readProperties(nbt);
+    }
+
+    /**
+     * Read the properties out of a raw block-entity NBT compound — the shape {@link #writeData(ValueOutput)}
+     * produces, and the shape the item's {@code BLOCK_ENTITY_DATA} component carries. The item renderer
+     * hydrates its off-world entity through here: {@link #readData(ValueInput)} is protected, and the
+     * component hands out plain NBT rather than a {@link ValueInput}.
+     */
+    public void readProperties(CompoundTag nbt)
+    {
         BaseType baseType = DataStorageUtils.readFromNbtCompound(nbt, "Properties");
 
         if (baseType instanceof MapType mapType)
         {
-            this.properties.fromData(mapType, BBSMod.getRegistryManager());
+            this.properties.fromData(mapType);
         }
-        /* Ensure block state reflects stored light level when chunk/block is loaded */
-        if (this.level != null && !this.level.isClientSide())
-        {
-            try
-            {
-                int level = this.properties.getLightLevel();
-                BlockPos pos = this.getBlockPos();
-                BlockState state = this.level.getBlockState(pos);
-
-                if (state.getBlock() instanceof Block)
-                {
-                    this.level.setBlock(pos, state.setValue(ModelBlock.LIGHT_LEVEL, level), Block.UPDATE_CLIENTS);
-                }
-            }
-            catch (Exception e) {}
-        }
-
-        ModelBlockSolidCollisions.updateRegistration(this);
     }
 
     public void updateForm(MapType data, Level world)
     {
-        Provider registries = world != null ? world.registryAccess() : null;
-
-        Provider prev = BBSMod.getRegistryManager();
-        if (registries != null && prev != registries)
-        {
-            BBSMod.setRegistryManager(registries);
-        }
-
-        try
-        {
-            this.properties.fromData(data, registries);
-        }
-        finally
-        {
-            if (registries != null && prev != registries)
-            {
-                BBSMod.setRegistryManager(prev);
-            }
-        }
+        this.properties.fromData(data);
 
         BlockPos pos = this.getBlockPos();
+
+        /* Light and sound live in the block STATE (the engine reads them from
+         * there), but their source of truth is the body data — mirror it. */
+        if (!world.isClientSide())
+        {
+            ModelBlock.mirrorBlockState(world, pos);
+        }
+
         BlockState blockState = world.getBlockState(pos);
-        int level = this.properties.getLightLevel();
-        BlockState newState = blockState.setValue(ModelBlock.LIGHT_LEVEL, level);
 
-        this.setChanged();
+        world.sendBlockUpdated(pos, blockState, blockState, Block.UPDATE_CLIENTS);
         world.blockEntityChanged(pos);
-        ModelBlockSolidCollisions.updateRegistration(this);
-
-        if (blockState != newState)
-        {
-            world.setBlock(pos, newState, Block.UPDATE_CLIENTS);
-        }
-        else
-        {
-            world.sendBlockUpdated(pos, blockState, newState, Block.UPDATE_CLIENTS);
-        }
     }
 
-    @Override
-    public void setRemoved()
+    public static void tick(net.minecraft.world.level.Level world, net.minecraft.core.BlockPos pos,
+                            net.minecraft.world.level.block.state.BlockState state, ModelBlockEntity blockEntity)
     {
-        ModelBlockSolidCollisions.unregister(this);
-        super.setRemoved();
+        blockEntity.tick(world, pos, state);
     }
 }

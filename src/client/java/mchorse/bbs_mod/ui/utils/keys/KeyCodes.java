@@ -1,16 +1,15 @@
 package mchorse.bbs_mod.ui.utils.keys;
+import net.minecraft.client.gui.components.tabs.Tab;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.utils.OS;
 
-import org.lwjgl.glfw.GLFW;
-
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class KeyCodes
 {
-    private static final Map<Character, Character> CYRILLIC_TO_QWERTY = new HashMap<>();
+    private static final Map<Character, Character> CYRILLIC_TO_QWERTY = new WeakHashMap<>();
 
     static
     {
@@ -45,14 +44,9 @@ public class KeyCodes
 
     public static String getName(int keyCode)
     {
-        if (keyCode >= 0 && keyCode <= 2)
+        if (keyCode == 0)
         {
-            switch (keyCode)
-            {
-                case 0: return "Click";
-                case 1: return "RMB";
-                case 2: return "MMB";
-            }
+            return "N/A";
         }
 
         if (keyCode < 0)
@@ -146,7 +140,7 @@ public class KeyCodes
             case 347: return "R." + (OS.CURRENT == OS.MACOS ? "Cmd" : "Win");
         }
 
-        String name = GLFW.glfwGetKeyName(keyCode, 0);
+        String name = null;
 
         if (keyCode >= 320 && keyCode <= 336)
         {
@@ -166,12 +160,7 @@ public class KeyCodes
                 return "F" + (keyCode - 289);
             }
 
-            if (keyCode == 0)
-            {
-                return "Click";
-            }
-
-            name = "Key " + keyCode;
+            /* TODO(26.3): name = "Key " + keyCode; */
         }
 
         return name.length() == 1 ? name.toUpperCase() : name;

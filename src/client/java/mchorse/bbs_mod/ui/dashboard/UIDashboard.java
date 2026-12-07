@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.dashboard;
+import com.mojang.blaze3d.systems.RenderSystem;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -7,62 +8,71 @@ import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.OrbitCamera;
 import mchorse.bbs_mod.camera.controller.OrbitCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.discord.DiscordPresenceManager;
-import mchorse.bbs_mod.events.register.RegisterDashboardPanelsEvent;
-import mchorse.bbs_mod.events.register.RegisterDockLayoutEvent;
+import mchorse.bbs_mod.api.client.events.RegisterDashboardPanelsEvent;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.addons.UIAddonsOverlayPanel;
 import mchorse.bbs_mod.ui.dashboard.panels.IFlightSupported;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
 import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanels;
+import mchorse.bbs_mod.ui.dashboard.panels.UIEditorDashboardPanel;
 import mchorse.bbs_mod.ui.dashboard.textures.UITextureManagerPanel;
-import mchorse.bbs_mod.ui.dashboard.utils.UIGraphPanel;
 import mchorse.bbs_mod.ui.dashboard.utils.UIOrbitCamera;
 import mchorse.bbs_mod.ui.dashboard.utils.UIOrbitCameraKeys;
-import mchorse.bbs_mod.ui.dashboard.welcome.UIWelcomeOverlayPanel;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.UIWorldFilmsBrowserPanel;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIRenderingContext;
 import mchorse.bbs_mod.ui.framework.elements.IUIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.home.UIDocumentTabsBar;
-import mchorse.bbs_mod.ui.home.UIHomePanel;
-import mchorse.bbs_mod.ui.model.UIModelPanel;
 import mchorse.bbs_mod.ui.model_blocks.UIModelBlockPanel;
+import mchorse.bbs_mod.ui.model_editor.UIModelEditorPanel;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
-import mchorse.bbs_mod.ui.news.UINewsPanel;
+import mchorse.bbs_mod.ui.onboarding.Onboarding;
+import mchorse.bbs_mod.ui.onboarding.TourAnchors;
 import mchorse.bbs_mod.ui.particles.UIParticleSchemePanel;
-import mchorse.bbs_mod.ui.triggers.TriggerKeys;
-import mchorse.bbs_mod.ui.triggers.UITriggerBlockPanel;
+import mchorse.bbs_mod.ui.selectors.UISelectorsOverlayPanel;
 import mchorse.bbs_mod.ui.utility.UIUtilityOverlayPanel;
 import mchorse.bbs_mod.ui.utility.audio.UIAudioEditorPanel;
+import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import mchorse.bbs_mod.ui.utils.UIChalkboard;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
-
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
-import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.CameraType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class UIDashboard extends UIBaseMenu
 {
-    public UIDashboardPanels panels;
+    /**
+     * The parts of the dashboard that haven't been built yet — the panels, and the add-on
+     * event that follows them.
+     *
+     * <p>Building every panel takes long enough to be felt, and paying for all of it at the
+     * moment the user presses the key is what makes the first open feel stuck. So building is
+     * queued here instead, for {@link DashboardWarmup} to work through a step at a time while
+     * the player is still in the world, and for {@link #finishBuilding()} to flush at once if
+     * the user gets there first.</p>
+     */
+    private final Deque<Runnable> buildSteps = new ArrayDeque<>();
+
+    private UIDashboardPanels panels;
+
+    public UIIcon settings;
+    public UIIcon selectors;
 
     /* Camera data */
     public final UIOrbitCamera orbitUI = new UIOrbitCamera();
@@ -70,14 +80,10 @@ public class UIDashboard extends UIBaseMenu
     public final OrbitCamera orbit = this.orbitUI.orbit;
     public final OrbitCameraController camera = new OrbitCameraController(this.orbit, 5);
 
-    public UISettingsOverlayPanel settingsPanel;
-    public UIAddonsOverlayPanel addonsPanel;
-    private CameraType lastPerspective = CameraType.FIRST_PERSON;
+    private UISettingsOverlayPanel settingsPanel;
+    private Perspective lastPerspective = Perspective.FIRST_PERSON;
 
     private UIChalkboard chalkboard;
-
-    public UIMainMenuBar menuBar;
-    public UIDocumentTabsBar documentTabsBar;
 
     public UIDashboard()
     {
@@ -85,13 +91,7 @@ public class UIDashboard extends UIBaseMenu
 
         this.orbitUI.setControl(true);
 
-        this.menuBar = new UIMainMenuBar(this);
-        this.menuBar.relative(this.main).w(1F);
-
         /* Setup panels */
-        this.documentTabsBar = new UIDocumentTabsBar(this);
-        this.documentTabsBar.relative(this.main).y(20).w(1F).h(UIDocumentTabsBar.HEIGHT);
-
         this.panels = new UIDashboardPanels();
         this.panels.getEvents().register(UIDashboardPanels.PanelEvent.class, (e) ->
         {
@@ -100,55 +100,65 @@ public class UIDashboard extends UIBaseMenu
             if (this.panels.panel instanceof IFlightSupported panel)
             {
                 this.orbit.setFovRoll(panel.supportsRollFOVControl());
-
-                this.orbitUI.setViewportArea(() -> BBSSettings.editorOrbitRestrictToViewport.get() ? panel.getFlightViewportArea() : null);
-            }
-            else
-            {
-                this.orbitUI.setViewportArea(null);
             }
 
             this.copyCurrentEntityCamera();
-            this.updateTabsBarVisibility(e.panel);
-            this.menuBar.updateForPanel(e.panel);
-            this.panels.updateTaskBarForPanel(e.panel);
-            this.documentTabsBar.layoutFilmStatusIcons();
-            DiscordPresenceManager.INSTANCE.updateFromMenu(this);
+            Onboarding.panelShown(e.panel);
         });
-        this.panels.relative(this.main).y(20 + UIDocumentTabsBar.HEIGHT).w(1F).h(1F, -(20 + UIDocumentTabsBar.HEIGHT));
+        this.panels.full(this.viewport);
         this.registerPanels();
-        this.panels.registerWorldFilmsButton(this);
 
-        BBSMod.events.post(new RegisterDashboardPanelsEvent(this));
-
-        this.main.add(this.panels, this.documentTabsBar, this.menuBar);
+        this.main.add(this.panels);
 
         this.settingsPanel = new UISettingsOverlayPanel();
-        this.addonsPanel = new UIAddonsOverlayPanel();
 
+        this.settings = new UIIcon(Icons.SETTINGS, (b) -> this.openSettings());
+        this.selectors = new UIIcon(Icons.PROPERTIES, (b) ->
+        {
+            UIOverlay.addOverlay(this.context, new UISelectorsOverlayPanel(), 430, 300);
+        });
         this.chalkboard = new UIChalkboard();
         this.chalkboard.full(this.getRoot());
+
+        /* Pinned through the bar, not into it: the bar is what knows which way its icons point */
+        this.panels.pin(this.settings, UIKeys.CONFIG_TITLE);
+        this.panels.pin(this.selectors, UIKeys.SELECTORS_TITLE);
         this.getRoot().prepend(this.orbitUI);
         this.getRoot().add(this.orbitKeysUI);
         this.getRoot().add(this.chalkboard);
 
-        if (!BBSSettings.welcomeFarewellSeen.get())
-        {
-            UIWelcomeOverlayPanel welcome = new UIWelcomeOverlayPanel();
-            welcome.full(this.getRoot());
-            this.getRoot().add(welcome);
-        }
-
         /* Register keys */
         IKey category = UIKeys.DASHBOARD_CATEGORY;
 
-        this.main.keys().register(Keys.CYCLE_PANELS, this::cyclePanels).allowShift().category(category);
+        this.main.keys().register(Keys.CYCLE_PANELS, this::cyclePanels).category(category);
         this.overlay.keys().register(Keys.TOGGLE_VISIBILITY, () ->
         {
             if (this.panels.panel.canToggleVisibility())
             {
                 this.main.toggleVisible();
+                this.resize(this.width, this.height);
+
+                if (!this.main.isVisible() && this.panels.panel instanceof UIFilmPanel)
+                {
+                    UIFilmPanel.applyExportSizeToBBS();
+                }
             }
+        }).category(category);
+        this.overlay.keys().register(Keys.TOGGLE_DEBUG, () ->
+        {
+            boolean enabled = !(BBSSettings.ikDebug.enabled.get() || BBSSettings.physicsDebug.enabled.get());
+
+            BBSSettings.ikDebug.enabled.set(enabled);
+            BBSSettings.physicsDebug.enabled.set(enabled);
+        }).category(category);
+        this.overlay.keys().register(Keys.OPEN_SETTINGS, () ->
+        {
+            if (UIOverlay.has(this.context))
+            {
+                return;
+            }
+
+            this.openSettings();
         }).category(category);
         this.overlay.keys().register(Keys.OPEN_UTILITY_PANEL, () ->
         {
@@ -157,8 +167,18 @@ public class UIDashboard extends UIBaseMenu
                 return;
             }
 
-            UIOverlay.addOverlay(this.context, new UIUtilityOverlayPanel(UIKeys.UTILITY_TITLE, null), 320, 280);
+            /* Just tall enough for the panel's own content, and never taller than the screen -
+             * an overlay only has its position bounded, so an oversized one gets cut off. */
+            int height = Math.min(300, (int) (this.height * 0.9F));
+
+            UIOverlay.addOverlay(this.context, new UIUtilityOverlayPanel(UIKeys.UTILITY_TITLE, null), 240, height);
         });
+
+        this.showAnnoyingPopups();
+
+        /* What the tour of this screen points at; the landing card belongs to whichever panel is up */
+        TourAnchors.register("dashboard.taskbar", () -> this.panels.taskBar);
+        TourAnchors.register("dashboard.landing", () -> this.panels.panel instanceof UIEditorDashboardPanel panel && panel.landing != null ? panel.landing.getCard() : null);
     }
 
     private void showAnnoyingPopups()
@@ -172,21 +192,20 @@ public class UIDashboard extends UIBaseMenu
         }
     }
 
+    public void openSettings()
+    {
+        UIOverlay.addOverlay(this.context, this.settingsPanel, 430, 400);
+    }
+
     public void copyCurrentEntityCamera()
     {
         Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
-
-        if (cameraEntity == null)
-        {
-            return;
-        }
-
-        Vec3 eyePos = cameraEntity.getEyePosition();
+        /* TODO(26.3): Vec3 eyePos = cameraEntity.getEyePos(); */
         Camera camera = new Camera();
 
-        camera.position.set(eyePos.x(), eyePos.y(), eyePos.z());
-        camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(cameraEntity.getYHeadRot() - 180), 0);
-        camera.fov = MathUtils.toRad(Minecraft.getInstance().options.fov().get().floatValue());
+        /* TODO(26.3): camera.position.set(eyePos.getX(), eyePos.getY(), eyePos.getZ()); */
+        /* TODO(26.3): camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(cameraEntity.getHeadYaw() - 180), 0); */
+        /* TODO(26.3): camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue().floatValue()); */
 
         this.orbit.setup(camera);
         this.camera.setup(BBSModClient.getCameraController().camera, 0F);
@@ -194,20 +213,7 @@ public class UIDashboard extends UIBaseMenu
 
     private void cyclePanels()
     {
-        if (this.isDocumentPanel(this.panels.panel))
-        {
-            int direction = Window.isShiftPressed() ? -1 : 1;
-            this.documentTabsBar.cycle(direction);
-            UIUtils.playClick();
-            return;
-        }
-
-        List<UIDashboardPanel> panels = this.panels.getVisiblePanels();
-
-        if (panels.isEmpty())
-        {
-            return;
-        }
+        List<UIDashboardPanel> panels = this.panels.panels;
 
         int direction = Window.isShiftPressed() ? -1 : 1;
         int index = panels.indexOf(this.panels.panel);
@@ -223,33 +229,8 @@ public class UIDashboard extends UIBaseMenu
     }
 
     @Override
-    protected boolean handleControlCaptureMouse(int button, boolean pressed)
-    {
-        if (!(this.panels.panel instanceof UIFilmPanel filmPanel))
-        {
-            return false;
-        }
-
-        return pressed
-            ? filmPanel.getController().handleControlMousePress(button)
-            : filmPanel.getController().handleControlMouseRelease(button);
-    }
-
-    @Override
-    protected boolean shouldParkMouseWhileControlling()
-    {
-        return this.panels.panel instanceof UIFilmPanel filmPanel
-            && filmPanel.getController().shouldParkUiMouse();
-    }
-
-    @Override
     public boolean canPause()
     {
-        if (UIWorldDropdownMenu.isOpen() || UIWorldPropertiesOverlayPanel.isOpen())
-        {
-            return false;
-        }
-
         return this.panels.panel != null && this.panels.panel.canPause();
     }
 
@@ -264,47 +245,54 @@ public class UIDashboard extends UIBaseMenu
     {
         super.onOpen(oldMenu);
 
-        this.lastPerspective = Minecraft.getInstance().options.getCameraType();
+        /* TODO(26.3): this.lastPerspective = Minecraft.getInstance().options.getPerspective(); */
 
-        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
+        /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
 
         if (oldMenu != this)
         {
             this.panels.open();
-            this.setPanel(this.panels.panel);
+
+            /* Which panel is up is a question about the screen being opened, not about it being
+             * built — the film panel is simply where a dashboard that has never been opened starts */
+            this.setPanel(this.panels.panel == null ? this.getPanel(UIFilmPanel.class) : this.panels.panel);
         }
 
         BBSModClient.getCameraController().add(this.camera);
 
-        this.showAnnoyingPopups();
-        UIHomePanel.onDashboardOpened(this);
-        UINewsPanel.onDashboardOpened(this);
-        RegisterDockLayoutEvent.postDashboardOpen(this);
+        Onboarding.dashboardOpened(this);
+    }
+
+    @Override
+    public IUIElement getPointerOwner()
+    {
+        return this.orbitUI.isFreeLook() ? this.orbitUI : null;
     }
 
     @Override
     public void onClose(UIBaseMenu nextMenu)
     {
-        RegisterDockLayoutEvent.postDashboardClose(this);
         super.onClose(nextMenu);
 
         if (nextMenu != this)
         {
-            /* Any leave path (Escape, replaced screen, etc.) must restore gamemode. */
-            EditorSpectatorHelper.restore();
             this.panels.close();
         }
 
         this.orbit.reset();
+
+        /* The mouse goes back to being a cursor while the dashboard is away — the flight is
+         * kept, and the panel takes the mouse again on the frame it's back on screen. */
+        this.orbitUI.setFreeLook(false);
+
         BBSModClient.getCameraController().remove(this.camera);
 
-        Minecraft.getInstance().options.setCameraType(this.lastPerspective);
+        Minecraft.getInstance().options.setPerspective(this.lastPerspective);
     }
 
     @Override
     protected void closeMenu()
     {
-        EditorSpectatorHelper.restore();
         super.closeMenu();
 
         if (!this.main.isVisible())
@@ -313,68 +301,61 @@ public class UIDashboard extends UIBaseMenu
         }
     }
 
-    private boolean isDocumentPanel(UIDashboardPanel panel)
-    {
-        return panel instanceof UIHomePanel
-            || panel instanceof UIFilmPanel
-            || panel instanceof UIModelPanel
-            || panel instanceof UIParticleSchemePanel
-            || panel instanceof UIAudioEditorPanel
-            || panel instanceof UIGraphPanel;
-    }
-
-    private void updateTabsBarVisibility(UIDashboardPanel panel)
-    {
-        boolean show = this.isDocumentPanel(panel);
-
-        this.documentTabsBar.setVisible(show);
-
-        int tabsH = show ? UIDocumentTabsBar.HEIGHT : 0;
-
-        this.panels.getFlex().y.offset = 20 + tabsH;
-        this.panels.getFlex().h.offset = -(20 + tabsH);
-
-        if (this.main.hasParent())
-        {
-            this.main.resize();
-        }
-    }
-
     protected void registerPanels()
     {
-        this.panels.registerPinnedPanel(new UIHomePanel(this), UIKeys.RAW_HOME, Icons.SERVER);
-        this.panels.registerPanel(new UIMorphingPanel(this), UIKeys.MORPHING_TITLE, Icons.MORPH);
-        this.panels.registerPanel(new UIModelBlockPanel(this), UIKeys.MODEL_BLOCKS_TITLE, Icons.BLOCK);
-        this.panels.registerPanel(new UITriggerBlockPanel(this), TriggerKeys.TITLE, Icons.TRIGGER);
-        this.panels.registerPanel(new UITextureManagerPanel(this), UIKeys.TEXTURES_TOOLTIP, Icons.MATERIAL).marginLeft(10);
-        UINewsPanel newsPanel = new UINewsPanel(this);
-        UIIcon newsButton = this.panels.registerPanel(newsPanel, UIKeys.NEWS_TITLE, Icons.NEWS);
-        newsButton.marginLeft(10);
-        UINewsPanel.attachIcon(newsButton);
+        this.buildStep("morphing", () -> this.panels.registerPanel(new UIMorphingPanel(this), UIKeys.MORPHING_TITLE, Icons.MORPH));
+        this.buildStep("film", () -> this.panels.registerPanel(new UIFilmPanel(this), UIKeys.FILM_TITLE, Icons.FILM));
+        this.buildStep("model blocks", () -> this.panels.registerPanel(new UIModelBlockPanel(this), UIKeys.MODEL_BLOCKS_TITLE, Icons.BLOCK));
+        this.buildStep("particles", () -> this.panels.registerPanel(new UIParticleSchemePanel(this), UIKeys.PANELS_PARTICLES, Icons.PARTICLE));
+        this.buildStep("model editor", () -> this.panels.registerPanel(new UIModelEditorPanel(this), UIKeys.MODEL_EDITOR_TITLE, Icons.POSE));
+        this.buildStep("textures", () -> this.panels.registerPanel(new UITextureManagerPanel(this), UIKeys.TEXTURES_TOOLTIP, Icons.MATERIAL));
+        this.buildStep("audio", () -> this.panels.registerPanel(new UIAudioEditorPanel(this), UIKeys.AUDIO_TITLE, Icons.SOUND));
 
-        /* Editor panels — reachable only through the unified document tab bar, not via dashboard buttons */
-        this.panels.registerHiddenPanel(new UIWorldFilmsBrowserPanel(this));
-        this.panels.registerHiddenPanel(new UIFilmPanel(this));
-        this.panels.registerHiddenPanel(new UIModelPanel(this));
-        this.panels.registerHiddenPanel(new UIParticleSchemePanel(this));
-        this.panels.registerHiddenPanel(new UIAudioEditorPanel(this));
-        this.panels.registerHiddenPanel(new UIGraphPanel(this));
-
-        this.panels.registerPanel(new UIDebugPanel(this), UIKeys.RAW_SANDBOX, Icons.CODE);
-
-        this.setPanel(this.getPanel(UIHomePanel.class));
+        /* Add-on panels go into the bar after ours, so this waits for the last of ours */
+        this.buildStep("add-ons", () -> BBSMod.events.post(new RegisterDashboardPanelsEvent(this)));
     }
 
-    @Override
-    public boolean canHideHUD()
+    /** Queue up a part of the dashboard to be built later — see {@link #buildSteps}. */
+    private void buildStep(String name, Runnable step)
     {
-        return this.panels.panel == null || this.panels.panel.canHideHUD();
+        this.buildSteps.add(() ->
+        {
+            long start = System.nanoTime();
+
+            step.run();
+
+            /* Building is spread out now, but it is still the whole cost of the first open —
+             * the log names the part to blame instead of leaving a mystery */
+            System.out.println(String.format("Dashboard panel \"%s\" built in %.1f ms", name, (System.nanoTime() - start) / 1_000_000D));
+        });
     }
 
-    @Override
-    public boolean needsWorldRender()
+    /**
+     * Build one queued part of the dashboard, if anything is left to build. Returns whether
+     * there is more after this one.
+     */
+    public boolean buildNextStep()
     {
-        return this.panels.panel != null && this.panels.panel.needsWorldRender();
+        Runnable step = this.buildSteps.poll();
+
+        if (step != null)
+        {
+            step.run();
+        }
+
+        return !this.buildSteps.isEmpty();
+    }
+
+    /** Whether the dashboard is built in full, i.e. nothing is queued any more. */
+    public boolean isFullyBuilt()
+    {
+        return this.buildSteps.isEmpty();
+    }
+
+    /** Build everything that is still queued, right now — the dashboard is needed this frame. */
+    public void finishBuilding()
+    {
+        while (this.buildNextStep());
     }
 
     public <T> T getPanel(Class<T> clazz)
@@ -384,14 +365,6 @@ public class UIDashboard extends UIBaseMenu
 
     public void setPanel(UIDashboardPanel panel)
     {
-        for (IUIElement element : new ArrayList<>(this.overlay.getChildren()))
-        {
-            if (element instanceof UIOverlay)
-            {
-                ((UIOverlay) element).closeItself();
-            }
-        }
-
         this.panels.setPanel(panel);
     }
 
@@ -403,12 +376,6 @@ public class UIDashboard extends UIBaseMenu
         if (this.panels.panel != null)
         {
             this.panels.panel.update();
-        }
-
-        if (this.main.isVisible())
-        {
-            UINewsPanel.tickAuto(this);
-            UINewsPanel.tickPriorityAnnouncement(this);
         }
     }
 
@@ -425,7 +392,7 @@ public class UIDashboard extends UIBaseMenu
             return;
         }
 
-        if (this.panels.panel != null && (this.panels.panel.needsBackground() || !this.panels.panel.needsWorldRender()))
+        if (this.panels.panel != null && this.panels.panel.needsBackground())
         {
             this.background(context);
         }
@@ -441,6 +408,14 @@ public class UIDashboard extends UIBaseMenu
         Link background = BBSSettings.backgroundImage.get();
         int color = BBSSettings.backgroundColor.get();
 
+        /* The world shows through the tint (and through the image, tinted) — blur it, unless
+         * the tint is solid and there is nothing to see. Blending itself needs no call here:
+         * RenderSystem.enableBlend/defaultBlendFunc are gone in 1.21.11, and the Batcher2D draw
+         * layer's own RenderPipeline encodes it. */
+        if (background != null || Colors.getA(color) < 1F)
+        {
+            InterfaceBlur.applyUnder(context.batcher);
+        }
 
         if (background == null)
         {

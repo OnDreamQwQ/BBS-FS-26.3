@@ -1,8 +1,10 @@
 package mchorse.bbs_mod.forms.sections;
 
+
+import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.cubic.model.ModelManager;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.categories.FormCategory;
@@ -12,23 +14,23 @@ import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.resources.CemSourcePack;
 import mchorse.bbs_mod.utils.watchdog.WatchDogEvent;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 public class ModelFormSection extends SubFormSection
 {
-    private final Map<String, ModelFormCategory.Folder> folders = new LinkedHashMap<>();
-    private final List<FormCategory> orderedCategories = new ArrayList<>();
-    private boolean lastHierarchyEnabled;
+    @Override
+    protected Icon getIcon()
+    {
+        return Icons.POSE;
+    }
 
     public ModelFormSection(FormCategories parent)
     {
@@ -39,38 +41,14 @@ public class ModelFormSection extends SubFormSection
     public void initiate()
     {
         this.categories.clear();
-        this.folders.clear();
-        this.orderedCategories.clear();
 
         List<String> keys = BBSModClient.getModels().getAvailableKeys();
 
         keys.sort(String::compareToIgnoreCase);
 
-        boolean hierarchyEnabled = this.isHierarchyEnabled();
-
         for (String key : keys)
         {
-            if (hierarchyEnabled)
-            {
-                this.addModelKey(key);
-            }
-            else
-            {
-                super.add(key);
-            }
-        }
-
-        if (hierarchyEnabled)
-        {
-            this.rebuildOrder();
-        }
-
-        this.lastHierarchyEnabled = hierarchyEnabled;
-
-        /* Warm the async model queue so morph thumbnails are not all BBS spinners. */
-        if (BBSSettings.optimizedMorphMenu.get())
-        {
-            BBSModClient.getModels().preloadAll();
+            this.add(key);
         }
     }
 
@@ -93,7 +71,19 @@ public class ModelFormSection extends SubFormSection
     @Override
     protected FormCategory createCategory(IKey uiKey, String id)
     {
-        return new ModelFormCategory(uiKey, this.parent.visibility.get("models_" + id));
+        String folder = this.getKey(id);
+
+        /* The folder a resource pack's models sit in is an id, not a word - it is what gets written
+         * into saved forms - so the palette shows what it means instead of showing "cem". A model the
+         * pack files away in a subfolder keeps that subfolder's name after it. */
+        if (folder.equals(CemSourcePack.NAME) || folder.startsWith(CemSourcePack.NAME + "/"))
+        {
+            String rest = folder.substring(CemSourcePack.NAME.length());
+
+            uiKey = IKey.comp(Arrays.asList(this.getTitle(), IKey.constant(" ("), UIKeys.FORMS_CATEGORIES_MODELS_PACKS, IKey.constant(rest + ")")));
+        }
+
+        return new ModelFormCategory(uiKey, this.parent.preferences.visible("models_" + id));
     }
 
     @Override
@@ -104,261 +94,87 @@ public class ModelFormSection extends SubFormSection
         return Objects.equals(modelForm.model.get(), key);
     }
 
+    /** When the models tree was last rescanned — one full rescan per event burst, not per event. */
+    private long lastStructureScan;
+
     @Override
     public void accept(Path path, WatchDogEvent event)
     {
         File file = path.toFile();
         Link link = BBSMod.getProvider().getLink(file);
 
-        if (file.isDirectory())
-        {
-            this.initiate();
-            this.parent.markDirty();
-        }
-        else if (link.path.startsWith(ModelManager.MODELS_PREFIX))
-        {
-            String extension = this.getExtension(link);
-
-            if (extension == null)
-            {
-                return;
-            }
-
-            String key = link.path.substring(ModelManager.MODELS_PREFIX.length());
-
-            key = key.substring(0, key.length() - extension.length());
-
-            if (event == WatchDogEvent.DELETED)
-            {
-                this.remove(key);
-                this.parent.markDirty();
-            }
-            else if (event == WatchDogEvent.CREATED)
-            {
-                this.add(key);
-                this.parent.markDirty();
-            }
-        }
-    }
-
-    @Override
-    protected void add(String key)
-    {
-        if (!this.isHierarchyEnabled())
-        {
-            super.add(key);
-            return;
-        }
-
-        this.addModelKey(key);
-        this.rebuildOrder();
-    }
-
-    @Override
-    protected void remove(String key)
-    {
-        if (!this.isHierarchyEnabled())
-        {
-            super.remove(key);
-            return;
-        }
-
-        String folderPath = this.getFolderPath(key);
-        ModelFormCategory.Folder folder = this.folders.get(folderPath);
-        boolean removed = false;
-
-        if (folder == null)
+        if (link == null || !link.path.startsWith(ModelManager.MODELS_PREFIX))
         {
             return;
         }
 
-        for (int i = 0; i < folder.getDirectForms().size(); i++)
+        boolean reloadable = BBSModClient.getModels().isRelodable(link);
+
+        /* A folder appearing rearranges the tree, and so does a delete that is not one of a model's
+         * files: a removed model folder arrives here as a path that is no longer a directory, so it
+         * would otherwise fall through every branch and the model would sit in the palette until the
+         * next world load. A batch of such events lands within one flush and the rescan walks the whole
+         * tree anyway, so once covers them all. */
+        if (file.isDirectory() || (event == WatchDogEvent.DELETED && !reloadable))
         {
-            if (this.isEqual(folder.getDirectForms().get(i), key))
+            long now = System.currentTimeMillis();
+
+            if (now - this.lastStructureScan > 100)
             {
-                folder.getDirectForms().remove(i);
-                removed = true;
-                break;
+                this.initiate();
             }
-        }
 
-        this.cleanupFolder(folder);
-        this.rebuildOrder();
-
-        if (removed)
-        {
+            this.lastStructureScan = now;
             this.parent.markDirty();
-        }
-    }
 
-    @Override
-    public List<FormCategory> getCategories()
-    {
-        boolean hierarchyEnabled = this.isHierarchyEnabled();
-
-        if (this.lastHierarchyEnabled != hierarchyEnabled)
-        {
-            this.initiate();
-            this.parent.markDirty();
+            return;
         }
 
-        if (!hierarchyEnabled)
+        if (!reloadable)
         {
-            return super.getCategories();
+            return;
         }
 
-        return new ArrayList<>(this.orderedCategories);
-    }
+        /* A model is the FOLDER, not the file in it: a .jem sits beside its .jpm, an .obj beside its
+         * .mtl, and the palette lists one entry per folder - the key getAvailableKeys builds. Taking the
+         * file name off the path instead left a trailing slash on the key, which filed the model under a
+         * category of its own name and gave the entry a model id nothing could load. Formats whose
+         * loader makes texture folders hid it: those folder events triggered the rescan above, which
+         * rebuilds the list correctly. A .jem folder makes no folders, so nothing ever corrected it. */
+        String key = StringUtils.parentPath(link.path.substring(ModelManager.MODELS_PREFIX.length()));
 
-    private void addModelKey(String key)
-    {
-        String folderPath = this.getFolderPath(key);
-        ModelFormCategory.Folder folder = this.getOrCreateFolder(folderPath);
-
-        for (Form form : folder.getForms())
+        if (key.isEmpty())
         {
-            if (this.isEqual(form, key))
-            {
-                return;
-            }
+            return;
         }
 
-        folder.addForm(this.create(key));
-    }
-
-    private boolean isHierarchyEnabled()
-    {
-        return true;
-    }
-
-    private String getFolderPath(String key)
-    {
-        int slash = key.lastIndexOf('/');
-
-        return slash >= 0 ? key.substring(0, slash) : "";
-    }
-
-    private String getParentPath(String path)
-    {
-        int slash = path.lastIndexOf('/');
-
-        return slash >= 0 ? path.substring(0, slash) : null;
-    }
-
-    private ModelFormCategory.Folder getOrCreateFolder(String path)
-    {
-        ModelFormCategory.Folder existing = this.folders.get(path);
-
-        if (existing != null)
+        /* One deleted file of several is not a deleted model, and one saved file may be the first of a
+         * model that is only now appearing - so ask the folder rather than the event. */
+        if (this.hasModel(key))
         {
-            return existing;
-        }
-
-        String name = path.isEmpty() ? "" : path.substring(path.lastIndexOf('/') + 1);
-        IKey title;
-
-        if (path.isEmpty())
-        {
-            title = UIKeys.FORMS_CATEGORIES_MODELS;
-        }
-        else if (!path.contains("/"))
-        {
-            title = IKey.comp(Arrays.asList(this.getTitle(), IKey.constant(" (" + name + ")")));
+            this.add(key);
         }
         else
         {
-            title = IKey.constant(name);
+            this.remove(key);
         }
 
-        boolean defaultVisibility = path.isEmpty();
-        ModelFormCategory.Folder folder = new ModelFormCategory.Folder(title, this.parent.visibility.get("models_" + path, defaultVisibility), path, name);
-        this.folders.put(path, folder);
+        this.parent.markDirty();
+    }
 
-        String parentPath = this.getParentPath(path);
+    /** Whether that model folder still holds a file some loader would read. */
+    private boolean hasModel(String key)
+    {
+        ModelManager models = BBSModClient.getModels();
 
-        if (parentPath != null)
+        for (Link link : BBSMod.getProvider().getLinksFromPath(Link.assets(ModelManager.MODELS_PREFIX + key), true))
         {
-            ModelFormCategory.Folder parent = this.getOrCreateFolder(parentPath);
-            folder.parent = parent;
-            folder.depth = parent.depth + 1;
-
-            if (!parent.children.contains(folder))
+            if (models.isRelodable(link))
             {
-                parent.children.add(folder);
+                return true;
             }
         }
 
-        return folder;
-    }
-
-    private void cleanupFolder(ModelFormCategory.Folder folder)
-    {
-        ModelFormCategory.Folder current = folder;
-
-        while (current != null && current.getForms().isEmpty() && current.getChildren().isEmpty())
-        {
-            this.folders.remove(current.path);
-
-            ModelFormCategory.Folder parent = current.getParent();
-
-            if (parent != null)
-            {
-                parent.getChildren().remove(current);
-            }
-
-            current = parent;
-        }
-    }
-
-    private void rebuildOrder()
-    {
-        this.orderedCategories.clear();
-
-        ModelFormCategory.Folder root = this.folders.get("");
-
-        if (root != null && !root.getForms().isEmpty())
-        {
-            this.orderedCategories.add(root);
-        }
-
-        List<ModelFormCategory.Folder> topLevel = new ArrayList<>();
-
-        for (ModelFormCategory.Folder folder : this.folders.values())
-        {
-            if (folder.getParent() == null && !folder.path.isEmpty())
-            {
-                topLevel.add(folder);
-            }
-        }
-
-        topLevel.sort(Comparator.comparing((ModelFormCategory.Folder folder) -> folder.name, String::compareToIgnoreCase));
-
-        for (ModelFormCategory.Folder folder : topLevel)
-        {
-            this.addFolderAndChildren(folder);
-        }
-    }
-
-    private void addFolderAndChildren(ModelFormCategory.Folder folder)
-    {
-        this.orderedCategories.add(folder);
-
-        List<ModelFormCategory.Folder> children = new ArrayList<>(folder.getChildren());
-        children.sort(Comparator.comparing((ModelFormCategory.Folder child) -> child.name, String::compareToIgnoreCase));
-
-        for (ModelFormCategory.Folder child : children)
-        {
-            this.addFolderAndChildren(child);
-        }
-    }
-
-    private String getExtension(Link link)
-    {
-        if (BBSModClient.getModels().isRelodable(link))
-        {
-            return link.path.substring(link.path.lastIndexOf('/') + 1);
-        }
-
-        return null;
+        return false;
     }
 }

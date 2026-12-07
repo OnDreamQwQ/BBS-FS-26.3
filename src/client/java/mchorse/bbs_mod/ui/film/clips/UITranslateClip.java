@@ -4,7 +4,6 @@ import mchorse.bbs_mod.camera.clips.modifiers.TranslateClip;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIBitToggle;
-
 public class UITranslateClip extends UIClip<TranslateClip>
 {
     public UIPointModule point;
@@ -20,8 +19,8 @@ public class UITranslateClip extends UIClip<TranslateClip>
     {
         super.registerUI();
 
-        this.point = new UIPointModule(this.editor);
-        this.active = new UIBitToggle((value) -> this.clip.active.set(value)).point();
+        this.point = this.bind(new UIPointModule(this.editor), () -> this.point.fill(this.clip.translate));
+        this.active = this.bind(new UIBitToggle((value) -> this.clip.active.set(value)).point(), () -> this.active.setValue(this.clip.active.get()));
     }
 
     @Override
@@ -30,14 +29,5 @@ public class UITranslateClip extends UIClip<TranslateClip>
         super.registerPanels();
 
         this.panels.add(this.point, this.active);
-    }
-
-    @Override
-    public void fillData()
-    {
-        super.fillData();
-
-        this.point.fill(this.clip.translate);
-        this.active.setValue(this.clip.active.get());
     }
 }

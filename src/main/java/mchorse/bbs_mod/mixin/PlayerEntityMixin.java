@@ -1,12 +1,10 @@
 package mchorse.bbs_mod.mixin;
 
 import mchorse.bbs_mod.morphing.IMorphProvider;
-
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Player.class)
 public class PlayerEntityMixin
 {
-    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+    @Inject(method = "writeCustomData", at = @At("TAIL"))
     public void onWriteCustomDataToNbt(ValueOutput view, CallbackInfo info)
     {
         if (this instanceof IMorphProvider provider)
@@ -29,7 +27,7 @@ public class PlayerEntityMixin
         }
     }
 
-    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    @Inject(method = "readCustomData", at = @At("TAIL"))
     public void onReadCustomDataFromNbt(ValueInput view, CallbackInfo info)
     {
         if (this instanceof IMorphProvider provider)

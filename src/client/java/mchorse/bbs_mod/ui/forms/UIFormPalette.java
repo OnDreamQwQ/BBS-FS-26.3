@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.forms;
+import mchorse.bbs_mod.utils.BBSKeys;
 
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.ui.Keys;
@@ -7,8 +8,7 @@ import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.utils.EventPropagation;
-
-import org.lwjgl.glfw.GLFW;
+import mchorse.bbs_mod.BBSSettings;
 
 import java.util.function.Consumer;
 
@@ -23,7 +23,6 @@ public class UIFormPalette extends UIElement implements IUIFormList
     private boolean background = true;
     private boolean cantExit;
     private boolean immersive;
-    private boolean favorites;
     private boolean canModify;
 
     public static UIFormPalette open(UIElement parent, boolean editing, Form form, Consumer<Form> callback)
@@ -71,24 +70,15 @@ public class UIFormPalette extends UIElement implements IUIFormList
 
         this.add(this.list, this.editor);
 
-        this.mouseEventPropagataion(EventPropagation.BLOCK_INSIDE).keyboardEventPropagataion(EventPropagation.PASS).markContainer();
+        this.eventPropagataion(EventPropagation.BLOCK_INSIDE).markContainer();
 
         this.keys().register(Keys.FORMS_EDIT, () ->
         {
-            if (!this.editor.isEditing() && (this.getContext() == null || !this.getContext().isFocused()))
+            if (!this.editor.isEditing())
             {
                 this.toggleEditor();
             }
         });
-        this.keys().register(Keys.FORMS_EDIT_ALT, () ->
-        {
-            if (!this.editor.isEditing() && (this.getContext() == null || !this.getContext().isFocused()))
-            {
-                this.toggleEditor();
-            }
-        });
-        this.keys().register(Keys.FORMS_FOCUS, () -> this.list.focusSearch());
-        this.keys().ignoreFocus();
     }
 
     public void noBackground()
@@ -109,24 +99,9 @@ public class UIFormPalette extends UIElement implements IUIFormList
         this.canModify = true;
     }
 
-    public boolean isImmersive()
-    {
-        return this.immersive;
-    }
-
     public void immersive()
     {
         this.immersive = true;
-    }
-
-    public boolean hasFavorites()
-    {
-        return this.favorites;
-    }
-
-    public void favorites()
-    {
-        this.favorites = true;
     }
 
     public UIFormPalette updatable()
@@ -160,27 +135,47 @@ public class UIFormPalette extends UIElement implements IUIFormList
         }
     }
 
+    /**
+     * In the morphing panel there is nothing to close — the palette is the panel — so a
+     * double-click goes straight into editing the form instead.
+     */
+    @Override
+    public void confirm()
+    {
+        if (this.immersive)
+        {
+            if (!this.editor.isEditing())
+            {
+                this.toggleEditor();
+            }
+        }
+        else
+        {
+            this.exit();
+        }
+    }
+
     @Override
     public void toggleEditor()
     {
-        this.list.closeOpenedCategoryPopup();
         this.events.emit(new UIToggleEditorEvent(this, !this.editor.isEditing()));
 
         if (!this.editor.isEditing())
         {
-            UIFormCategory selected = this.list.getSelectedCategory();
-            Form form = selected == null ? null : selected.selected;
+            Form form = this.list.getSelected();
 
             if (this.editor.edit(form))
             {
-                this.lastSelected = selected;
+                this.lastSelected = this.list.getSelectedCategory();
             }
         }
         else
         {
             Form form = this.editor.finish();
 
-            if (this.canModify && this.lastSelected != null && this.lastSelected.category != null && this.lastSelected.category.canModify(form))
+            /* The editor can be entered without going through the select branch above (edit()
+             * refused, or an outside opener) — finishing must not NPE on a missing selection. */
+            if (this.canModify && this.lastSelected != null && this.lastSelected.category.canModify(form))
             {
                 int index = this.lastSelected.category.getForms().indexOf(this.lastSelected.selected);
 
@@ -212,12 +207,13 @@ public class UIFormPalette extends UIElement implements IUIFormList
     public void setSelected(Form form)
     {
         this.list.setSelected(form);
+        this.list.scrollToSelected();
     }
 
     @Override
     public boolean subKeyPressed(UIContext context)
     {
-        if (context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+        if (context.isPressed(BBSKeys.GLFW_KEY_ESCAPE))
         {
             boolean wasEditing = this.editor.isEditing();
 
@@ -234,20 +230,33 @@ public class UIFormPalette extends UIElement implements IUIFormList
             }
         }
 
-        return super.subKeyPressed(context);
+        return false;
     }
 
     @Override
     public void render(UIContext context)
     {
-        /* Immersive model-block / morph pick: darken only while the form list is open.
-         * While editing immersively, keep the live world visible behind the form preview
-         * (F7 toggles gizmos vs the world instance, not a scrim). */
-        if (this.background && (!this.immersive || this.list.isVisible()))
+        if (this.background)
         {
-            this.area.render(context.batcher, 0xEE111115);
+            if (!this.immersive || this.list.isVisible())
+            {
+                this.area.render(context.batcher, BBSSettings.baseSurface());
+            }
         }
 
-        super.render(context);
+        /* Panels are the deep surface, so inputs take the raised (lighter) surface to stand out -
+         * same as the film editor. Sections flip this back to false for their own inner inputs. */
+        boolean lightInputs = BBSSettings.lightInputs;
+
+        BBSSettings.lightInputs = true;
+
+        try
+        {
+            super.render(context);
+        }
+        finally
+        {
+            BBSSettings.lightInputs = lightInputs;
+        }
     }
 }

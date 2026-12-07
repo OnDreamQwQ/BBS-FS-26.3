@@ -1,10 +1,10 @@
 package mchorse.bbs_mod.ui.framework.elements.buttons;
 
+import mchorse.bbs_mod.utils.BBSKeys;
+
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.utils.UIUtils;
-
-import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 
@@ -28,6 +28,8 @@ public abstract class UIClickable <T> extends UIElement
         if (this.isAllowed(context.mouseButton) && this.area.isInside(context))
         {
             this.pressed = true;
+            UIUtils.playClick();
+            this.click(context.mouseButton);
 
             return true;
         }
@@ -48,24 +50,22 @@ public abstract class UIClickable <T> extends UIElement
         }
     }
 
+    @Override
+    protected void clickItselfWithoutContext(int mouseButton)
+    {
+        if (this.isAllowed(mouseButton))
+        {
+            this.pressed = true;
+            UIUtils.playClick();
+            this.click(mouseButton);
+        }
+    }
+
     protected abstract T get();
 
     @Override
     public boolean subMouseReleased(UIContext context)
     {
-        /* Only fire when this element also received the matching mouse press. Mouse
-           releases are broadcast to the whole element tree (to reliably end drags), so
-           without this check a button would trigger even when the press was consumed
-           by an element rendered on top of it (e.g. a floating panel window). */
-        if (this.pressed && this.isAllowed(context.mouseButton) && this.area.isInside(context))
-        {
-            UIUtils.playClick();
-            this.click(context.mouseButton);
-            this.pressed = false;
-
-            return true;
-        }
-
         this.pressed = false;
 
         return super.subMouseReleased(context);
@@ -76,9 +76,9 @@ public abstract class UIClickable <T> extends UIElement
     {
         this.hover = this.area.isInside(context);
 
-        if (this.hover)
+        if (this.isEnabled() && (this.hover || this.pressed))
         {
-            context.requestCursor(GLFW.GLFW_HAND_CURSOR);
+            context.requestCursor(BBSKeys.GLFW_HAND_CURSOR);
         }
 
         this.renderSkin(context);

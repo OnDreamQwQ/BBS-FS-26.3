@@ -3,12 +3,12 @@ package mchorse.bbs_mod.obj.shapes;
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.MapType;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class ShapeKeys implements IMapSerializable
 {
-    public final Map<String, Float> shapeKeys = new HashMap<>();
+    public final Map<String, Float> shapeKeys = new WeakHashMap<>();
 
     public ShapeKeys copy()
     {

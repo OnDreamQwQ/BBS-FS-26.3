@@ -8,11 +8,10 @@ import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.utils.UICanvasEditor;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.colors.Colors;
-
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class UICropEditor extends UICanvasEditor
@@ -69,7 +68,7 @@ public class UICropEditor extends UICanvasEditor
 
         this.handle = -1;
 
-        Map<Integer, Vector2f> areas = new HashMap<>();
+        Map<Integer, Vector2f> areas = new WeakHashMap<>();
 
         Area area = new Area(this.calculateCropArea());
 

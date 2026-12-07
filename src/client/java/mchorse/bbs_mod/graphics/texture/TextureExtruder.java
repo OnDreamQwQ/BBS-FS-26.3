@@ -10,17 +10,17 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.resources.Pixels;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 public class TextureExtruder
 {
-    private Map<Link, ModelVAO> extruded = new HashMap<>();
-    private Map<Link, ModelVAOData> meshes = new HashMap<>();
+    private Map<Link, ModelVAO> extruded = new WeakHashMap<>();
 
     /**
-     * Fill a quad for {@link DefaultVertexFormat#POSITION_TEX_COLOR_NORMAL}. Points should
+     * Fill a quad for {@link com.mojang.blaze3d.vertex.DefaultVertexFormat#POSITION_TEXTURE_COLOR_NORMAL}. Points should
      * be supplied in this order:
      *
      *     3 -------> 4
@@ -92,7 +92,6 @@ public class TextureExtruder
 
     public void delete(Link key)
     {
-        this.meshes.remove(key);
         ModelVAO remove = this.extruded.remove(key);
 
         if (remove != null)
@@ -105,14 +104,10 @@ public class TextureExtruder
     {
         for (ModelVAO value : this.extruded.values())
         {
-            if (value != null)
-            {
-                value.delete();
-            }
+            value.delete();
         }
 
         this.extruded.clear();
-        this.meshes.clear();
     }
 
     public ModelVAO get(Link key)
@@ -120,21 +115,6 @@ public class TextureExtruder
         if (this.extruded.containsKey(key))
         {
             return this.extruded.get(key);
-        }
-
-        ModelVAOData mesh = this.getMesh(key);
-        ModelVAO buffer = mesh == null ? null : new ModelVAO(mesh);
-
-        this.extruded.put(key, buffer);
-
-        return buffer;
-    }
-
-    public ModelVAOData getMesh(Link key)
-    {
-        if (this.meshes.containsKey(key))
-        {
-            return this.meshes.get(key);
         }
 
         Pixels pixels = null;
@@ -150,26 +130,20 @@ public class TextureExtruder
 
         if (pixels == null)
         {
-            this.meshes.put(key, null);
+            this.extruded.put(key, null);
 
             return null;
         }
 
-        try
-        {
-            ModelVAOData mesh = this.generate(pixels);
+        ModelVAO buffer = this.generate(pixels);
 
-            this.meshes.put(key, mesh);
+        pixels.delete();
+        this.extruded.put(key, buffer);
 
-            return mesh;
-        }
-        finally
-        {
-            pixels.delete();
-        }
+        return buffer;
     }
 
-    private ModelVAOData generate(Pixels pixels)
+    private ModelVAO generate(Pixels pixels)
     {
         List<Float> vertices = new ArrayList<>();
         List<Float> normals = new ArrayList<>();
@@ -229,9 +203,8 @@ public class TextureExtruder
             float[] v = CollectionUtils.toArray(vertices);
             float[] n = CollectionUtils.toArray(normals);
             float[] u = CollectionUtils.toArray(uvs);
-            float[] t = BBSRendering.calculateTangents(v, n, u);
 
-            return new ModelVAOData(v, n, t, u);
+            return new ModelVAO(new ModelVAOData(v, n, u));
         }
 
         return null;

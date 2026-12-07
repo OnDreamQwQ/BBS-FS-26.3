@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.actions.types;
+import net.minecraft.world.item.ItemStack;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.film.Film;
@@ -7,10 +8,8 @@ import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
-
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
 
 public abstract class ActionClip extends Clip
 {
@@ -59,6 +58,8 @@ public abstract class ActionClip extends Clip
             return;
         }
 
+        this.applyRange(actor, player, film, replay, tick);
+
         int relaive = tick - this.tick.get();
         int frequency = this.frequency.get();
 
@@ -78,6 +79,16 @@ public abstract class ActionClip extends Clip
     public void applyAction(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
     {}
 
+    /**
+     * Called for every tick the clip covers, where {@link #applyAction} happens
+     * once at its start (or on its frequency). Actions that occupy their whole
+     * range instead of happening at an instant - a chest held open - keep
+     * saying so here, so the state ends when the clip does however the film
+     * arrived at that tick.
+     */
+    public void applyRange(LivingEntity actor, SuperFakePlayer player, Film film, Replay replay, int tick)
+    {}
+
     protected void applyPositionRotation(SuperFakePlayer player, Replay replay, int tick)
     {
         ReplayKeyframes keyframes = replay.keyframes;
@@ -85,9 +96,9 @@ public abstract class ActionClip extends Clip
         player.setPos(keyframes.x.interpolate(tick), keyframes.y.interpolate(tick), keyframes.z.interpolate(tick));
         player.setYRot(keyframes.yaw.interpolate(tick).floatValue());
         player.setYHeadRot(keyframes.headYaw.interpolate(tick).floatValue());
-        player.setYBodyRot(keyframes.bodyYaw.interpolate(tick).floatValue());
+        player.setYBodyRot(keyframes.yBodyRot.interpolate(tick).floatValue());
         player.setXRot(keyframes.pitch.interpolate(tick).floatValue());
-        player.setItemInHand(InteractionHand.MAIN_HAND, keyframes.mainHand.interpolate(tick, ItemStack.EMPTY).copy());
+        player.setItemInHand(InteractionHand.MAIN_HAND, keyframes.getMainHandStack(tick).copy());
         player.setItemInHand(InteractionHand.OFF_HAND, keyframes.offHand.interpolate(tick, ItemStack.EMPTY).copy());
     }
 }

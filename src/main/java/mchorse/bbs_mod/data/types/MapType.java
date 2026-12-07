@@ -3,7 +3,7 @@ package mchorse.bbs_mod.data.types;
 import mchorse.bbs_mod.data.DataStorageContext;
 
 import java.io.IOException;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,7 +24,7 @@ public class MapType extends BaseType implements Iterable<Map.Entry<String, Base
     public MapType(boolean hash)
     {
         this.elements = hash
-            ? new HashMap<>()
+            ? new WeakHashMap<>()
             : new LinkedHashMap<>();
     }
 

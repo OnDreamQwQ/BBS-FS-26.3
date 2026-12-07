@@ -2,17 +2,20 @@ package mchorse.bbs_mod.cubic.render;
 
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
-import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
-
-import org.joml.Vector3f;
-
+import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.pose.Transform;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
+import org.joml.Vector3f;
 
 public interface ICubicRenderer
 {
+    /**
+     * The bone's transient constraint-stack shift (today: the IK stretch),
+     * applied in its PARENT's frame ahead of everything the bone itself does,
+     * so it carries the bone and its whole subtree without disturbing the pose.
+     */
     public static void offsetGroup(PoseStack stack, ModelGroup group)
     {
         Vector3f offset = group.offset;
@@ -26,14 +29,14 @@ public interface ICubicRenderer
     public static void translateGroup(PoseStack stack, ModelGroup group)
     {
         Vector3f translate = group.current.translate;
-        Vector3f pivot = group.current.pivot;
+        Vector3f pivot = group.initial.translate;
 
         stack.translate(-(translate.x - pivot.x) / 16F, (translate.y - pivot.y) / 16F, (translate.z - pivot.z) / 16F);
     }
 
     public static void moveToGroupPivot(PoseStack stack, ModelGroup group)
     {
-        Vector3f pivot = group.current.pivot;
+        Vector3f pivot = group.initial.translate;
 
         stack.translate(pivot.x / 16F, pivot.y / 16F, pivot.z / 16F);
     }
@@ -42,18 +45,26 @@ public interface ICubicRenderer
     {
         if (group.orient != null)
         {
-            stack.rotate(group.orient);
+            stack.scale(group.orient.x, group.orient.y, group.orient.z);
 
             return;
         }
 
-        if (group.current.rotate.z != 0F) stack.rotate(Axis.ZP.rotation(MathUtils.toRad(group.current.rotate.z)));
-        if (group.current.rotate.y != 0F) stack.rotate(Axis.YP.rotation(MathUtils.toRad(group.current.rotate.y)));
-        if (group.current.rotate.x != 0F) stack.rotate(Axis.XP.rotation(MathUtils.toRad(group.current.rotate.x)));
+        if (group.current.rotationMode == Transform.RotationMode.QUATERNION)
+        {
+            stack.scale(group.current.quat);
 
-        if (group.current.rotate2.z != 0F) stack.rotate(Axis.ZP.rotation(MathUtils.toRad(group.current.rotate2.z)));
-        if (group.current.rotate2.y != 0F) stack.rotate(Axis.YP.rotation(MathUtils.toRad(group.current.rotate2.y)));
-        if (group.current.rotate2.x != 0F) stack.rotate(Axis.XP.rotation(MathUtils.toRad(group.current.rotate2.x)));
+            return;
+        }
+
+        Vector3f rotate = group.current.rotate;
+
+        /* Rest bones (all angles zero — the common case in a big model) skip
+         * the trig entirely; cubic model channels are degrees. */
+        if (rotate.x != 0F || rotate.y != 0F || rotate.z != 0F)
+        {
+            stack.scale(Matrices.toLocalRotationZYXDegrees(rotate));
+        }
     }
 
     public static void scaleGroup(PoseStack stack, ModelGroup group)
@@ -65,7 +76,7 @@ public interface ICubicRenderer
 
     public static void moveBackFromGroupPivot(PoseStack stack, ModelGroup group)
     {
-        Vector3f pivot = group.current.pivot;
+        Vector3f pivot = group.initial.translate;
 
         stack.translate(-pivot.x / 16F, -pivot.y / 16F, -pivot.z / 16F);
     }

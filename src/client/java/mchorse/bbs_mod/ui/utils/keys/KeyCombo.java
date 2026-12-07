@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.ui.utils.keys;
+import mchorse.bbs_mod.utils.BBSKeys;
 
+import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 
 import java.util.ArrayList;
@@ -13,7 +15,7 @@ public class KeyCombo
 
     public String id = "";
     public IKey label;
-    public IKey category = IKey.EMPTY;
+    public IKey category = IKey.DISCARDING;
     public String categoryKey;
     public boolean repeatable;
     public List<Integer> keys = new ArrayList<>();
@@ -75,6 +77,57 @@ public class KeyCombo
     public int getMainKey()
     {
         return this.keys.isEmpty() ? -1 : this.keys.get(0);
+    }
+
+    /**
+     * Whether every key in this combo is currently held down — keyboard keys, modifiers and mouse
+     * buttons alike (mouse buttons are stored as negative ids). Use this for hold-to-act behaviour,
+     * since the keybind system only dispatches discrete presses, not holds.
+     */
+    public boolean isHeld()
+    {
+        if (this.keys.isEmpty())
+        {
+            return false;
+        }
+
+        for (int key : this.keys)
+        {
+            if (!isKeyDown(key))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a single combo key is down right now. Negative ids are mouse buttons; the shift/ctrl/alt
+     * modifiers map to the left/right-agnostic checks so either side counts. Shared by {@link #isHeld()}
+     * and {@link Keybind} so the held-key logic lives in one place.
+     */
+    public static boolean isKeyDown(int key)
+    {
+        if (key < 0)
+        {
+            return Window.isMouseButtonPressed(-key);
+        }
+
+        if (key == BBSKeys.GLFW_KEY_LEFT_SHIFT || key == BBSKeys.GLFW_KEY_RIGHT_SHIFT)
+        {
+            return Window.isShiftPressed();
+        }
+        else if (key == BBSKeys.GLFW_KEY_LEFT_CONTROL || key == BBSKeys.GLFW_KEY_RIGHT_CONTROL)
+        {
+            return Window.isCtrlPressed();
+        }
+        else if (key == BBSKeys.GLFW_KEY_LEFT_ALT || key == BBSKeys.GLFW_KEY_RIGHT_ALT)
+        {
+            return Window.isAltPressed();
+        }
+
+        return Window.isKeyPressed(key);
     }
 
     public String getKeyCombo()

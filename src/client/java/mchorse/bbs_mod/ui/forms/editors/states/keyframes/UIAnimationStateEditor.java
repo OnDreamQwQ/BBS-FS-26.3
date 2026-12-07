@@ -1,107 +1,196 @@
 package mchorse.bbs_mod.ui.forms.editors.states.keyframes;
 
+import mchorse.bbs_mod.utils.BBSKeys;
+import mchorse.bbs_mod.settings.Settings;
+
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.cubic.ModelInstance;
+import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
+import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.IPosedForm;
+import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
-import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.forms.states.AnimationState;
-import mchorse.bbs_mod.graphics.window.Window;
-import mchorse.bbs_mod.settings.values.IValueListener;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.l10n.L10n;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
+import mchorse.bbs_mod.api.client.editor.TrackCategory;
+import mchorse.bbs_mod.api.client.editor.TrackCategories;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIAnimationToPoseOverlayPanel;
 import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
-import mchorse.bbs_mod.ui.forms.editors.utils.UIFormPropertyTrackSheets;
-import mchorse.bbs_mod.ui.forms.editors.utils.UIPickableFormRenderer;
+import mchorse.bbs_mod.ui.forms.editors.UIForms;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
+import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeEditor;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs.UIKeyframeDopeSheet;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIDraggable;
+import mchorse.bbs_mod.ui.framework.elements.utils.UIRenderable;
+import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCategoryBar;
+import mchorse.bbs_mod.ui.utils.Gizmo;
+import mchorse.bbs_mod.ui.utils.GizmoDrag;
 import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
-import mchorse.bbs_mod.ui.utils.gizmo.GizmoController;
-import mchorse.bbs_mod.ui.utils.gizmo.GizmoMatrixUtils;
-import mchorse.bbs_mod.ui.utils.gizmo.GizmoRayFrame;
-import mchorse.bbs_mod.ui.utils.gizmo.GizmoSurface;
-import mchorse.bbs_mod.ui.utils.gizmo.TransformOrientation;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.ui.utils.renderers.TimelineRulerRenderer;
+import mchorse.bbs_mod.utils.Direction;
+import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.utils.Pair;
-import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.joml.Matrices;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
-import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
-import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
-import mchorse.bbs_mod.utils.pose.Pose;
-import mchorse.bbs_mod.utils.pose.PoseTransform;
-import mchorse.bbs_mod.utils.pose.Transform;
-
 import org.joml.Matrix4f;
+import org.joml.Vector2i;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.WeakHashMap;
+import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-public class UIAnimationStateEditor extends UIElement implements GizmoSurface
+public class UIAnimationStateEditor extends UIElement
 {
+    private static final int CATEGORY_BAR_WIDTH = 20;
     public UIKeyframeEditor keyframeEditor;
 
-    private final GizmoController gizmoController = new GizmoController(this);
-    private StencilFormFramebuffer gizmoStencil;
-
     public UIFormEditor editor;
-    public UIDraggable draggable;
+    public UIElement editArea;
+    public final UIForms bodyParts;
+
+    private final UIElement sidebar = new UIElement();
+    private final UIElement timelineArea = new UIElement()
+    {
+        @Override
+        protected void afterResizeApplied()
+        {
+            UIAnimationStateEditor.this.layoutCategoryBar();
+        }
+    };
+    private final UITimelineCategoryBar categoryBar = new UITimelineCategoryBar(0);
+    private final UIElement partHeader = new UIElement()
+    {
+        @Override
+        protected boolean subMouseClicked(UIContext context)
+        {
+            return this.area.isInside(context);
+        }
+    };
+    private final Map<TrackCategory, UIIcon> categoryButtons = new java.util.LinkedHashMap<>();
+    private final List<TrackCategory> visibleCategories = new ArrayList<>();
+    private TrackCategory category = TrackCategory.FORM;
+    private boolean allMode = true;
+    private final UISection bodyPartsSection = new UISection(L10n.lang("bbs.ui.film.replays.body_parts"));
+    private Form root;
+    private String selectedPart = "";
 
     private AnimationState state;
     private Set<String> keys = new LinkedHashSet<>();
-    private final Map<String, Boolean> collapsedModelTracks = new HashMap<>();
+    private int poseOverlayCount;
+    private int transformOverlayCount;
+
+    /** Track rows the user has unfolded right now; handed to the dope sheet, which folds them in place. */
+    private final FoldState<String> expandedTabs = new FoldState<>();
 
     public UIAnimationStateEditor(UIFormEditor editor)
     {
         this.editor = editor;
-
-        this.draggable = new UIDraggable((context) ->
+        this.setUndoId("form_animation_state_editor");
+        this.bodyParts = new UIForms(list ->
         {
-            float fy = -(context.mouseY - this.editor.area.ey()) / (float) this.editor.area.h;
+            if (!list.isEmpty())
+            {
+                this.selectPart(list.get(0).getPath());
+            }
+        });
+        this.sidebar.relative(this).x(BBSSettings.editorLayoutSettings.getStateEditorSizeH()).wTo(this.area, 1F).h(1F);
+        this.timelineArea.relative(this).y(1F).anchorY(1F).wTo(this.sidebar.area)
+            .h(BBSSettings.editorLayoutSettings.getStateEditorSizeV());
 
-            int minViewportH = 120;
-            float maxFy = this.editor.area.h > 0 ? (this.editor.area.h - minViewportH) / (float) this.editor.area.h : 0.75F;
-            float clamped = MathUtils.clamp(fy, 0.15F, Math.min(0.75F, maxFy));
+        this.categoryBar.relative(this.timelineArea);
+        UIIcon all = new UIIcon(Icons.LIST, button -> this.setCategory(null));
+        all.tooltip(UIKeys.FILM_REPLAY_ALL_TRACKS, Direction.RIGHT);
+        all.highlight(() -> this.allMode, Direction.LEFT);
+        this.categoryBar.add(all);
 
-            BBSSettings.editorLayoutSettings.setStateEditorSizeV(clamped);
+        for (TrackCategory category : TrackCategories.values())
+        {
+            if (category == TrackCategory.REPLAY) continue;
+            UIIcon button = new UIIcon(category.icon, b -> this.setCategory(category));
+            button.tooltip(category.tooltip, Direction.RIGHT);
+            button.highlight(() -> !this.allMode && this.category == category, Direction.LEFT);
+            this.categoryButtons.put(category, button);
+        }
 
-            this.editor.updateStatesEditorLayout();
-            this.editor.resize();
+        TrackCategories.registerShortcuts(this.keys(), () -> this.visibleCategories, this::setCategory);
+
+        this.partHeader.relative(this.timelineArea).x(CATEGORY_BAR_WIDTH).w(120).h(TimelineRulerRenderer.RULER_BLOCK_HEIGHT);
+        this.partHeader.add(new UIRenderable(context -> this.partHeader.area.render(context.batcher, BBSSettings.baseSurface())));
+        UILabel partName = new UILabel(this::getSelectedPartName).color(0xffaaaaaa, false).labelAnchor(0F, 0.5F);
+        partName.relative(this.partHeader).x(5).w(1F, -10).h(1F);
+        partName.tooltip(() -> L10n.lang("bbs.ui.film.replays.selected_body_part").format(this.getSelectedPartName()).get());
+        this.partHeader.add(partName);
+        this.timelineArea.add(this.categoryBar, this.partHeader);
+
+        this.bodyPartsSection.relative(this.sidebar).x(3).y(1F, -3).w(1F, -6).anchorY(1F);
+        this.bodyPartsSection.fields.add(this.bodyParts);
+        this.bodyPartsSection.setVisible(false);
+
+        this.editArea = new UIElement();
+        this.editArea.relative(this.sidebar).w(1F).hTo(this.bodyPartsSection.area);
+        /* The section's natural height determines how much space remains for properties. */
+        this.sidebar.add(this.bodyPartsSection, this.editArea);
+
+        UIDraggable draggable = new UIDraggable((context) ->
+        {
+            float fx = (context.mouseX - this.area.x) / (float) this.area.w;
+            float fy = (this.area.ey() - context.mouseY) / (float) this.area.h;
+
+            BBSSettings.editorLayoutSettings.setStateEditorSizeV(fy);
+            BBSSettings.editorLayoutSettings.setStateEditorSizeH(fx);
+
+            this.timelineArea.h(BBSSettings.editorLayoutSettings.getStateEditorSizeV());
+            this.sidebar.x(BBSSettings.editorLayoutSettings.getStateEditorSizeH());
+            this.getParent().resize();
+        });
+        draggable.cursors(BBSKeys.GLFW_CROSSHAIR_CURSOR, BBSKeys.GLFW_CROSSHAIR_CURSOR);
+
+        draggable.reference(() -> new Vector2i(this.sidebar.area.x, this.timelineArea.area.y));
+        draggable.rendering((context) ->
+        {
+            int size = 5;
+            int x = this.sidebar.area.x + 3;
+            int y = this.timelineArea.area.y + 3;
+
+            context.batcher.box(x, y, x + 1, y + size, Colors.WHITE);
+            context.batcher.box(x, y - 1, x + size, y, Colors.WHITE);
+
+            x = this.sidebar.area.x - 3;
+            y = this.timelineArea.area.y + 3;
+
+            context.batcher.box(x - 1, y, x, y + size, Colors.WHITE);
+            context.batcher.box(x - size, y - 1, x, y, Colors.WHITE);
         });
 
-        this.draggable.rendering((context) ->
-        {
-            int mx = this.area.mx();
-            int y = this.area.y;
+        draggable.hoverOnly().relative(this.timelineArea).x(1F).w(40).h(6).anchorX(0.5F);
 
-            context.batcher.box(mx - 20, y, mx + 20, y + 2, Colors.WHITE);
-        });
-
-        this.draggable.hoverOnly().relative(this).x(0.5F).y(0).w(80).h(6).anchor(0.5F, 0.5F);
-
-        this.add(this.draggable);
+        this.add(this.sidebar, this.timelineArea, draggable);
     }
 
     public AnimationState getState()
@@ -109,8 +198,26 @@ public class UIAnimationStateEditor extends UIElement implements GizmoSurface
         return this.state;
     }
 
+    private void setCategory(TrackCategory category)
+    {
+        this.allMode = category == null;
+        if (category != null) this.category = category;
+        this.setState(this.state);
+    }
+
+    private String getSelectedPartName()
+    {
+        for (UIForms.FormEntry entry : this.bodyParts.getList())
+        {
+            if (entry.getPath().equals(this.selectedPart)) return entry.toString();
+        }
+        return "-";
+    }
+
     public void setState(AnimationState state)
     {
+        this.poseOverlayCount = BBSSettings.recordingPoseOverlays.get();
+        this.transformOverlayCount = BBSSettings.recordingTransformOverlays.get();
         UIKeyframes lastEditor = null;
 
         if (this.keyframeEditor != null)
@@ -122,37 +229,109 @@ public class UIAnimationStateEditor extends UIElement implements GizmoSurface
         }
 
         this.state = state;
+        this.bodyPartsSection.setVisible(state != null);
+
+        if (this.root != this.editor.form)
+        {
+            this.root = this.editor.form;
+            this.selectedPart = "";
+            this.expandedTabs.collapseAll();
+        }
+
+        double scroll = this.bodyParts.scroll.getScroll();
+
+        this.bodyParts.setForm(this.root);
+        this.bodyParts.scroll.setScroll(scroll);
+        this.selectedPart = this.bodyParts.setCurrentPath(this.selectedPart);
 
         if (this.state == null)
         {
+            this.resize();
+
             return;
         }
 
-        List<UIKeyframeSheet> sheets = UIFormPropertyTrackSheets.buildAnimationStateSheets(
-            this.editor.form,
-            this.state.properties,
-            this.collapsedModelTracks,
-            () -> this.setState(this.state),
-            "animation_state"
-        );
+        List<UIKeyframeSheet> sheets = new ArrayList<>();
+
+        /* A state lays a form's own values over it; the solver tracks only mean anything inside a
+         * film, where something clears them again every frame. */
+        List<TrackDescriptor> catalog = new ArrayList<>();
+
+        for (TrackDescriptor track : TrackCatalog.forPart(this.root, this.state.properties, this.selectedPart))
+        {
+            if (!track.kind().isSolver())
+            {
+                catalog.add(track);
+            }
+        }
+
+        this.visibleCategories.clear();
+        for (var entry : this.categoryButtons.entrySet())
+        {
+            entry.getValue().removeFromParent();
+            TrackCategory candidate = entry.getKey();
+            if (candidate == TrackCategory.FORM || candidate == TrackCategory.POSE || catalog.stream()
+                .anyMatch(track -> TrackCategories.categoryOf(track.id(), track.owner() != null) == candidate))
+            {
+                this.visibleCategories.add(candidate);
+                this.categoryBar.add(entry.getValue());
+            }
+        }
+        if (!this.visibleCategories.contains(this.category)) this.category = TrackCategory.FORM;
+
+        UIReplaysEditorUtils.buildSheets(catalog, sheets);
 
         this.keys.clear();
 
         for (UIKeyframeSheet sheet : sheets)
         {
-            if (!sheet.groupHeader)
-            {
-                this.keys.add(StringUtils.fileName(sheet.id));
-            }
+            this.keys.add(UIReplaysEditor.getSheetFilterKey(sheet));
         }
 
-        if (!sheets.isEmpty())
+        sheets.removeIf((v) -> v.id.equals("anchor"));
+
+        sheets.removeIf(sheet -> !this.allMode && UIReplaysEditor.categoryOf(sheet) != this.category);
+
+        /* The state isn't empty by itself - so if the filter empties it, the timeline has to stay (see below). */
+        boolean hadTracks = !sheets.isEmpty();
+
+        sheets.removeIf((v) ->
         {
-            this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIAnimationStateKeyframes(this.editor, consumer))
-                .target(this.editor.keyframeEditorContainer)
-                .pickListener(() -> this.editor.setInspectorMode(UIFormEditor.InspectorMode.KEYFRAME));
-            this.keyframeEditor.relative(this).full(this);
+            String filterKey = UIReplaysEditor.getSheetFilterKey(v);
+
+            for (String s : BBSSettings.disabledSheets.get())
+            {
+                if (filterKey.equals(s) || v.id.equals(s) || v.id.endsWith("/" + s))
+                {
+                    return true;
+                }
+            }
+
+            Form owner = UIReplaysEditor.getSheetForm(v);
+
+            if (owner != null)
+            {
+                Set<String> ownerDisabled = owner.disabledTracks.get();
+
+                return ownerDisabled.contains(Form.DISABLED_ALL) || ownerDisabled.contains(filterKey);
+            }
+
+            return false;
+        });
+
+        UIReplaysEditorUtils.pruneTree(sheets);
+
+        /*
+         * Filtering every track off used to drop the timeline itself, and the track filter lives in its
+         * context menu - so «disable all» locked the user out of the only way back. Keep the (empty)
+         * timeline whenever the state had tracks before the filter ran; the dope sheet says why it's blank.
+         */
+        if (!sheets.isEmpty() || hadTracks || !this.allMode)
+        {
+            this.keyframeEditor = new UIKeyframeEditor((consumer) -> new UIAnimationStateKeyframes(this.editor, consumer)).target(this.editArea);
+            this.keyframeEditor.relative(this.timelineArea).x(CATEGORY_BAR_WIDTH).w(1F, -CATEGORY_BAR_WIDTH).h(1F);
             this.keyframeEditor.setUndoId("form_animation_state_keyframe_editor");
+            this.keyframeEditor.view.getDopeSheet().setEmptyState(UIKeys.KEYFRAMES_EMPTY_FILTERED, UIKeys.KEYFRAMES_EMPTY_FILTERED_HINT);
 
             /* Reset */
             if (lastEditor != null)
@@ -166,49 +345,59 @@ public class UIAnimationStateEditor extends UIElement implements GizmoSurface
                 int mouseY = this.getContext().mouseY;
                 UIKeyframeSheet sheet = this.keyframeEditor.view.getGraph().getSheet(mouseY);
 
-                if (sheet != null && sheet.channel.getFactory() == KeyframeFactories.POSE)
+                UIReplaysEditorUtils.addOverlayTrackAction(menu, sheet, parent ->
                 {
-                    String trackName = StringUtils.fileName(sheet.id);
+                    this.expandedTabs.set(parent.toKey(), true);
+                    this.setState(this.state);
+                });
 
-                    if (trackName.equals("pose") || trackName.startsWith("pose_overlay"))
+                menu.action(Icons.KEY, UIKeys.FILM_AUTO_KEYFRAME, BBSSettings.autoKeyframe.get(),
+                    () -> BBSSettings.autoKeyframe.set(!BBSSettings.autoKeyframe.get()));
+
+                IPosedForm posedForm = sheet == null ? null : sheet.getPosedForm();
+                if (posedForm != null && sheet.selection.hasAny() && posedForm.hasBoneTracks())
+                {
+                    menu.action(Icons.LIMB, UIKeys.FILM_REPLAY_CONTEXT_POSES_TO_LIMBS, () ->
                     {
-                        Form form = sheet.property != null ? FormUtils.getForm(sheet.property) : this.editor.form;
-
-                        if (form instanceof ModelForm modelForm)
+                        if (UIReplaysEditorUtils.posesToLimbTracks(this.state.properties, sheet))
                         {
-                            menu.action(Icons.POSE, UIKeys.FILM_REPLAY_CONTEXT_ANIMATION_TO_KEYFRAMES, () ->
-                            {
-                                ModelInstance model = ModelFormRenderer.getModel(modelForm);
-
-                                if (model != null)
-                                {
-                                    UIOverlay.addOverlay(this.getContext(), new UIAnimationToPoseOverlayPanel((animationKey, onlyKeyframes, length, step) ->
-                                    {
-                                        int current = this.editor.getCursor();
-                                        IEntity entity = this.editor.renderer.getTargetEntity();
-
-                                        UIReplaysEditorUtils.animationToPoseKeyframes(this.keyframeEditor, sheet, modelForm, entity, current, animationKey, onlyKeyframes, length, step);
-                                    }, modelForm, sheet), 260, 260);
-                                }
-                            });
-                        }
-                        menu.action(Icons.CONVERT, UIKeys.FILM_REPLAY_CONTEXT_POSE_TO_LIMBS, () -> this.convertToLimbs(sheet));
-                    }
-                    else if (sheet.id.indexOf(':') != -1)
-                    {
-                        menu.action(Icons.REMOVE, UIKeys.KEYFRAMES_CONTEXT_REMOVE, () ->
-                        {
-                            this.keyframeEditor.view.getGraph().removeKeyframe(this.keyframeEditor.view.getGraph().getSelected());
+                            this.expandedTabs.set(sheet.id, true);
                             this.setState(this.state);
-                        });
-                    }
+                        }
+                    });
                 }
 
-                if (this.keyframeEditor.view.getGraph() instanceof UIKeyframeDopeSheet && (sheet == null || !sheet.groupHeader))
+                ModelForm poseModelForm = sheet == null ? null : sheet.getPoseForm();
+
+                if (poseModelForm != null)
+                {
+                    menu.action(Icons.POSE, UIKeys.FILM_REPLAY_CONTEXT_ANIMATION_TO_KEYFRAMES, () ->
+                    {
+                        ModelInstance model = ModelFormRenderer.getModel(poseModelForm);
+
+                        if (model != null)
+                        {
+                            UIOverlay.addOverlay(this.getContext(), new UIAnimationToPoseOverlayPanel((animationKey, onlyKeyframes, length, step) ->
+                            {
+                                float current = this.keyframeEditor.view.getTick();
+                                IEntity entity = this.editor.renderer.getTargetEntity();
+
+                                UIReplaysEditorUtils.animationToPoseKeyframes(this.keyframeEditor, sheet, poseModelForm, entity, current, animationKey, onlyKeyframes, length, step);
+                            }, poseModelForm, sheet), 200, 197);
+                        }
+                    });
+                }
+
+                if (this.keyframeEditor.view.getGraph() instanceof UIKeyframeDopeSheet)
                 {
                     menu.action(Icons.FILTER, UIKeys.FILM_REPLAY_FILTER_SHEETS, () ->
                     {
-                        UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(BBSSettings.disabledSheets.get(), this.keys);
+                        Map<String, Integer> keyToColor = new WeakHashMap<>();
+                        for (UIKeyframeSheet listed : this.keyframeEditor.view.getGraph().getSheets())
+                        {
+                            keyToColor.put(UIReplaysEditor.getSheetFilterKey(listed), listed.color);
+                        }
+                        UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(BBSSettings.disabledSheets.get(), this.keys, keyToColor);
 
                         UIOverlay.addOverlay(this.getContext(), panel, 240, 0.9F);
 
@@ -226,7 +415,14 @@ public class UIAnimationStateEditor extends UIElement implements GizmoSurface
                 this.keyframeEditor.view.addSheet(sheet);
             }
 
-            this.prepend(this.keyframeEditor);
+            /* The tracks that fold under another one fold here too: a model form contributes dozens of
+             * bone and material rows, and unfolded they bury the form's own properties. */
+            this.keyframeEditor.view.getDopeSheet().setExpanded(this.expandedTabs);
+
+            this.timelineArea.add(this.keyframeEditor);
+            this.categoryBar.removeFromParent();
+            this.partHeader.removeFromParent();
+            this.timelineArea.add(this.categoryBar, this.partHeader);
         }
 
         this.resize();
@@ -237,125 +433,266 @@ public class UIAnimationStateEditor extends UIElement implements GizmoSurface
         }
     }
 
-    public boolean clickViewport(UIContext context, StencilFormFramebuffer stencil)
+    private void selectPart(String path)
     {
-        this.gizmoStencil = stencil;
-
-        UIPropTransform editableTransform = UIReplaysEditorUtils.getEditableTransform(this.keyframeEditor);
-
-        if (context.mouseButton == 0 && this.gizmoController.tryStartHandleDrag(context, editableTransform))
+        if (!this.selectedPart.equals(path))
         {
-            return true;
+            this.selectedPart = path;
+            this.setState(this.state);
+        }
+    }
+
+    private void selectForm(Form form)
+    {
+        if (form == null)
+        {
+            return;
         }
 
+        for (UIForms.FormEntry entry : this.bodyParts.getList())
+        {
+            if (entry.getForm() == form)
+            {
+                this.selectPart(entry.getPath());
+
+                return;
+            }
+        }
+    }
+
+    private void layoutCategoryBar()
+    {
+        int width = this.categoryBar.getWidthForHeight(this.timelineArea.area.h);
+
+        this.categoryBar.w(width);
+        this.partHeader.x(width);
+
+        if (this.keyframeEditor != null)
+        {
+            this.keyframeEditor.x(width).w(1F, -width);
+        }
+    }
+
+    @Override
+    public void resize()
+    {
+        int maxHeight = Math.min(160, this.getFlex().getH() / 2);
+
+        this.bodyParts.h(Math.max(1, Math.min(this.bodyParts.getList().size() * this.bodyParts.scroll.scrollItemSize,
+            maxHeight)));
+        this.editArea.hTo(this.bodyPartsSection.isVisible() ? this.bodyPartsSection.area : this.sidebar.area,
+            this.bodyPartsSection.isVisible() ? 0F : 1F);
+
+        super.resize();
+    }
+
+    @Override
+    public void collectUndoData(MapType data)
+    {
+        super.collectUndoData(data);
+        data.putString("body_part", this.selectedPart);
+    }
+
+    @Override
+    public void applyUndoData(MapType data)
+    {
+        super.applyUndoData(data);
+        this.selectedPart = data.getString("body_part");
+        this.setState(this.state);
+    }
+
+    public boolean clickViewport(UIContext context, StencilFormFramebuffer stencil)
+    {
         if (stencil.hasPicked() && this.state != null)
         {
             Pair<Form, String> pair = stencil.getPicked();
 
-            if (pair != null && context.mouseButton < 2)
+            if (pair != null)
             {
-                if (pair.a == null)
+                return UIReplaysEditorUtils.pickFormWithOffers(context, pair, (form, bone, insert) ->
                 {
-                    return false;
-                }
-
-                if (context.mouseButton == 0)
-                {
-                    if (Window.isShiftPressed()) UIReplaysEditorUtils.offerHierarchy(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
-                    else this.pickForm(pair.a, pair.b);
-
-                    return true;
-                }
-                else if (context.mouseButton == 1)
-                {
-                    this.pickFormProperty(pair.a, pair.b);
-
-                    return true;
-                }
+                    this.pickFormBone(form, bone, insert);
+                });
             }
         }
 
         return false;
     }
 
-    public void finishGizmoPendingClick()
+    public boolean startGizmo(UIContext context, int stencilIndex)
     {
-        Pair<Form, String> pendingPick = this.gizmoController.consumePendingTrackballClick();
+        UIPropTransform transform = UIReplaysEditorUtils.getEditableTransform(this.keyframeEditor);
+        GizmoDrag drag = this.buildGizmoDrag(transform, context.getTransition());
 
-        if (pendingPick != null && pendingPick.a != null)
-        {
-            if (Window.isShiftPressed())
-            {
-                UIReplaysEditorUtils.offerHierarchy(this.getContext(), pendingPick.a, pendingPick.b, (bone) -> this.pickForm(pendingPick.a, bone));
-            }
-            else
-            {
-                this.pickForm(pendingPick.a, pendingPick.b);
-            }
-        }
-
-        this.gizmoController.stop();
-    }
-
-    @Override
-    public StencilFormFramebuffer getGizmoStencil()
-    {
-        return this.gizmoStencil;
-    }
-
-    @Override
-    public void prepareGizmoDrag(UIPropTransform transform)
-    {
-        if (transform == null || this.editor == null || this.editor.renderer == null)
-        {
-            return;
-        }
-
-        UIPickableFormRenderer renderer = this.editor.renderer;
-        UIAnimationStateEditor self = this;
-
-        transform.setGizmoRayProvider(GizmoRayFrame.fromCamera(
-            renderer.camera,
-            renderer.area,
-            () ->
-            {
-                UIContext context = self.getContext();
-
-                if (context == null)
-                {
-                    return null;
-                }
-
-                Matrix4f origin = self.getOrigin(context.getTransition());
-
-                if (origin == null || origin == Matrices.EMPTY_4F)
-                {
-                    return null;
-                }
-
-                return origin;
-            }
-        ));
+        return Gizmo.INSTANCE.start(stencilIndex, context.mouseX, context.mouseY, transform, drag);
     }
 
     public void pickForm(Form form, String bone)
     {
-        UIReplaysEditorUtils.pickForm(this.keyframeEditor, this.editor, form, bone);
+        this.pickFormBone(form, bone, false);
     }
 
-    public void pickFormProperty(Form form, String bone)
+    private void pickFormBone(Form form, String bone, boolean insert)
     {
-        UIReplaysEditorUtils.pickFormProperty(this.getContext(), this.keyframeEditor, this.editor, form, bone);
+        this.selectForm(form);
+        if (!this.allMode && this.category != TrackCategory.POSE && form != null
+            && (!(form instanceof IPosedForm) || (bone != null && !bone.isEmpty())))
+        {
+            this.setCategory(TrackCategory.POSE);
+        }
+        UIReplaysEditorUtils.pickForm(this.keyframeEditor, this.editor, form, bone, insert);
+    }
+
+    /**
+     * Bone selection for the renderer's deferred sphere pick (a click that didn't turn into a
+     * trackball drag). Mirrors the left-click branch of {@link #clickViewport}.
+     */
+    public void pickFormFromRenderer(Pair<Form, String> pair)
+    {
+        if (Window.isCtrlPressed()) UIReplaysEditorUtils.offerAdjacent(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
+        else if (Window.isShiftPressed()) UIReplaysEditorUtils.offerHierarchy(this.getContext(), pair.a, pair.b, (bone) -> this.pickForm(pair.a, bone));
+        else this.pickForm(pair.a, pair.b);
+    }
+
+    private GizmoDrag buildGizmoDrag(UIPropTransform transform, float transition)
+    {
+        if (transform == null || transform.getTransform() == null)
+        {
+            return null;
+        }
+
+        GizmoDrag drag = GizmoDrag.fromRenderedGizmo(this.editor.renderer.camera, this.editor.renderer.area);
+
+        if (drag != null)
+        {
+            float tick = this.editor.getSamplingTick();
+
+            /* The frame GLOBAL is drawn in — the preview's scene axes (see
+             * UIPickableFormRenderer#renderAxes); identity unless the form is
+             * being edited inside a rotated model block. */
+            drag.setGlobalAxes(this.editor.renderer.getSceneAxes());
+
+            /* The bone matrices come from the previewed form, which only reflects a keyframe edit
+             * once the animation state is re-applied. computeRotateAxes / computeTranslateJacobian
+             * perturb the keyframe transform, so re-pose the form before each sample (mirroring the
+             * film's buildFilmGizmoDrag); otherwise the perturbation leaves no trace and the gizmo
+             * axes collapse to identity, breaking the trackball and view rotation. */
+            drag.setJacobian(GizmoDrag.computeTranslateJacobian(
+                transform.getTransform(),
+                () ->
+                {
+                    this.editor.applyStateForSampling(tick);
+
+                    Matrix4f origin = this.getOrigin(transition);
+
+                    /* Into the frame the preview is drawn in, like UIFormEditor's
+                     * drag: the gizmo's own origin/axes come from the render
+                     * matrix and already carry the renderer's transform. */
+                    return origin == null ? new Vector3f() : this.editor.renderer.toSceneMatrix(origin).getTranslation(new Vector3f());
+                }
+            ));
+            drag.setRotateAxes(GizmoDrag.computeRotateAxes(
+                transform.getTransform(),
+                () ->
+                {
+                    this.editor.applyStateForSampling(tick);
+
+                    /* Always sample the rotation-bearing matrix; the GLOBAL
+                     * keyframe variant would otherwise return an origin
+                     * matrix without rotation and the axis sampling would
+                     * collapse to identity. */
+                    Matrix4f origin = this.getOriginMatrix(transition);
+
+                    return origin == null ? new Matrix4f() : MatrixStackUtils.stripScale(this.editor.renderer.toSceneMatrix(origin));
+                }
+            ));
+
+            /* Both bone frames, so a gesture walked into the other one mid-edit gets its
+             * real axes instead of the ones the handles were drawn on. Sampled after the
+             * pose is restored below? No — the compute* helpers have already reverted the
+             * perturbed transform, so re-posing once here is enough for both reads. */
+            this.editor.applyStateForSampling(tick);
+
+            drag.setFrameAxes(
+                this.editor.renderer.toSceneMatrix(this.getOriginMatrix(transition)),
+                this.editor.renderer.toSceneMatrix(this.getParentOriginMatrix(transition))
+            );
+
+            /* Restore the previewed form to the unperturbed pose: the compute* helpers above have
+             * already reverted the transform, so re-applying now poses it with the original values. */
+            this.editor.applyStateForSampling(tick);
+        }
+
+        return drag;
     }
 
     public Matrix4f getOrigin(float transition)
+    {
+        return this.getOriginInternal(transition, false);
+    }
+
+    /** The frame the states gizmo is drawn in: the active keyframe transform's own, like
+     *  the film and the form editor's pose panel read it. 🔴 Never hardcode LOCAL here —
+     *  the gizmo would be drawn on the bone's axes while the drag ran in the picked frame. */
+    public TransformSpace getGizmoSpace()
+    {
+        return this.keyframeEditor == null ? TransformSpace.LOCAL : this.keyframeEditor.getBoneSpace();
+    }
+
+    /**
+     * Same as {@link #getOrigin(float)} but always returns the rotation-bearing
+     * matrix regardless of the keyframe's GLOBAL flag. Required for the
+     * sampling-based rotation-axis helper in {@link GizmoDrag}.
+     */
+    public Matrix4f getOriginMatrix(float transition)
+    {
+        return this.getOriginInternal(transition, true);
+    }
+
+    /**
+     * The twin of {@link #getOriginMatrix}: always the origin flavour — the frame
+     * before the bone's own rotation, i.e. its parent's. The pair feeds the drag
+     * snapshot's two bone frames ({@code GizmoDrag#setFrameAxes}), which is what lets
+     * a gesture be walked from LOCAL into PARENT (or back) mid-edit.
+     */
+    public Matrix4f getParentOriginMatrix(float transition)
+    {
+        return this.getOriginFlavour(transition, TransformSpace.PARENT.placesOnOwnFrame());
+    }
+
+    private Matrix4f getOriginInternal(float transition, boolean forceMatrix)
     {
         if (this.keyframeEditor == null)
         {
             return Matrices.EMPTY_4F;
         }
 
-        Pair<String, TransformOrientation> bone = this.keyframeEditor.getBone();
+        Pair<String, TransformSpace> bone = this.keyframeEditor.getBone();
+
+        if (bone == null)
+        {
+            return Matrices.EMPTY_4F;
+        }
+
+        /* Placement flavour, THE shared convention (film's renderAxes, the form
+         * editor's pose and body-part paths): LOCAL sits on the bone's own frame
+         * (its full matrix), every other space on the origin flavour — the frame
+         * BEFORE the bone's own rotation, i.e. the parent frame, which PARENT
+         * keeps as-is and GLOBAL/VIEW reorient away from. This editor had the two
+         * swapped, so its LOCAL gizmo drew the parent's axes. forceMatrix keeps
+         * the rotation-bearing matrix for the axis sampler regardless. */
+        return this.getOriginFlavour(transition, forceMatrix || bone.b.placesOnOwnFrame());
+    }
+
+    /** One of the bone's two frames: its own ({@code ownFrame}) or its parent's. */
+    private Matrix4f getOriginFlavour(float transition, boolean ownFrame)
+    {
+        if (this.keyframeEditor == null)
+        {
+            return Matrices.EMPTY_4F;
+        }
+
+        Pair<String, TransformSpace> bone = this.keyframeEditor.getBone();
 
         if (bone == null)
         {
@@ -364,119 +701,48 @@ public class UIAnimationStateEditor extends UIElement implements GizmoSurface
 
         Form root = FormUtils.getRoot(this.editor.form);
         MatrixCache map = FormUtilsClient.getRenderer(root).collectMatrices(this.editor.renderer.getTargetEntity(), transition);
-        
-        String key = bone.a;
-        boolean forceOrigin = key.endsWith("#origin");
-        
-        if (forceOrigin) key = key.substring(0, key.length() - 7);
-        
-        MatrixCacheEntry entry = map.get(key);
-        
-        if (entry == null)
-        {
-            return Matrices.EMPTY_4F;
-        }
-
-        if (forceOrigin)
-        {
-            Matrix4f matrix = entry.origin();
-
-            return matrix == null ? Matrices.EMPTY_4F : matrix;
-        }
-
-        boolean bobj = root instanceof ModelForm modelForm && ModelFormRenderer.isBobjModel(modelForm);
-        Matrix4f matrix = GizmoMatrixUtils.resolveFilmPoseBoneMatrix(entry, bone.b, bobj);
+        Matrix4f matrix = ownFrame ? map.get(bone.a).matrix() : map.get(bone.a).origin();
 
         return matrix == null ? Matrices.EMPTY_4F : matrix;
-    }
-
-    private void convertToLimbs(UIKeyframeSheet sheet)
-    {
-        List<Keyframe> selected = new ArrayList<>(sheet.selection.getSelected());
-
-        if (selected.isEmpty())
-        {
-            return;
-        }
-
-        Form rootForm = FormUtils.getRoot(this.editor.form);
-
-        Set<String> boneNames = new HashSet<>();
-
-        for (Keyframe kf : selected)
-        {
-            Pose pose = (Pose) kf.getValue();
-
-            if (pose != null)
-            {
-                boneNames.addAll(pose.transforms.keySet());
-            }
-        }
-
-        BaseValue.edit(this.state, IValueListener.FLAG_UNMERGEABLE, (s) ->
-        {
-            Set<Float> convertedTicks = new HashSet<>();
-
-            for (Keyframe kf : selected)
-            {
-                Pose pose = (Pose) sheet.channel.interpolate(kf.getTick());
-
-                if (pose == null)
-                {
-                    continue;
-                }
-
-                convertedTicks.add(kf.getTick());
-
-                for (String boneName : boneNames)
-                {
-                    PoseTransform transform = pose.transforms.get(boneName);
-
-                    if (transform == null)
-                    {
-                        transform = new PoseTransform();
-                    }
-
-                    String key = sheet.id + ":" + boneName;
-
-                    KeyframeChannel<Transform> channel = this.state.properties.getOrCreate(rootForm, key);
-
-                    if (channel != null)
-                    {
-                        int index = channel.insert(kf.getTick(), transform.copy());
-                        Keyframe<Transform> newKf = channel.get(index);
-
-                        newKf.copyOverExtra(kf);
-                    }
-                }
-            }
-
-            if (!convertedTicks.isEmpty())
-            {
-                for (int i = sheet.channel.getList().size() - 1; i >= 0; i--)
-                {
-                    Keyframe existing = (Keyframe) sheet.channel.getList().get(i);
-
-                    for (Float tick : convertedTicks)
-                    {
-                        if (Math.abs(existing.getTick() - tick) < 0.0001F)
-                        {
-                            sheet.channel.remove(i);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            this.state.properties.cleanUp();
-        });
-
-        this.setState(this.state);
     }
 
     @Override
     public void render(UIContext context)
     {
+        /* Settings can change while this timeline remains open behind another panel. */
+        if (this.state != null && (this.poseOverlayCount != BBSSettings.recordingPoseOverlays.get()
+            || this.transformOverlayCount != BBSSettings.recordingTransformOverlays.get()))
+        {
+            this.setState(this.state);
+        }
+
+        boolean notEditing = this.keyframeEditor == null || !this.keyframeEditor.view.isEditing();
+        this.categoryBar.setVisible(this.state != null && notEditing);
+        this.partHeader.setVisible(this.state != null && notEditing && this.keyframeEditor != null
+            && this.keyframeEditor.view.getGraph() == this.keyframeEditor.view.getDopeSheet());
+        if (this.partHeader.isVisible())
+        {
+            int width = Math.min(this.keyframeEditor.view.getLabelWidth(), this.keyframeEditor.view.area.w);
+            if (this.partHeader.area.w != width) this.partHeader.w(width).resize();
+        }
+
+        if (this.keyframeEditor != null)
+        {
+            UIPropTransform transform = UIReplaysEditorUtils.getEditableTransform(this.keyframeEditor);
+
+            if (transform != null)
+            {
+                transform.hotkeyDrag(() ->
+                {
+                    UIContext current = this.getContext();
+
+                    return this.buildGizmoDrag(transform, current == null ? 0F : current.getTransition());
+                });
+            }
+
+            this.editArea.area.render(context.batcher, Colors.A75);
+        }
+
         super.render(context);
     }
 }

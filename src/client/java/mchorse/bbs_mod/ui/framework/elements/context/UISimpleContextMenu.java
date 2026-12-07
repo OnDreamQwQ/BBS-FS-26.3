@@ -1,32 +1,50 @@
 package mchorse.bbs_mod.ui.framework.elements.context;
 
+import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.events.UIRemovedEvent;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIList;
-import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
 import mchorse.bbs_mod.ui.utils.context.ContextAction;
-import mchorse.bbs_mod.ui.utils.context.ContextCategoryAction;
-import mchorse.bbs_mod.ui.utils.context.ContextSeparatorAction;
+import mchorse.bbs_mod.ui.utils.context.MenuIcon;
+import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 
+/**
+ * A context menu: an optional {@link UIContextMenuBar bar of verbs} along the top, an optional
+ * filter under it, and the list of labelled actions below.
+ *
+ * <p>The bar belongs to every menu and shows up only once something is put into it, so a menu
+ * that wants a plus does not have to be a special kind of menu to get one.</p>
+ */
 public class UISimpleContextMenu extends UIContextMenu
 {
-    private static final int SUBMENU_GAP = 2;
-    private static final int SUBMENU_BRIDGE_PAD = 6;
-    private static final int SUBMENU_SCREEN_MARGIN = 5;
+    /** No menu is narrower than this, however short its labels are. */
+    public static final int MIN_WIDTH = 100;
+
+    /** From this many rows on, the list gets a filter: reading it through stops being the quick way. */
+    public static final int FILTER_THRESHOLD = 12;
+    public static final int FILTER_HEIGHT = 20;
 
     public UIList<ContextAction> actions;
+    public UIContextMenuBar bar;
+    public UITextbox filter;
 
     private ContextAction action;
-    private UISimpleContextMenu parentMenu;
-    private UISimpleContextMenu childMenu;
-    private int openChildIndex = -1;
-    private boolean childOpenedToLeft;
-    /** True while closing a hover flyout without dismissing this menu. */
-    private boolean closingChildSilently;
+
+    /** Whether the filter may take the keyboard — see {@link #canFocusFilter}. */
+    private boolean focusFilter = true;
+    private boolean shown;
 
     public UISimpleContextMenu()
     {
         super();
+
+        this.bar = new UIContextMenuBar(this::dismiss);
+        this.bar.relative(this).w(1F).h(UIContextMenuBar.HEIGHT);
+
+        this.filter = new UITextbox(100, (text) -> this.actions.filter(text));
+        this.filter.placeholder(UIKeys.GENERAL_SEARCH);
+        this.filter.relative(this).w(1F).h(FILTER_HEIGHT);
+        this.filter.setVisible(false);
 
         this.actions = new UIActionList((action) ->
         {
@@ -37,129 +55,81 @@ public class UISimpleContextMenu extends UIContextMenu
         });
 
         this.actions.cancelScrollEdge().full(this);
-        this.add(this.actions);
+        this.add(this.bar, this.filter, this.actions);
+    }
+
+    /**
+     * Whether the filter, when there is one, may be focused the moment the menu opens.
+     *
+     * <p>It may not when the rows carry shortcuts of their own — the auto-assigned numbers, or
+     * the letters the interpolations are bound to. A focused field swallows every key, and
+     * taking away a shortcut that already works is a worse trade than one more click.</p>
+     */
+    public void canFocusFilter(boolean focusFilter)
+    {
+        this.focusFilter = focusFilter;
     }
 
     @Override
     public boolean isEmpty()
     {
-        return this.actions.getList().isEmpty();
+        return this.actions.getList().isEmpty() && this.bar.isEmpty();
     }
 
     @Override
     public void setMouse(UIContext context)
     {
-        int w = 100;
+        if (context.canGoBack())
+        {
+            this.bar.register(new MenuIcon(MenuVerb.BACK, context::backContextMenu));
+        }
+
+        boolean hasActions = !this.actions.getList().isEmpty();
+        boolean filtering = this.actions.getList().size() > FILTER_THRESHOLD;
+
+        this.bar.sync(hasActions);
+
+        int top = this.bar.isVisible() ? this.bar.getTotalHeight() : 0;
+
+        /* A menu that is nothing but its bar is exactly as wide as the bar — the buttons fill
+         * it edge to edge instead of huddling in a corner of a box sized for labels. */
+        int w = hasActions ? MIN_WIDTH : this.bar.getContentWidth();
 
         for (ContextAction action : this.actions.getList())
         {
             w = Math.max(action.getWidth(context.batcher.getFont()), w);
         }
 
-        this.set(context.mouseX(), context.mouseY(), w, 0).h(this.actions.scroll.scrollSize).maxH(context.menu.height - 10).bounds(context.menu.overlay, 5);
-    }
+        w = Math.max(w, this.bar.getContentWidth());
 
-    /**
-     * Place this menu beside {@code row} (right by default, left when clipped).
-     */
-    public void setBeside(UIContext context, Area row)
-    {
-        int w = 100;
+        this.filter.setVisible(filtering);
+        this.filter.y(top);
 
-        for (ContextAction action : this.actions.getList())
+        if (filtering)
         {
-            w = Math.max(action.getWidth(context.batcher.getFont()), w);
+            top += FILTER_HEIGHT;
         }
 
-        int h = this.actions.scroll.scrollSize;
-        int margin = SUBMENU_SCREEN_MARGIN;
-        int screenW = context.menu.width;
-        int screenH = context.menu.height;
-        int maxH = screenH - margin * 2;
+        this.actions.y(top).h(1F, -top);
 
-        h = Math.min(h, maxH);
-
-        int preferredX = row.ex() + SUBMENU_GAP;
-        int x;
-
-        if (preferredX + w <= screenW - margin)
-        {
-            x = preferredX;
-            this.childOpenedToLeft = false;
-        }
-        else
-        {
-            int leftX = row.x - SUBMENU_GAP - w;
-
-            if (leftX >= margin)
-            {
-                x = leftX;
-                this.childOpenedToLeft = true;
-            }
-            else
-            {
-                x = Math.max(margin, screenW - w - margin);
-                this.childOpenedToLeft = false;
-            }
-        }
-
-        int y = Math.max(margin, Math.min(row.y, screenH - h - margin));
-
-        this.set(x, y, w, h);
-        this.resize();
-    }
-
-    public boolean isChildOpenedToLeft()
-    {
-        return this.childOpenedToLeft;
+        this.set(context.mouseX(), context.mouseY(), w, 0).h(this.actions.scroll.scrollSize + top).maxH(context.menu.height - 10).bounds(context.menu.overlay, 5);
     }
 
     @Override
-    public void removeFromParent()
+    public void render(UIContext context)
     {
-        this.closeChild();
-
-        super.removeFromParent();
-    }
-
-    @Override
-    public boolean subMouseClicked(UIContext context)
-    {
-        this.action = null;
-
-        if (this.area.isInside(context))
+        /* Focusing belongs to the first frame: until then the menu is not in the tree yet */
+        if (!this.shown)
         {
-            return false;
-        }
+            this.shown = true;
 
-        if (this.childMenu != null && this.childMenu.area.isInside(context))
-        {
-            return false;
-        }
-
-        if (this.isPointerInOpenChildBridge(context.mouseX, context.mouseY))
-        {
-            return false;
-        }
-
-        if (this.parentMenu != null)
-        {
-            if (this.parentMenu.area.isInside(context)
-                || this.parentMenu.isPointerInOpenChildBridge(context.mouseX, context.mouseY))
+            if (this.focusFilter && this.filter.isVisible())
             {
-                /* Stay open while the pointer is still over the parent row / bridge;
-                   hover logic on the parent will close this flyout if needed. */
-                return false;
+                context.focus(this.filter);
             }
-
-            this.parentMenu.removeFromParent();
-
-            return true;
         }
 
-        this.removeFromParent();
-
-        return true;
+        super.render(context);
     }
 
     @Override
@@ -167,8 +137,15 @@ public class UISimpleContextMenu extends UIContextMenu
     {
         if (this.action != null)
         {
-            this.action.runnable.run();
-            this.removeFromParent();
+            /* Let go of it before running: the action may open the next menu and leave this one
+             * parked, and a step back would then hand it the release of a press it never saw —
+             * which is this same click, and it would run all over again. */
+            ContextAction action = this.action;
+
+            this.action = null;
+
+            action.runnable.run();
+            this.dismiss();
 
             return true;
         }
@@ -182,191 +159,12 @@ public class UISimpleContextMenu extends UIContextMenu
 
         ContextAction action = this.actions.getCurrentFirst();
 
+        this.action = null;
+
         if (action != null && action.runnable != null)
         {
             action.runnable.run();
-            this.removeFromParent();
+            this.dismiss();
         }
-    }
-
-    @Override
-    public void render(UIContext context)
-    {
-        this.updateHoverSubmenu(context);
-        this.syncSubmenuArrows();
-
-        super.render(context);
-    }
-
-    private void syncSubmenuArrows()
-    {
-        for (int i = 0; i < this.actions.getList().size(); i++)
-        {
-            ContextAction action = this.actions.getList().get(i);
-
-            action.submenuOpenedToLeft = this.openChildIndex == i && this.childMenu != null && this.childOpenedToLeft;
-        }
-    }
-
-    private void updateHoverSubmenu(UIContext context)
-    {
-        int mx = context.mouseX;
-        int my = context.mouseY;
-
-        if (this.childMenu != null
-            && (this.childMenu.area.isInside(mx, my) || this.isPointerInOpenChildBridge(mx, my)))
-        {
-            return;
-        }
-
-        if (!(this.actions instanceof UIActionList actionList))
-        {
-            return;
-        }
-
-        int hovered = actionList.getIndexAt(my);
-
-        if (hovered < 0 || !this.area.isInside(mx, my))
-        {
-            this.closeChild();
-
-            return;
-        }
-
-        ContextAction action = this.actions.getList().get(hovered);
-
-        if (action instanceof ContextSeparatorAction || action instanceof ContextCategoryAction)
-        {
-            this.closeChild();
-
-            return;
-        }
-
-        if (action.hasChildren())
-        {
-            if (this.openChildIndex != hovered)
-            {
-                this.openChild(context, hovered, action);
-            }
-        }
-        else
-        {
-            this.closeChild();
-        }
-    }
-
-    private void openChild(UIContext context, int index, ContextAction action)
-    {
-        this.closeChild();
-
-        UISimpleContextMenu child = new UISimpleContextMenu();
-
-        child.parentMenu = this;
-        child.actions.add(action.children);
-        context.menu.overlay.add(child);
-
-        Area row = this.getRowArea(index);
-
-        if (row == null)
-        {
-            child.removeFromParent();
-
-            return;
-        }
-
-        child.setBeside(context, row);
-        this.childOpenedToLeft = child.childOpenedToLeft;
-        this.openChildIndex = index;
-        this.childMenu = child;
-
-        /* Picking an item in the flyout dismisses the whole menu tree. */
-        child.getEvents().register(UIRemovedEvent.class, (e) ->
-        {
-            if (this.childMenu == child)
-            {
-                this.childMenu = null;
-                this.openChildIndex = -1;
-            }
-
-            if (!this.closingChildSilently && this.hasParent())
-            {
-                this.removeFromParent();
-            }
-        });
-    }
-
-    private void closeChild()
-    {
-        if (this.childMenu != null)
-        {
-            UISimpleContextMenu child = this.childMenu;
-
-            this.childMenu = null;
-            this.openChildIndex = -1;
-            this.closingChildSilently = true;
-            child.removeFromParent();
-            this.closingChildSilently = false;
-        }
-    }
-
-    private Area getRowArea(int index)
-    {
-        if (!(this.actions instanceof UIActionList actionList) || index < 0 || index >= this.actions.getList().size())
-        {
-            return null;
-        }
-
-        int y = this.area.y - (int) this.actions.scroll.getScroll();
-
-        for (int i = 0; i < index; i++)
-        {
-            y += actionList.getItemHeight(this.actions.getList().get(i));
-        }
-
-        int h = actionList.getItemHeight(this.actions.getList().get(index));
-
-        return new Area(this.area.x, y, this.area.w, h);
-    }
-
-    private boolean isPointerInOpenChildBridge(int x, int y)
-    {
-        if (this.childMenu == null || this.openChildIndex < 0)
-        {
-            return false;
-        }
-
-        Area row = this.getRowArea(this.openChildIndex);
-
-        if (row == null)
-        {
-            return false;
-        }
-
-        Area child = this.childMenu.area;
-        int pad = SUBMENU_BRIDGE_PAD;
-        int bridgeX1;
-        int bridgeX2;
-
-        if (this.childOpenedToLeft)
-        {
-            bridgeX1 = child.ex() - pad;
-            bridgeX2 = row.x + pad;
-        }
-        else
-        {
-            bridgeX1 = row.ex() - pad;
-            bridgeX2 = child.x + pad;
-        }
-
-        int bridgeY1 = Math.min(row.y, child.y) - pad;
-        int bridgeY2 = Math.max(row.ey(), child.ey()) + pad;
-
-        if (bridgeX2 <= bridgeX1)
-        {
-            bridgeX1 = Math.min(row.x, child.x) - pad;
-            bridgeX2 = Math.max(row.ex(), child.ex()) + pad;
-        }
-
-        return x >= bridgeX1 && x < bridgeX2 && y >= bridgeY1 && y < bridgeY2;
     }
 }

@@ -1,12 +1,16 @@
 package mchorse.bbs_mod.ui.framework.elements.input.multilink;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.client.BBSUniform;
-import mchorse.bbs_mod.client.render.BufferRenderer;
-import mchorse.bbs_mod.client.renderer.Tesselator;
+import mchorse.bbs_mod.client.render.OffscreenTarget;
+import mchorse.bbs_mod.client.render.ScreenQuadPass;
+import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -17,17 +21,9 @@ import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.utils.UICanvasEditor;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.UI;
-import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.resources.FilteredLink;
-
-import org.joml.Matrix3x2fStack;
-
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.backend.opengl.GlProgram;
 
 public class UIMultiLinkEditor extends UICanvasEditor
 {
@@ -197,9 +193,24 @@ public class UIMultiLinkEditor extends UICanvasEditor
         return this.picker.multiLink != null;
     }
 
+    /** Off-screen targets for the filtered (pixelate/erase) children — one per filtered child. */
+    private final java.util.List<OffscreenTarget> filterTargets = new java.util.ArrayList<>();
+
+    private OffscreenTarget filterTarget(int index)
+    {
+        while (this.filterTargets.size() <= index)
+        {
+            this.filterTargets.add(new OffscreenTarget("bbs_multilink_filter_" + this.filterTargets.size()));
+        }
+
+        return this.filterTargets.get(index);
+    }
+
     @Override
     protected void renderCanvasFrame(UIContext context)
     {
+        int filterIndex = 0;
+
         for (FilteredLink child : this.picker.multiLink.children)
         {
             Texture texture = context.render.getTextures().getTexture(child.path);
@@ -232,53 +243,44 @@ public class UIMultiLinkEditor extends UICanvasEditor
 
                 if (needsMultLinkShader)
                 {
-                    GlProgram shader = BBSShaders.getMultilinkProgram();
+                    /* The pixelate/erase filter carries a custom MultilinkInfo UBO the recorded GUI
+                     * path can't take, so the child renders through the migrated multilink pipeline
+                     * into its own off-screen target and the target is composited via the recorded
+                     * blit at this exact spot in the element order. One target per filtered child:
+                     * the composite happens at frame end, so a shared target would show every blit
+                     * whatever the LAST child left in it. */
+                    OffscreenTarget target = this.filterTarget(filterIndex++);
+                    GpuTextureView view = target.ensure(area.w, area.h);
 
-                    if (shader != null)
+                    AbstractTexture adopted = Minecraft.getInstance().getTextureManager()
+                        .getTexture(AdoptedTexture.identifier(texture));
+                    Texture atlas = context.render.getTextures().getTexture(Icons.ATLAS);
+                    AbstractTexture adoptedAtlas = Minecraft.getInstance().getTextureManager()
+                        .getTexture(AdoptedTexture.identifier(atlas));
+
+                    final int finalOw = ow;
+                    final int finalOh = oh;
+
+                    GpuBufferSlice info = ScreenQuadPass.writeUbo((builder) -> builder
+                        .putVec4(child.pixelate, child.erase ? 1F : 0F, 0F, 0F)
+                        .putVec2(finalOw, finalOh));
+
+                    boolean drawn = ScreenQuadPass.draw("bbs:multilink_filter", new ScreenQuadPass.Quad(BBSShaders.getMultilinkProgram(), view, area.w, area.h)
+                        .rect(0, 0, area.w, area.h)
+                        .uv(0F, 0F, 1F, 1F)
+                        .texture(adopted.getGlTextureView(), ScreenQuadPass.nearest())
+                        .texture3("Sampler3", adoptedAtlas.getGlTextureView(), ScreenQuadPass.nearest())
+                        .ubo("MultilinkInfo", info)
+                        .clear());
+
+                    if (drawn)
                     {
-                        context.batcher.flush();
-
-                        BBSRendering.bindProgram(shader);
-                        BBSUniform.set(shader, "Size", (float) ow, (float) oh);
-                        BBSUniform.set(shader, "Filters", (float) child.pixelate, child.erase ? 1F : 0F, 0F, 0F);
-                        BBSUniform.set(shader, "Sampler0", 0);
-                        BBSUniform.set(shader, "Sampler3", 3);
-
-                        Texture atlas = context.render.getTextures().getTexture(Icons.ATLAS);
-
-                        if (atlas != null)
-                        {
-                            atlas.bind(3);
-                        }
-
-                        texture.bind(0);
-
-                        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-                        Matrix3x2fStack matrices = context.batcher.getContext().pose();
-
-                        builder.addVertexWith2DPose(matrices, (float) area.x, (float) area.ey()).setUv(0F, 1F).setColor(child.color);
-                        builder.addVertexWith2DPose(matrices, (float) area.ex(), (float) area.ey()).setUv(1F, 1F).setColor(child.color);
-                        builder.addVertexWith2DPose(matrices, (float) area.ex(), (float) area.y).setUv(1F, 0F).setColor(child.color);
-                        builder.addVertexWith2DPose(matrices, (float) area.x, (float) area.y).setUv(0F, 0F).setColor(child.color);
-
-                        BufferRenderer.drawWithGlobalProgram(builder.buildOrThrow());
-                        BBSRendering.unbindProgram();
-
-                        if (atlas != null)
-                        {
-                            atlas.unbind(3);
-                        }
-
-                        texture.unbind(0);
-                    }
-                    else
-                    {
-                        context.batcher.texturedBox(texture, child.color, area.x, area.y, area.w, area.h, 0, 0, texture.width, texture.height, texture.width, texture.height);
+                        context.batcher.texturedBox(target.glId(), child.color, area.x, area.y, area.w, area.h, 0, area.h, area.w, 0, area.w, area.h);
                     }
                 }
                 else
                 {
-                    context.batcher.texturedBox(texture, child.color, area.x, area.y, area.w, area.h, 0, 0, texture.width, texture.height, texture.width, texture.height);
+                    context.batcher.texturedBox(texture.id, child.color, area.x, area.y, area.w, area.h, 0, 0, texture.width, texture.height, texture.width, texture.height);
                 }
             }
         }

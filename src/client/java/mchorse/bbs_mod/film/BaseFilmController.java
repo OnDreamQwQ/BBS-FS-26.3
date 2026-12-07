@@ -1,810 +1,93 @@
 package mchorse.bbs_mod.film;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.world.level.block.state.properties.Half;
+import com.mojang.blaze3d.systems.RenderSystem;
 
+import mchorse.bbs_mod.BBSModClient;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.ItemUseRenderState;
-import mchorse.bbs_mod.client.renderer.LightTexture;
-import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
-import mchorse.bbs_mod.client.renderer.MorphFireRenderer;
-import mchorse.bbs_mod.client.renderer.MultiBufferSource;
-import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
+import mchorse.bbs_mod.client.renderer.ItemUseEffects;
+import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
+import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
+import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.film.replays.ActorReplayStateSync;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayItemUse;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
-import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import mchorse.bbs_mod.film.replays.tracks.AnchorResolver;
+import mchorse.bbs_mod.film.replays.tracks.TrackBehaviour;
+import mchorse.bbs_mod.film.replays.tracks.TrackBehaviours;
+import mchorse.bbs_mod.film.replays.tracks.TrackContext;
 import mchorse.bbs_mod.forms.FormUtils;
-import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.MobForm;
-import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransform;
-import mchorse.bbs_mod.forms.forms.utils.GlowSettings;
-import mchorse.bbs_mod.forms.forms.utils.Illusion;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.forms.forms.utils.ShadowSettings;
-import mchorse.bbs_mod.forms.renderers.FormIllusionRenderer;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
-import mchorse.bbs_mod.forms.renderers.LabelFormRenderer;
-import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
-import mchorse.bbs_mod.forms.renderers.utils.FormDeathTilt;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
-import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.mixin.EntityInvoker;
+import mchorse.bbs_mod.mixin.LivingEntityRollAccessor;
 import mchorse.bbs_mod.mixin.client.ClientPlayerEntityAccessor;
 import mchorse.bbs_mod.morphing.Morph;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.core.ValueColor;
-import mchorse.bbs_mod.ui.framework.UIBaseMenu;
-import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
-import mchorse.bbs_mod.ui.utils.Gizmo;
-import mchorse.bbs_mod.ui.utils.gizmo.GizmoMatrixUtils;
-import mchorse.bbs_mod.ui.utils.gizmo.TransformOrientation;
-import mchorse.bbs_mod.utils.CollectionUtils;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Pair;
-import mchorse.bbs_mod.utils.StringUtils;
-import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.iris.ShaderOpacityPatch;
-import mchorse.bbs_mod.utils.joml.Matrices;
-import mchorse.bbs_mod.utils.joml.Vectors;
-import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
-import mchorse.bbs_mod.utils.pose.Transform;
-
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
+import mchorse.bbs_mod.api.client.events.FilmEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ItemParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.LightCoordsUtil;
-import net.minecraft.world.InteractionHand;
+
+import net.minecraft.client.renderer.culling.Frustum;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
-import net.minecraft.world.item.ItemUseAnimation;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-
-import org.joml.Matrix3f;
+import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
-import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-
-import org.lwjgl.opengl.GL11;
-
-import io.netty.util.collection.IntObjectHashMap;
-import io.netty.util.collection.IntObjectMap;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public abstract class BaseFilmController
 {
     public final Film film;
 
-    protected IntObjectMap<IEntity> entities = new IntObjectHashMap<>();
-    protected Map<String, Replay> replayMap = new HashMap<>();
+    /** The film's entities keyed by their replay's stable id, in replay-list order. */
+    public final Map<String, IEntity> entities = new LinkedHashMap<>();
 
     public boolean paused;
     public int exception = -1;
 
-    /**
-     * Last film tick at which each replay already evaluated a step sound.
-     * Film editor keeps calling {@link #update()} while the playhead is parked, so
-     * without this edge the same step tick would spam audio every client tick.
-     */
-    private final Map<String, Integer> lastStepSoundTicks = new HashMap<>();
-    private final Map<String, Integer> lastItemUseParticleTicks = new HashMap<>();
+    private final AnchorResolver anchors = this::resolveAnchor;
 
-    /**
-     * Last resolved physical actor entity id per replay. Used to one-shot snap
-     * world position when Actor mode binds a new entity (toggle on / respawn).
-     */
-    private final Map<String, Integer> lastSeenActorEntityIds = new HashMap<>();
+    private static final Matrix4f IDENTITY = new Matrix4f();
+    private static final Vector3f TEMP_VECTOR = new Vector3f();
 
     /* Rendering helpers */
-
-    public static void renderEntity(FilmControllerContext context)
-    {
-        IntObjectMap<IEntity> entities = context.entities;
-        IEntity entity = context.entity;
-        Camera camera = context.camera;
-        PoseStack stack = context.stack;
-        float transition = context.transition;
-
-        Form form = entity.getForm();
-
-        if (form == null || !form.render.get() || !form.visible.get())
-        {
-            return;
-        }
-
-        FormDeathTilt.pushSample(context);
-
-        try
-        {
-            renderEntityBody(context, entities, entity, camera, stack, transition, form);
-        }
-        finally
-        {
-            FormDeathTilt.popSample();
-        }
-    }
-
-    private static void renderEntityBody(FilmControllerContext context, IntObjectMap<IEntity> entities, IEntity entity, Camera camera, PoseStack stack, float transition, Form form)
-    {
-        applyGroupPaintGlow(form, context.groupPaint, context.groupGlow);
-        applyGroupColorGrade(form, context.groupColorGrade);
-        applyGroupIllusion(form, context.groupIllusion);
-
-        Vector3d position = Vectors.TEMP_3D.set(
-            Lerps.lerp(entity.getPrevX(), entity.getX(), transition),
-            Lerps.lerp(entity.getPrevY(), entity.getY(), transition),
-            Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition)
-        );
-
-        double cx = camera.position().x;
-        double cy = camera.position().y;
-        double cz = camera.position().z;
-
-        boolean relative = context.replay != null && context.relative;
-
-        if (relative)
-        {
-            if (context.map != null)
-            {
-                cx = context.replay.keyframes.x.interpolate(0F) + context.replay.relativeOffset.get().x;
-                cy = context.replay.keyframes.y.interpolate(0F) + context.replay.relativeOffset.get().y;
-                cz = context.replay.keyframes.z.interpolate(0F) + context.replay.relativeOffset.get().z;
-            }
-            else
-            {
-                cx = position.x + context.replay.relativeOffset.get().x;
-                cy = position.y + context.replay.relativeOffset.get().y;
-                cz = position.z + context.replay.relativeOffset.get().z;
-            }
-
-            if (context.isShadowPass)
-            {
-                cx += camera.position().x;
-                cy += camera.position().y;
-                cz += camera.position().z;
-            }
-        }
-
-        Matrix4f target = null;
-        Matrix4f defaultMatrix = getMatrixForRenderWithRotation(entity, cx, cy, cz, transition);
-        float opacity = 1F;
-
-        if (!relative)
-        {
-            Pair<Matrix4f, Float> pair = getTotalMatrix(entities, form.anchor.get(), defaultMatrix, cx, cy, cz, transition, 0);
-
-            target = pair.a;
-            opacity = pair.b;
-        }
-
-        if (target != null)
-        {
-            Vector3f v = target.getTranslation(new Vector3f());
-            Vector3f v2 = defaultMatrix.getTranslation(new Vector3f());
-
-            position.x += v.x - v2.x;
-            position.y += v.y - v2.y;
-            position.z += v.z - v2.z;
-        }
-        else
-        {
-            target = defaultMatrix;
-        }
-
-        if (context.localGroupTransform != null && !context.isShadowPass)
-        {
-            target.mul(context.localGroupTransform);
-        }
-
-        Level world = entity.getWorld();
-
-        if (world == null)
-        {
-            world = Minecraft.getInstance().level;
-        }
-
-        if (world == null)
-        {
-            return;
-        }
-
-        /* MobForm stubs must match ActorEntity / EntityRenderer.getLight (eye height +
-         * WorldRenderer). Other film forms keep the historical feet+0.5 sample. */
-        int light;
-
-        if (form instanceof MobForm)
-        {
-            BlockPos pos = BlockPos.containing(position.x, position.y + entity.getEyeHeight(), position.z);
-
-            light = LightCoordsUtil.getLightCoords(world, pos);
-        }
-        else
-        {
-            BlockPos pos = BlockPos.containing(position.x, position.y + 0.5D, position.z);
-            int sky = world.getBrightness(LightLayer.SKY, pos);
-            int torch = world.getBrightness(LightLayer.BLOCK, pos);
-
-            light = LightTexture.pack(torch, sky);
-        }
-
-        int overlay = OverlayTexture.pack(OverlayTexture.u(0F), OverlayTexture.v(entity.getHurtTimer() > 0));
-
-        FormRenderingContext formContext = new FormRenderingContext()
-            .set(FormRenderType.ENTITY, entity, stack, light, overlay, transition)
-            .camera(camera)
-            .stencilMap(context.map)
-            .color(context.color);
-
-        formContext.relative = relative;
-        formContext.isShadowPass = context.isShadowPass;
-        formContext.viewMatrix = context.viewMatrix;
-
-        /* World pass: physical ActorEntity already draws the body — only capture gizmos.
-         * Stencil pass (map != null): still draw the form so bone pick/highlight match the actor. */
-        boolean drawBody = !context.physicalActor || context.map != null;
-
-        stack.pushPose();
-
-        try
-        {
-            if (relative)
-            {
-                if (!context.isShadowPass)
-                {
-                    stack.last().pose().identity();
-                    stack.last().normal().identity();
-                }
-
-                if (context.map == null)
-                {
-                    stack.rotate(camera.rotation());
-                }
-            }
-
-            MatrixStackUtils.multiply(stack, target);
-
-            /* IRLights 1.21+ reads FormRenderingContext.world (absolute) for light poses.
-             * Rebuild that root in true world space (independent of any render camera or viewport)
-             * so light registration cannot mix the film actor frame with the spectator/player view. */
-            if (drawBody)
-            {
-                syncIrlAbsoluteWorldMatrix(formContext, context, entity, relative, transition);
-            }
-
-            if (drawBody && context.isShadowPass)
-            {
-                if (context.shadowOpacity <= 0.001F || (context.shadowRadiusX <= 0F && context.shadowRadiusZ <= 0F))
-                {
-                    return;
-                }
-
-                /* Form Opacity is applied once in the form renderer (applyFormOpacity). Do not
-                 * multiply it here or caster alpha becomes opacity² and ground shadows fade too fast. */
-                if (form.getFormOpacity() <= 0.001F)
-                {
-                    return;
-                }
-
-                float shadowAlpha = Colors.getA(formContext.color) * context.shadowOpacity;
-
-                if (shadowAlpha <= 0.001F)
-                {
-                    return;
-                }
-
-                /* Replay shadowOpacity only — Color-track effects must not crush caster alpha
-                 * (Iris would drop the ground shadow). Opacity 0 already returned above. */
-                formContext.color(Colors.setA(formContext.color, MathUtils.clamp(shadowAlpha, 0F, 1F)));
-
-                if (context.shadowOffsetX != 0F || context.shadowOffsetY != 0F || context.shadowOffsetZ != 0F)
-                {
-                    stack.translate(context.shadowOffsetX, context.shadowOffsetY, context.shadowOffsetZ);
-                }
-
-                /* Independent X/Z scale from default radius 0.5 — stretch wide or long under Iris. */
-                float scaleX = Math.max(0.001F, context.shadowRadiusX / 0.5F);
-                float scaleZ = Math.max(0.001F, context.shadowRadiusZ / 0.5F);
-
-                if (Math.abs(scaleX - 1F) > 0.001F || Math.abs(scaleZ - 1F) > 0.001F)
-                {
-                    stack.scale(scaleX, 1F, scaleZ);
-                }
-            }
-
-            FormIllusionRenderer.Extras illusionExtras = null;
-
-            if (drawBody && context.replay != null && !Float.isNaN(context.propertyTick))
-            {
-                illusionExtras = new FormIllusionRenderer.Extras();
-                illusionExtras.propertyTick = context.propertyTick;
-                illusionExtras.applyFormAtTick = (tick) ->
-                {
-                    context.replay.properties.resetProperties(form);
-                    context.replay.properties.applyProperties(form, tick);
-                };
-                illusionExtras.restoreFormTick = () ->
-                {
-                    context.replay.properties.resetProperties(form);
-                    context.replay.properties.applyProperties(form, context.propertyTick);
-                };
-            }
-
-            if (drawBody)
-            {
-                if (context.isShadowPass)
-                {
-                    ShaderOpacityPatch.beginShadowForm();
-                }
-
-                try
-                {
-                    /* Illusions are drawn inside FormUtilsClient for model blocks / morphs / preview too. */
-                    FormUtilsClient.render(form, formContext, context.map == null ? illusionExtras : null);
-
-                    if (!context.isShadowPass && context.map == null && entity.getFireTicks() > 0)
-                    {
-                        MorphFireRenderer.render(stack, entity, form, transition, camera, relative);
-                    }
-                }
-                finally
-                {
-                    if (context.isShadowPass)
-                    {
-                        ShaderOpacityPatch.endShadowForm();
-                    }
-                }
-            }
-
-            if (UIBaseMenu.renderAxes)
-            {
-                if (context.bone != null && context.orientation == TransformOrientation.PARENT)
-                {
-                    Form root = FormUtils.getRoot(form);
-                    MatrixCache map = FormUtilsClient.getRenderer(root).collectMatrices(entity, transition);
-                    MatrixCacheEntry entry = map.get(context.bone);
-
-                    Matrix4f matrix = entry.origin();
-
-                    if (matrix == null)
-                    {
-                        matrix = entry.matrix();
-                    }
-
-                    if (matrix != null)
-                    {
-                        stack.pushPose();
-                        MatrixStackUtils.multiply(stack, matrix);
-
-                        if (context.map == null)
-                        {
-                            BaseFilmController.renderGizmo(stack, null);
-                        }
-                        else
-                        {
-                            BaseFilmController.renderGizmo(stack, context.map);
-                        }
-
-                        GlStateManager._enableDepthTest();
-                        stack.popPose();
-                    }
-                }
-                if (context.bone != null) renderAxes(context.bone, context.orientation, context.map, form, entity, transition, stack);
-                if (context.bone2 != null && context.map == null) renderAxes(context.bone2, context.orientation2, context.map, form, entity, transition, stack);
-            }
-        }
-        finally
-        {
-            stack.popPose();
-        }
-
-        /* Soft-opacity / glow / UI-style form passes can leave depthMask false or
-         * depthFunc=ALWAYS — blob shadows and nametags then ignore walls and draw on top
-         * of the body. Actors avoid this via the vanilla entity pass. */
-        restoreFilmOverlayDepthState();
-
-        /* Vanilla blob shadows only without Iris shaders — Comp/BSL use the shadow map.
-         * Blob opacity is the Shadow track only; form Opacity must not fade the ground circle.
-         * Size X/Z are independent (matrix scale); vanilla API only has one radius. */
-        if (drawBody && !relative && context.map == null && opacity > 0F
-            && (context.shadowRadiusX > 0F || context.shadowRadiusZ > 0F)
-            && form.render.get() && form.visible.get()
-            && !context.isShadowPass && !BBSRendering.isIrisShadersEnabled())
-        {
-            float shadowOpacity = MathUtils.clamp(opacity * context.shadowOpacity, 0F, 1F);
-
-            if (shadowOpacity > 0F)
-            {
-                /* X/Z offset moves the ground sample; Y offset must lift the PNG via matrix
-                 * translate — putting it into entity Y only fades the vanilla blob in place. */
-                double sx = position.x + context.shadowOffsetX;
-                double sy = position.y;
-                double sz = position.z + context.shadowOffsetZ;
-
-                stack.pushPose();
-                stack.translate(sx - cx, sy - cy, sz - cz);
-
-                ModelBlockEntityRenderer.renderShadow(context.consumers, stack, transition, sx, sy, sz, 0F, context.shadowOffsetY, 0F, context.shadowRadiusX, context.shadowRadiusZ, shadowOpacity);
-
-                stack.popPose();
-            }
-        }
-
-        if (drawBody && !relative && !context.nameTag.isEmpty())
-        {
-            stack.pushPose();
-            stack.translate(position.x - cx, position.y - cy, position.z - cz);
-
-            renderNameTag(entity, Component.literal(StringUtils.processColoredText(context.nameTag)), stack, context.consumers, LightTexture.FULL_BRIGHT);
-
-            stack.popPose();
-        }
-
-        restoreFilmOverlayDepthState();
-    }
-
-    /**
-     * Depth state expected by vanilla ground shadows and name labels after a form draw.
-     */
-    private static void restoreFilmOverlayDepthState()
-    {
-        BBSRendering.restoreWorldRenderState();
-        GlStateManager._enableDepthTest();
-        GlStateManager._depthFunc(GL11.GL_LEQUAL);
-    }
-
-    private static void renderGizmo(PoseStack stack, StencilMap stencilMap)
-    {
-        if (stencilMap == null)
-        {
-            /* Visual is drawn later in the panel UI pass (Gizmo#renderInterface). */
-            Gizmo.INSTANCE.captureVisual(stack);
-        }
-        else
-        {
-            Gizmo.INSTANCE.renderStencil(stack, stencilMap);
-        }
-    }
-
-    private static void renderAxes(String bone, TransformOrientation space, StencilMap stencilMap, Form form, IEntity entity, float transition, PoseStack stack)
-    {
-        Form root = FormUtils.getRoot(form);
-        MatrixCache map = FormUtilsClient.getRenderer(root).collectMatrices(entity, transition);
-        MatrixCacheEntry entry = map.get(bone);
-
-        if (entry == null)
-        {
-            return;
-        }
-
-        Matrix4f matrix;
-        Form rootForm = FormUtils.getRoot(form);
-        boolean bobj = rootForm instanceof ModelForm modelForm && ModelFormRenderer.isBobjModel(modelForm);
-
-        matrix = GizmoMatrixUtils.resolveFilmPoseBoneMatrix(entry, space, bobj);
-
-        if (matrix != null)
-        {
-            Gizmo.INSTANCE.setActiveOrientation(space);
-            stack.pushPose();
-            MatrixStackUtils.multiply(stack, matrix);
-
-            if (stencilMap == null)
-            {
-                BaseFilmController.renderGizmo(stack, null);
-            }
-            else
-            {
-                BaseFilmController.renderGizmo(stack, stencilMap);
-            }
-
-            GlStateManager._enableDepthTest();
-            stack.popPose();
-        }
-    }
-
-    public static Pair<Matrix4f, Float> getTotalMatrix(IntObjectMap<IEntity> entities, Anchor value, Matrix4f defaultMatrix, double cx, double cy, double cz, float transition, int i)
-    {
-        /* Stupid recursion stop, I don't think anyone would need more than that */
-        if (i > 5)
-        {
-            return new Pair<>(defaultMatrix, 1F);
-        }
-
-        boolean same = value.previous == null || Objects.equals(value, value.previous);
-        boolean only = value.x <= 0F && value.previous != null;
-        Pair<Matrix4f, Float> result = new Pair<>(null, 1F);
-
-        if (same || only)
-        {
-            Matrix4f matrix = getEntityMatrix(entities, cx, cy, cz, same ? value : value.previous, defaultMatrix, transition, i);
-
-            matrix = applyAnchorTransform(matrix, same ? value : value.previous);
-
-            if (matrix != defaultMatrix)
-            {
-                result.a = matrix;
-                result.b = 0F;
-            }
-        }
-        else
-        {
-            Matrix4f matrix = getEntityMatrix(entities, cx, cy, cz, value, defaultMatrix, transition, i);
-            Matrix4f lastMatrix = getEntityMatrix(entities, cx, cy, cz, value.previous, defaultMatrix, transition, i);
-
-            matrix = applyAnchorTransform(matrix, value);
-            lastMatrix = applyAnchorTransform(lastMatrix, value.previous);
-
-            result.a = value.x >= 1F ? matrix : Matrices.lerp(lastMatrix, matrix, value.x);
-
-            if (value.isFadeOut()) result.b = value.x;
-            else if (value.isFadeIn()) result.b = 1F - value.x;
-            else result.b = 0F;
-        }
-
-        return result;
-    }
-
-    private static Matrix4f applyAnchorTransform(Matrix4f matrix, Anchor anchor)
-    {
-        if (matrix == null || anchor == null || anchor.transform.isDefault())
-        {
-            return matrix;
-        }
-
-        return matrix.mul(anchor.transform.createMatrix());
-    }
-
-    public static Matrix4f getEntityMatrix(IntObjectMap<IEntity> entities, double cameraX, double cameraY, double cameraZ, Anchor anchor, Matrix4f defaultMatrix, float transition, int i)
-    {
-        IEntity entity = entities.get(anchor.replay);
-
-        if (entity != null)
-        {
-            Matrix4f basic = getMatrixForRenderWithRotation(entity, cameraX, cameraY, cameraZ, transition);
-
-            Form form = entity.getForm();
-
-            if (form != null)
-            {
-                Pair<Matrix4f, Float> totalMatrix = getTotalMatrix(entities, form.anchor.get(), basic, cameraX, cameraY, cameraZ, transition, i + 1);
-
-                if (totalMatrix.a != null)
-                {
-                    basic = totalMatrix.a;
-                }
-
-                MatrixCache map = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
-                boolean forceOrigin = anchor.attachment != null && anchor.attachment.endsWith("#origin");
-                String core = anchor.attachment == null ? null : anchor.attachment.replace("#origin", "");
-                
-                MatrixCacheEntry entry = map.get(core);
-                Matrix4f matrix = null;
-
-                if (entry != null)
-                {
-                    if (forceOrigin)
-                    {
-                        matrix = entry.origin();
-                    }
-                    else if (anchor.translate)
-                    {
-                        matrix = entry.origin();
-                        if (matrix == null)
-                        {
-                            matrix = entry.matrix();
-                        }
-                    }
-                    else
-                    {
-                        matrix = entry.matrix();
-                        if (matrix == null)
-                        {
-                            matrix = entry.origin();
-                        }
-                    }
-                }
-
-                if (matrix != null)
-                {
-                    basic.mul(matrix);
-
-                    if (anchor.scale)
-                    {
-                        Matrix3f mat = new Matrix3f();
-                        Vector3f v = new Vector3f();
-                        basic.get3x3(mat);
-
-                        mat.getColumn(0, v); v.normalize(); mat.setColumn(0, v);
-                        mat.getColumn(1, v); v.normalize(); mat.setColumn(1, v);
-                        mat.getColumn(2, v); v.normalize(); mat.setColumn(2, v);
-
-                        basic.set3x3(mat);
-                    }
-
-                    if (anchor.translate)
-                    {
-                        Vector3f t = new Vector3f();
-                        basic.getTranslation(t);
-                        basic.set(defaultMatrix);
-                        basic.setTranslation(t);
-                    }
-                }
-            }
-
-            return basic;
-        }
-
-        return defaultMatrix;
-    }
-
-    /**
-     * IRLights resolves point/spotlight poses from {@link FormRenderingContext#world}.
-     * Rebuild the actor's absolute world matrix stack in true world coordinates
-     * (independent of any render camera or viewport) so lights remain fixed in place.
-     */
-    private static void syncIrlAbsoluteWorldMatrix(FormRenderingContext formContext, FilmControllerContext context, IEntity entity, boolean relative, float transition)
-    {
-        if (formContext == null || formContext.world == null || entity == null || context == null)
-        {
-            return;
-        }
-
-        if (relative)
-        {
-            return;
-        }
-
-        Vector3d position = Vectors.TEMP_3D.set(
-            Lerps.lerp(entity.getPrevX(), entity.getX(), transition),
-            Lerps.lerp(entity.getPrevY(), entity.getY(), transition),
-            Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition)
-        );
-
-        Form form = entity.getForm();
-        Matrix4f defaultMatrix = getMatrixForRenderWithRotation(entity, 0D, 0D, 0D, transition);
-        Matrix4f worldTarget = null;
-
-        if (context.entities != null && form != null && form.anchor.get() != null)
-        {
-            Pair<Matrix4f, Float> pair = getTotalMatrix(context.entities, form.anchor.get(), defaultMatrix, 0D, 0D, 0D, transition, 0);
-
-            worldTarget = pair.a;
-        }
-
-        if (worldTarget != null)
-        {
-            Vector3f v = worldTarget.getTranslation(new Vector3f());
-            Vector3f v2 = defaultMatrix.getTranslation(new Vector3f());
-
-            position.x += v.x - v2.x;
-            position.y += v.y - v2.y;
-            position.z += v.z - v2.z;
-        }
-        else
-        {
-            worldTarget = defaultMatrix;
-        }
-
-        if (context.localGroupTransform != null)
-        {
-            worldTarget.mul(context.localGroupTransform);
-        }
-
-        formContext.world.last().pose().set(worldTarget);
-        formContext.world.last().normal().set(new Matrix3f(worldTarget));
-    }
-
-    public static Matrix4f getMatrixForRenderWithRotation(IEntity entity, double cameraX, double cameraY, double cameraZ, float tickDelta)
-    {
-        double x = Lerps.lerp(entity.getPrevX(), entity.getX(), tickDelta) - cameraX;
-        double y = Lerps.lerp(entity.getPrevY(), entity.getY(), tickDelta) - cameraY;
-        double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), tickDelta) - cameraZ;
-
-        Matrix4f matrix = new Matrix4f();
-
-        float bodyYaw = (float) Lerps.lerpYaw(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
-
-        matrix.translate((float) x, (float) y, (float) z);
-        matrix.rotateY(MathUtils.toRad(-bodyYaw));
-        /* Float death_time tip (film sample or actor keyframes / combat). */
-        FormDeathTilt.apply(matrix, entity, entity.getForm(), tickDelta);
-
-        return matrix;
-    }
-
-    /**
-     * Stub-replay name tags — mirror vanilla {@code EntityRenderer.renderLabelIfPresent}:
-     * standing = SEE_THROUGH fade behind walls + NORMAL on top; sneaking = NORMAL only
-     * (hidden when occluded). Do not disable depth test (that caused permanent x-ray).
-     */
-    private static void renderNameTag(IEntity entity, Component text, PoseStack matrices, MultiBufferSource vertexConsumers, int light)
-    {
-        boolean seeThrough = !entity.isSneaking();
-        float hitboxH = (float) entity.getPickingHitbox().h + (entity.isSneaking() ? 0.25F : 0.5F);
-
-        matrices.pushPose();
-        matrices.translate(0F, hitboxH, 0F);
-        matrices.rotate(Minecraft.getInstance().gameRenderer.mainCamera().rotation());
-        matrices.scale(0.025F, -0.025F, 0.025F);
-
-        Matrix4f matrix4f = matrices.last().pose();
-        Font textRenderer = Minecraft.getInstance().font;
-
-        float opacity = Minecraft.getInstance().options.getBackgroundOpacity(0.25F);
-        int background = (int) (opacity * 255F) << 24;
-        float h = (float) (-textRenderer.width(text) / 2);
-        /* Same translucent white vanilla uses for the see-through / background pass. */
-        int translucentColor = 0x20FFFFFF;
-        Font.DisplayMode firstLayer = seeThrough
-            ? Font.DisplayMode.SEE_THROUGH
-            : Font.DisplayMode.NORMAL;
-
-        GlStateManager._enableBlend(0);
-        GlStateManager._disableCull();
-        GlStateManager._enableDepthTest();
-        GlStateManager._depthFunc(GL11.GL_LEQUAL);
-
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-
-        LabelFormRenderer.drawInBatch(textRenderer, text.getVisualOrderText(), h, 0, translucentColor, false, matrix4f, consumers, firstLayer, background, light);
-        consumers.draw();
-
-        if (seeThrough)
-        {
-            LabelFormRenderer.drawInBatch(textRenderer, text.getVisualOrderText(), h, 0, -1, false, matrix4f, consumers, Font.DisplayMode.NORMAL, 0, light);
-            consumers.draw();
-        }
-
-        GlStateManager._enableCull();
-        GlStateManager._disableBlend(0);
-
-        matrices.popPose();
-    }
-
-    /* Film controller */
 
     public BaseFilmController(Film film)
     {
         this.film = film;
     }
 
-    public IntObjectMap<IEntity> getEntities()
+    /**
+     * The film's replays, or nothing at all when no film is open — the editor keeps its controller
+     * around while the panel shows no film (see {@link #createEntities()}, which returns early for
+     * the same reason). These loops used to walk the entity map, which is simply empty then; walking
+     * the replay list instead means the absent film has to be answered for here.
+     */
+    private List<Replay> replays()
+    {
+        return this.film == null ? Collections.emptyList() : this.film.replays.getList();
+    }
+
+    public Map<String, IEntity> getEntities()
     {
         return this.entities;
     }
@@ -817,10 +100,6 @@ public abstract class BaseFilmController
     public void createEntities()
     {
         this.entities.clear();
-        this.replayMap.clear();
-        this.lastStepSoundTicks.clear();
-        this.lastItemUseParticleTicks.clear();
-        this.lastSeenActorEntityIds.clear();
 
         if (this.film == null)
         {
@@ -828,150 +107,38 @@ public abstract class BaseFilmController
         }
 
         int i = 0;
-        /* Apply the playhead tick — not 0. Actor toggle calls this and tick 0
-         * would wipe equipment/pose that only exists on later keyframes. */
-        int tick = this.getTick();
 
         for (Replay replay : this.film.replays.getList())
         {
-            MobCemPoseCapture.syncReplay(replay);
-            this.replayMap.put(replay.uuid.get(), replay);
-            this.replayMap.put(replay.getId(), replay);
-
-            if (this.isReplayEnabled(replay))
+            if (replay.enabled.get())
             {
                 Level world = Minecraft.getInstance().level;
                 IEntity entity = new StubEntity(world);
-                int replayTick = replay.getTick(tick);
+                int ticks = replay.getTick(this.getTick());
 
                 entity.setForm(FormUtils.copy(replay.form.get()));
-                replay.keyframes.apply(replayTick, entity);
+                replay.keyframes.apply(ticks, entity);
                 entity.setPrevX(entity.getX());
                 entity.setPrevY(entity.getY());
                 entity.setPrevZ(entity.getZ());
 
-                entity.setPrevYaw(entity.getYaw());
+                entity.setPrevYaw(entity.getYRot());
                 entity.setPrevHeadYaw(entity.getHeadYaw());
-                entity.setPrevPitch(entity.getPitch());
+                entity.setPrevPitch(entity.getXRot());
                 entity.setPrevBodyYaw(entity.getBodyYaw());
 
-                this.entities.put(i, entity);
+                this.entities.put(replay.getId(), entity);
             }
 
             i += 1;
         }
+
+        FilmEvents.CREATED.invoker().onFilmCreated(this);
     }
 
     public abstract Map<String, Integer> getActors();
 
     public abstract int getTick();
-
-    /**
-     * Live world entity used when a replay has Actor mode on ({@link ActorEntity}
-     * or first-person player morph). {@code null} when the actor is not spawned yet.
-     */
-    public IEntity getPhysicalActorEntity(Replay replay)
-    {
-        if (replay == null || !replay.actor.get())
-        {
-            return null;
-        }
-
-        Map<String, Integer> actors = this.getActors();
-
-        if (actors == null || Minecraft.getInstance().level == null)
-        {
-            return null;
-        }
-
-        Integer entityId = actors.get(replay.getId());
-
-        if (entityId == null)
-        {
-            return null;
-        }
-
-        Entity anEntity = Minecraft.getInstance().level.getEntity(entityId);
-
-        if (anEntity instanceof ActorEntity actor)
-        {
-            return actor.getBbsEntity();
-        }
-
-        if (anEntity instanceof Player player)
-        {
-            Morph morph = Morph.getMorph(player);
-
-            return morph == null ? null : morph.entity;
-        }
-
-        return null;
-    }
-
-    /**
-     * Entity whose form/pose should drive gizmos, bone picking and highlights.
-     * Prefers the physical actor when Actor mode is on; otherwise the stub.
-     */
-    public IEntity getRenderEntity(Replay replay, IEntity stub)
-    {
-        IEntity physical = this.getPhysicalActorEntity(replay);
-
-        return physical != null ? physical : stub;
-    }
-
-    /**
-     * Actor-mode replays must not fall back to the stub for picking/highlight after
-     * combat death — that left a standing invisible ghost (yellow form / blue limbs).
-     * Also blocks picking for the whole death animation once {@code deathTime} starts,
-     * including keyframed {@code death_time} (scrubbed death without combat HP).
-     */
-    public boolean isActorPickingBlocked(Replay replay)
-    {
-        if (replay == null || !replay.actor.get())
-        {
-            return false;
-        }
-
-        Map<String, Integer> actors = this.getActors();
-
-        if (actors == null || Minecraft.getInstance().level == null)
-        {
-            return true;
-        }
-
-        Integer entityId = actors.get(replay.getId());
-
-        if (entityId == null)
-        {
-            return true;
-        }
-
-        Entity anEntity = Minecraft.getInstance().level.getEntity(entityId);
-
-        if (!(anEntity instanceof LivingEntity living) || living.isRemoved())
-        {
-            return true;
-        }
-
-        if (living.isDeadOrDying() || living.getHealth() <= 0F || living.deathTime > 0)
-        {
-            return true;
-        }
-
-        /* Keyframed death tip without combat death — same gizmo/pick block so FormDeathTilt
-         * cannot detach the bone gizmo while the actor is still "alive" on HP. */
-        if (replay.keyframes != null && !replay.keyframes.deathTime.isEmpty())
-        {
-            float propertyTick = replay.getTick(this.getTick());
-
-            if (replay.keyframes.deathTime.interpolate(propertyTick).floatValue() > 0F)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     public boolean hasFinished()
     {
@@ -983,139 +150,37 @@ public abstract class BaseFilmController
         this.updateEntities(this.getTick());
     }
 
-    /**
-     * Whether actor replays should keep receiving playback motion. When false,
-     * live actors hold still so vanilla limb swing can settle naturally.
-     */
-    protected boolean isActorPlaybackActive()
-    {
-        return !this.paused;
-    }
-
-    /**
-     * How many natural-animation ticks to advance on actor forms while the
-     * timeline is parked (film editor scrub). World films return 0.
-     */
-    protected int getPausedAnimationAdvanceSteps()
-    {
-        return 0;
-    }
-
-    /**
-     * Film tick before the current scrub step (editor only).
-     */
-    protected int getPausedAnimationFromTick()
-    {
-        return this.getTick();
-    }
-
-    /**
-     * While timeline-paused with actor-pause-animations: freeze limb/form clocks
-     * to this film tick. Scrubbing also snaps the body to keyframes (deterministic
-     * like alt-hover). Pause-in-place must not re-apply keyframe position — during
-     * play the visible ActorEntity follows ActionPlayer (with the editor's
-     * {@code cursor+1} convention), so snapping to {@code cursor} jumps ~1 tick.
-     */
-    private void applyPausedActorNaturalMotion(ActorEntity actor, Replay replay, int toReplayTick)
-    {
-        ReplayKeyframes keyframes = replay.keyframes;
-
-        if (keyframes == null)
-        {
-            return;
-        }
-
-        boolean mounted = actor.isPassenger();
-        int steps = this.getPausedAnimationAdvanceSteps();
-
-        if (steps > 0)
-        {
-            double x = keyframes.x.interpolate(toReplayTick);
-            double y = keyframes.y.interpolate(toReplayTick);
-            double z = keyframes.z.interpolate(toReplayTick);
-
-            actor.setPos(x, y, z);
-            actor.xOld = x;
-            actor.yOld = y;
-            actor.zOld = z;
-        }
-        else
-        {
-            /* Hold the pose playback already showed; only kill render interpolation. */
-            double x = actor.getX();
-            double y = actor.getY();
-            double z = actor.getZ();
-
-            actor.xOld = x;
-            actor.yOld = y;
-            actor.zOld = z;
-        }
-
-        actor.yRotO = actor.getYRot();
-        actor.yHeadRotO = actor.yHeadRot;
-        actor.yBodyRotO = actor.yBodyRot;
-        actor.xRotO = actor.getXRot();
-        actor.setDeltaMovement(0D, 0D, 0D);
-
-        if (steps > 0)
-        {
-            actor.applyTimelineLimbPhase(keyframes, toReplayTick, mounted);
-            actor.syncTimelineFormTick(toReplayTick);
-        }
-        else
-        {
-            /* Pause-in-place: freeze whatever play already showed. Re-binding age or
-             * limb phase to the playhead restarts BOBJ/emoticon ActionPlayback. */
-            actor.anchorTimelinePauseState(toReplayTick);
-        }
-    }
-
     protected void updateEntities(int ticks)
     {
-        List<Replay> replays = this.film.replays.getList();
+        FilmEvents.TICK_BEFORE.invoker().onFilmTick(this, ticks);
 
-        MorphMountSync.assignMountTargets(this.entities, replays, ticks);
+        List<Replay> replays = this.replays();
 
-        for (Map.Entry<Integer, IEntity> entry : this.entities.entrySet())
+        for (int i = 0; i < replays.size(); i++)
         {
-            int i = entry.getKey();
-            IEntity entity = entry.getValue();
-            Replay replay = CollectionUtils.getSafe(replays, i);
+            Replay replay = replays.get(i);
+            IEntity entity = this.entities.get(replay.getId());
 
-            if (!this.canUpdate(i, replay, entity, UpdateMode.UPDATE))
+            if (entity == null || !this.canUpdate(i, replay, entity, UpdateMode.UPDATE))
             {
                 continue;
             }
 
             if (replay != null)
             {
-                int replayTick = replay.getTick(ticks);
+                /* Replay-local: a looping replay wraps the film tick to its own window, and that must not
+                 * carry over to the next replay in the loop (which would then wrap an already wrapped tick). */
+                int replayTicks = replay.getTick(ticks);
 
-                this.applyReplay(replay, replayTick, entity);
-            }
-        }
+                this.updateEntityAndForm(entity, replayTicks);
+                this.applyReplay(replay, replayTicks, entity);
 
-        MorphMountSync.syncMountedState(this.entities, replays, ticks);
-
-        for (Map.Entry<Integer, IEntity> entry : this.entities.entrySet())
-        {
-            int i = entry.getKey();
-            IEntity entity = entry.getValue();
-            Replay replay = CollectionUtils.getSafe(replays, i);
-
-            if (!this.canUpdate(i, replay, entity, UpdateMode.UPDATE))
-            {
-                continue;
-            }
-
-            if (replay != null)
-            {
-                int replayTick = replay.getTick(ticks);
-
-                this.updateEntityAndForm(entity, replayTick);
-
-                boolean spawned = false;
-                boolean mounted = entity.getMountTarget() != null;
+                /* Vanilla's eating and drinking effects: the actor never ticks
+                 * an item use, so the crumbs and chewing come from the clip.
+                 * The take the real player acts is no exception - the film's use
+                 * is only answered while drawing, so vanilla's own tick spits
+                 * nothing for them either (see LivePlayerItemUse). */
+                ItemUseEffects.tick(replay, entity, replayTicks);
 
                 Map<String, Integer> actors = this.getActors();
 
@@ -1123,208 +188,81 @@ public abstract class BaseFilmController
                 {
                     Integer entityId = actors.get(replay.getId());
 
-                    if (entityId == null)
-                    {
-                        this.lastSeenActorEntityIds.remove(replay.getId());
-                    }
-                    else
+                    if (entityId != null)
                     {
                         Entity anEntity = Minecraft.getInstance().level.getEntity(entityId);
 
                         if (anEntity instanceof ActorEntity actor)
                         {
-                            /* Record only once the entity exists — otherwise a late spawn
-                             * after the actors packet would skip the one-shot position snap. */
-                            Integer previousEntityId = this.lastSeenActorEntityIds.put(replay.getId(), entityId);
-                            boolean actorEntityJustBound = !Objects.equals(previousEntityId, entityId);
+                            /* Force synchronize entity angles */
+                            float yaw = replay.keyframes.yaw.interpolate(replayTicks).floatValue();
+                            float pitch = replay.keyframes.pitch.interpolate(replayTicks).floatValue();
 
-                            /* HP syncs on scrub revive; deathTime does not — clear leftover corpse visuals. */
-                            actor.clearStaleCombatDeathIfAlive();
+                            actor.setYRot(yaw);
+                            /* TODO(26.3): actor.setHeadYaw(replay.keyframes.headYaw.interpolate(replayTicks).floatValue()); */
+                            /* TODO(26.3): actor.setBodyYaw(replay.keyframes.yBodyRot.interpolate(replayTicks).floatValue()); */
+                            actor.setXRot(pitch);
 
-                            boolean combatDead = !actor.isAlive() || actor.getHealth() <= 0F || actor.deathTime > 0;
+                            /* And its position, for the same reason the angles are forced: the body
+                             * is drawn from these keyframes, while the entity's own position comes
+                             * over the network and vanilla eases it in over three ticks. Vanilla
+                             * settles a blow against the hitbox the client can see, so a hitbox
+                             * trailing the body means aiming at the body and missing. Zero
+                             * interpolation steps is what stops that easing from dragging it back. */
+                            double x = replay.keyframes.x.interpolate(replayTicks);
+                            double y = replay.keyframes.y.interpolate(replayTicks);
+                            double z = replay.keyframes.z.interpolate(replayTicks);
 
-                            if (combatDead)
-                            {
-                                /* Keep server combat-death pose; do not overlay alive keyframes. */
-                                actor.updateTick(replayTick);
-                                actor.setPauseNaturalAnimations(false);
-                                actor.setDeltaMovement(0D, 0D, 0D);
-                                actor.syncNameTag(replay);
-                                actor.syncShadow(replay.shadow.get(), BaseFilmController.resolveShadowSettings(replay, replayTick));
+                            /* TODO(26.3): actor.updateTrackedPositionAndAngles(new Vec3(x, y, z), yaw, pitch); */
+                            /* TODO(26.3): actor.setPosition(x, y, z); */
 
-                                /* Same as live control: the puppeteer owns swings / client clips. */
-                                if (this.shouldEmitReplayMotionFx(entity) && this.shouldApplyClientActions(entity))
-                                {
-                                    replay.applyClientActions(replayTick, new MCEntity(anEntity), this.film);
-                                }
+                            /* The blow itself lands on the entity, but the body that shows it is the
+                             * replay's, so the flash has to be carried across. */
+                            entity.setHurtTimer(actor.hurtTime);
 
-                                spawned = true;
-                            }
-                            else
-                            {
-                                boolean controlling = !this.shouldEmitReplayMotionFx(entity);
-                                boolean timelineAnims = BBSSettings.editorActorPauseAnimations != null
-                                    && BBSSettings.editorActorPauseAnimations.get();
-                                boolean pauseAnims = timelineAnims
-                                    && !this.isActorPlaybackActive()
-                                    && !controlling;
-
-                                actor.updateTick(replayTick);
-                                actor.setPauseNaturalAnimations(pauseAnims);
-
-                                /* IEntity already has mount rotation applied by MorphMountSync */
-                                actor.setYRot(entity.getYaw());
-                                actor.setYHeadRot(entity.getHeadYaw());
-                                actor.setYBodyRot(entity.getBodyYaw());
-                                actor.setXRot(entity.getPitch());
-                                /* Actor-control: copy the live player's LimbAnimator (vanilla).
-                                 * Playback: do not hard-copy stub limbs — that fights forward
-                                 * coast velocity and snaps swing. LivingEntity.tick + server
-                                 * applyFromKeyframes use updateLimbs(target, 0.4) toward the
-                                 * same motion as the body (vanilla stop/accel ease).
-                                 * Skip while a live hurt swing spike is active so procedural
-                                 * damage uses the same limbSpeed amplification as vanilla. */
-                                boolean syncLimbs = controlling
-                                    && !actor.shouldPreserveLiveHurtLimbSwing();
-
-                                ActorReplayStateSync.syncFromSource(actor, entity, syncLimbs);
-                                /* Keep keyframed equipment on the visible ActorEntity — stub
-                                 * already received applyReplay; without this, actor toggle can
-                                 * show empty armor until the server respawns the actor. */
-                                this.syncActorEquipmentFromStub(actor, entity);
-
-                                if (controlling)
-                                {
-                                    /* Live item-use (bow pull, crossbow charge, eating) lives on
-                                     * the player; flags-only sync leaves remaining use-time at 0. */
-                                    this.syncActorItemUseFromSource(actor, entity);
-                                }
-
-                                /* Only gate vanilla sprint dust — do not clear sprinting (run anim). */
-                                actor.setSuppressSprintParticles(controlling);
-
-                                if (actorEntityJustBound)
-                                {
-                                    /* One-shot: Actor toggle / respawn can leave the body at an
-                                     * old server pose while yaw/limbs already follow the stub.
-                                     * Do not heal every tick — that fights walk velocity. */
-                                    this.syncActorWorldPositionFromStub(actor, entity);
-                                    actor.setDeltaMovement(0D, 0D, 0D);
-                                }
-
-                                if (pauseAnims)
-                                {
-                                    this.applyPausedActorNaturalMotion(actor, replay, replayTick);
-                                }
-                                else if (controlling)
-                                {
-                                    /* Actor-control: keep the visible ActorEntity on the live
-                                     * player pose (server ActionPlayer skips this replay via PUPPET).
-                                     * Physics velocity stays zero so LivingEntity.tick does not ice-
-                                     * slide on top of the snap. Pass the live velocity as an
-                                     * animation hint so emoticons/procedural jump+fall still fire. */
-                                    this.syncActorWorldPositionFromStub(actor, entity);
-                                    actor.setDeltaMovement(0D, 0D, 0D);
-                                    actor.setAnimationVelocityHint(entity.getVelocity());
-                                }
-                                else if (!this.isActorPlaybackActive())
-                                {
-                                    actor.setDeltaMovement(0D, 0D, 0D);
-
-                                    /* Toggle off: clear sprint so emoticon/BOBJ leave run for
-                                     * idle (unless legacy run-in-place is enabled). Limb swing is
-                                     * left alone so procedural forms decay naturally. */
-                                    if (!timelineAnims && BBSSettings.shouldSettleActorNaturalStopWhenPaused())
-                                    {
-                                        ActorReplayStateSync.settleNaturalStop(actor);
-                                    }
-                                }
-
-                                /* Timeline-freeze skips ActorEntity.tick, so vanilla sprint dust
-                                 * never runs — emit keyframe dust while the body clock is frozen. */
-                                if (pauseAnims && this.shouldEmitReplayMotionFx(entity))
-                                {
-                                    this.spawnSprintParticles(replay, replayTick, actor, true);
-                                }
-
-                                /* Keep label in sync while editing name_tag in the film UI. */
-                                actor.syncNameTag(replay);
-                                /* Same shadow toggle / size / offset as stub film blobs. */
-                                actor.syncShadow(replay.shadow.get(), BaseFilmController.resolveShadowSettings(replay, replayTick));
-                                ActorEntityRenderer.updateShadowRadius(actor);
-
-                                /* While actor-controlling (incl. viewport record), do not replay
-                                 * timeline Swipe/etc. on the puppet — Outside uses exception for
-                                 * the same idea. Other replays still play their clips. */
-                                if (!controlling && this.shouldApplyClientActions(entity))
-                                {
-                                    replay.applyClientActions(replayTick, new MCEntity(anEntity), this.film);
-                                }
-
-                                spawned = true;
-                            }
+                            /* TODO(26.3): replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film); */
                         }
                         else if (anEntity instanceof Player player)
                         {
-                            if (!mounted)
-                            {
-                                double x = replay.keyframes.x.interpolate(replayTick);
-                                double y = replay.keyframes.y.interpolate(replayTick);
-                                double z = replay.keyframes.z.interpolate(replayTick);
-                                double prevX = replay.keyframes.x.interpolate(replayTick - 1);
-                                double prevY = replay.keyframes.y.interpolate(replayTick - 1);
-                                double prevZ = replay.keyframes.z.interpolate(replayTick - 1);
+                            double x = replay.keyframes.x.interpolate(replayTicks);
+                            double y = replay.keyframes.y.interpolate(replayTicks);
+                            double z = replay.keyframes.z.interpolate(replayTicks);
+                            double prevX = replay.keyframes.x.interpolate(replayTicks - 1);
+                            double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
+                            double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
 
-                                player.setDeltaMovement(x - prevX, y - prevY, z - prevZ);
-
-                                if (this.shouldEmitReplayMotionFx(entity))
-                                {
-                                    this.spawnSprintParticles(replay, replayTick, player);
-                                }
-                            }
-                            else
-                            {
-                                player.setDeltaMovement(0D, 0D, 0D);
-                            }
-
-                            spawned = true;
+                            /* TODO(26.3): player.setVelocity(x - prevX, y - prevY, z - prevZ); */
                         }
                     }
                 }
-
-                if (!spawned && !mounted && this.shouldEmitReplayMotionFx(entity))
-                {
-                    Level world = Minecraft.getInstance().level;
-                    Form form = replay.form.get();
-                    double width = form != null ? form.hitboxWidth.get() : 0.6D;
-
-                    this.spawnReplayStepSound(replay, replayTick, world);
-                    this.spawnSprintParticles(replay, replayTick, world, width);
-                    this.spawnReplayItemUseParticles(replay, replayTick, entity, null);
-                }
             }
         }
+
+        FilmEvents.TICK_AFTER.invoker().onFilmTick(this, ticks);
     }
 
     public void updateEndWorld()
     {
         int ticks = this.getTick();
 
-        for (Map.Entry<Integer, IEntity> entry : this.entities.entrySet())
-        {
-            int i = entry.getKey();
-            IEntity entity = entry.getValue();
-            List<Replay> replays = this.film.replays.getList();
-            Replay replay = CollectionUtils.getSafe(replays, i);
+        List<Replay> replays = this.replays();
 
-            if (!this.canUpdate(i, replay, entity, UpdateMode.UPDATE))
+        for (int i = 0; i < replays.size(); i++)
+        {
+            Replay replay = replays.get(i);
+            IEntity entity = this.entities.get(replay.getId());
+
+            if (entity == null || !this.canUpdate(i, replay, entity, UpdateMode.UPDATE))
             {
                 continue;
             }
 
             if (replay != null)
             {
-                int replayTick = replay.getTick(ticks);
+                /* Replay-local, like in updateEntities: a looping replay wraps the film tick to its own
+                 * window, and writing that back into the loop variable handed the wrapped tick to every
+                 * replay after it — which then wrapped an already wrapped tick. */
+                int replayTicks = replay.getTick(ticks);
 
                 Map<String, Integer> actors = this.getActors();
 
@@ -1338,107 +276,60 @@ public abstract class BaseFilmController
 
                         if (anEntity instanceof Player player)
                         {
-                            double x = replay.keyframes.x.interpolate(replayTick);
-                            double y = replay.keyframes.y.interpolate(replayTick);
-                            double z = replay.keyframes.z.interpolate(replayTick);
-                            boolean sneaking = replay.keyframes.sneaking.interpolate(replayTick) > 0;
-                            boolean sprinting = replay.keyframes.sprinting.interpolate(replayTick) > 0;
-                            boolean swimming = replay.keyframes.swimming.interpolate(replayTick) > 0;
-                            boolean flying = replay.keyframes.flying.interpolate(replayTick) > 0;
-                            boolean fallFlying = replay.keyframes.fallFlying.interpolate(replayTick) > 0;
-                            boolean crawling = replay.keyframes.crawling.interpolate(replayTick) > 0;
-                            boolean climbing = replay.keyframes.climbing.interpolate(replayTick) > 0;
-                            boolean blocking = replay.keyframes.blocking.interpolate(replayTick) > 0;
-                            boolean sleeping = replay.keyframes.sleeping.interpolate(replayTick) > 0;
-                            boolean riptide = replay.keyframes.riptide.interpolate(replayTick) > 0;
-                            boolean grounded = replay.keyframes.grounded.interpolate(replayTick) > 0;
+                            double x = replay.keyframes.x.interpolate(replayTicks);
+                            double y = replay.keyframes.y.interpolate(replayTicks);
+                            double z = replay.keyframes.z.interpolate(replayTicks);
+                            boolean sneaking = EntityState.isOn(replay.keyframes.state(EntityState.SNEAKING).interpolate(replayTicks));
+                            boolean grounded = EntityState.isOn(replay.keyframes.state(EntityState.GROUNDED).interpolate(replayTicks));
+                            boolean swimming = EntityState.isOn(replay.keyframes.state(EntityState.SWIMMING).interpolate(replayTicks));
+                            boolean gliding = EntityState.isOn(replay.keyframes.state(EntityState.GLIDING).interpolate(replayTicks));
 
                             Vec3 pos = player.position();
-                            double dx = x - pos.x;
-                            double dy = y - pos.y;
-                            double dz = z - pos.z;
-                            boolean shouldStep = !this.paused
-                                && (BBSSettings.editorReplayStepSound == null || BBSSettings.editorReplayStepSound.get())
-                                && (dx * dx + dy * dy + dz * dz) > 1.0E-8D;
 
-                            if (shouldStep)
-                            {
-                                String replayId = replay.getId();
-                                Integer lastTick = this.lastStepSoundTicks.get(replayId);
+                            /* Probe downwards so vanilla's collision registers the floor - see
+                             * ReplayKeyframes#GRAVITY_PROBE. */
+                            double dY = y - pos.y - (grounded ? ReplayKeyframes.GRAVITY_PROBE : 0D);
 
-                                /* Same edge as spawnReplayStepSound: parked playhead must not
-                                 * call move() every client tick (vanilla step spam). */
-                                if (lastTick == null || lastTick.intValue() != replayTick)
-                                {
-                                    this.lastStepSoundTicks.put(replayId, replayTick);
-                                    player.setOnGround(grounded);
-                                    player.move(MoverType.SELF, new Vec3(dx, dy, dz));
-                                }
-                            }
+                            /* TODO(26.3): player.move(MovementType.SELF, new Vec3(x - pos.x, dY, z - pos.z)); */
+                            /* TODO(26.3): player.setPosition(x, y, z); */
 
-                            player.setPos(x, y, z);
-
-                            player.setShiftKeyDown(sneaking);
-                            player.setSprinting(sprinting);
-                            player.setSwimming(swimming);
-                            player.getAbilities().flying = flying;
-                            player.setSharedFlag(7, fallFlying);
-                            player.setSharedFlag(4, riptide);
-
-                            if (crawling)
-                            {
-                                player.setPose(net.minecraft.world.entity.Pose.SWIMMING);
-                            }
-                            else if (sleeping)
-                            {
-                                player.setPose(net.minecraft.world.entity.Pose.SLEEPING);
-                            }
-
-                            if (blocking)
-                            {
-                                player.setLivingEntityFlag(1, true);
-                            }
-
+                            /* TODO(26.3): player.setSneaking(sneaking); */
                             player.setOnGround(grounded);
+
+                            /* The player's own tick overwrites this from the input every tick, but
+                             * baseTick (which spawns the sprinting particles) runs before it, so a
+                             * value written at the end of the world tick is the one vanilla sees. */
+                            player.setSprinting(EntityState.isOn(replay.keyframes.state(EntityState.SPRINTING).interpolate(replayTicks)));
+
+                            /* Same window, same reason: written at the end of the world tick so
+                             * the player's own tick doesn't get to overwrite them first. */
+                            player.setSwimming(swimming);
+                            ((EntityInvoker) player).bbs$setFlag(EntityState.FALL_FLYING_FLAG, gliding);
+                            player.setPose(EntityState.pose(gliding, swimming, sneaking));
+                            ((LivingEntityRollAccessor) player).bbs$setRoll(replay.keyframes.roll.interpolate(replayTicks).intValue());
+
+                            /* TODO(1.21.11 render): first person teleports the player from keyframes instead of
+                             * walking it, so vanilla's view-bobbing amplitude is computed from a zero velocity and
+                             * stays flat. On 1.21.1 this was fixed by re-deriving strideDistance from the per-tick
+                             * displacement, but 1.21.11 moved that value off ClientPlayerEntity into the entity
+                             * render state, so there is no field to write. Re-do it against the render-state
+                             * pipeline (the rest of the walk effects — sprinting particles, grounded — still work). */
 
                             if (player instanceof ClientPlayerEntityAccessor accessor)
                             {
                                 accessor.bbs$setIsSneakingPose(sneaking);
                             }
 
-                            if (player instanceof LocalPlayer playerEntity && playerEntity.input != null && playerEntity.input.keyPresses != null)
+                            if (player instanceof ClientPlayerEntity playerEntity)
                             {
-                                Input pi = playerEntity.input.keyPresses;
+                                /* 1.21.11: Input holds a PlayerInput record, not loose booleans. */
+                                net.minecraft.util.PlayerInput held = playerEntity.input.playerInput;
 
-                                playerEntity.input.keyPresses = new Input(pi.forward(), pi.backward(), pi.left(), pi.right(), pi.jump(), sneaking, pi.sprint());
+                                playerEntity.input.playerInput = new net.minecraft.util.PlayerInput(
+                                    held.forward(), held.backward(), held.left(), held.right(), held.jump(), sneaking, held.sprint());
                             }
 
-                            player.fallDistance = replay.keyframes.fall.interpolate(replayTick).floatValue();
-
-                            if (replay.fp.get())
-                            {
-                                this.syncFirstPersonItemUse(player, entity);
-                                this.spawnReplayItemUseParticles(replay, replayTick, entity, player);
-                            }
-
-                            /* Vanilla hurt camera / overlay read the local player's hurtTime.
-                             * FP hides the stub body, so push keyframe (+ live) damage onto the
-                             * bound player or shake never appears in first-person playback. */
-                            int hurtTimer = entity.getHurtTimer();
-
-                            if (BBSSettings.shouldKeepActorLiveHurtTime())
-                            {
-                                player.hurtTime = Math.max(player.hurtTime, hurtTimer);
-                            }
-                            else
-                            {
-                                player.hurtTime = hurtTimer;
-                            }
-
-                            if (player.hurtTime > 0 && player.hurtDuration < player.hurtTime)
-                            {
-                                player.hurtDuration = Math.max(10, player.hurtTime);
-                            }
+                            player.fallDistance = replay.keyframes.fall.interpolate(replayTicks).floatValue();
                         }
                     }
                 }
@@ -1448,7 +339,6 @@ public abstract class BaseFilmController
 
     protected void updateEntityAndForm(IEntity entity, int tick)
     {
-        entity.setAge(tick);
         entity.update();
 
         if (entity.getForm() != null)
@@ -1463,405 +353,16 @@ public abstract class BaseFilmController
         replay.applyClientActions(ticks, entity, this.film);
     }
 
-    private void syncActorEquipmentFromStub(ActorEntity actor, IEntity stub)
-    {
-        actor.setItemSlot(EquipmentSlot.MAINHAND, stub.getEquipmentStack(EquipmentSlot.MAINHAND));
-        actor.setItemSlot(EquipmentSlot.OFFHAND, stub.getEquipmentStack(EquipmentSlot.OFFHAND));
-        actor.setItemSlot(EquipmentSlot.HEAD, stub.getEquipmentStack(EquipmentSlot.HEAD));
-        actor.setItemSlot(EquipmentSlot.CHEST, stub.getEquipmentStack(EquipmentSlot.CHEST));
-        actor.setItemSlot(EquipmentSlot.LEGS, stub.getEquipmentStack(EquipmentSlot.LEGS));
-        actor.setItemSlot(EquipmentSlot.FEET, stub.getEquipmentStack(EquipmentSlot.FEET));
-    }
-
-    /**
-     * Push replay item-use onto the bound player so vanilla first-person
-     * eating/drinking transforms can run while the replay stub body is hidden.
-     */
-    private void syncFirstPersonItemUse(Player player, IEntity source)
-    {
-        InteractionHand hand = source.getActiveHand();
-        EquipmentSlot slot = hand == InteractionHand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
-        ItemStack stack = source.getEquipmentStack(slot);
-
-        ItemUseRenderState.syncItemUse(player, source, hand, stack);
-    }
-
-    /**
-     * Copy live item-use remaining time onto the actor so vanilla item predicates
-     * (bow pull, crossbow charge, trident) match the puppeteer.
-     */
-    private void syncActorItemUseFromSource(ActorEntity actor, IEntity source)
-    {
-        InteractionHand hand = source.getActiveHand();
-        EquipmentSlot slot = hand == InteractionHand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
-        ItemStack stack = source.getEquipmentStack(slot);
-
-        ItemUseRenderState.syncItemUse(actor, source, hand, stack);
-    }
-
-    /**
-     * Copy world position from the client stub onto the visible actor (toggle bind /
-     * actor-control). Not used every playback tick — continuous snaps fight walk velocity.
-     */
-    private void syncActorWorldPositionFromStub(ActorEntity actor, IEntity stub)
-    {
-        actor.setPos(stub.getX(), stub.getY(), stub.getZ());
-        actor.xOld = stub.getPrevX();
-        actor.yOld = stub.getPrevY();
-        actor.zOld = stub.getPrevZ();
-    }
-
-    private void spawnSprintParticles(Replay replay, int ticks, Entity entity)
-    {
-        this.spawnSprintParticles(replay, ticks, entity, false);
-    }
-
-    private void spawnSprintParticles(Replay replay, int ticks, Entity entity, boolean force)
-    {
-        if (entity == null)
-        {
-            return;
-        }
-
-        /* Prefer the visible body pose (actor hold can lag the playhead keyframe). */
-        this.spawnSprintParticles(replay, ticks, entity.level(), entity.getBbWidth(), force, entity);
-    }
-
-    private void spawnSprintParticles(Replay replay, int ticks, Level world, double width)
-    {
-        this.spawnSprintParticles(replay, ticks, world, width, false, null);
-    }
-
-    private void spawnSprintParticles(Replay replay, int ticks, Level world, double width, boolean force, Entity atEntity)
-    {
-        if ((!force && !BBSSettings.editorReplaySprintParticles.get()) || replay == null || world == null)
-        {
-            return;
-        }
-
-        if (!this.isReplayVisible(replay, ticks))
-        {
-            return;
-        }
-
-        if (replay.keyframes.sprinting.interpolate(ticks) <= 0D)
-        {
-            return;
-        }
-
-        if (replay.keyframes.grounded.interpolate(ticks) <= 0D)
-        {
-            return;
-        }
-
-        double vX = replay.keyframes.vX.interpolate(ticks);
-        double vZ = replay.keyframes.vZ.interpolate(ticks);
-
-        if ((vX * vX + vZ * vZ) < 0.001D)
-        {
-            return;
-        }
-
-        double xPos = atEntity != null ? atEntity.getX() : replay.keyframes.x.interpolate(ticks);
-        double yPos = atEntity != null ? atEntity.getY() : replay.keyframes.y.interpolate(ticks);
-        double zPos = atEntity != null ? atEntity.getZ() : replay.keyframes.z.interpolate(ticks);
-
-        BlockPos pos = BlockPos.containing(xPos, yPos - 0.2D, zPos);
-
-        if (world.isEmptyBlock(pos))
-        {
-            return;
-        }
-
-        double x = xPos + (world.getRandom().nextDouble() - 0.5D) * width;
-        double y = yPos + 0.1D;
-        double z = zPos + (world.getRandom().nextDouble() - 0.5D) * width;
-
-        world.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, world.getBlockState(pos)), x, y, z, 0D, 0.1D, 0D);
-    }
-
-    private void spawnReplayItemUseParticles(Replay replay, int ticks, IEntity source, Entity atEntity)
-    {
-        if (this.paused || replay == null || source == null || !source.isParticlesEnabled())
-        {
-            return;
-        }
-
-        if (!this.isReplayVisible(replay, ticks))
-        {
-            return;
-        }
-
-        InteractionHand hand = source.getActiveHand();
-        EquipmentSlot slot = hand == InteractionHand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
-        ItemStack stack = source.getEquipmentStack(slot);
-
-        if (stack == null || stack.isEmpty())
-        {
-            return;
-        }
-
-        ItemUseAnimation action = stack.getUseAnimation();
-
-        if (action != ItemUseAnimation.EAT && action != ItemUseAnimation.DRINK)
-        {
-            return;
-        }
-
-        LivingEntity living = atEntity instanceof LivingEntity entity ? entity : null;
-        int elapsed = ItemUseRenderState.getItemUseElapsed(source, living, stack);
-
-        if (elapsed <= 0 || elapsed % 4 != 0)
-        {
-            return;
-        }
-
-        String replayId = replay.getId();
-        Integer lastTick = this.lastItemUseParticleTicks.get(replayId);
-
-        if (lastTick != null && lastTick.intValue() == ticks)
-        {
-            return;
-        }
-
-        this.lastItemUseParticleTicks.put(replayId, ticks);
-
-        ClientLevel world = atEntity != null ? (ClientLevel) atEntity.level() : Minecraft.getInstance().level;
-
-        if (world == null)
-        {
-            return;
-        }
-
-        /* Match LivingEntity.spawnItemParticles: local-space offset + velocity,
-         * then rotate by pitch/yaw so crumbs fan out from the eating pose. */
-        float pitch = atEntity != null ? atEntity.getXRot() : source.getPitch();
-        float yaw = atEntity != null ? atEntity.getYRot() : source.getYaw();
-        double originX = atEntity != null ? atEntity.getX() : source.getX();
-        double originY = atEntity != null ? atEntity.getEyeY() : source.getY() + source.getEyeHeight();
-        double originZ = atEntity != null ? atEntity.getZ() : source.getZ();
-        ItemParticleOption effect = new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(stack.copy()));
-
-        for (int i = 0; i < 5; i++)
-        {
-            Vec3 velocity = new Vec3(
-                ((double) world.getRandom().nextFloat() - 0.5D) * 0.1D,
-                world.getRandom().nextDouble() * 0.1D + 0.1D,
-                0D
-            );
-            velocity = velocity.xRot(-MathUtils.toRad(pitch));
-            velocity = velocity.yRot(-MathUtils.toRad(yaw));
-
-            double localY = (double) (-world.getRandom().nextFloat()) * 0.6D - 0.3D;
-            Vec3 pos = new Vec3(
-                ((double) world.getRandom().nextFloat() - 0.5D) * 0.3D,
-                localY,
-                0.6D
-            );
-            pos = pos.xRot(-MathUtils.toRad(pitch));
-            pos = pos.yRot(-MathUtils.toRad(yaw));
-            pos = pos.add(originX, originY, originZ);
-
-            world.addParticle(effect, pos.x, pos.y, pos.z, velocity.x, velocity.y + 0.05D, velocity.z);
-        }
-    }
-
-    /**
-     * Whether film-pose motion FX (BBS keyframe sprint dust / step sounds) may emit
-     * for this replay entity. Defaults to true; the film editor turns it off for the
-     * entity currently under actor-control so dust is not sprayed at the parked pose.
-     */
-    protected boolean shouldEmitReplayMotionFx(IEntity entity)
-    {
-        return true;
-    }
-
-    /**
-     * Whether timeline client action clips (swipe, etc.) may run for this entity.
-     * Film editor suppresses one pass after soft-seeking back from a viewport record.
-     */
-    protected boolean shouldApplyClientActions(IEntity entity)
-    {
-        return true;
-    }
-
-    private void spawnReplayStepSound(Replay replay, int ticks, Level world)
-    {
-        if (BBSSettings.editorReplayStepSound == null || !BBSSettings.editorReplayStepSound.get() || replay == null || world == null)
-        {
-            return;
-        }
-
-        if (this.paused)
-        {
-            return;
-        }
-
-        String replayId = replay.getId();
-        Integer lastTick = this.lastStepSoundTicks.get(replayId);
-
-        /* One evaluation per film tick (scrub once, play once; parked playhead = silence). */
-        if (lastTick != null && lastTick.intValue() == ticks)
-        {
-            return;
-        }
-
-        this.lastStepSoundTicks.put(replayId, ticks);
-
-        if (!this.isReplayVisible(replay, ticks))
-        {
-            return;
-        }
-
-        if (replay.keyframes.grounded.interpolate(ticks) <= 0D)
-        {
-            return;
-        }
-
-        /* Approximate vanilla stepping cadence while the timeline is advancing. */
-        if ((ticks & 7) != 0)
-        {
-            return;
-        }
-
-        double vX = replay.keyframes.vX.interpolate(ticks);
-        double vZ = replay.keyframes.vZ.interpolate(ticks);
-
-        if ((vX * vX + vZ * vZ) < 0.01D)
-        {
-            return;
-        }
-
-        double xPos = replay.keyframes.x.interpolate(ticks);
-        double yPos = replay.keyframes.y.interpolate(ticks);
-        double zPos = replay.keyframes.z.interpolate(ticks);
-        BlockPos pos = BlockPos.containing(xPos, yPos - 0.2D, zPos);
-
-        if (world.isEmptyBlock(pos))
-        {
-            return;
-        }
-
-        var soundGroup = world.getBlockState(pos).getSoundType();
-
-        world.playLocalSound(
-            xPos,
-            yPos,
-            zPos,
-            soundGroup.getStepSound(),
-            SoundSource.PLAYERS,
-            soundGroup.getVolume() * 0.15F,
-            soundGroup.getPitch(),
-            false
-        );
-    }
-
-    public boolean isReplayVisible(Replay replay, int ticks)
-    {
-        if (!this.isReplayEnabled(replay))
-        {
-            return false;
-        }
-
-        if (!this.isReplayVisibleAt(replay, ticks))
-        {
-            return false;
-        }
-
-        if (!replay.group.get().isEmpty())
-        {
-            String[] groups = replay.group.get().split("/");
-
-            for (String uuid : groups)
-            {
-                Replay groupReplay = this.replayMap.get(uuid);
-
-                if (groupReplay != null)
-                {
-                    if (!this.isReplayEnabled(groupReplay))
-                    {
-                        return false;
-                    }
-
-                    int groupTick = groupReplay.getTick(this.getTick());
-
-                    if (!this.isReplayVisibleAt(groupReplay, groupTick))
-                    {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        return true;
-    }
-
-    private boolean isReplayEnabled(Replay replay)
-    {
-        if (replay == null || !replay.enabled.get())
-        {
-            return false;
-        }
-
-        if (!replay.group.get().isEmpty())
-        {
-            String[] groups = replay.group.get().split("/");
-
-            for (String uuid : groups)
-            {
-                Replay groupReplay = this.replayMap.get(uuid);
-
-                if (groupReplay != null && !groupReplay.enabled.get())
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    protected boolean isReplayVisibleAt(Replay replay, float tick)
-    {
-        /* Visible + Enabled (render) both gate groups, same as form.visible && form.render.
-         * Empty channel = default on. KeyframeChannel already holds the first keyframe's
-         * value before its tick — do not force true before the first keyframe. */
-        return this.evaluateGroupBooleanChannel(replay, "visible", tick)
-            && this.evaluateGroupBooleanChannel(replay, "render", tick);
-    }
-
-    @SuppressWarnings("unchecked")
-    private boolean evaluateGroupBooleanChannel(Replay replay, String key, float tick)
-    {
-        BaseValue value = replay.properties.get(key);
-
-        if (!(value instanceof KeyframeChannel))
-        {
-            return true;
-        }
-
-        KeyframeChannel<Boolean> channel = (KeyframeChannel<Boolean>) value;
-
-        if (channel.isEmpty())
-        {
-            return true;
-        }
-
-        Boolean result = channel.interpolate(tick, true);
-
-        return result == null || result;
-    }
-
-
     public void startRenderFrame(float transition)
     {
-        for (Map.Entry<Integer, IEntity> entry : this.entities.entrySet())
-        {
-            int i = entry.getKey();
-            IEntity entity = entry.getValue();
-            Replay replay = this.film.replays.getList().get(i);
+        List<Replay> replays = this.replays();
 
-            if (!this.canUpdate(i, replay, entity, UpdateMode.PROPERTIES))
+        for (int i = 0; i < replays.size(); i++)
+        {
+            Replay replay = replays.get(i);
+            IEntity entity = this.entities.get(replay.getId());
+
+            if (entity == null || !this.canUpdate(i, replay, entity, UpdateMode.PROPERTIES))
             {
                 continue;
             }
@@ -1871,13 +372,18 @@ public abstract class BaseFilmController
 
             /* Apply property */
             Form form1 = entity.getForm();
-            replay.properties.resetProperties(form1);
-            replay.properties.applyProperties(form1, tick + delta);
 
-            if (MobCemPoseCapture.isActive(replay))
-            {
-                MobCemPoseCapture.applyPlaybackPose(replay, form1, entity, tick + delta);
-            }
+            this.applyTracks(replay, form1, tick + delta, delta);
+
+            /* The item use of this take, published for everything that draws
+             * its body: the procedural animator poses the arms with it, and the
+             * model form renderer makes the vanilla item predicates fire on the
+             * held items (a drawn bow bends and shows its arrow) */
+            LivingEntity user = ItemUsePose.livingOf(entity);
+            ItemUsePose.Use use = ReplayItemUse.compute(replay, tick + delta, true, user);
+            ItemUsePose.Use offUse = ReplayItemUse.compute(replay, tick + delta, false, user);
+
+            ThirdPersonItemUse.set(ThirdPersonItemUse.keyOf(entity), use, offUse);
 
             Map<String, Integer> actors = this.getActors();
 
@@ -1889,41 +395,95 @@ public abstract class BaseFilmController
                 {
                     Entity anEntity = Minecraft.getInstance().level.getEntity(entityId);
 
+                    /* TODO(26.3): ThirdPersonItemUse.set(anEntity, use, offUse); */
+
                     if (anEntity instanceof ActorEntity actor)
                     {
-                        Form form = actor.getForm();
-                        replay.properties.resetProperties(form);
-                        replay.properties.applyProperties(form, tick + delta);
+                        this.applyTracks(replay, actor.getForm(), tick + delta, delta);
                     }
                     else if (anEntity instanceof Player player)
                     {
+                        /* The first person hand is vanilla's, and it asks the
+                         * live player what it is using - the film has to say */
+                        LivePlayerItemUse.apply(player, use, offUse);
+
                         Morph morph = Morph.getMorph(player);
 
                         if (morph != null)
                         {
-                            Form form = morph.getForm();
-                            replay.properties.resetProperties(form);
-                            replay.properties.applyProperties(form, tick + delta);
+                            this.applyTracks(replay, morph.getForm(), tick + delta, delta);
                         }
 
                         float yawHead = replay.keyframes.headYaw.interpolate(tick + delta).floatValue();
-                        float yawBody = replay.keyframes.bodyYaw.interpolate(tick + delta).floatValue();
+                        float yawBody = replay.keyframes.yBodyRot.interpolate(tick + delta).floatValue();
                         float pitch = replay.keyframes.pitch.interpolate(tick + delta).floatValue();
 
                         player.setYRot(yawHead);
-                        player.setYHeadRot(yawHead);
+                        /* TODO(26.3): player.setHeadYaw(yawHead); */
                         player.setXRot(pitch);
-                        player.setYBodyRot(yawBody);
-                        player.yRotO = yawHead;
-                        player.yHeadRotO = yawHead;
-                        player.xRotO = pitch;
-                        player.yBodyRotO = yawBody;
+                        /* TODO(26.3): player.setBodyYaw(yawBody); */
+                        /* TODO(26.3): player.lastYaw = yawHead; */
+                        /* TODO(26.3): player.lastHeadYaw = yawHead; */
+                        /* TODO(26.3): player.lastPitch = pitch; */
+                        /* TODO(26.3): player.lastBodyYaw = yawBody; */
                     }
                 }
             }
         }
     }
 
+    /**
+     * Lay one replay's tracks over a form for this frame: the per-frame overrides the track kinds
+     * leave behind are dropped first, so a track that was deleted (or whose keyframes ran out) stops
+     * driving the form, and then every track applies itself.
+     *
+     * <p>This used to be two passes written side by side — {@code FormProperties.applyProperties}
+     * for properties, bones and materials, and a second dispatcher here for the IK, pole, physics
+     * and wind tracks. Both walked the same map and matched the same ids; the kinds now say what
+     * they do themselves (see {@link TrackBehaviour}).</p>
+     */
+    protected void applyTracks(Replay replay, Form root, float tick, float transition)
+    {
+        if (replay == null || root == null)
+        {
+            return;
+        }
+
+        TrackBehaviours.clearOverrides(root);
+
+        replay.properties.apply(TrackContext.frame(root, transition, this.anchors), tick, 1F);
+    }
+
+    /**
+     * Resolving an anchor is the one thing a track cannot do on its own: it means composing the bone
+     * matrices of another replay's live entity, which only the controller has.
+     */
+    private Vector3f resolveAnchor(Anchor anchor, float transition)
+    {
+        return resolveAnchor(this.entities, anchor, transition);
+    }
+
+    /**
+     * The same resolution over any set of entities — the live ones above, or a headless sample's
+     * (see {@link IKBake}). The position comes back in a shared holder, good until the next call.
+     */
+    public static Vector3f resolveAnchor(Map<String, IEntity> entities, Anchor anchor, float transition)
+    {
+        if (entities.get(anchor.replay) == null)
+        {
+            return null;
+        }
+
+        Pair<Matrix4f, Float> matrix = FilmMatrices.getTotalMatrix(entities, anchor, IDENTITY, 0D, 0D, 0D, transition, 0, true);
+
+        return (matrix.a != null ? matrix.a : IDENTITY).getTranslation(TEMP_VECTOR);
+    }
+
+    /**
+     * The matrix-cache key of a bone path: the {@code pose.bones.} namespace drops out, leaving the
+     * owning form's path and the bone ({@code 0/1/pose.bones.head} &rarr; {@code 0/1/head}), which is
+     * how {@link MatrixCache} keys its entries. A path that is not a bone track passes through.
+     */
     protected float getTransition(IEntity entity, float transition)
     {
         return this.paused ? 0F : transition;
@@ -1939,638 +499,165 @@ public abstract class BaseFilmController
         return i != this.exception;
     }
 
+    /**
+     * Half-extent of the box a replay is culled by, around its entity. Deliberately generous:
+     * a form reaches past its hitbox (trails, particles, scaled models), and a box this large
+     * still culls everything a big set keeps far outside the shot.
+     */
+    private static final double CULL_RADIUS = 32D;
+
     public void render(LevelRenderContext context)
     {
-        GlStateManager._enableDepthTest();
+        /* TODO(1.21.11 render): depth-test state now lives in the RenderPipeline/RenderType;
+         * RenderSystem.enableDepthTest() was removed. */
 
-        /* Farther entities first so translucency composites correctly. */
-        List<Map.Entry<Integer, IEntity>> sorted = new ArrayList<>(this.entities.entrySet());
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        float transition = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        BBSProfiler.begin(BBSProfiler.Timer.WORLD_FORMS);
 
-        sorted.sort(Comparator
-            .comparing((Map.Entry<Integer, IEntity> entry) ->
-                this.getEntityCameraDistanceSq(entry.getValue(), camera, transition)
-            ).reversed()
-            .thenComparing(Map.Entry::getKey)
-        );
+        List<Replay> replays = this.replays();
+        /* TODO(1.21.11 render): the 1.21.11 Fabric LevelRenderContext no longer hands out the frustum
+         * (its interface is commandQueue/matrices/consumers only), so per-replay frustum culling is off
+         * on this branch. The port already intercepts LevelRenderer#setupFrustum in WorldRendererMixin —
+         * publishing that frustum is what this needs to come back. */
+        Frustum frustum = null;
 
-        /* NeoForge/Connector can leak lightmap/diffuse between ModelForm draws; Fabric usually
-         * tolerates it. Re-arm vanilla lighting before each replay and restore after so camera
-         * distance reorder cannot tint the next form. Skip Iris shadow (different GL contract).
-         * Under Iris shaders (world pass), skip full restoreWorldRenderState mid-pass — it can
-         * desync Connector/NeoForge gbuffer bindings (empty viewport, screen-fixed silhouettes). */
-        boolean isolateReplayLighting = !BBSRendering.isIrisShadowPass();
-        boolean restoreAfterReplay = isolateReplayLighting && !BBSRendering.isIrisShadersEnabled();
-
-        for (Map.Entry<Integer, IEntity> entry : sorted)
+        for (int i = 0; i < replays.size(); i++)
         {
-            int i = entry.getKey();
-            IEntity entity = entry.getValue();
-            Replay replay = this.film.replays.getList().get(i);
+            Replay replay = replays.get(i);
+            IEntity entity = this.entities.get(replay.getId());
 
-            if (!this.canUpdate(i, replay, entity, UpdateMode.RENDER))
+            if (entity == null || !this.canUpdate(i, replay, entity, UpdateMode.RENDER))
             {
                 continue;
             }
 
-            if (isolateReplayLighting)
+            /* Claimed before culling, not inside the draw: the film and the world cull by
+             * different boxes, and an actor this film skipped would otherwise be picked back up
+             * by the vanilla renderer and drawn at its networked position. */
+            if (!this.claimActor(replay, entity))
             {
-                BBSRendering.prepareVanillaEntityLighting();
+                continue;
             }
 
-            try
+            if (frustum != null && this.isCulled(frustum, replay, entity))
             {
-                this.renderEntity(context, replay, entity, i);
+                continue;
             }
-            finally
-            {
-                if (restoreAfterReplay)
-                {
-                    BBSRendering.restoreWorldRenderState();
-                }
-            }
+
+            this.renderEntity(context, replay, entity);
         }
 
-        if (isolateReplayLighting)
-        {
-            BBSRendering.prepareVanillaEntityLighting();
-        }
+        BBSProfiler.end(BBSProfiler.Timer.WORLD_FORMS);
+
+        /* Outside the timer: what an addon draws is the addon's cost, not the forms'. */
+        FilmEvents.RENDER_AFTER.invoker().onFilmRender(this, context);
     }
 
-    private double getEntityCameraDistanceSq(IEntity entity, Camera camera, float transition)
+    /**
+     * Whether the replay's generous surroundings are entirely off screen. An anchored form
+     * stands wherever its target does, not at its entity, so it is never culled by the entity's
+     * position; culling a replay others hang off is fine — anchors read its matrices through
+     * the pose pipeline, not through its draw.
+     */
+    private boolean isCulled(Frustum frustum, Replay replay, IEntity entity)
     {
-        double x = Lerps.lerp(entity.getPrevX(), entity.getX(), transition);
-        double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition);
-        double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
-        double dx = x - camera.position().x;
-        double dy = y - camera.position().y;
-        double dz = z - camera.position().z;
+        Form form = entity.getForm();
 
-        return dx * dx + dy * dy + dz * dz;
+        if (form == null || form.anchor.get().hasTarget())
+        {
+            return false;
+        }
+
+        double x = entity.getX();
+        double y = entity.getY();
+        double z = entity.getZ();
+
+        return !frustum.isVisible(new AABB(
+            x - CULL_RADIUS, y - CULL_RADIUS, z - CULL_RADIUS,
+            x + CULL_RADIUS, y + CULL_RADIUS, z + CULL_RADIUS
+        ));
     }
 
-    protected void renderEntity(LevelRenderContext context, Replay replay, IEntity entity, int index)
+    /**
+     * Take responsibility for drawing this replay's actor body, so the entity renderer leaves it
+     * alone. The actor flag gives a replay a body in the world &mdash; collisions, blows, pressure
+     * plates &mdash; it does not change how the replay is drawn. Drawn from the keyframes like
+     * every other replay, it moves without riding the network, and it keeps what belongs to a
+     * replay rather than to an entity: its shadow, its relative origin, its onion skin, its tag.
+     *
+     * <p>What the shell is being put through travels the other way, because the shell is the thing
+     * blows land on and the body drawn over it is the thing anyone looks at: the flash of a hit and
+     * the 20 ticks of falling over went to a body nobody was watching, so hitting an actor did
+     * nothing visible and killing one left the keyframed body standing.</p>
+     *
+     * @return whether there is still a body to draw. A shell that finished falling is taken out of
+     *         the world, and the film lets its body go with it - the way a death looked when vanilla
+     *         drew actors. A shell simply not here (never spawned, out of tracking range) is not a
+     *         death, and the keyframes are the whole reason the film draws the body itself.
+     */
+    private boolean claimActor(Replay replay, IEntity entity)
     {
         if (!replay.actor.get())
-        {
-            int replayTick = replay.getTick(this.getTick());
-
-            if (!this.isReplayVisible(replay, replayTick))
-            {
-                return;
-            }
-
-            FilmControllerContext filmContext = getFilmControllerContext(context, replay, entity);
-
-            filmContext.transition = getTransition(entity, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
-
-            filmContext.stack.pushPose();
-
-            try
-            {
-                if (!this.applyGroupProperties(replay, filmContext))
-                {
-                    return;
-                }
-
-                renderEntity(filmContext);
-            }
-            finally
-            {
-                filmContext.stack.popPose();
-            }
-        }
-    }
-
-    protected Replay getGroupPivot(String groupUuid)
-    {
-        for (Replay replay : this.film.replays.getList())
-        {
-            if (replay.group.get().contains(groupUuid))
-            {
-                return replay;
-            }
-        }
-
-        return null;
-    }
-
-    protected boolean applyGroupProperties(Replay replay, FilmControllerContext context)
-    {
-        if (replay.group.get().isEmpty())
         {
             return true;
         }
 
-        String[] groups = replay.group.get().split("/");
-        int finalColor = Colors.WHITE;
-        Matrix4f localTransform = new Matrix4f().identity();
-        PaintSettings groupPaint = null;
-        GlowSettings groupGlow = null;
-        Color groupColorGrade = null;
-        Illusion groupIllusion = null;
-        boolean groupShadowSize = false;
-        boolean groupShadowOpacity = false;
-        float shadowRadiusX = context.shadowRadiusX;
-        float shadowRadiusZ = context.shadowRadiusZ;
-        float shadowOpacity = context.shadowOpacity;
-        float shadowOffsetX = context.shadowOffsetX;
-        float shadowOffsetY = context.shadowOffsetY;
-        float shadowOffsetZ = context.shadowOffsetZ;
+        Map<String, Integer> actors = this.getActors();
+        Integer entityId = actors == null ? null : actors.get(replay.getId());
 
-        for (String uuid : groups)
+        if (entityId != null)
         {
-            Replay groupReplay = this.replayMap.get(uuid);
+            BBSModClient.getFilms().markActorDrawn(entityId);
 
-            if (groupReplay != null)
+            if (Minecraft.getInstance().level.getEntityById(entityId) instanceof ActorEntity actor)
             {
-                if (!groupReplay.enabled.get())
-                {
-                    return false;
-                }
+                /* The higher of the recorded flash and the one being taken right now, so a replay
+                 * that carries a damage track keeps it while its shell can still be hit. Read from
+                 * the track rather than from the body, which holds the answer of the frame before:
+                 * a paused editor stops refreshing it, and comparing against it would have latched
+                 * the first blow on forever. */
+                int recorded = replay.keyframes.damage.interpolate(replay.getTick(this.getTick())).intValue();
 
-                double tick = groupReplay.getTick(this.getTick()) + context.transition;
+                entity.setHurtTimer(Math.max(recorded, actor.hurtTime));
 
-                if (!this.isReplayVisibleAt(groupReplay, (float) tick))
-                {
-                    return false;
-                }
+                /* Taken as it stands, which is also what puts a body back on its feet: the actor
+                 * spawned by the next restart is alive and counts zero. */
+                entity.setDeathTime(actor.deathTime);
 
-                BaseValue colorValue = groupReplay.properties.get("color");
-
-                if (colorValue instanceof KeyframeChannel)
-                {
-                    KeyframeChannel<Color> color = (KeyframeChannel<Color>) colorValue;
-
-                    if (!color.isEmpty())
-                    {
-                        int groupColor = color.interpolate((float) tick).getARGBColor();
-                        finalColor = this.mulColors(finalColor, groupColor);
-                    }
-                }
-
-                Transform groupTransform = this.getGroupTransform(groupReplay, (float) tick);
-
-                if (!groupTransform.isDefault())
-                {
-                    Matrix4f local = new Matrix4f();
-
-                    /* Keep group translation on the mesh matrix only — never on the render
-                     * stack — so entity shadows stay at the replay world position. */
-                    local.translate(groupTransform.translate.x, groupTransform.translate.y, groupTransform.translate.z);
-
-                    if (groupTransform.pivot.x != 0F || groupTransform.pivot.y != 0F || groupTransform.pivot.z != 0F)
-                    {
-                        local.translate(groupTransform.pivot);
-                    }
-
-                    local.rotateZ(groupTransform.rotate.z);
-                    local.rotateY(groupTransform.rotate.y);
-                    local.rotateX(groupTransform.rotate.x);
-                    local.rotateZ(groupTransform.rotate2.z);
-                    local.rotateY(groupTransform.rotate2.y);
-                    local.rotateX(groupTransform.rotate2.x);
-                    local.scale(groupTransform.scale);
-
-                    if (groupTransform.pivot.x != 0F || groupTransform.pivot.y != 0F || groupTransform.pivot.z != 0F)
-                    {
-                        local.translate(-groupTransform.pivot.x, -groupTransform.pivot.y, -groupTransform.pivot.z);
-                    }
-
-                    localTransform.mul(local);
-                }
-
-                PaintSettings paint = this.getGroupPaintSettings(groupReplay, (float) tick);
-
-                if (paint != null)
-                {
-                    groupPaint = groupPaint == null ? paint : this.mergePaintSettings(groupPaint, paint);
-                }
-
-                GlowSettings glow = this.getGroupGlowSettings(groupReplay, (float) tick);
-
-                if (glow != null)
-                {
-                    groupGlow = groupGlow == null ? glow : this.mergeGlowSettings(groupGlow, glow);
-                }
-
-                Color grade = this.getGroupColorGrade(groupReplay, (float) tick);
-
-                if (grade != null)
-                {
-                    groupColorGrade = groupColorGrade == null ? grade : this.mergeColorGrade(groupColorGrade, grade);
-                }
-
-                Illusion illusion = this.getGroupIllusion(groupReplay, (float) tick);
-
-                if (illusion != null)
-                {
-                    groupIllusion = illusion;
-                }
-
-                if (!groupReplay.keyframes.shadowSize.isEmpty())
-                {
-                    ShadowSettings size = groupReplay.keyframes.shadowSize.interpolate((float) tick);
-
-                    if (size != null)
-                    {
-                        /* Additive vs form shadow: group 0.5 / 0 offset is identity. */
-                        shadowRadiusX = Math.max(0F, shadowRadiusX + (size.widthX - 0.5F));
-                        shadowRadiusZ = Math.max(0F, shadowRadiusZ + (size.widthZ - 0.5F));
-                        shadowOffsetX += size.offsetX;
-                        shadowOffsetY += size.offsetY;
-                        shadowOffsetZ += size.offsetZ;
-                        groupShadowSize = true;
-                    }
-                }
-
-                if (!groupReplay.keyframes.shadowOpacity.isEmpty())
-                {
-                    Double opacity = groupReplay.keyframes.shadowOpacity.interpolate((float) tick);
-
-                    if (opacity != null)
-                    {
-                        /* Multiply so group 1 keeps the form opacity unchanged. */
-                        shadowOpacity *= MathUtils.clamp(opacity.floatValue(), 0F, 1F);
-                        groupShadowOpacity = true;
-                    }
-                }
+                return true;
             }
         }
 
-        if (finalColor != Colors.WHITE)
-        {
-            context.color(this.mulColors(context.color, finalColor));
-        }
-
-        if (!localTransform.equals(new Matrix4f().identity()))
-        {
-            context.localGroupTransform = localTransform;
-        }
-
-        if (groupShadowSize || groupShadowOpacity)
-        {
-            context.shadow(true, shadowRadiusX, shadowRadiusZ, shadowOpacity, shadowOffsetX, shadowOffsetY, shadowOffsetZ);
-        }
-
-        context.groupPaint = groupPaint;
-        context.groupGlow = groupGlow;
-        context.groupColorGrade = groupColorGrade;
-        context.groupIllusion = groupIllusion;
-
-        return true;
+        return entity.getDeathTime() <= 0;
     }
 
-    private Transform getGroupTransform(Replay groupReplay, float tick)
+    protected void renderEntity(LevelRenderContext context, Replay replay, IEntity entity)
     {
-        Transform transform = new Transform();
+        FilmControllerContext filmContext = getFilmControllerContext(context, replay, entity);
 
-        BaseValue transformValue = groupReplay.properties.get("transform");
+        filmContext.transition = getTransition(entity, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
 
-        if (transformValue instanceof KeyframeChannel)
-        {
-            KeyframeChannel<Transform> channel = (KeyframeChannel<Transform>) transformValue;
-
-            if (!channel.isEmpty())
-            {
-                transform.copy(channel.interpolate(tick));
-            }
-        }
-
-        this.applyGroupTransformOverlay(transform, groupReplay, "transform_overlay", tick);
-
-        for (int i = 0; i < BBSSettings.recordingPoseTransformOverlays.get(); i++)
-        {
-            this.applyGroupTransformOverlay(transform, groupReplay, "transform_overlay" + i, tick);
-        }
-
-        return transform;
-    }
-
-    private void applyGroupTransformOverlay(Transform transform, Replay groupReplay, String key, float tick)
-    {
-        BaseValue overlayValue = groupReplay.properties.get(key);
-
-        if (overlayValue instanceof KeyframeChannel)
-        {
-            KeyframeChannel<Transform> channel = (KeyframeChannel<Transform>) overlayValue;
-
-            if (!channel.isEmpty())
-            {
-                Transform overlay = channel.interpolate(tick);
-
-                transform.translate.add(overlay.translate);
-                transform.scale.add(overlay.scale).sub(1F, 1F, 1F);
-                transform.rotate.add(overlay.rotate);
-                transform.rotate2.add(overlay.rotate2);
-                transform.pivot.add(overlay.pivot);
-            }
-        }
-    }
-
-    private PaintSettings getGroupPaintSettings(Replay groupReplay, float tick)
-    {
-        BaseValue paintValue = groupReplay.properties.get("paint");
-
-        if (paintValue instanceof KeyframeChannel)
-        {
-            KeyframeChannel<PaintSettings> channel = (KeyframeChannel<PaintSettings>) paintValue;
-
-            if (!channel.isEmpty())
-            {
-                PaintSettings settings = channel.interpolate(tick);
-
-                return settings == null ? null : settings.copy();
-            }
-        }
-
-        return null;
-    }
-
-    private GlowSettings getGroupGlowSettings(Replay groupReplay, float tick)
-    {
-        BaseValue glowValue = groupReplay.properties.get("glow");
-
-        if (glowValue instanceof KeyframeChannel)
-        {
-            KeyframeChannel<GlowSettings> channel = (KeyframeChannel<GlowSettings>) glowValue;
-
-            if (!channel.isEmpty())
-            {
-                GlowSettings settings = channel.interpolate(tick);
-
-                return settings == null ? null : settings.copy();
-            }
-        }
-
-        return null;
-    }
-
-    private Color getGroupColorGrade(Replay groupReplay, float tick)
-    {
-        BaseValue gradeValue = groupReplay.properties.get("color_grade");
-
-        if (gradeValue instanceof KeyframeChannel)
-        {
-            KeyframeChannel<Color> channel = (KeyframeChannel<Color>) gradeValue;
-
-            if (!channel.isEmpty())
-            {
-                Color grade = channel.interpolate(tick);
-
-                return grade == null ? null : grade.copy();
-            }
-        }
-
-        return null;
-    }
-
-    private Illusion getGroupIllusion(Replay groupReplay, float tick)
-    {
-        BaseValue illusionValue = groupReplay.properties.get("illusion");
-
-        if (illusionValue instanceof KeyframeChannel)
-        {
-            KeyframeChannel<Illusion> channel = (KeyframeChannel<Illusion>) illusionValue;
-
-            if (!channel.isEmpty())
-            {
-                Illusion illusion = channel.interpolate(tick);
-
-                return illusion == null ? null : illusion.copy();
-            }
-        }
-
-        return null;
-    }
-
-    private Color mergeColorGrade(Color base, Color overlay)
-    {
-        Color merged = base.copy();
-
-        merged.brightness += overlay.brightness;
-        merged.contrast += overlay.contrast;
-        merged.hue += overlay.hue;
-        merged.saturation += overlay.saturation;
-        merged.brightnessTransform = overlay.brightnessTransform == null ? new EffectTransform() : overlay.brightnessTransform.copy();
-        merged.contrastTransform = overlay.contrastTransform == null ? new EffectTransform() : overlay.contrastTransform.copy();
-        merged.hueTransform = overlay.hueTransform == null ? new EffectTransform() : overlay.hueTransform.copy();
-        merged.saturationTransform = overlay.saturationTransform == null ? new EffectTransform() : overlay.saturationTransform.copy();
-
-        return merged;
-    }
-
-    private PaintSettings mergePaintSettings(PaintSettings base, PaintSettings overlay)
-    {
-        PaintSettings merged = base.copy();
-
-        merged.r *= overlay.r;
-        merged.g *= overlay.g;
-        merged.b *= overlay.b;
-        merged.intensity += overlay.intensity;
-        merged.sync = merged.sync || overlay.sync;
-        merged.shaderShadow = PaintSettings.resolveAutoShaderShadow(merged.intensity);
-
-        return merged;
-    }
-
-    private GlowSettings mergeGlowSettings(GlowSettings base, GlowSettings overlay)
-    {
-        GlowSettings merged = base.copy();
-
-        merged.r *= overlay.r;
-        merged.g *= overlay.g;
-        merged.b *= overlay.b;
-        merged.intensity += overlay.intensity;
-        merged.sync = merged.sync || overlay.sync;
-        merged.paintOnly = merged.paintOnly || overlay.paintOnly;
-        merged.radius = Math.max(merged.radius, overlay.radius);
-        merged.width = Math.max(merged.width, overlay.width);
-        merged.height = Math.max(merged.height, overlay.height);
-
-        return merged;
-    }
-
-    private static void applyGroupPaintGlow(Form form, PaintSettings groupPaint, GlowSettings groupGlow)
-    {
-        if (groupPaint != null)
-        {
-            PaintSettings current = form.paintSettings.get().copy();
-
-            current.r *= groupPaint.r;
-            current.g *= groupPaint.g;
-            current.b *= groupPaint.b;
-            current.intensity += groupPaint.intensity;
-            current.sync = current.sync || groupPaint.sync;
-            current.shaderShadow = PaintSettings.resolveAutoShaderShadow(current.intensity);
-            form.paintSettings.setRuntimeValue(current);
-            /* Keep casting; paint.shaderShadow float is the Complementary flag only. */
-            form.shaderShadow.setRuntimeValue(null);
-        }
-
-        if (groupGlow != null)
-        {
-            GlowSettings current = form.glowSettings.get().copy();
-
-            current.r *= groupGlow.r;
-            current.g *= groupGlow.g;
-            current.b *= groupGlow.b;
-            current.intensity += groupGlow.intensity;
-            current.sync = current.sync || groupGlow.sync;
-            current.paintOnly = current.paintOnly || groupGlow.paintOnly;
-            current.radius = Math.max(current.radius, groupGlow.radius);
-            current.width = Math.max(current.width, groupGlow.width);
-            current.height = Math.max(current.height, groupGlow.height);
-            form.glowSettings.setRuntimeValue(current);
-        }
-    }
-
-    private static void applyGroupColorGrade(Form form, Color groupGrade)
-    {
-        if (groupGrade == null)
-        {
-            return;
-        }
-
-        BaseValue colorValue = form.get("color");
-
-        if (!(colorValue instanceof ValueColor valueColor))
-        {
-            return;
-        }
-
-        Color runtime = valueColor.getRuntimeValue() instanceof Color runtimeColor
-            ? runtimeColor
-            : null;
-
-        if (runtime == null)
-        {
-            Color base = valueColor.getOriginalValue();
-
-            runtime = base == null ? new Color(1F, 1F, 1F, 1F) : base.copy();
-            valueColor.setRuntimeValue(runtime);
-        }
-
-        runtime.brightness = groupGrade.brightness;
-        runtime.contrast = groupGrade.contrast;
-        runtime.hue = groupGrade.hue;
-        runtime.saturation = groupGrade.saturation;
-        runtime.brightnessTransform = groupGrade.brightnessTransform == null ? new EffectTransform() : groupGrade.brightnessTransform.copy();
-        runtime.contrastTransform = groupGrade.contrastTransform == null ? new EffectTransform() : groupGrade.contrastTransform.copy();
-        runtime.hueTransform = groupGrade.hueTransform == null ? new EffectTransform() : groupGrade.hueTransform.copy();
-        runtime.saturationTransform = groupGrade.saturationTransform == null ? new EffectTransform() : groupGrade.saturationTransform.copy();
-    }
-
-    private static void applyGroupIllusion(Form form, Illusion groupIllusion)
-    {
-        if (groupIllusion == null)
-        {
-            return;
-        }
-
-        Illusion current = form.illusion.get();
-
-        if (current == null || current.count <= 0)
-        {
-            form.illusion.setRuntimeValue(groupIllusion.copy());
-        }
-        else
-        {
-            form.illusionOverlay.setRuntimeValue(groupIllusion.copy());
-        }
-    }
-
-    private int mulColors(int c1, int c2)
-    {
-        int a1 = (c1 >> 24) & 0xFF;
-        int r1 = (c1 >> 16) & 0xFF;
-        int g1 = (c1 >> 8) & 0xFF;
-        int b1 = (c1) & 0xFF;
-
-        int a2 = (c2 >> 24) & 0xFF;
-        int r2 = (c2 >> 16) & 0xFF;
-        int g2 = (c2 >> 8) & 0xFF;
-        int b2 = (c2) & 0xFF;
-
-        int a = (a1 * a2) / 255;
-        int r = (r1 * r2) / 255;
-        int g = (g1 * g2) / 255;
-        int b = (b1 * b2) / 255;
-
-        return (a << 24) | (r << 16) | (g << 8) | b;
+        FilmEntityRenderer.renderEntity(filmContext);
     }
 
     protected FilmControllerContext getFilmControllerContext(LevelRenderContext context, Replay replay, IEntity entity)
     {
-        float tick = replay.getTick(this.getTick()) + this.getTransition(entity, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
-        ShadowSettings shadow = resolveShadowSettings(replay, tick);
-
         return FilmControllerContext.instance
             .setup(this.entities, entity, replay, context)
-            .film(this.film)
-            .propertyTick(tick)
-            .filmTick(this.getTick())
-            .shadow(replay.shadow.get(), shadow)
+            .shadow(replay.shadow.get(), replay.shadowSize.get())
             .nameTag(replay.nameTag.get())
-            .relative(replay.isCameraRelative());
-    }
-
-    /**
-     * Interpolated replay shadow settings at {@code tick} (includes keyframes).
-     * Always returns a fresh copy — factory interpolation reuses a shared instance.
-     */
-    public static ShadowSettings resolveShadowSettings(Replay replay, float tick)
-    {
-        ShadowSettings settings = new ShadowSettings(replay.shadowOpacity.get(), replay.shadowSize.get(), replay.shadowSizeZ.get());
-
-        settings.offsetX = replay.shadowOffsetX.get();
-        settings.offsetY = replay.shadowOffsetY.get();
-        settings.offsetZ = replay.shadowOffsetZ.get();
-
-        if (!replay.keyframes.shadowSize.isEmpty())
-        {
-            ShadowSettings size = replay.keyframes.shadowSize.interpolate(tick);
-
-            if (size != null)
-            {
-                settings.widthX = Math.max(0F, size.widthX);
-                settings.widthZ = Math.max(0F, size.widthZ);
-                settings.offsetX = size.offsetX;
-                settings.offsetY = size.offsetY;
-                settings.offsetZ = size.offsetZ;
-            }
-        }
-
-        if (!replay.keyframes.shadowOpacity.isEmpty())
-        {
-            settings.opacity = MathUtils.clamp(replay.keyframes.shadowOpacity.interpolate(tick).floatValue(), 0F, 1F);
-        }
-
-        settings.widthX = Math.max(0F, settings.widthX);
-        settings.widthZ = Math.max(0F, settings.widthZ);
-        settings.opacity = MathUtils.clamp(settings.opacity, 0F, 1F);
-
-        return settings;
-    }
-
-    public static float resolveShadowSize(Replay replay, float tick)
-    {
-        return resolveShadowSettings(replay, tick).widthX;
-    }
-
-    public static float resolveShadowSizeZ(Replay replay, float tick)
-    {
-        return resolveShadowSettings(replay, tick).widthZ;
-    }
-
-    public static float resolveShadowOpacity(Replay replay, float tick)
-    {
-        return resolveShadowSettings(replay, tick).opacity;
+            .relative(replay.relative.get());
     }
 
     public void shutdown()
-    {}
+    {
+        FilmEvents.SHUTDOWN.invoker().onFilmShutdown(this);
+
+        /* A live morphed player outlives the film - without this its bow would
+         * stay drawn forever after the playback stops */
+        ThirdPersonItemUse.clear();
+        ItemUseEffects.clear();
+        LivePlayerItemUse.clear();
+    }
 
     public static enum UpdateMode
     {

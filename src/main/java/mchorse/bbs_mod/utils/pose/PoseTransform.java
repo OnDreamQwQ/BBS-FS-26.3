@@ -1,53 +1,24 @@
 package mchorse.bbs_mod.utils.pose;
 
-import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.forms.forms.utils.EffectTransform;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.colors.OverlayBlend;
+import mchorse.bbs_mod.utils.interps.AutoBezier;
 import mchorse.bbs_mod.utils.interps.IInterp;
-import mchorse.bbs_mod.utils.interps.Interpolation;
-import mchorse.bbs_mod.utils.interps.Interpolations;
 import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.interps.easings.EasingArgs;
-import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
-import mchorse.bbs_mod.utils.resources.LinkUtils;
 
 public class PoseTransform extends Transform
 {
     private static PoseTransform DEFAULT = new PoseTransform();
 
     public float fix;
+    public boolean visible = true;
     public final Color color = new Color().set(Colors.WHITE);
-    public final Color paintColor = new Color().set(1F, 1F, 1F, 0F);
-    public final Color glowingColor = new Color().set(1F, 1F, 1F, 1F);
-    public float glowIntensity;
-    public float glowRadius;
+    /* Color overlay for the bone (RGB = color, A = strength); neutral at zero strength. */
+    public final Color overlay = new Color(1F, 1F, 1F, 0F);
     public float lighting;
-    public float shaderShadow = PaintSettings.SHADER_SHADOW_DEFAULT;
-    /**
-     * Soft limb opacity tradeoff (same meaning as form Color noshading): when true and this
-     * bone (or the form) is soft, redraw via the BBS deferred queue after paint.
-     */
-    public boolean noshadingOpacity;
-    public Link texture;
-    public Link textureBlendTo;
-    public float textureBlend = 1F;
-
-    /**
-     * Copies the texture from the previous or next pose keyframe without
-     * crossfading. The outgoing keyframe is held until {@code x} reaches 1.
-     */
-    public void applyStepTexture(PoseTransform fromA, PoseTransform fromB, float x)
-    {
-        PoseTransform source = x >= 1F ? fromB : fromA;
-
-        this.texture = LinkUtils.copy(source.texture);
-        this.textureBlend = 1F;
-    }
 
     @Override
     public void identity()
@@ -55,24 +26,10 @@ public class PoseTransform extends Transform
         super.identity();
 
         this.fix = 0F;
+        this.visible = true;
         this.color.set(Colors.WHITE);
-        this.color.transform = new EffectTransform();
-        this.color.brightnessTransform = new EffectTransform();
-        this.color.contrastTransform = new EffectTransform();
-        this.color.hueTransform = new EffectTransform();
-        this.color.saturationTransform = new EffectTransform();
-        this.paintColor.set(1F, 1F, 1F, 0F);
-        this.paintColor.transform = new EffectTransform();
-        this.glowingColor.set(1F, 1F, 1F, 1F);
-        this.glowingColor.transform = new EffectTransform();
-        this.glowIntensity = 0F;
-        this.glowRadius = 0F;
+        this.overlay.set(1F, 1F, 1F, 0F);
         this.lighting = 0F;
-        this.shaderShadow = PaintSettings.SHADER_SHADOW_DEFAULT;
-        this.noshadingOpacity = false;
-        this.texture = null;
-        this.textureBlendTo = null;
-        this.textureBlend = 1F;
     }
 
     @Override
@@ -80,21 +37,24 @@ public class PoseTransform extends Transform
     {
         if (transform instanceof PoseTransform pose)
         {
+            if (a >= 1F)
+            {
+                this.visible = pose.visible;
+            }
+
             this.fix = Lerps.lerp(this.fix, pose.fix, a);
 
-            this.color.lerp(pose.color, a);
-            this.paintColor.lerp(pose.paintColor, a);
+            this.color.r = Lerps.lerp(this.color.r, pose.color.r, a);
+            this.color.g = Lerps.lerp(this.color.g, pose.color.g, a);
+            this.color.b = Lerps.lerp(this.color.b, pose.color.b, a);
+            this.color.a = Lerps.lerp(this.color.a, pose.color.a, a);
 
-            this.glowingColor.r = Lerps.lerp(this.glowingColor.r, pose.glowingColor.r, a);
-            this.glowingColor.g = Lerps.lerp(this.glowingColor.g, pose.glowingColor.g, a);
-            this.glowingColor.b = Lerps.lerp(this.glowingColor.b, pose.glowingColor.b, a);
-            this.glowingColor.a = 1F;
+            this.overlay.r = Lerps.lerp(this.overlay.r, pose.overlay.r, a);
+            this.overlay.g = Lerps.lerp(this.overlay.g, pose.overlay.g, a);
+            this.overlay.b = Lerps.lerp(this.overlay.b, pose.overlay.b, a);
+            this.overlay.a = Lerps.lerp(this.overlay.a, pose.overlay.a, a);
 
-            this.glowIntensity = Lerps.lerp(this.glowIntensity, pose.glowIntensity, a);
-            this.glowRadius = Lerps.lerp(this.glowRadius, pose.glowRadius, a);
             this.lighting = Lerps.lerp(this.lighting, pose.lighting, a);
-            this.shaderShadow = Lerps.lerp(this.shaderShadow, pose.shaderShadow, a);
-            this.textureBlend = Lerps.lerp(this.textureBlend, pose.textureBlend, a);
         }
 
         super.lerp(transform, a);
@@ -105,90 +65,63 @@ public class PoseTransform extends Transform
     {
         super.lerp(preA, a, b, postB, interp, x);
 
-        if (preA instanceof PoseTransform || a instanceof PoseTransform || b instanceof PoseTransform || postB instanceof PoseTransform)
+        if (preA instanceof PoseTransform preA1)
         {
-            PoseTransform preA1 = preA instanceof PoseTransform ? (PoseTransform) preA : DEFAULT;
-            PoseTransform a1 = a instanceof PoseTransform ? (PoseTransform) a : DEFAULT;
-            PoseTransform b1 = b instanceof PoseTransform ? (PoseTransform) b : DEFAULT;
-            PoseTransform postB1 = postB instanceof PoseTransform ? (PoseTransform) postB : DEFAULT;
+            PoseTransform a1 = (PoseTransform) a;
+            PoseTransform b1 = (PoseTransform) b;
+            PoseTransform postB1 = (PoseTransform) postB;
 
+            this.visible = x < 1F ? a1.visible : b1.visible;
             this.fix = (float) interp.interpolate(IInterp.context.set(preA1.fix, a1.fix, b1.fix, postB1.fix, x));
 
-            this.color.copy(KeyframeFactories.COLOR.interpolate(preA1.color, a1.color, b1.color, postB1.color, interp, x));
-            this.paintColor.copy(KeyframeFactories.COLOR.interpolate(preA1.paintColor, a1.paintColor, b1.paintColor, postB1.paintColor, interp, x));
-
-            this.glowingColor.set(
-                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.glowingColor.r, a1.glowingColor.r, b1.glowingColor.r, postB1.glowingColor.r, x)), 0F, 1F),
-                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.glowingColor.g, a1.glowingColor.g, b1.glowingColor.g, postB1.glowingColor.g, x)), 0F, 1F),
-                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.glowingColor.b, a1.glowingColor.b, b1.glowingColor.b, postB1.glowingColor.b, x)), 0F, 1F),
-                1F
+            this.color.set(
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.color.r, a1.color.r, b1.color.r, postB1.color.r, x)), 0F, 1F),
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.color.g, a1.color.g, b1.color.g, postB1.color.g, x)), 0F, 1F),
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.color.b, a1.color.b, b1.color.b, postB1.color.b, x)), 0F, 1F),
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.color.a, a1.color.a, b1.color.a, postB1.color.a, x)), 0F, 1F)
             );
 
-            this.glowIntensity = (float) interp.interpolate(IInterp.context.set(preA1.glowIntensity, a1.glowIntensity, b1.glowIntensity, postB1.glowIntensity, x));
-            this.glowRadius = (float) interp.interpolate(IInterp.context.set(preA1.glowRadius, a1.glowRadius, b1.glowRadius, postB1.glowRadius, x));
+            this.overlay.set(
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.overlay.r, a1.overlay.r, b1.overlay.r, postB1.overlay.r, x)), 0F, 1F),
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.overlay.g, a1.overlay.g, b1.overlay.g, postB1.overlay.g, x)), 0F, 1F),
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.overlay.b, a1.overlay.b, b1.overlay.b, postB1.overlay.b, x)), 0F, 1F),
+                (float) MathUtils.clamp(interp.interpolate(IInterp.context.set(preA1.overlay.a, a1.overlay.a, b1.overlay.a, postB1.overlay.a, x)), 0F, 1F)
+            );
+
             this.lighting = (float) interp.interpolate(IInterp.context.set(preA1.lighting, a1.lighting, b1.lighting, postB1.lighting, x));
-            this.shaderShadow = (float) interp.interpolate(IInterp.context.set(preA1.shaderShadow, a1.shaderShadow, b1.shaderShadow, postB1.shaderShadow, x));
-            this.noshadingOpacity = x >= 0.5F ? b1.noshadingOpacity : a1.noshadingOpacity;
-            this.textureBlend = (float) interp.interpolate(IInterp.context.set(preA1.textureBlend, a1.textureBlend, b1.textureBlend, postB1.textureBlend, x));
         }
     }
 
     @Override
-    public void lerp(Transform preA, Transform a, Transform b, Transform postB, IInterp interp, float x, double w0, double w1, double w2, double w3)
+    public void autoLerp(Transform preA, Transform a, Transform b, Transform postB, float pt, float at, float bt, float qt, boolean clamped, float x)
     {
-        super.lerp(preA, a, b, postB, interp, x, w0, w1, w2, w3);
+        super.autoLerp(preA, a, b, postB, pt, at, bt, qt, clamped, x);
 
-        if (preA instanceof PoseTransform || a instanceof PoseTransform || b instanceof PoseTransform || postB instanceof PoseTransform)
+        if (preA instanceof PoseTransform preA1)
         {
-            PoseTransform preA1 = preA instanceof PoseTransform ? (PoseTransform) preA : DEFAULT;
-            PoseTransform a1 = a instanceof PoseTransform ? (PoseTransform) a : DEFAULT;
-            PoseTransform b1 = b instanceof PoseTransform ? (PoseTransform) b : DEFAULT;
-            PoseTransform postB1 = postB instanceof PoseTransform ? (PoseTransform) postB : DEFAULT;
+            PoseTransform a1 = (PoseTransform) a;
+            PoseTransform b1 = (PoseTransform) b;
+            PoseTransform postB1 = (PoseTransform) postB;
 
-            EasingArgs args = null;
+            this.visible = x < 1F ? a1.visible : b1.visible;
+            this.fix = (float) AutoBezier.get(preA1.fix, a1.fix, b1.fix, postB1.fix, pt, at, bt, qt, clamped, x);
 
-            if (interp instanceof Interpolation)
-            {
-                args = ((Interpolation) interp).getArgs();
-            }
-
-            this.fix = this.interpolate(preA1.fix, a1.fix, b1.fix, postB1.fix, x, interp, args, preA == a, postB == b, w0, w1, w2, w3);
-
-            this.color.copy(KeyframeFactories.COLOR.interpolate(preA1.color, a1.color, b1.color, postB1.color, interp, x));
-            this.paintColor.copy(KeyframeFactories.COLOR.interpolate(preA1.paintColor, a1.paintColor, b1.paintColor, postB1.paintColor, interp, x));
-
-            this.glowingColor.set(
-                MathUtils.clamp(this.interpolate(preA1.glowingColor.r, a1.glowingColor.r, b1.glowingColor.r, postB1.glowingColor.r, x, interp, args, preA == a, postB == b, w0, w1, w2, w3), 0F, 1F),
-                MathUtils.clamp(this.interpolate(preA1.glowingColor.g, a1.glowingColor.g, b1.glowingColor.g, postB1.glowingColor.g, x, interp, args, preA == a, postB == b, w0, w1, w2, w3), 0F, 1F),
-                MathUtils.clamp(this.interpolate(preA1.glowingColor.b, a1.glowingColor.b, b1.glowingColor.b, postB1.glowingColor.b, x, interp, args, preA == a, postB == b, w0, w1, w2, w3), 0F, 1F),
-                1F
+            this.color.set(
+                (float) MathUtils.clamp(AutoBezier.get(preA1.color.r, a1.color.r, b1.color.r, postB1.color.r, pt, at, bt, qt, clamped, x), 0F, 1F),
+                (float) MathUtils.clamp(AutoBezier.get(preA1.color.g, a1.color.g, b1.color.g, postB1.color.g, pt, at, bt, qt, clamped, x), 0F, 1F),
+                (float) MathUtils.clamp(AutoBezier.get(preA1.color.b, a1.color.b, b1.color.b, postB1.color.b, pt, at, bt, qt, clamped, x), 0F, 1F),
+                (float) MathUtils.clamp(AutoBezier.get(preA1.color.a, a1.color.a, b1.color.a, postB1.color.a, pt, at, bt, qt, clamped, x), 0F, 1F)
             );
 
-            this.glowIntensity = this.interpolate(preA1.glowIntensity, a1.glowIntensity, b1.glowIntensity, postB1.glowIntensity, x, interp, args, preA == a, postB == b, w0, w1, w2, w3);
-            this.glowRadius = this.interpolate(preA1.glowRadius, a1.glowRadius, b1.glowRadius, postB1.glowRadius, x, interp, args, preA == a, postB == b, w0, w1, w2, w3);
-            this.lighting = this.interpolate(preA1.lighting, a1.lighting, b1.lighting, postB1.lighting, x, interp, args, preA == a, postB == b, w0, w1, w2, w3);
-            this.shaderShadow = this.interpolate(preA1.shaderShadow, a1.shaderShadow, b1.shaderShadow, postB1.shaderShadow, x, interp, args, preA == a, postB == b, w0, w1, w2, w3);
-            this.noshadingOpacity = x >= 0.5F ? b1.noshadingOpacity : a1.noshadingOpacity;
-            this.textureBlend = this.interpolate(preA1.textureBlend, a1.textureBlend, b1.textureBlend, postB1.textureBlend, x, interp, args, preA == a, postB == b, w0, w1, w2, w3);
+            this.overlay.set(
+                (float) MathUtils.clamp(AutoBezier.get(preA1.overlay.r, a1.overlay.r, b1.overlay.r, postB1.overlay.r, pt, at, bt, qt, clamped, x), 0F, 1F),
+                (float) MathUtils.clamp(AutoBezier.get(preA1.overlay.g, a1.overlay.g, b1.overlay.g, postB1.overlay.g, pt, at, bt, qt, clamped, x), 0F, 1F),
+                (float) MathUtils.clamp(AutoBezier.get(preA1.overlay.b, a1.overlay.b, b1.overlay.b, postB1.overlay.b, pt, at, bt, qt, clamped, x), 0F, 1F),
+                (float) MathUtils.clamp(AutoBezier.get(preA1.overlay.a, a1.overlay.a, b1.overlay.a, postB1.overlay.a, pt, at, bt, qt, clamped, x), 0F, 1F)
+            );
+
+            this.lighting = (float) AutoBezier.get(preA1.lighting, a1.lighting, b1.lighting, postB1.lighting, pt, at, bt, qt, clamped, x);
         }
-    }
-
-    private float interpolate(double preA, double a, double b, double postB, float x, IInterp interp, EasingArgs args, boolean boundaryStart, boolean boundaryEnd, double w0, double w1, double w2, double w3)
-    {
-        IInterp.context.set(preA, a, b, postB, x);
-        IInterp.context.setBoundary(boundaryStart, boundaryEnd);
-
-        if (args != null)
-        {
-            IInterp.context.extra(args);
-        }
-
-        if (interp == Interpolations.NURBS)
-        {
-            IInterp.context.weights(w0, w1, w2, w3);
-        }
-
-        return (float) interp.interpolate(IInterp.context);
     }
 
     @Override
@@ -199,20 +132,27 @@ public class PoseTransform extends Transform
         if (obj instanceof PoseTransform poseTransform)
         {
             result = result && this.fix == poseTransform.fix;
+            result = result && this.visible == poseTransform.visible;
             result = result && this.color.equals(poseTransform.color);
-            result = result && this.paintColor.equals(poseTransform.paintColor);
-            result = result && this.glowingColor.equals(poseTransform.glowingColor);
-            result = result && this.glowIntensity == poseTransform.glowIntensity;
-            result = result && this.glowRadius == poseTransform.glowRadius;
+            result = result && this.overlay.equals(poseTransform.overlay);
             result = result && this.lighting == poseTransform.lighting;
-            result = result && this.shaderShadow == poseTransform.shaderShadow;
-            result = result && this.noshadingOpacity == poseTransform.noshadingOpacity;
-            result = result && this.textureBlend == poseTransform.textureBlend;
-            result = result && ((this.texture == null && poseTransform.texture == null) || (this.texture != null && this.texture.equals(poseTransform.texture)));
-            result = result && ((this.textureBlendTo == null && poseTransform.textureBlendTo == null) || (this.textureBlendTo != null && this.textureBlendTo.equals(poseTransform.textureBlendTo)));
         }
 
         return result;
+    }
+
+    @Override
+    public int contentHash()
+    {
+        int hash = super.contentHash();
+
+        hash = 31 * hash + Float.floatToIntBits(this.fix);
+        hash = 31 * hash + Boolean.hashCode(this.visible);
+        hash = 31 * hash + this.color.getARGBColor();
+        hash = 31 * hash + this.overlay.getARGBColor();
+        hash = 31 * hash + Float.floatToIntBits(this.lighting);
+
+        return hash;
     }
 
     @Override
@@ -231,21 +171,28 @@ public class PoseTransform extends Transform
         if (transform instanceof PoseTransform poseTransform)
         {
             this.fix = poseTransform.fix;
+            this.visible = poseTransform.visible;
             this.color.copy(poseTransform.color);
-            this.paintColor.copy(poseTransform.paintColor);
-            this.glowingColor.copy(poseTransform.glowingColor);
-            this.glowingColor.a = 1F;
-            this.glowIntensity = poseTransform.glowIntensity;
-            this.glowRadius = poseTransform.glowRadius;
+            this.overlay.copy(poseTransform.overlay);
             this.lighting = poseTransform.lighting;
-            this.shaderShadow = poseTransform.shaderShadow;
-            this.noshadingOpacity = poseTransform.noshadingOpacity;
-            this.texture = LinkUtils.copy(poseTransform.texture);
-            this.textureBlendTo = LinkUtils.copy(poseTransform.textureBlendTo);
-            this.textureBlend = poseTransform.textureBlend;
         }
 
         super.copy(transform);
+    }
+
+    @Override
+    public void add(Transform transform)
+    {
+        super.add(transform);
+
+        if (transform instanceof PoseTransform pose)
+        {
+            this.fix += pose.fix;
+            this.visible &= pose.visible;
+            this.color.mul(pose.color);
+            OverlayBlend.stack(this.overlay, pose.overlay);
+            this.lighting += pose.lighting;
+        }
     }
 
     @Override
@@ -254,33 +201,10 @@ public class PoseTransform extends Transform
         super.toData(data);
 
         data.putFloat("fix", this.fix);
-        data.put("color", KeyframeFactories.COLOR.toData(this.color));
-        data.put("paint_color", KeyframeFactories.COLOR.toData(this.paintColor));
-        /* Full Color map so glow spatial masks (transform) survive save / applyConfig. */
-        data.put("glowing_color", KeyframeFactories.COLOR.toData(this.glowingColor));
-        data.putFloat("glow_intensity", this.glowIntensity);
-        data.putFloat("glow_radius", this.glowRadius);
+        data.putBool("visible", this.visible);
+        data.putInt("color", this.color.getARGBColor());
+        data.putInt("overlay", this.overlay.getARGBColor());
         data.putFloat("lighting", this.lighting);
-        if (this.shaderShadow != PaintSettings.SHADER_SHADOW_DEFAULT)
-        {
-            data.putFloat("shader_shadow", this.shaderShadow);
-        }
-        if (this.noshadingOpacity)
-        {
-            data.putBool("noshading_opacity", true);
-        }
-        if (this.texture != null)
-        {
-            data.put("texture", LinkUtils.toData(this.texture));
-        }
-        if (this.textureBlendTo != null)
-        {
-            data.put("texture_blend_to", LinkUtils.toData(this.textureBlendTo));
-        }
-        if (this.textureBlend != 1F)
-        {
-            data.putFloat("texture_blend", this.textureBlend);
-        }
     }
 
     @Override
@@ -289,76 +213,10 @@ public class PoseTransform extends Transform
         super.fromData(data);
 
         this.fix = data.getFloat("fix");
-        this.readColor(data, "color", this.color, Colors.WHITE);
-        this.readColor(data, "paint_color", this.paintColor, 0x00FFFFFF);
-        this.readColor(data, "glowing_color", this.glowingColor, 0xFFFFFFFF);
-        this.glowingColor.a = 1F;
-
-        if (data.has("glow_intensity"))
-        {
-            this.glowIntensity = data.getFloat("glow_intensity");
-        }
-        else if (data.has("glowing_color") && data.get("glowing_color").isNumeric())
-        {
-            /* Legacy packed ARGB used alpha as intensity before glow_intensity existed. */
-            Color legacy = new Color().set(data.get("glowing_color").asNumeric().intValue());
-
-            this.glowIntensity = legacy.a;
-        }
-        else
-        {
-            this.glowIntensity = 0F;
-        }
-
-        this.glowRadius = data.getFloat("glow_radius");
-
+        this.visible = data.getBool("visible", true);
+        this.color.set(data.getInt("color", Colors.WHITE));
+        this.overlay.set(data.getInt("overlay", 0x00ffffff));
         this.lighting = data.getFloat("lighting");
-        if (data.has("shader_shadow"))
-        {
-            this.shaderShadow = data.getFloat("shader_shadow", PaintSettings.SHADER_SHADOW_DEFAULT);
-        }
-        else
-        {
-            this.shaderShadow = PaintSettings.SHADER_SHADOW_DEFAULT;
-        }
-        this.noshadingOpacity = data.getBool("noshading_opacity", false);
-        if (data.has("texture"))
-        {
-            this.texture = LinkUtils.create(data.get("texture"));
-        }
-        if (data.has("texture_blend_to"))
-        {
-            this.textureBlendTo = LinkUtils.create(data.get("texture_blend_to"));
-        }
-        if (data.has("texture_blend"))
-        {
-            this.textureBlend = data.getFloat("texture_blend");
-        }
-        else
-        {
-            this.textureBlend = 1F;
-        }
-    }
-
-    private void readColor(MapType data, String key, Color target, int defaultArgb)
-    {
-        if (!data.has(key))
-        {
-            target.set(defaultArgb);
-
-            return;
-        }
-
-        BaseType value = data.get(key);
-
-        if (value.isNumeric())
-        {
-            target.set(value.asNumeric().intValue());
-
-            return;
-        }
-
-        target.copy(KeyframeFactories.COLOR.fromData(value));
     }
 
     @Override

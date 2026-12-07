@@ -1,17 +1,12 @@
 package mchorse.bbs_mod.film;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.clips.CameraClipContext;
 import mchorse.bbs_mod.camera.clips.misc.AudioClientClip;
 import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.utils.clips.Clip;
-
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.Entity;
 
 import java.util.List;
 import java.util.Map;
@@ -30,35 +25,14 @@ public class WorldFilmController extends BaseFilmController
 
         this.createEntities();
 
-        this.duration = film.camera.calculateDuration();
+        this.duration = film.calculateDuration();
         this.context = new CameraClipContext();
         this.context.clips = film.camera;
     }
 
-    public CameraClipContext getCameraContext()
+    public CameraClipContext getContext()
     {
         return this.context;
-    }
-
-    /**
-     * Applies camera clips (curves, audio triggers, etc.) into {@link #context}
-     * so world lighting can read curve data outside the film editor.
-     */
-    public void applyCameraClips(float transition)
-    {
-        int tick = Math.max(this.tick, 0);
-        float delta = this.paused ? 0F : transition;
-        List<Clip> clips = this.context.clips.getClips(tick);
-
-        this.context.clipData.clear();
-        this.context.setup(tick, delta);
-
-        for (Clip clip : clips)
-        {
-            this.context.apply(clip, this.position);
-        }
-
-        this.context.currentLayer = 0;
     }
 
     @Override
@@ -88,52 +62,6 @@ public class WorldFilmController extends BaseFilmController
         }
 
         super.update();
-
-        if (this.paused)
-        {
-            this.syncPausedActorAnimationFreeze();
-        }
-
-        /* Keep curve data fresh for time-of-day / sun-path even before render. */
-        this.applyCameraClips(0F);
-    }
-
-    /**
-     * World films skip the UPDATE loop while paused, so actor freeze flags must
-     * be applied here for timeline-synced natural animations.
-     */
-    private void syncPausedActorAnimationFreeze()
-    {
-        boolean freeze = BBSSettings.editorActorPauseAnimations != null
-            && BBSSettings.editorActorPauseAnimations.get();
-        Map<String, Integer> actors = this.getActors();
-
-        if (actors == null || Minecraft.getInstance().level == null)
-        {
-            return;
-        }
-
-        for (Integer entityId : actors.values())
-        {
-            if (entityId == null)
-            {
-                continue;
-            }
-
-            Entity entity = Minecraft.getInstance().level.getEntity(entityId);
-
-            if (entity instanceof ActorEntity actor)
-            {
-                actor.setPauseNaturalAnimations(freeze);
-            }
-        }
-    }
-
-    @Override
-    public void startRenderFrame(float transition)
-    {
-        super.startRenderFrame(transition);
-        this.applyCameraClips(transition);
     }
 
     @Override
@@ -141,14 +69,24 @@ public class WorldFilmController extends BaseFilmController
     {
         super.render(context);
 
-        this.applyCameraClips(Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
+        int tick = Math.max(this.tick, 0);
+        List<Clip> clips = this.context.clips.getClips(tick);
 
-        if (BBSSettings.recordingCameraPreview.get())
+        this.context.clipData.clear();
+
+        if (clips.isEmpty())
         {
-            int tick = Math.max(this.tick, 0);
-
-            Recorder.renderCameraPreviewTimeline(this.context.clips, tick, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true), this.duration, this.position, Minecraft.getInstance().gameRenderer.mainCamera(), context.poseStack());
+            return;
         }
+
+        this.context.setup(tick, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
+
+        for (Clip clip : clips)
+        {
+            this.context.apply(clip, this.position);
+        }
+
+        this.context.currentLayer = 0;
 
         AudioClientClip.manageSounds(this.context);
     }
@@ -157,6 +95,7 @@ public class WorldFilmController extends BaseFilmController
     public void shutdown()
     {
         super.shutdown();
+
         this.context.shutdown();
     }
 }

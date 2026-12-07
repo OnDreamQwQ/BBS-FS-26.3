@@ -1,17 +1,23 @@
 package mchorse.bbs_mod.utils;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import net.minecraft.server.packs.repository.Pack;
+
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.graphics.PixelPackState;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.utils.UIUtils;
-
+import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
-
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
+import org.slf4j.Logger;
+import sun.misc.Unsafe;
 
 import java.io.File;
 import java.io.FilterOutputStream;
@@ -21,30 +27,21 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
 import java.nio.channels.WritableByteChannel;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-
-import sun.misc.Unsafe;
 
 public class VideoRecorder
 {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private static final Link RENDER_COMPLETE_SOUND = Link.assets("sounds/render_complete.ogg");
+
     private Process process;
     private WritableByteChannel channel;
     private boolean recording;
-
-    private final BlockingQueue<ByteBuffer> frameQueue = new LinkedBlockingQueue<>();
-    private final ConcurrentLinkedQueue<ByteBuffer> bufferPool = new ConcurrentLinkedQueue<>();
-    private Thread encodingThread;
-    private volatile boolean encodingThreadActive;
 
     private ByteBuffer buffer;
     private int textureId = -1;
@@ -72,19 +69,14 @@ public class VideoRecorder
 
     private int[] pbos;
     private int pboIndex;
-    private File filmAudioFile;
-    private File ambientAudioFile;
-    private Path exportFolder;
-    private String movieName;
-    private long exportStartTime;
-    private boolean recordAmbientAudio;
-    private AmbientAudioCapture ambientCapture;
-    private boolean suppressFilmClipPlaybackForRender;
+
+    /** One-shot report of a read-back that would not fit, so a broken export says why once. */
+    private boolean reportedOversizedFrame;
 
     /**
      * Start recording the video using ffmpeg
      */
-    public void startRecording(File audioFile, boolean ambientAudio, int textureId, int width, int height)
+    public void startRecording(String movieName, File audioFile, int textureId, int width, int height)
     {
         if (this.recording)
         {
@@ -92,19 +84,23 @@ public class VideoRecorder
         }
 
         this.counter = 0;
-        this.filmAudioFile = audioFile;
-        this.ambientAudioFile = null;
-        this.movieName = StringUtils.createTimestampFilename();
-        this.recordAmbientAudio = ambientAudio;
-        this.suppressFilmClipPlaybackForRender = BBSSettings.editorMuteRenderAudioClips != null && BBSSettings.editorMuteRenderAudioClips.get();
-        this.exportStartTime = System.currentTimeMillis();
+        this.reportedOversizedFrame = false;
         this.textureId = textureId;
         this.textureWidth = width;
         this.textureHeight = height;
 
-        LoopbackAudioController.suppressFilmClipPlayback(this.suppressFilmClipPlaybackForRender);
-
         int size = width * height * 3;
+
+        /* The read-back has no size argument (glGetTexImage downloads the whole level), so this buffer
+         * being exactly width * height * 3 is the ONLY thing standing between a resolution change and a
+         * write past its end. A recording that never reached stopRecording leaves the previous one here,
+         * so a stale size has to be dropped rather than reused. */
+        if (this.buffer != null && this.buffer.capacity() != size)
+        {
+            MemoryUtil.memFree(this.buffer);
+
+            this.buffer = null;
+        }
 
         if (this.buffer == null)
         {
@@ -117,18 +113,18 @@ public class VideoRecorder
 
             movies.mkdirs();
 
-            Path path = movies.getAbsoluteFile().toPath();
-            this.exportFolder = path;
-            String params = this.filmAudioFile != null && !this.recordAmbientAudio
-                ? BBSSettings.videoSettings.argumentsAudio.get()
-                : BBSSettings.videoSettings.arguments.get();
+            Path path = Paths.get(movies.toString());
+
+            if (movieName == null || movieName.isEmpty())
+            {
+                movieName = StringUtils.createTimestampFilename();
+            }
+
+            String params = audioFile == null
+                ? BBSSettings.videoArguments.get()
+                : BBSSettings.videoArgumentsAudio.get();
             StringBuilder filters = new StringBuilder("vflip");
             float frameRate = (float) BBSRendering.getVideoFrameRate();
-
-            if (this.recordAmbientAudio)
-            {
-                this.enableAmbientCapture((int) Math.max(1, frameRate));
-            }
 
             int motionBlur = BBSRendering.getMotionBlur();
 
@@ -137,47 +133,71 @@ public class VideoRecorder
                 filters.append(",tblend=all_mode=average,framestep=2");
             }
 
-            params = params.replace("%WIDTH%", String.valueOf(width));
-            params = params.replace("%HEIGHT%", String.valueOf(height));
-            params = params.replace("%FPS%", String.valueOf(frameRate));
-            params = params.replace("%NAME%", this.movieName);
-            params = params.replace("%FILTERS%", filters.toString());
-
-            if (this.filmAudioFile != null)
-            {
-                params = params.replace("%AUDIO_TRACK%", "\"" + this.filmAudioFile.getAbsolutePath() + "\"");
-            }
-
             List<String> args = new ArrayList<>();
             String encoder = FFMpegUtils.getFFMPEG();
 
             args.add(encoder);
-            args.addAll(Arrays.asList(params.split(" ")));
+
+            /* Tokens are substituted after splitting, so a movie name or an audio path
+             * with spaces stays a single argument. ProcessBuilder passes quote characters
+             * literally, so they must not be added around paths either. */
+            for (String arg : params.split(" "))
+            {
+                if (arg.isEmpty())
+                {
+                    continue;
+                }
+
+                arg = arg.replace("%WIDTH%", String.valueOf(width));
+                arg = arg.replace("%HEIGHT%", String.valueOf(height));
+                arg = arg.replace("%FPS%", String.valueOf(frameRate));
+                arg = arg.replace("%NAME%", movieName);
+                arg = arg.replace("%FILTERS%", filters.toString());
+
+                if (audioFile != null)
+                {
+                    arg = arg.replace("%AUDIO_TRACK%", audioFile.getAbsolutePath());
+                }
+
+                args.add(arg);
+            }
 
             System.out.println("Recording video with following arguments: " + args);
 
-            this.pbos = new int[3];
-            this.pboIndex = 0;
-
-            for (int i = 0; i < 3; i++)
+            /**
+             * macOS reads the frame synchronously straight into {@link #buffer} (see
+             * {@link #recordFrameDirect()}); the asynchronous PBO pipeline below misbehaves
+             * there and produces pitch-black footage, so we only set it up off macOS.
+             */
+            if (OS.CURRENT == OS.MACOS)
             {
-                this.pbos[i] = GL30.glGenBuffers();
+                this.pbos = null;
+            }
+            else
+            {
+                this.pbos = new int[2];
+                this.pboIndex = 0;
 
-                GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[i]);
-                GL30.glBufferData(GL30.GL_PIXEL_PACK_BUFFER, size, GL30.GL_STREAM_READ);
+                for (int i = 0; i < 2; i++)
+                {
+                    this.pbos[i] = GL30.glGenBuffers();
+
+                    GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[i]);
+                    GL30.glBufferData(GL30.GL_PIXEL_PACK_BUFFER, size, GL30.GL_STREAM_READ);
+                }
+
+                GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
             }
 
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
-
             ProcessBuilder builder = new ProcessBuilder(args);
-            File log = path.resolve(this.movieName.concat(".log")).toFile();
+            File log = path.resolve(movieName.concat(".log")).toFile();
 
             if (!BBSSettings.videoEncoderLog.get())
             {
                 log = BBSMod.getSettingsPath("video.log");
             }
 
-            builder.directory(path.toAbsolutePath().toFile());
+            builder.directory(path.toFile());
             builder.redirectErrorStream(true);
             builder.redirectOutput(log);
 
@@ -210,279 +230,14 @@ public class VideoRecorder
             this.channel = Channels.newChannel(os);
             this.recording = true;
 
-            this.frameQueue.clear();
-            this.bufferPool.clear();
-            this.encodingThreadActive = true;
-            this.encodingThread = new Thread(this::runEncodingLoop, "BBS Video Encoder Worker");
-            this.encodingThread.start();
-
             UIUtils.playClick(2F);
         }
         catch (Exception e)
         {
-            this.disableAmbientCapture();
-            LoopbackAudioController.suppressFilmClipPlayback(false);
-            this.suppressFilmClipPlaybackForRender = false;
             e.printStackTrace();
-
-            /* Surface encoder failures so UIFilmRecorder can abort F1 playback. */
-            if (e instanceof RuntimeException runtimeException)
-            {
-                throw runtimeException;
-            }
-
-            throw new RuntimeException(e);
         }
 
         this.serverTicks = this.lastServerTicks = 0;
-    }
-
-    private void enableAmbientCapture(int frameRate) throws IOException
-    {
-        Minecraft.getInstance().getSoundManager().stop();
-        BBSModClient.getSounds().deleteSounds();
-        LoopbackAudioController.suppressFilmClipPlayback(this.suppressFilmClipPlaybackForRender || this.filmAudioFile != null);
-        LoopbackAudioController.requestCapture(true);
-        Minecraft.getInstance().getSoundManager().reload();
-        Minecraft.getInstance().getSoundManager().stop();
-        this.ambientCapture = AmbientAudioCapture.open(this.exportFolder, this.movieName, frameRate);
-    }
-
-    private void disableAmbientCapture()
-    {
-        boolean hadCapture = this.recordAmbientAudio || this.ambientCapture != null || LoopbackAudioController.isCaptureRequested();
-
-        try
-        {
-            if (this.ambientCapture != null)
-            {
-                this.ambientCapture.close();
-                this.ambientAudioFile = this.ambientCapture.getFile();
-            }
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-        finally
-        {
-            this.ambientCapture = null;
-            LoopbackAudioController.suppressFilmClipPlayback(this.suppressFilmClipPlaybackForRender);
-            LoopbackAudioController.requestCapture(false);
-            LoopbackAudioController.setLoopbackDevice(0L);
-
-            if (hadCapture)
-            {
-                Minecraft.getInstance().getSoundManager().stop();
-                Minecraft.getInstance().getSoundManager().reload();
-                Minecraft.getInstance().getSoundManager().stop();
-                BBSModClient.getSounds().deleteSounds();
-            }
-        }
-    }
-
-    private File findOutputVideo()
-    {
-        if (this.exportFolder == null)
-        {
-            return null;
-        }
-
-        String[] extensions = new String[] {"mp4", "mkv", "mov", "webm", "avi"};
-
-        for (String extension : extensions)
-        {
-            File candidate = this.exportFolder.resolve(this.movieName + "." + extension).toFile();
-
-            if (candidate.isFile())
-            {
-                return candidate;
-            }
-        }
-
-        try
-        {
-            return Files.list(this.exportFolder)
-                .map(Path::toFile)
-                .filter(File::isFile)
-                .filter((f) -> f.lastModified() >= this.exportStartTime)
-                .filter((f) ->
-                {
-                    String name = f.getName().toLowerCase(Locale.ROOT);
-
-                    return name.endsWith(".mp4") || name.endsWith(".mkv") || name.endsWith(".mov") || name.endsWith(".webm") || name.endsWith(".avi");
-                })
-                .max(Comparator.comparingLong(File::lastModified))
-                .orElse(null);
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-
-        return null;
-    }
-
-    private void mergeAudioTrack(File inputVideo, File inputAudio)
-    {
-        if (inputVideo == null || inputAudio == null || !inputVideo.isFile() || !inputAudio.isFile())
-        {
-            return;
-        }
-
-        String name = inputVideo.getName();
-        int dot = name.lastIndexOf('.');
-        String extension = dot == -1 ? "mp4" : name.substring(dot + 1);
-        String base = dot == -1 ? name : name.substring(0, dot);
-        File tempOutput = new File(inputVideo.getParentFile(), base + "_ambient." + extension);
-        List<String> args = new ArrayList<>();
-
-        args.add(FFMpegUtils.getFFMPEG());
-        args.add("-y");
-        args.add("-i");
-        args.add(inputVideo.getAbsolutePath());
-        args.add("-i");
-        args.add(inputAudio.getAbsolutePath());
-        args.add("-c:v");
-        args.add("copy");
-        args.add("-c:a");
-        args.add("aac");
-        args.add("-b:a");
-        args.add("192k");
-        args.add("-shortest");
-        args.add(tempOutput.getAbsolutePath());
-
-        ProcessBuilder builder = new ProcessBuilder(args);
-        builder.directory(inputVideo.getParentFile());
-        builder.redirectErrorStream(true);
-        builder.redirectOutput(BBSMod.getSettingsPath("video_audio_merge.log"));
-
-        try
-        {
-            Process process = builder.start();
-
-            if (process.waitFor(5, TimeUnit.MINUTES) && process.exitValue() == 0 && tempOutput.isFile())
-            {
-                File backup = new File(inputVideo.getParentFile(), base + "_noaudio." + extension);
-
-                if (backup.exists())
-                {
-                    backup.delete();
-                }
-
-                if (inputVideo.renameTo(backup))
-                {
-                    if (!tempOutput.renameTo(inputVideo))
-                    {
-                        backup.renameTo(inputVideo);
-                    }
-                    else
-                    {
-                        backup.delete();
-                    }
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-    }
-
-    private File mixAudioTracks(File first, File second)
-    {
-        if (first == null || !first.isFile())
-        {
-            return second;
-        }
-
-        if (second == null || !second.isFile())
-        {
-            return first;
-        }
-
-        File mixed = this.exportFolder.resolve(this.movieName + "_mix.wav").toFile();
-        List<String> args = new ArrayList<>();
-
-        args.add(FFMpegUtils.getFFMPEG());
-        args.add("-y");
-        args.add("-i");
-        args.add(first.getAbsolutePath());
-        args.add("-i");
-        args.add(second.getAbsolutePath());
-        args.add("-filter_complex");
-        args.add("amix=inputs=2:duration=longest");
-        args.add("-c:a");
-        args.add("pcm_s16le");
-        args.add(mixed.getAbsolutePath());
-
-        ProcessBuilder builder = new ProcessBuilder(args);
-        builder.directory(this.exportFolder.toFile());
-        builder.redirectErrorStream(true);
-        builder.redirectOutput(BBSMod.getSettingsPath("video_audio_mix.log"));
-
-        try
-        {
-            Process process = builder.start();
-
-            if (process.waitFor(2, TimeUnit.MINUTES) && process.exitValue() == 0 && mixed.isFile())
-            {
-                return mixed;
-            }
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-
-        return second;
-    }
-
-    private void cleanupTemporaryAudioFiles(File filmAudio, File ambientAudio, String movieName, Path exportFolder)
-    {
-        this.deleteIfExists(filmAudio);
-        this.deleteIfExists(ambientAudio);
-
-        if (movieName == null || exportFolder == null)
-        {
-            return;
-        }
-
-        this.deleteIfExists(exportFolder.resolve(movieName + "_mix.wav").toFile());
-        this.deleteIfExists(exportFolder.resolve(movieName + "_ambient.wav").toFile());
-    }
-
-    private void deleteIfExists(File file)
-    {
-        if (file != null && file.isFile())
-        {
-            file.delete();
-        }
-    }
-
-    private void runEncodingLoop()
-    {
-        while (this.encodingThreadActive || !this.frameQueue.isEmpty())
-        {
-            try
-            {
-                ByteBuffer buf = this.frameQueue.poll(10, TimeUnit.MILLISECONDS);
-
-                if (buf != null)
-                {
-                    if (this.channel != null && this.channel.isOpen())
-                    {
-                        this.channel.write(buf);
-                    }
-
-                    this.bufferPool.offer(buf);
-                }
-            }
-            catch (Exception e)
-            {
-                e.printStackTrace();
-            }
-        }
     }
 
     /**
@@ -490,27 +245,19 @@ public class VideoRecorder
      */
     public void stopRecording()
     {
+        this.stopRecording(true);
+    }
+
+    /**
+     * Stop recording. With {@code finishEffects} false the completion sound and the
+     * folder opening are skipped - the caller runs {@link #playFinishEffects()} itself
+     * once the file is actually final (audio post pass).
+     */
+    public void stopRecording(boolean finishEffects)
+    {
         if (!this.recording)
         {
             return;
-        }
-
-        this.flushPendingPboFrames();
-
-        this.encodingThreadActive = false;
-
-        if (this.encodingThread != null)
-        {
-            try
-            {
-                this.encodingThread.join(10000);
-            }
-            catch (InterruptedException e)
-            {
-                e.printStackTrace();
-            }
-
-            this.encodingThread = null;
         }
 
         if (this.pbos != null)
@@ -530,24 +277,6 @@ public class VideoRecorder
 
             this.buffer = null;
         }
-
-        for (ByteBuffer buf : this.bufferPool)
-        {
-            if (buf != null)
-            {
-                MemoryUtil.memFree(buf);
-            }
-        }
-        this.bufferPool.clear();
-
-        for (ByteBuffer buf : this.frameQueue)
-        {
-            if (buf != null)
-            {
-                MemoryUtil.memFree(buf);
-            }
-        }
-        this.frameQueue.clear();
 
         try
         {
@@ -578,75 +307,34 @@ public class VideoRecorder
             ex.printStackTrace();
         }
 
-        if (this.recordAmbientAudio)
-        {
-            this.disableAmbientCapture();
-            File mixed = this.mixAudioTracks(this.filmAudioFile, this.ambientAudioFile);
-
-            this.mergeAudioTrack(this.findOutputVideo(), mixed);
-        }
-
-        if (!BBSSettings.videoSettings.audioSeparateFile.get())
-        {
-            this.cleanupTemporaryAudioFiles(this.filmAudioFile, this.ambientAudioFile, this.movieName, this.exportFolder);
-        }
-
         this.recording = false;
-        this.filmAudioFile = null;
-        this.movieName = null;
-        this.exportFolder = null;
-        this.recordAmbientAudio = false;
-        this.suppressFilmClipPlaybackForRender = false;
-        LoopbackAudioController.suppressFilmClipPlayback(false);
 
-        UIUtils.playClick(0.5F);
+        if (finishEffects)
+        {
+            this.playFinishEffects();
+        }
 
         this.serverTicks = this.lastServerTicks = 0;
     }
 
     /**
-     * Encode PBO frames already submitted but not yet mapped (pipeline delay of
-     * {@code pbos.length - 1}). Must run on the render thread before deleting PBOs.
+     * The end-of-export feedback (completion sound, opening the movies folder).
      */
-    private void flushPendingPboFrames()
+    public void playFinishEffects()
     {
-        if (this.pbos == null || this.counter < this.pbos.length - 1)
+        if (BBSSettings.videoPlaySoundAfterExport.get())
         {
-            return;
-        }
-
-        int pending = this.pbos.length - 1;
-
-        for (int i = 0; i < pending; i++)
-        {
-            int readPbo = (this.pboIndex + 1) % this.pbos.length;
-
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[readPbo]);
-
-            ByteBuffer mappedBuffer = GL30.glMapBuffer(GL30.GL_PIXEL_PACK_BUFFER, GL30.GL_READ_ONLY);
-
-            if (mappedBuffer != null)
+            if (BBSModClient.getSounds().play(RENDER_COMPLETE_SOUND) == null)
             {
-                int size = this.textureWidth * this.textureHeight * 3;
-                ByteBuffer buf = this.bufferPool.poll();
-
-                if (buf == null || buf.capacity() < size)
-                {
-                    buf = MemoryUtil.memAlloc(size);
-                }
-
-                buf.clear();
-                buf.put(mappedBuffer);
-                buf.flip();
-
-                this.frameQueue.offer(buf);
+                UIUtils.playClick(0.5F);
             }
-
-            GL30.glUnmapBuffer(GL30.GL_PIXEL_PACK_BUFFER);
-            this.pboIndex = readPbo;
         }
 
-        GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
+        if (BBSSettings.videoOpenFolderAfterExport.get())
+        {
+            File folder = BBSRendering.getVideoFolder();
+            Minecraft.getInstance().execute(() -> UIUtils.openFolder(folder));
+        }
     }
 
     /**
@@ -659,49 +347,132 @@ public class VideoRecorder
             return;
         }
 
-        int previousTexture = GL30.glGetInteger(GL30.GL_TEXTURE_BINDING_2D);
-        int previousPackBuffer = GL30.glGetInteger(GL30.GL_PIXEL_PACK_BUFFER_BINDING);
-        int previousPackAlignment = GL30.glGetInteger(GL30.GL_PACK_ALIGNMENT);
+        if (OS.CURRENT == OS.MACOS)
+        {
+            this.recordFrameDirect();
+        }
+        else
+        {
+            this.recordFramePBO();
+        }
 
+        this.counter += 1;
+    }
+
+    /**
+     * Bind the captured frame for a read-back, returning the binding to hand back to
+     * {@link #restoreAfterReadBack(int)}.
+     *
+     * <p>The read-back happens in the middle of the world render (the recorder is driven from
+     * {@code LevelRenderEvents.END_MAIN}), so it must leave the texture state exactly as it found it.
+     * A raw {@code glBindTexture} does not: since 1.21.5 {@code GlStateManager} caches the bound
+     * texture per unit and SKIPS the real bind when it believes the id is already bound, so binding
+     * behind its back makes vanilla skip a bind it needs and the draw samples this snapshot instead.
+     *
+     * <p>That is what made every recording flicker. The lightmap sampler was reading the captured
+     * frame, which darkened and tinted the whole image — for two frames out of every three. The third
+     * was the frame carrying the game tick, on which the lightmap is rebuilt and the binding resynced,
+     * so exactly one frame in three came out correct (the recording paces one tick per three frames at
+     * 60 fps, which is where the period came from). {@link mchorse.bbs_mod.graphics.texture.Texture}
+     * routes through GlStateManager for the same reason; this path was the one left on raw GL.
+     */
+    private int bindForReadBack()
+    {
+        int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+
+        GlStateManager._bindTexture(this.textureId);
+
+        return previousTexture;
+    }
+
+    private void restoreAfterReadBack(int previousTexture)
+    {
+        GlStateManager._bindTexture(previousTexture);
+    }
+
+    /**
+     * Whether the frame the bound texture holds fits the destination this recorder sized.
+     *
+     * <p>{@code glGetTexImage} takes no destination size: it writes the whole of level 0, whatever that
+     * turns out to be, and a destination smaller than that is not an error the driver reports — it is a
+     * write past the end of our memory, and the process dies inside the driver. That is precisely how every
+     * HiDPI export used to crash, when the snapshot was sized from the physical framebuffer while this
+     * buffer was sized from the export resolution (fixed in {@code BBSRendering#blitIntoSnapshot}).</p>
+     *
+     * <p>The two sizes now agree by construction on all three export paths, so this is a backstop, not a
+     * branch we expect to take: if they ever disagree again, lose the frame and name the reason once
+     * instead of taking the game down with it. Must be called with the captured texture bound.</p>
+     */
+    private boolean frameFitsDestination()
+    {
+        int levelWidth = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int levelHeight = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+
+        if (levelWidth == this.textureWidth && levelHeight == this.textureHeight)
+        {
+            return true;
+        }
+
+        if (!this.reportedOversizedFrame)
+        {
+            this.reportedOversizedFrame = true;
+
+            LOGGER.error("[BBS video] captured frame is {}x{} but the recording is {}x{} — dropping frames instead of overrunning the read-back buffer",
+                levelWidth, levelHeight, this.textureWidth, this.textureHeight);
+        }
+
+        return false;
+    }
+
+    /**
+     * Asynchronous read-back path (Windows/Linux): {@code glGetTexImage} into a ping-pong
+     * pair of pixel pack buffers, mapping the previously filled buffer to overlap GPU
+     * read-back with the CPU-side write to ffmpeg.
+     */
+    private void recordFramePBO()
+    {
         try
         {
-            /* Async PBO ring: write the current texture into pbos[pbo], then map
-             * pbos[next] which was filled (N - 1) frames ago. Priming frames must
-             * not be encoded — with 3 PBOs that is the first two calls; encoding
-             * an unwritten buffer is what produced a solid black first video frame. */
             int pbo = this.pboIndex;
             int nextPbo = (this.pboIndex + 1) % this.pbos.length;
-            int pipelineDelay = this.pbos.length - 1;
 
-            GL30.glPixelStorei(GL30.GL_PACK_ALIGNMENT, 1);
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[pbo]);
-            /* Keep Minecraft's texture cache synchronized with the readback binding. */
-            GlStateManager._bindTexture(this.textureId);
-            GL30.glGetTexImage(GL30.GL_TEXTURE_2D, 0, GL30.GL_BGR, GL30.GL_UNSIGNED_BYTE, 0);
-
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[nextPbo]);
-
-            ByteBuffer mappedBuffer = GL30.glMapBuffer(GL30.GL_PIXEL_PACK_BUFFER, GL30.GL_READ_ONLY);
-
-            if (mappedBuffer != null && this.counter >= pipelineDelay)
+            /* Pack state is ambient — a leftover GL_PACK_ROW_LENGTH strides the read-back rows
+             * past the end of the PBO (see PixelPackState). Our own pack buffer is bound after it. */
+            try (PixelPackState pack = PixelPackState.push(1))
             {
-                int size = this.textureWidth * this.textureHeight * 3;
-                ByteBuffer buf = this.bufferPool.poll();
+                GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[pbo]);
 
-                if (buf == null || buf.capacity() < size)
+                int previousTexture = this.bindForReadBack();
+                boolean fits = this.frameFitsDestination();
+
+                if (fits)
                 {
-                    buf = MemoryUtil.memAlloc(size);
+                    GL30.glGetTexImage(GL30.GL_TEXTURE_2D, 0, GL30.GL_BGR, GL30.GL_UNSIGNED_BYTE, 0);
                 }
 
-                buf.clear();
-                buf.put(mappedBuffer);
-                buf.flip();
+                this.restoreAfterReadBack(previousTexture);
 
-                this.frameQueue.offer(buf);
+                if (!fits)
+                {
+                    /* Nothing was read, so there is nothing to hand over: leave the ping-pong where it is
+                     * rather than shipping whatever the buffers still hold from an earlier frame. */
+                    GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
+
+                    return;
+                }
+
+                GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, this.pbos[nextPbo]);
+
+                ByteBuffer mappedBuffer = GL30.glMapBuffer(GL30.GL_PIXEL_PACK_BUFFER, GL30.GL_READ_ONLY);
+
+                if (mappedBuffer != null && this.counter != 0)
+                {
+                    this.channel.write(mappedBuffer);
+                }
+
+                GL30.glUnmapBuffer(GL30.GL_PIXEL_PACK_BUFFER);
+                GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
             }
-
-            GL30.glUnmapBuffer(GL30.GL_PIXEL_PACK_BUFFER);
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
 
             this.pboIndex = nextPbo;
         }
@@ -709,19 +480,43 @@ public class VideoRecorder
         {
             e.printStackTrace();
         }
-        finally
+    }
+
+    /**
+     * Synchronous read-back path (macOS): {@code glGetTexImage} straight into {@link #buffer}
+     * and write it to ffmpeg. Simpler and stalls the render thread, but avoids the
+     * pixel-pack-buffer path that renders black on macOS.
+     */
+    private void recordFrameDirect()
+    {
+        this.buffer.clear();
+
+        try (PixelPackState pack = PixelPackState.push(1))
         {
-            GlStateManager._bindTexture(previousTexture);
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, previousPackBuffer);
-            GL30.glPixelStorei(GL30.GL_PACK_ALIGNMENT, previousPackAlignment);
+            int previousTexture = this.bindForReadBack();
+
+            if (!this.frameFitsDestination())
+            {
+                this.restoreAfterReadBack(previousTexture);
+
+                return;
+            }
+
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL12.GL_BGR, GL11.GL_UNSIGNED_BYTE, this.buffer);
+
+            this.restoreAfterReadBack(previousTexture);
         }
 
-        if (this.recordAmbientAudio && this.ambientCapture != null)
-        {
-            this.ambientCapture.captureFrame();
-        }
+        this.buffer.rewind();
 
-        this.counter += 1;
+        try
+        {
+            this.channel.write(this.buffer);
+        }
+        catch (Exception e)
+        {
+            e.printStackTrace();
+        }
     }
 
     /**
@@ -735,7 +530,7 @@ public class VideoRecorder
         }
         else
         {
-            this.startRecording(null, false, textureId, textureWidth, textureHeight);
+            this.startRecording(StringUtils.createTimestampFilename(), null, textureId, textureWidth, textureHeight);
         }
 
         UIUtils.playClick();

@@ -5,7 +5,7 @@ import java.util.List;
 
 public class DataPath
 {
-    public static final DataPath EMPTY = new DataPath(true);
+    public static final DataPath DISCARDING = new DataPath(true);
 
     public List<String> strings = new ArrayList<>();
     public boolean folder;

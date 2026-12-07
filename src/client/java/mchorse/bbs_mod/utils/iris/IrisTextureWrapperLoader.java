@@ -4,21 +4,24 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.resources.FilteredLink;
 import mchorse.bbs_mod.utils.resources.MultiLink;
-
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.server.packs.resources.ResourceManager;
-
 import net.irisshaders.iris.pbr.loader.PBRTextureLoader;
 import net.irisshaders.iris.pbr.texture.PBRType;
 import net.irisshaders.iris.targets.backed.NativeImageBackedSingleColorTexture;
 
-public class IrisTextureWrapperLoader implements PBRTextureLoader<AbstractTexture>
+import net.minecraft.server.packs.resources.ResourceManager;
+
+/**
+ * The classic LabPBR pair for a BBS texture: the {@code _n} and {@code _s} files lying next to it.
+ * Iris asks for them the first time a pack samples that albedo, and takes the flat defaults when
+ * neither file is there.
+ */
+public class IrisTextureWrapperLoader implements PBRTextureLoader<IrisTextureWrapper>
 {
     public NativeImageBackedSingleColorTexture defaultNormalTexture;
     public NativeImageBackedSingleColorTexture defaultSpecularTexture;
 
     @Override
-    public void load(AbstractTexture abstractTexture, ResourceManager resourceManager, PBRTextureLoader.PBRTextureConsumer pbrTextureConsumer)
+    public void load(IrisTextureWrapper wrapper, ResourceManager resourceManager, PBRTextureLoader.PBRTextureConsumer pbrTextureConsumer)
     {
         if (this.defaultSpecularTexture == null)
         {
@@ -26,15 +29,12 @@ public class IrisTextureWrapperLoader implements PBRTextureLoader<AbstractTextur
             this.defaultSpecularTexture = new NativeImageBackedSingleColorTexture(PBRType.SPECULAR.getDefaultValue());
         }
 
-        if (abstractTexture instanceof IrisTextureWrapper wrapper)
-        {
-            Link key = wrapper.texture;
-            Link normalKey = this.createPrefixedCopy(key, "_n.png");
-            Link specularKey = this.createPrefixedCopy(key, "_s.png");
+        Link key = wrapper.texture;
+        Link normalKey = this.createPrefixedCopy(key, "_n.png");
+        Link specularKey = this.createPrefixedCopy(key, "_s.png");
 
-            pbrTextureConsumer.acceptNormalTexture(new IrisTextureWrapper(normalKey, this.defaultNormalTexture, wrapper.index, wrapper.normalIntensity, wrapper.specularIntensity, IrisTextureWrapper.PBRMapType.NORMAL));
-            pbrTextureConsumer.acceptSpecularTexture(new IrisTextureWrapper(specularKey, this.defaultSpecularTexture, wrapper.index, wrapper.normalIntensity, wrapper.specularIntensity, IrisTextureWrapper.PBRMapType.SPECULAR));
-        }
+        pbrTextureConsumer.acceptNormalTexture(new IrisTextureWrapper(normalKey, this.defaultNormalTexture, wrapper.index));
+        pbrTextureConsumer.acceptSpecularTexture(new IrisTextureWrapper(specularKey, this.defaultSpecularTexture, wrapper.index));
     }
 
     private Link createPrefixedCopy(Link link, String suffix)
@@ -56,15 +56,6 @@ public class IrisTextureWrapperLoader implements PBRTextureLoader<AbstractTextur
             return newMultiLink;
         }
 
-        String basePath = StringUtils.removeExtension(link.path);
-
-        /* If users pick an already suffixed texture (e.g. *_s.png), normalize it to
-         * the albedo base name first so generated companions become *_n.png and *_s.png. */
-        if (basePath.endsWith("_n") || basePath.endsWith("_s"))
-        {
-            basePath = basePath.substring(0, basePath.length() - 2);
-        }
-
-        return new Link(link.source, basePath + suffix);
+        return new Link(link.source, StringUtils.removeExtension(link.path) + suffix);
     }
 }

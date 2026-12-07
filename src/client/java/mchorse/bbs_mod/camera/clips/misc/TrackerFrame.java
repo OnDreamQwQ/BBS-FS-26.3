@@ -1,23 +1,24 @@
 package mchorse.bbs_mod.camera.clips.misc;
+import net.minecraft.world.entity.Relative;
 
 import mchorse.bbs_mod.camera.data.Angle;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.FilmMatrices;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.utils.MatrixUtils;
 import mchorse.bbs_mod.utils.Pair;
-
 import org.joml.Matrix3d;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import io.netty.util.collection.IntObjectMap;
+import java.util.Map;
 
+import net.minecraft.client.Camera;
 /**
  * The frame of reference of a tracked bone: everything {@link TrackerClientClip}
  * needs in order to place the camera, apart from the clip's own offset and angle.
@@ -67,7 +68,7 @@ public class TrackerFrame
      * @param cx camera position X the resulting matrices are relative to
      * @return {@code null} when the entity has no form, or the form has no such group
      */
-    public static TrackerFrame resolve(IntObjectMap<IEntity> entities, IEntity entity, String group, double cx, double cy, double cz, float transition)
+    public static TrackerFrame resolve(Map<String, IEntity> entities, IEntity entity, String group, double cx, double cy, double cz, float transition)
     {
         Form form = entity == null ? null : entity.getForm();
 
@@ -77,38 +78,21 @@ public class TrackerFrame
         }
 
         MatrixCache map = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
-        String resolvedGroup = group == null ? "" : group;
 
-        /* Different morphs don't share bone names — fall back so target blends
-         * between unlike models still have a frame to lerp from. */
-        if (!map.has(resolvedGroup))
+        if (!map.has(group))
         {
-            if (map.has(""))
-            {
-                resolvedGroup = "";
-            }
-            else if (!map.keySet().isEmpty())
-            {
-                resolvedGroup = map.keySet().iterator().next();
-            }
-            else
-            {
-                resolvedGroup = null;
-            }
+            return null;
         }
 
-        Matrix4f formTransform = BaseFilmController.getMatrixForRenderWithRotation(entity, cx, cy, cz, transition);
-        Pair<Matrix4f, Float> totalMatrix = BaseFilmController.getTotalMatrix(entities, form.anchor.get(), formTransform, cx, cy, cz, transition, 0);
+        Matrix4f formTransform = FilmMatrices.getMatrixForRenderWithRotation(entity, cx, cy, cz, transition);
+        Pair<Matrix4f, Float> totalMatrix = FilmMatrices.getTotalMatrix(entities, form.anchor.get(), formTransform, cx, cy, cz, transition, 0);
 
         if (totalMatrix.a != null)
         {
             formTransform = totalMatrix.a;
         }
 
-        if (resolvedGroup != null && map.has(resolvedGroup))
-        {
-            formTransform.mul(map.get(resolvedGroup).matrix());
-        }
+        formTransform.mul(map.get(group).matrix());
 
         return new TrackerFrame(cx, cy, cz, formTransform);
     }

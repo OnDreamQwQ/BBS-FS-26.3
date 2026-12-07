@@ -1,11 +1,11 @@
 package mchorse.bbs_mod.ui.forms.editors;
+import mchorse.bbs_mod.utils.BBSKeys;
 
 import mchorse.bbs_mod.ui.forms.IUIFormList;
 import mchorse.bbs_mod.ui.forms.UIFormList;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.EventPropagation;
-
-import org.lwjgl.glfw.GLFW;
+import mchorse.bbs_mod.BBSSettings;
 
 public class UIFormEditorList extends UIFormList
 {
@@ -14,26 +14,24 @@ public class UIFormEditorList extends UIFormList
         super(palette);
 
         this.edit.removeFromParent();
-        this.mouseEventPropagataion(EventPropagation.BLOCK_INSIDE).keyboardEventPropagataion(EventPropagation.PASS).markContainer();
+        this.eventPropagataion(EventPropagation.BLOCK_INSIDE).markContainer();
     }
 
     @Override
     public boolean subKeyPressed(UIContext context)
     {
-        if (context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+        if (context.isPressed(BBSKeys.GLFW_KEY_ESCAPE))
         {
             this.palette.exit();
-
-            return true;
         }
 
-        return super.subKeyPressed(context);
+        return true;
     }
 
     @Override
     public void render(UIContext context)
     {
-        this.area.render(context.batcher, 0xFF111115);
+        this.area.render(context.batcher, BBSSettings.deepSurface());
 
         super.render(context);
     }

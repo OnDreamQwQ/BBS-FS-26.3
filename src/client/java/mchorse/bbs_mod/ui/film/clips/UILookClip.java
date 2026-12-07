@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.film.clips;
+import net.minecraft.core.BlockPos;
 
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.modifiers.LookClip;
@@ -10,17 +11,15 @@ import mchorse.bbs_mod.ui.film.clips.modules.UIPointModule;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;
-import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIAnchorKeyframeFactory;import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.RayTracing;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
 
 public class UILookClip extends UIClip<LookClip>
 {
@@ -54,20 +53,20 @@ public class UILookClip extends UIClip<LookClip>
         });
         this.selector.tooltip(UIKeys.CAMERA_PANELS_TARGET_TOOLTIP);
 
-        this.block = new UIPointModule(editor, UIKeys.CAMERA_PANELS_BLOCK).contextMenu();
+        this.block = this.bind(new UIPointModule(editor, UIKeys.CAMERA_PANELS_BLOCK).contextMenu(), () -> this.block.fill(this.clip.block));
         this.block.context((menu) ->
         {
             menu.action(Icons.VISIBLE, UIKeys.CAMERA_PANELS_CONTEXT_LOOK_COORDS, () -> this.rayTrace(false));
             menu.action(Icons.BLOCK, UIKeys.CAMERA_PANELS_CONTEXT_LOOK_BLOCK, () -> this.rayTrace(true));
         });
-        this.offset = new UIPointModule(editor, UIKeys.CAMERA_PANELS_OFFSET).contextMenu();
+        this.offset = this.bind(new UIPointModule(editor, UIKeys.CAMERA_PANELS_OFFSET).contextMenu(), () -> this.offset.fill(this.clip.offset));
 
-        this.relative = new UIToggle(UIKeys.CAMERA_PANELS_RELATIVE, false, (b) -> this.clip.relative.set(b.getValue()));
+        this.relative = this.toggle(UIKeys.CAMERA_PANELS_RELATIVE, this.clip.relative);
         this.relative.tooltip(UIKeys.CAMERA_PANELS_RELATIVE_TOOLTIP);
 
-        this.atBlock = new UIToggle(UIKeys.CAMERA_PANELS_AT_BLOCK, false, (b) -> this.clip.atBlock.set(b.getValue()));
+        this.atBlock = this.toggle(UIKeys.CAMERA_PANELS_AT_BLOCK, this.clip.atBlock);
 
-        this.forward = new UIToggle(UIKeys.CAMERA_PANELS_FORWARD, false, (b) -> this.clip.forward.set(b.getValue()));
+        this.forward = this.toggle(UIKeys.CAMERA_PANELS_FORWARD, this.clip.forward);
         this.forward.tooltip(UIKeys.CAMERA_PANELS_FORWARD_TOOLTIP);
     }
 
@@ -78,19 +77,9 @@ public class UILookClip extends UIClip<LookClip>
 
         this.panels.add(this.section(UIKeys.CAMERA_PANELS_TARGET, this.selector, this.relative));
         this.panels.add(this.offset);
-        this.panels.add(this.section(UIKeys.CAMERA_PANELS_AT_BLOCK, this.atBlock, this.block, this.forward));
-    }
-
-    @Override
-    public void fillData()
-    {
-        super.fillData();
-
-        this.block.fill(this.clip.block);
-        this.offset.fill(this.clip.offset);
-        this.relative.setValue(this.clip.relative.get());
-        this.atBlock.setValue(this.clip.atBlock.get());
-        this.forward.setValue(this.clip.forward.get());
+        this.panels.add(this.atBlock);
+        this.panels.add(this.block);
+        this.panels.add(this.forward);
     }
 
     private void rayTrace(boolean center)
@@ -102,16 +91,16 @@ public class UILookClip extends UIClip<LookClip>
 
         if (center && result instanceof BlockHitResult bhr && bhr.getType() != HitResult.Type.MISS)
         {
-            BlockPos pos = bhr.getBlockPos();
+            /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
 
-            BaseValue.edit(this.clip.block, (block) -> block.get().set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+            /* TODO(26.3): BaseValue.edit(this.clip.block, (block) -> block.get().set(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)); */
             this.fillData();
         }
         else if (!center && result instanceof EntityHitResult ehr && ehr.getType() != HitResult.Type.MISS)
         {
-            Vec3 vec = ehr.getLocation();
+            /* TODO(26.3): Vec3 vec = ehr.position(); */
 
-            BaseValue.edit(this.clip.block, (block) -> block.get().set(vec.x, vec.y, vec.z));
+            /* TODO(26.3): BaseValue.edit(this.clip.block, (block) -> block.get().set(vec.x, vec.y, vec.z)); */
             this.fillData();
         }
     }

@@ -1,170 +1,166 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
-import mchorse.bbs_mod.BBSMod;
+import net.minecraft.client.Minecraft;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.network.chat.Component;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.client.PixelArt;
 import mchorse.bbs_mod.graphics.GuiQuadMesh;
-import mchorse.bbs_mod.graphics.PickerPreviewRenderState;
 import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
 import mchorse.bbs_mod.graphics.texture.Texture;
-import mchorse.bbs_mod.text.RtlFontManager;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.state.gui.BlitRenderState;
-import net.minecraft.resources.Identifier;
-
-import org.joml.Matrix3x2f;
-import org.joml.Matrix3x2fStack;
-import org.joml.Matrix3x2fc;
-
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.textures.AddressMode;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2fc;
 
 import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 2D immediate-mode UI drawing rewritten for 1.21.11.
+ * 2D immediate-mode UI drawing.
+ *
+ * Ported to 1.21.11. Three big changes from 1.21.1:
+ *
+ * <ul>
+ *   <li>The GUI is now 2D-transform based: {@link GuiGraphicsExtractor#getMatrices()} returns an
+ *       {@link org.joml.Matrix3x2fStack} (not a 4x4 {@code PoseStack}). The position-only vertex
+ *       calls take a {@link Matrix3x2fc}; z is always 0 in the GUI.</li>
+ *   <li>{@code RenderSystem.setShader(...)} / {@code BufferRenderer.drawWithGlobalProgram(...)} are
+ *       gone. The GUI is two-phase/deferred: {@code GuiGraphicsExtractor} accumulates a
+ *       {@link net.minecraft.client.renderer.state.gui.GuiRenderState} that vanilla composites AFTER
+ *       {@code Screen.render} returns. A self-issued {@code RenderType.draw} mid-frame would target
+ *       a different (un-composited) state, so solid rectangles and gradients now route through the
+ *       managed {@code context.fill}/{@code context.fillGradient} path, and text through
+ *       {@code context.drawText}. The batcher's {@code DrawContext} is swapped to vanilla's live
+ *       per-frame context by {@code UIScreen.render} (see {@link #setContext}).</li>
+ *   <li>{@code GuiGraphicsExtractor.draw()} no longer exists (the two-phase GUI flushes deferred draws by
+ *       itself), and {@code RenderSystem.depthFunc(...)} is gone — both calls were removed.</li>
+ * </ul>
+ *
+ * TEXTURED drawing for BBS {@link Texture} objects (texturedBox / texturedArea / icons) is bridged
+ * through {@link AdoptedTexture}: the raw GL id is adopted (zero-copy) into a vanilla
+ * {@code AbstractTexture}/{@code GpuTextureView}, registered under an {@code Identifier}, and drawn via
+ * {@code context.drawTexture(RenderPipelines.GUI_TEXTURED, ...)} so it composites in the two-phase GUI.
+ *
+ * The raw-GL-id overloads {@code texturedBox(int,...)} / {@code texturedBox(Supplier,...)} (in-panel
+ * framebuffer previews: film / picker / model-block) are bridged the same way, via
+ * {@link AdoptedTexture#identifier(int, int, int, boolean)} which adopts the bare FBO color-attachment
+ * GL id zero-copy. The {@code Supplier<RenderPipeline>} shader selector is ignored (always GUI_TEXTURED);
+ * callers that depended on a CUSTOM pipeline's per-draw uniforms (multilink, subtitle blur) still need
+ * those uniforms re-wired - see the per-call-site TODOs.
+ *
+ * Fine gradients (horizontal/4-corner) and the circular feathered shadows ride {@link GuiQuadMesh}
+ * (arbitrary per-vertex-coloured quads recorded into the deferred GUI); the rectangular drop shadow
+ * keeps its concentric-ring exterior halo — see the note in {@link #dropShadow} for why translucent
+ * geometry must stay outside the panel rect on the two-phase GUI.
  */
 public class Batcher2D
 {
-    private static final BlendFunction BLEND = BlendFunction.TRANSLUCENT;
-
-    private static final RenderPipeline GUI_QUADS = RenderPipelines.register(
-        guiColorBuilder("gui_color_quads", PrimitiveTopology.QUADS).build()
-    );
-
-    private static final RenderPipeline GUI_TRIANGLES = RenderPipelines.register(
-        guiColorBuilder("gui_color_triangles", PrimitiveTopology.TRIANGLES).build()
-    );
-
-    private static final RenderPipeline GUI_TRIANGLE_FAN = RenderPipelines.register(
-        guiColorBuilder("gui_color_triangle_fan", PrimitiveTopology.TRIANGLE_FAN).build()
-    );
-
-    private static RenderType guiQuadsLayer;
-    private static RenderType guiTrianglesLayer;
-    private static RenderType guiTriangleFanLayer;
+    /** How far a lit edge is pulled towards white, see {@link #surfaceBox}. */
+    private static final float HIGHLIGHT_STRENGTH = 0.15F;
 
     private static FontRenderer fontRenderer = new FontRenderer();
-    private static FontRenderer vanillaFontRenderer = new FontRenderer();
 
-    private GuiGraphicsExtractor context;
+    private DrawContext context;
     private FontRenderer font;
-
-    private static RenderPipeline.Builder guiColorBuilder(String name, PrimitiveTopology topology)
-    {
-        return RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-            .withPrimitiveTopology(topology)
-            .withColorTargetState(new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
-            .withCull(false);
-    }
-
-    private static RenderType layer(RenderPipeline pipeline, String name, RenderType cached)
-    {
-        if (cached != null)
-        {
-            return cached;
-        }
-
-        return RenderType.create(BBSMod.MOD_ID + "_" + name, RenderSetup.builder(pipeline).sortOnUpload().createRenderSetup());
-    }
-
-    private static RenderType getQuadsLayer()
-    {
-        return guiQuadsLayer = layer(GUI_QUADS, "gui_color_quads", guiQuadsLayer);
-    }
-
-    private static RenderType getTrianglesLayer()
-    {
-        return guiTrianglesLayer = layer(GUI_TRIANGLES, "gui_color_triangles", guiTrianglesLayer);
-    }
-
-    private static RenderType getTriangleFanLayer()
-    {
-        return guiTriangleFanLayer = layer(GUI_TRIANGLE_FAN, "gui_color_triangle_fan", guiTriangleFanLayer);
-    }
-
-    private static void flush(BufferBuilder builder, RenderType renderLayer)
-    {
-        MeshData built = builder.build();
-
-        if (built != null)
-        {
-            Draw.drawMeshData(built, renderLayer);
-            built.close();
-        }
-    }
 
     public static FontRenderer getDefaultTextRenderer()
     {
-        /* Lazily (re)load the user-selected .ttf font when configured, then draw the whole UI with it.
-           Falls back to Minecraft's default font when no custom font is set or it failed to load. */
-        CustomFontManager.ensureLoaded();
-        RtlFontManager.ensureLoaded();
-
-        Font custom = CustomFontManager.getCustomRenderer();
-
-        fontRenderer.setRenderer(custom != null ? custom : Minecraft.getInstance().font);
+        /* TODO(26.3): fontRenderer.setRenderer(Minecraft.getInstance().textRenderer); */
 
         return fontRenderer;
     }
 
     /**
-     * Minecraft's default font — used for subtitles and other in-world HUD that must not follow the
-     * custom BBS UI font setting.
+     * Pipeline for a textured UI quad: BBS's seam-smoothing variant of {@code GUI_TEXTURED} while the
+     * smoothing is on and the texture is one it may touch, vanilla's otherwise. The 1.21.1 selection
+     * point ({@code RenderSystem.setShader}) is gone; on the deferred GUI the pipeline travels with the
+     * recorded element instead, which is this argument.
      */
-    public static FontRenderer getVanillaTextRenderer()
+    private static RenderPipeline texturedPipeline(Texture texture)
     {
-        vanillaFontRenderer.setRenderer(Minecraft.getInstance().font);
+        RenderPipeline pipeline = PixelArt.getTexturedPipeline(texture);
 
-        return vanillaFontRenderer;
+        return pipeline == null ? RenderPipelines.GUI_TEXTURED : pipeline;
     }
 
-    public Batcher2D(GuiGraphicsExtractor context)
+    private static RenderPipeline texturedPipeline()
+    {
+        RenderPipeline pipeline = PixelArt.getTexturedPipeline();
+
+        return pipeline == null ? RenderPipelines.GUI_TEXTURED : pipeline;
+    }
+
+    /* 1.21.1 collected solid quads into one dedicated buffer and drew it once at endBatch(). The
+     * 1.21.6+ two-phase GUI already records and composites every draw itself, so the batch scope is
+     * kept only as the API its call sites still use, and does nothing of its own. */
+    private boolean batching;
+
+    public void beginBatch()
+    {
+        this.batching = true;
+    }
+
+    /** Close the scope opened by {@link #beginBatch()}. */
+    public void endBatch()
+    {
+        this.batching = false;
+    }
+
+    public Batcher2D(DrawContext context)
     {
         this.context = context;
-        this.font = Batcher2D.getDefaultTextRenderer();
+        this.font = getDefaultTextRenderer();
     }
 
-    public GuiGraphicsExtractor getContext()
+    public boolean isBatching()
+    {
+        return this.batching;
+    }
+
+    public DrawContext getContext()
     {
         return this.context;
     }
 
-    public void setContext(GuiGraphicsExtractor context)
+    /**
+     * Swap in the live per-frame vanilla {@link DrawContext}. The 1.21.6+ GUI is two-phase: vanilla
+     * only composites the {@link net.minecraft.client.gui.render.state.GuiRenderState} that belongs
+     * to the {@code DrawContext} it passes into {@code Screen.render}. The batcher must therefore draw
+     * into that exact context each frame (set by {@code UIScreen.render}) or nothing is composited.
+     */
+    public void setContext(DrawContext context)
     {
         this.context = context;
     }
 
+    /**
+     * Submit a recorded POSITION_COLOR quad mesh into the deferred GUI as one simple element (mirrors how
+     * {@code context.fill} records a {@code ColoredQuadGuiElementRenderState}, and how {@code LineBuilder}
+     * records its polylines). The mesh is clipped by the live scissor and composites in the correct GUI layer
+     * order — unlike an immediate {@code RenderLayer.draw}, which is overpainted by the two-phase GUI. No-op
+     * for an empty / fully-clipped mesh.
+     */
     public void drawQuadMesh(GuiQuadMesh mesh)
     {
         if (mesh == null || mesh.isEmpty())
@@ -172,7 +168,9 @@ public class Batcher2D
             return;
         }
 
-        ScreenRectangle scissor = this.context.scissorStack.peek();
+        /* Read the live GUI scissor directly (same as LineBuilder) so the mesh clips in lock-step with
+         * context.fill, without a separate mirror to keep in sync. */
+        ScreenRectangle scissor = this.context.scissorStack.peekLast();
         ScreenRectangle bounds = mesh.computeBounds(scissor);
 
         if (bounds == null)
@@ -180,15 +178,37 @@ public class Batcher2D
             return;
         }
 
-        this.context.guiRenderState.addGuiElement(new GuiQuadMesh.State(
-            RenderPipelines.GUI, TextureSetup.noTexture(),
+        this.context.state.addSimpleElement(new GuiQuadMesh.State(
+            RenderPipelines.GUI, TextureSetup.empty(),
             mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
             scissor, bounds));
     }
 
+    /**
+     * Open a fresh root layer in the deferred {@link net.minecraft.client.gui.render.state.GuiRenderState}.
+     *
+     * <p>The two-phase GUI (1.21.6+) records draws into a layer tree and composites it later. Within a
+     * single root layer the z-order of overlapping elements is decided by bounds-intersection
+     * ({@code GuiRenderState.findAndGoToLayerIntersecting}), NOT recording order, so an element can be
+     * overpainted by sibling chrome that was recorded earlier but climbed onto a higher sub-layer. Root
+     * layers, by contrast, composite in strict insertion (painter's) order. Bracketing a draw with this
+     * call therefore forces it onto its own root layer with a deterministic z relative to everything
+     * recorded before/after it. Vanilla brackets {@code renderBackground}/{@code render} exactly this way
+     * (see {@code Screen.renderWithTooltip}).</p>
+     */
     public void newRootLayer()
     {
-        this.context.nextStratum();
+        this.context.createNewRootLayer();
+    }
+
+    /**
+     * Mark the current root layer as the one the screen is blurred under: the layers recorded before
+     * it are composited, the framebuffer is blurred, and this layer and everything after it lands on
+     * top of the glass. The render state holds one such mark per frame — a second call throws.
+     */
+    public void applyBlur()
+    {
+        this.context.applyBlur();
     }
 
     public FontRenderer getFont()
@@ -198,7 +218,20 @@ public class Batcher2D
 
     private Matrix3x2fc matrix()
     {
-        return this.context.pose();
+        return this.context.getMatrices();
+    }
+
+    /**
+     * Swap the font every text call of this batcher goes through, handing back the
+     * previous one so the caller can put it back. A null restores the default one.
+     */
+    public FontRenderer setFont(FontRenderer font)
+    {
+        FontRenderer previous = this.font;
+
+        this.font = font == null ? getDefaultTextRenderer() : font;
+
+        return previous;
     }
 
     /* Screen space clipping */
@@ -208,14 +241,44 @@ public class Batcher2D
         this.clip(area.x, area.y, area.w, area.h, context);
     }
 
+    /**
+     * Clip to a rectangle given by its corners, matching how {@link #box} is called. The size-based
+     * {@link #clip} right below reads almost identically at the call site, and passing corners to it
+     * silently widens the region instead of failing.
+     */
+    public void clipBox(int x1, int y1, int x2, int y2, UIContext context)
+    {
+        this.clip(x1, y1, x2 - x1, y2 - y1, context);
+    }
+
     public void clip(int x, int y, int w, int h, UIContext context)
     {
         this.clip(context.globalX(x), context.globalY(y), w, h, context.menu.width, context.menu.height);
     }
 
+    /**
+     * Scissor (clip) the screen.
+     *
+     * <p>The incoming rect is already in final screen space: the context overload globalises it via
+     * {@code context.globalX/globalY} (subtracting the scroll shift S once), and the raw-coordinate
+     * callers pass an already-absolute rect. On 1.21.1 {@code GuiGraphicsExtractor.enableScissor} pushed this
+     * rect verbatim, so it was the correct scissor.</p>
+     *
+     * <p>On 1.21.11 {@code GuiGraphicsExtractor.enableScissor} additionally transforms the rect by the live GUI
+     * matrix pose ({@code ScreenRectangle.transform(matrices)}) before pushing it. That pose carries the
+     * scroll translate (UIContext.shiftY does {@code getMatrices().translate(0, -S)}), so the rect would
+     * be shifted by the scroll a SECOND time — landing at y - 2S while the geometry (drawn through the
+     * same pose) lands at y - S. As you scroll down the scissor drifts up and crops the bottom of
+     * everything clipped (whole-UI lists and the special-element form previews alike).</p>
+     *
+     * <p>Fix: neutralise the pose around {@code enableScissor} by pushing an identity matrix, so vanilla's
+     * transform is a no-op and the already-globalised rect is pushed verbatim — reproducing the 1.21.1 net
+     * result (scissor shifted by the scroll exactly once) while reusing vanilla's scissor-stack intersection
+     * and the deferred-GUI scissor application. The pose is restored immediately for subsequent geometry.</p>
+     */
     public void clip(int x, int y, int w, int h, int sw, int sh)
     {
-        Matrix3x2fStack matrices = this.context.pose();
+        org.joml.Matrix3x2fStack matrices = this.context.getMatrices();
 
         matrices.pushMatrix();
         matrices.identity();
@@ -255,37 +318,6 @@ public class Batcher2D
         this.box(x1, y1, x2 - x1, y2 - y1, color, color, color, color);
     }
 
-    public void line(int x1, int y1, int x2, int y2, float width, int color)
-    {
-        this.line((float) x1, (float) y1, (float) x2, (float) y2, width, color);
-    }
-
-    public void line(float x1, float y1, float x2, float y2, float width, int color)
-    {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float len = (float) Math.sqrt(dx * dx + dy * dy);
-
-        if (len <= 0F)
-        {
-            return;
-        }
-
-        float half = width / 2F;
-        float nx = -dy / len * half;
-        float ny = dx / len * half;
-
-        GuiQuadMesh mesh = new GuiQuadMesh();
-        Matrix3x2fc matrix = this.matrix();
-
-        mesh.addVertexWith2DPose(matrix, x1 - nx, y1 - ny).setColor(color);
-        mesh.addVertexWith2DPose(matrix, x1 + nx, y1 + ny).setColor(color);
-        mesh.addVertexWith2DPose(matrix, x2 + nx, y2 + ny).setColor(color);
-        mesh.addVertexWith2DPose(matrix, x2 - nx, y2 - ny).setColor(color);
-
-        this.drawQuadMesh(mesh);
-    }
-
     public void box(float x, float y, float w, float h, int color1, int color2, int color3, int color4)
     {
         int x1 = (int) x;
@@ -295,14 +327,22 @@ public class Batcher2D
 
         if (color1 == color2 && color1 == color3 && color1 == color4)
         {
+            /* Solid fill - composites correctly through the two-phase GUI (GuiRenderState). */
             this.context.fill(x1, y1, x2, y2, color1);
         }
         else if (color1 == color2 && color3 == color4)
         {
+            /* Vertical gradient (color1 = top, color3 = bottom). */
             this.context.fillGradient(x1, y1, x2, y2, color1, color3);
         }
         else
         {
+            /* Horizontal / true 4-corner gradient. The two-phase GUI has no native primitive for it
+             * (context.fillGradient only does the vertical case), so reproduce the original 1.21.1
+             * behaviour: build a single POSITION_COLOR QUAD with one colour per corner and submit it
+             * through the deferred GUI via a recorded GuiQuadMesh (same path as keyframe shapes). The
+             * corner mapping mirrors fillRect: color1 = top-left, color2 = top-right, color3 =
+             * bottom-left, color4 = bottom-right. */
             GuiQuadMesh mesh = new GuiQuadMesh();
             Matrix3x2fc matrix = this.matrix();
 
@@ -311,15 +351,42 @@ public class Batcher2D
         }
     }
 
+    /**
+     * One colour above the diagonal, the other below — the colour picker's alpha swatch.
+     *
+     * <p>1.21.11: recorded as a {@link GuiQuadMesh} (each triangle rides as a quad with its last
+     * corner doubled), because the two-phase GUI composites recorded quads and overpaints an
+     * immediate draw.</p>
+     */
+    public void splitBox(float x1, float y1, float x2, float y2, int topLeft, int bottomRight)
+    {
+        Matrix3x2fc matrix = this.matrix();
+        GuiQuadMesh mesh = new GuiQuadMesh();
+
+        mesh.vertex(matrix, x1, y1).setColor(topLeft);
+        mesh.vertex(matrix, x1, y2).setColor(topLeft);
+        mesh.vertex(matrix, x2, y1).setColor(topLeft);
+        mesh.vertex(matrix, x2, y1).setColor(topLeft);
+
+        mesh.vertex(matrix, x2, y1).setColor(bottomRight);
+        mesh.vertex(matrix, x1, y2).setColor(bottomRight);
+        mesh.vertex(matrix, x2, y2).setColor(bottomRight);
+        mesh.vertex(matrix, x2, y2).setColor(bottomRight);
+
+        this.drawQuadMesh(mesh);
+    }
     public void fillRect(VertexConsumer builder, Matrix3x2fc matrix, float x, float y, float w, float h, int color1, int color2, int color3, int color4)
     {
-        builder.addVertexWith2DPose(matrix, x, y).setColor(color1);
-        builder.addVertexWith2DPose(matrix, x, y + h).setColor(color3);
-        builder.addVertexWith2DPose(matrix, x + w, y + h).setColor(color4);
-        builder.addVertexWith2DPose(matrix, x + w, y).setColor(color2);
+        /* c1 ---- c2
+         * |        |
+         * c3 ---- c4 */
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x, y).setColor(color1);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x, y + h).setColor(color3);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x + w, y + h).setColor(color4);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x + w, y).setColor(color2);
     }
 
-    public void bevelBox(int x1, int y1, int x2, int y2, int fill, boolean shadow, boolean border)
+    public void surfaceBox(int x1, int y1, int x2, int y2, int fill, boolean shadow, boolean border)
     {
         if (border)
         {
@@ -333,25 +400,43 @@ public class Batcher2D
 
         this.box(x1, y1, x2, y2, fill);
 
-        if (!BBSSettings.interfaceShadows.get())
+        /* Highlight and shadow are separate settings: the lit edges are the loud
+         * half of the old bevel, so they're off by default and weaker than they
+         * were — about six steps of the surface ramp instead of thirteen. */
+        if (BBSSettings.interfaceHighlights.get())
         {
-            return;
+            int light = Colors.lerp(fill, Colors.WHITE, HIGHLIGHT_STRENGTH);
+
+            this.box(x1, y1, x2, y1 + 1, light);
+            this.box(x1, y1, x1 + 1, y2, light);
         }
 
-        int light = Colors.lerp(fill, Colors.WHITE, 0.35F);
-
-        this.box(x1, y1, x2, y1 + 1, light);
-        this.box(x1, y1, x1 + 1, y2, light);
-
-        if (shadow)
+        if (shadow && BBSSettings.interfaceShadows.get())
         {
             this.box(x1, y2 - 2, x2, y2, Colors.lerp(fill, Colors.A100, 0.4F));
         }
     }
 
+    /**
+     * A soft glow radiating out of a rectangle, with the rectangle itself filled
+     * by the opaque colour. Every glow in the interface comes through here, so
+     * the one toggle that turns them off is read here rather than at each
+     * caller: every caller paints its own background over this rectangle right
+     * after, which is what makes skipping the whole thing safe.
+     */
     public void dropShadow(int left, int top, int right, int bottom, int offset, int opaque, int shadow)
     {
-        if (offset <= 0)
+        /* The original feathered drop shadow was a custom POSITION_COLOR gradient mesh (opaque centre
+         * covered by the surface drawn on top, soft halo bleeding outward). The two-phase GUI has no
+         * native primitive for that mesh, so reproduce the visible part — the outset halo — as a stack
+         * of concentric 1px rings whose colour fades opaque -> transparent outward.
+         *
+         * Crucially the rings stay strictly OUTSIDE [left, top, right, bottom]: never place translucent
+         * geometry under the opaque panel surface. The two-phase GUI defers translucent draws into a
+         * separate depth-tested pass that runs AFTER opaque geometry, so an interior translucent fill
+         * (the old stub) re-emerged wherever opaque content didn't cover it — leaking primary colour
+         * around the panel borders. Drawing only the exterior halo avoids that entirely. */
+        if (offset <= 0 || !BBSSettings.hasInterfaceGlow())
         {
             return;
         }
@@ -366,6 +451,48 @@ public class Batcher2D
 
     /* Gradients */
 
+    /**
+     * Draw a selection highlight over an area: a solid bar of the primary color along the
+     * {@code edge}, fading into a gradient towards the opposite side. This is what marks the
+     * chosen tab, mode or tool everywhere in the UI.
+     */
+    public void highlight(Area area, Direction edge)
+    {
+        this.highlight(area, edge, BBSSettings.primaryColor.get());
+    }
+
+    /**
+     * The same mark in a colour of its own — what a destructive button wears, so that "this one
+     * is not like the others" is said the same way as "this one is the active one".
+     */
+    public void highlight(Area area, Direction edge, int color)
+    {
+        int bar = Colors.A100 | color;
+        int near = Colors.A75 | color;
+        int far = color;
+        int t = 2;
+
+        switch (edge)
+        {
+            case TOP:
+                this.box(area.x, area.y, area.ex(), area.y + t, bar);
+                this.gradientVBox(area.x, area.y + t, area.ex(), area.ey(), near, far);
+                break;
+            case BOTTOM:
+                this.box(area.x, area.ey() - t, area.ex(), area.ey(), bar);
+                this.gradientVBox(area.x, area.y, area.ex(), area.ey() - t, far, near);
+                break;
+            case LEFT:
+                this.box(area.x, area.y, area.x + t, area.ey(), bar);
+                this.gradientHBox(area.x + t, area.y, area.ex(), area.ey(), near, far);
+                break;
+            case RIGHT:
+                this.box(area.ex() - t, area.y, area.ex(), area.ey(), bar);
+                this.gradientHBox(area.x, area.y, area.ex() - t, area.ey(), far, near);
+                break;
+        }
+    }
+
     public void gradientHBox(float x1, float y1, float x2, float y2, int leftColor, int rightColor)
     {
         this.box(x1, y1, x2 - x1, y2 - y1, leftColor, rightColor, leftColor, rightColor);
@@ -378,10 +505,77 @@ public class Batcher2D
 
     public void dropCircleShadow(int x, int y, int radius, int segments, int opaque, int shadow)
     {
+        /* The 1.21.1 TRIANGLE_FAN, re-cut into degenerate quads for the deferred GUI's hard-wired
+         * QUADS index buffer (the same treatment OrbitViewGizmo.fillCircle got). */
+        Matrix3x2fc matrix = this.matrix();
+        GuiQuadMesh mesh = new GuiQuadMesh();
+
+        for (int i = 0; i < segments; i++)
+        {
+            double a1 = i / (double) segments * Math.PI * 2 - Math.PI / 2;
+            double a2 = (i + 1) / (double) segments * Math.PI * 2 - Math.PI / 2;
+            float x1 = (float) (x - Math.cos(a1) * radius);
+            float y1 = (float) (y + Math.sin(a1) * radius);
+            float x2 = (float) (x - Math.cos(a2) * radius);
+            float y2 = (float) (y + Math.sin(a2) * radius);
+
+            mesh.vertex(matrix, x, y).setColor(opaque);
+            mesh.vertex(matrix, x1, y1).setColor(shadow);
+            mesh.vertex(matrix, x2, y2).setColor(shadow);
+            mesh.vertex(matrix, x2, y2).setColor(shadow);
+        }
+
+        this.drawQuadMesh(mesh);
     }
 
     public void dropCircleShadow(int x, int y, int radius, int offset, int segments, int opaque, int shadow)
     {
+        if (offset >= radius)
+        {
+            this.dropCircleShadow(x, y, radius, segments, opaque, shadow);
+
+            return;
+        }
+
+        Matrix3x2fc matrix = this.matrix();
+        GuiQuadMesh mesh = new GuiQuadMesh();
+
+        /* Opaque base disc (fan -> degenerate quads), then the feathered ring as real quads. */
+        for (int i = 0; i < segments; i++)
+        {
+            double a1 = i / (double) segments * Math.PI * 2 - Math.PI / 2;
+            double a2 = (i + 1) / (double) segments * Math.PI * 2 - Math.PI / 2;
+            float ix1 = (float) (x - Math.cos(a1) * offset);
+            float iy1 = (float) (y + Math.sin(a1) * offset);
+            float ix2 = (float) (x - Math.cos(a2) * offset);
+            float iy2 = (float) (y + Math.sin(a2) * offset);
+
+            mesh.vertex(matrix, x, y).setColor(opaque);
+            mesh.vertex(matrix, ix1, iy1).setColor(opaque);
+            mesh.vertex(matrix, ix2, iy2).setColor(opaque);
+            mesh.vertex(matrix, ix2, iy2).setColor(opaque);
+        }
+
+        for (int i = 0; i < segments; i++)
+        {
+            double a1 = i / (double) segments * Math.PI * 2 - Math.PI / 2;
+            double a2 = (i + 1) / (double) segments * Math.PI * 2 - Math.PI / 2;
+            float ix1 = (float) (x - Math.cos(a1) * offset);
+            float iy1 = (float) (y + Math.sin(a1) * offset);
+            float ix2 = (float) (x - Math.cos(a2) * offset);
+            float iy2 = (float) (y + Math.sin(a2) * offset);
+            float ox1 = (float) (x - Math.cos(a1) * radius);
+            float oy1 = (float) (y + Math.sin(a1) * radius);
+            float ox2 = (float) (x - Math.cos(a2) * radius);
+            float oy2 = (float) (y + Math.sin(a2) * radius);
+
+            mesh.vertex(matrix, ix1, iy1).setColor(opaque);
+            mesh.vertex(matrix, ox1, oy1).setColor(shadow);
+            mesh.vertex(matrix, ox2, oy2).setColor(shadow);
+            mesh.vertex(matrix, ix2, iy2).setColor(opaque);
+        }
+
+        this.drawQuadMesh(mesh);
     }
 
     /* Outline methods */
@@ -401,6 +595,9 @@ public class Batcher2D
         this.outline(x1, y1, x2, y2, color, 1);
     }
 
+    /**
+     * Draw rectangle outline with given border.
+     */
     public void outline(float x1, float y1, float x2, float y2, int color, int border)
     {
         this.box(x1, y1, x1 + border, y2, color);
@@ -411,6 +608,7 @@ public class Batcher2D
 
     /* Icon */
 
+    /** In the light theme white foreground (text/icons) becomes black; other colours pass through. */
     private static int darkenWhite(int color)
     {
         return (color & 0xFFFFFF) == 0xFFFFFF ? (color & 0xFF000000) : color;
@@ -438,7 +636,7 @@ public class Batcher2D
             return;
         }
 
-        if (BBSSettings.isLightTheme())
+        if (BBSSettings.lightSurfaces())
         {
             color = darkenWhite(color);
         }
@@ -449,6 +647,26 @@ public class Batcher2D
         this.texturedBox(BBSModClient.getTextures().getTexture(icon.texture), color, x, y, icon.w, icon.h, icon.x, icon.y, icon.x + icon.w, icon.y + icon.h, icon.textureW, icon.textureH);
     }
 
+    /**
+     * An icon scaled to a square of {@code size}, for the few places where an icon stands in
+     * for a picture and grows with its cell (a folder in a texture grid). Buttons never come
+     * through here — their icons keep their own size.
+     */
+    public void scaledIcon(Icon icon, int color, float x, float y, float size)
+    {
+        if (icon.texture == null)
+        {
+            return;
+        }
+
+        if (BBSSettings.lightSurfaces())
+        {
+            color = darkenWhite(color);
+        }
+
+        this.texturedBox(BBSModClient.getTextures().getTexture(icon.texture), color, x, y, size, size, icon.x, icon.y, icon.x + icon.w, icon.y + icon.h, icon.textureW, icon.textureH);
+    }
+
     public void iconArea(Icon icon, float x, float y, float w, float h)
     {
         this.iconArea(icon, Colors.WHITE, x, y, w, h);
@@ -456,7 +674,7 @@ public class Batcher2D
 
     public void iconArea(Icon icon, int color, float x, float y, float w, float h)
     {
-        if (BBSSettings.isLightTheme())
+        if (BBSSettings.lightSurfaces())
         {
             color = darkenWhite(color);
         }
@@ -469,6 +687,9 @@ public class Batcher2D
         this.outlinedIcon(icon, x, y, Colors.WHITE, ax, ay);
     }
 
+    /**
+     * Draw an icon with a black outline.
+     */
     public void outlinedIcon(Icon icon, float x, float y, int color, float ax, float ay)
     {
         this.icon(icon, Colors.A100, x - 1, y, ax, ay);
@@ -509,78 +730,105 @@ public class Batcher2D
             return;
         }
 
+        /* GUI_TEXTURED multiplies the sampled texel by the vertex color; alpha 0 would make the icon
+         * invisible, so promote to opaque (mirrors the text path). */
         if (Colors.getA(color) <= 0F)
         {
             color = Colors.opaque(color);
         }
 
-        this.context.blit(RenderPipelines.GUI_TEXTURED, id,
+        /* drawTexture(pipeline, id, x, y, u, v, width, height, regionW, regionH, texW, texH, color):
+         * vanilla computes u1=u/texW, u2=(u+regionW)/texW, v1=v/texH, v2=(v+regionH)/texH, so the
+         * region sizes are the sampled span in texels (signed - negative flips the axis). */
+        this.context.drawTexture(texturedPipeline(texture), id,
             (int) x, (int) y, u1, v1, (int) w, (int) h,
             (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
     }
 
-    public void texturedBox(GpuTextureView texture, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
-    {
-        if (texture == null || texture.isClosed() || textureW <= 0 || textureH <= 0 || w <= 0F || h <= 0F)
-        {
-            return;
-        }
-
-        TextureSetup setup = TextureSetup.singleTexture(texture, RenderSystem.getSamplerCache().getSampler(
-            AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, false));
-        BlitRenderState state = new BlitRenderState(RenderPipelines.GUI_TEXTURED,
-            setup, new Matrix3x2f(this.context.pose()), (int) x, (int) y, (int) (x + w), (int) (y + h),
-            u1 / textureW, u2 / textureW, v1 / textureH, v2 / textureH, color, this.context.scissorStack.peek());
-
-        if (state.bounds() != null)
-        {
-            this.context.guiRenderState.addBlitToCurrentLayer(state);
-        }
-    }
-
+    /**
+     * Raw-GL-id overload: the callers (film / picker / model-block in-panel previews) hand us a
+     * framebuffer color-attachment GL id directly. Bridged through {@link AdoptedTexture} (zero-copy)
+     * and drawn via the same two-phase {@code context.drawTexture} path as the {@link Texture} overload.
+     *
+     * <p>FBO color textures are bottom-up (V-flipped); callers already pass {@code v1=height, v2=0} to
+     * flip, which yields a negative {@code (v2 - v1)} region span (vanilla flips the V axis). We do NOT
+     * add a flip here - the u/v are plumbed through faithfully. Sampling is NEAREST.</p>
+     */
     public void texturedBox(int texture, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
     {
-        this.drawAdoptedGlTexture(texture, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH, false);
+        /* TODO(1.21.11 render): verify at runtime. */
+        this.drawAdoptedGlTexture(texture, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH);
     }
 
-    public void texturedBox(int texture, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH, boolean linear)
-    {
-        this.drawAdoptedGlTexture(texture, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH, linear);
-    }
-
+    /**
+     * @deprecated 1.21.5 removed the per-draw shader-program supplier; the {@code shader} argument is
+     * ignored (the bridge always uses {@code GUI_TEXTURED}). Kept for source compatibility with the
+     * 1.21.1 callers. The real texture is the {@code int} id, so it is routed through the same path as
+     * {@link #texturedBox(int, int, float, float, float, float, float, float, float, float, int, int)}.
+     *
+     * TODO(1.21.11 render): callers that supplied a CUSTOM pipeline (multilink pixelate/erase atlas,
+     * subtitle blur) lose their per-draw uniforms/samplers here - that is the separate already-documented
+     * "re-wire custom GUI shaders" TODO at those call sites, not a regression of this bridge.
+     */
     @Deprecated
     public void texturedBox(Supplier<RenderPipeline> shader, int texture, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
     {
-        this.drawAdoptedGlTexture(texture, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH, false);
+        /* TODO(1.21.11 render): verify at runtime. The Supplier (pipeline selector) is ignored. */
+        this.drawAdoptedGlTexture(texture, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH);
     }
 
-    private void drawAdoptedGlTexture(int glId, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH, boolean linear)
+    /**
+     * Shared draw path for the raw-GL-id overloads: adopt {@code glId} via {@link AdoptedTexture} and
+     * composite it through {@code context.drawTexture} exactly like the {@link Texture} overload. The
+     * region span is signed ({@code u2 - u1} / {@code v2 - v1}); a negative span flips that axis.
+     */
+    /**
+     * Blit an off-screen target whose contents are PREMULTIPLIED by alpha.
+     *
+     * <p>Anything rendered into a target cleared to transparent black comes out premultiplied — that is
+     * simply what blending against (0,0,0,0) produces. Compositing it back with ordinary alpha blending
+     * multiplies by alpha a second time, so every translucent pixel darkens (the rotation pie's fill, the
+     * IK/physics overlay colours). Vanilla ships the matching pipeline for exactly this case.
+     */
+    public void texturedBoxPremultiplied(int texture, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
     {
-        Identifier id = AdoptedTexture.identifier(glId, textureW, textureH, linear);
+        this.drawAdoptedGlTexture(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA, texture, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH);
+    }
+
+    private void drawAdoptedGlTexture(int glId, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        /* Smoothed like any other UI texture (1.21.1 did the same): these are BBS's own off-screen
+         * targets, pixel art at whatever scale the panel gives them. The premultiplied overload keeps
+         * vanilla's pipeline — it exists for its blend function, which the smoothing variant is not. */
+        this.drawAdoptedGlTexture(texturedPipeline(), glId, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH);
+    }
+
+    private void drawAdoptedGlTexture(RenderPipeline pipeline, int glId, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        /* NEAREST, not LINEAR. Everything reaching this path is a BBS off-screen target — the film's world
+         * preview, the in-panel model preview, the picking highlights — and all of it is pixel art or an
+         * index mask that must not be interpolated. The hardcoded `true` here is what actually made the
+         * film preview (and the models in it) blurry: the source textures set themselves NEAREST, but the
+         * adoption baked LINEAR into the sampler and the cached wrapper kept it. A caller that genuinely
+         * wants smoothing should adopt through the Texture overload, which follows the texture's own
+         * filter. */
+        Identifier id = AdoptedTexture.identifier(glId, textureW, textureH, false);
 
         if (id == null)
         {
             return;
         }
 
+        /* GUI_TEXTURED multiplies the sampled texel by the vertex color; alpha 0 would make it
+         * invisible, so promote to opaque (mirrors the Texture overload / text path). */
         if (Colors.getA(color) <= 0F)
         {
             color = Colors.opaque(color);
         }
 
-        this.context.blit(RenderPipelines.GUI_TEXTURED, id,
+        this.context.drawTexture(pipeline, id,
             (int) x, (int) y, u1, v1, (int) w, (int) h,
             (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
-    }
-
-    private void fillTexturedBox(BufferBuilder builder, Matrix3x2fc matrix, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
-    {
-        builder.addVertexWith2DPose(matrix, x, y + h).setUv(u1 / (float) textureW, v2 / (float) textureH).setColor(color);
-        builder.addVertexWith2DPose(matrix, x + w, y + h).setUv(u2 / (float) textureW, v2 / (float) textureH).setColor(color);
-        builder.addVertexWith2DPose(matrix, x + w, y).setUv(u2 / (float) textureW, v1 / (float) textureH).setColor(color);
-        builder.addVertexWith2DPose(matrix, x, y + h).setUv(u1 / (float) textureW, v2 / (float) textureH).setColor(color);
-        builder.addVertexWith2DPose(matrix, x + w, y).setUv(u2 / (float) textureW, v1 / (float) textureH).setColor(color);
-        builder.addVertexWith2DPose(matrix, x, y).setUv(u1 / (float) textureW, v1 / (float) textureH).setColor(color);
     }
 
     /* Repeatable textured box */
@@ -592,6 +840,8 @@ public class Batcher2D
             return;
         }
 
+        /* Tile the (tileW x tileH) region at [u,v] across the (w x h) area, clipping the trailing
+         * partial tiles. Each tile is one composited drawTexture (see texturedBox). */
         for (float dy = 0; dy < h; dy += tileH)
         {
             float ph = Math.min(tileH, h - dy);
@@ -605,23 +855,11 @@ public class Batcher2D
         }
     }
 
-    /* Text with default font */
+    /* Component with default font */
 
     public void text(String label, float x, float y, int color)
     {
         this.text(label, x, y, color, false);
-    }
-
-    public void flushDraw()
-    {
-        if (BBSRendering.renderingWorld)
-        {
-            BBSRendering.flushGuiRenderState();
-        }
-        else
-        {
-            this.newRootLayer();
-        }
     }
 
     public void text(String label, float x, float y)
@@ -641,7 +879,7 @@ public class Batcher2D
 
     public void text(String label, float x, float y, int color, boolean shadow)
     {
-        if (BBSSettings.isLightTheme())
+        if (BBSSettings.lightSurfaces())
         {
             shadow = false;
             color = darkenWhite(color);
@@ -650,17 +888,20 @@ public class Batcher2D
         this.drawTextDirect(label, x, y, color, shadow);
     }
 
+    /** Actual text draw (theming is applied by the public text() before calling this). */
     private void drawTextDirect(String label, float x, float y, int color, boolean shadow)
     {
+
         if (Colors.getA(color) <= 0F)
         {
             color = Colors.opaque(color);
         }
 
-        this.context.text(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
+        BBSProfiler.count(BBSProfiler.Section.UI_DRAW_CALLS);
+        this.context.drawText(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
     }
 
-    /* Text helpers */
+    /* Component helpers */
 
     public int wallText(String text, int x, int y, int color, int width)
     {
@@ -699,6 +940,9 @@ public class Batcher2D
         this.textCard(text, x, y, Colors.WHITE, Colors.A50);
     }
 
+    /**
+     * In this context, text card is a text with some background behind it
+     */
     public void textCard(String text, float x, float y, int color, int background)
     {
         this.textCard(text, x, y, color, background, 3);
@@ -711,16 +955,11 @@ public class Batcher2D
 
     public void textCard(String text, float x, float y, int color, int background, float offset, boolean shadow)
     {
-        this.textCard(this.font, text, x, y, color, background, offset, shadow);
-    }
-
-    public void textCard(FontRenderer font, String text, float x, float y, int color, int background, float offset, boolean shadow)
-    {
         int a = background >> 24 & 0xff;
 
         if (a != 0)
         {
-            if (BBSSettings.isLightTheme() && (background & 0xFFFFFF) == 0)
+            if (BBSSettings.lightSurfaces() && (background & 0xFFFFFF) == 0)
             {
                 background = (background & 0xFF000000) | 0xFFFFFF;
             }
@@ -728,44 +967,12 @@ public class Batcher2D
             this.box(x - offset, y - offset, x + this.font.getWidth(text) + offset - 1, y + this.font.getHeight() + offset, background);
         }
 
-        this.text(font, text, x, y, color, shadow);
-    }
-
-    public void text(FontRenderer font, String label, float x, float y, int color, boolean shadow)
-    {
-        if (BBSSettings.isLightTheme())
-        {
-            shadow = false;
-            color = darkenWhite(color);
-        }
-
-        if (Colors.getA(color) <= 0F)
-        {
-            color = Colors.opaque(color);
-        }
-
-        this.context.text(font.getRenderer(), label, (int) x, (int) y, color, shadow);
-    }
-
-    public void drawPickerPreview(GpuTextureView texture, int index, int highlightColor, int x, int y, int w, int h)
-    {
-        if (texture == null || texture.isClosed() || index <= 0 || w <= 0 || h <= 0)
-        {
-            return;
-        }
-
-        TextureSetup setup = TextureSetup.singleTexture(texture, RenderSystem.getSamplerCache().getSampler(
-            AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, false));
-        PickerPreviewRenderState state = new PickerPreviewRenderState(setup, this.context.pose(),
-            x, y, w, h, index, highlightColor, this.context.scissorStack.peek());
-
-        if (state.bounds() != null)
-        {
-            this.context.guiRenderState.addGuiElement(state);
-        }
+        this.text(text, x, y, color, shadow);
     }
 
     public void flush()
     {
+        /* TODO(1.21.11 render): GuiGraphicsExtractor.draw() was removed in the 1.21.6 two-phase GUI; the
+         * engine flushes deferred GUI draws itself. Kept as a no-op for source compatibility. */
     }
 }

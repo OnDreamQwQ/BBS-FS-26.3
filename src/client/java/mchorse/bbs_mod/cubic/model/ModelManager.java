@@ -1,35 +1,42 @@
 package mchorse.bbs_mod.cubic.model;
+import net.minecraft.util.filefix.operations.Move;
+
 
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.cubic.CubicLoader;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.MolangHelper;
-import mchorse.bbs_mod.cubic.animation.ProceduralDefaults;
-import mchorse.bbs_mod.cubic.model.bobj.BOBJModel;
+import mchorse.bbs_mod.cubic.data.model.Model;
+import mchorse.bbs_mod.cubic.data.model.ModelCube;
+import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.model.config.ModelConfig;
+import mchorse.bbs_mod.cubic.physics.ModelPhysicsRuntime;
 import mchorse.bbs_mod.cubic.model.loaders.BOBJModelLoader;
 import mchorse.bbs_mod.cubic.model.loaders.CubicModelLoader;
-import mchorse.bbs_mod.cubic.model.loaders.FBXModelLoader;
-import mchorse.bbs_mod.cubic.model.loaders.GLTFModelLoader;
 import mchorse.bbs_mod.cubic.model.loaders.GeoCubicModelLoader;
 import mchorse.bbs_mod.cubic.model.loaders.IModelLoader;
-import mchorse.bbs_mod.cubic.model.loaders.MiModelLoader;
+import mchorse.bbs_mod.cubic.model.loaders.JemModelLoader;
 import mchorse.bbs_mod.cubic.model.loaders.VoxModelLoader;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.forms.structure.ModelCollisionData;
 import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.IOUtils;
+import mchorse.bbs_mod.utils.PNGEncoder;
 import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.resources.Pixels;
 import mchorse.bbs_mod.utils.pose.PoseManager;
 import mchorse.bbs_mod.utils.pose.ShapeKeysManager;
 import mchorse.bbs_mod.utils.watchdog.IWatchDogListener;
 import mchorse.bbs_mod.utils.watchdog.WatchDogEvent;
-
-import net.minecraft.client.Minecraft;
+import org.joml.Vector2f;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,24 +46,36 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 public class ModelManager implements IWatchDogListener
 {
     public static final String MODELS_PREFIX = "models/";
-    public static final String CONFIG_FILE = "config.json";
-    public static final String DYNAMIC_CONFIG_FILE = "dynamic_config.json";
-    public static final String DYNAMIC_PHYS_BONES_KEY = "phys_bones";
 
+    /** A new model's texture sheet, a side: the box unwrap of its cube fills the top half exactly. */
+    private static final int NEW_MODEL_TEXTURE = 64;
+
+    /** A new model's cube, a side in pixels: one block. */
+    private static final int NEW_MODEL_CUBE = 16;
+
+    /**
+     * Model loaders an addon added.
+     *
+     * <p>Suppliers rather than loaders: the list is rebuilt from scratch on every asset
+     * reload, so anything added to it directly would survive exactly until the user saved a
+     * file in the assets folder.</p>
+     */
+    private static final List<Supplier<IModelLoader>> EXTRA_LOADERS = new ArrayList<>();
+
+    /* Loaded models only (a concurrent map holds no nulls); which keys were ever queued lives
+     * in {@link #requested} — both sides are touched by the render thread and the loader. */
     public final Map<String, ModelInstance> models = new ConcurrentHashMap<>();
+    private final Set<String> requested = ConcurrentHashMap.newKeySet();
     public final List<IModelLoader> loaders = new ArrayList<>();
     public final AssetProvider provider;
     public final MolangParser parser;
-    private final Set<String> relodableSuffixes = new HashSet<>();
-    /* ConcurrentHashMap forbids null values — track failed loads separately. */
-    private final Set<String> failedModels = ConcurrentHashMap.newKeySet();
 
     private ModelLoader loader = new ModelLoader(this);
-    private List<String> availableKeysCache;
 
     public ModelManager(AssetProvider provider)
     {
@@ -71,96 +90,31 @@ public class ModelManager implements IWatchDogListener
     private void setupLoaders()
     {
         this.loaders.clear();
-        this.relodableSuffixes.clear();
-        this.loaders.add(new BOBJModelLoader());
-        this.loaders.add(new FBXModelLoader());
-        this.loaders.add(new CubicModelLoader());
-        this.loaders.add(new GeoCubicModelLoader());
-        this.loaders.add(new VoxModelLoader());
-        this.loaders.add(new GLTFModelLoader());
-        this.loaders.add(new MiModelLoader());
-
-        this.registerRelodableSuffix(".bbs.json");
-        this.registerRelodableSuffix(".geo.json");
-        this.registerRelodableSuffix(".bobj");
-        this.registerRelodableSuffix(".fbx");
-        this.registerRelodableSuffix(".obj");
-        this.registerRelodableSuffix(".gltf");
-        this.registerRelodableSuffix(".glb");
-        this.registerRelodableSuffix(".mimodel");
-        this.registerRelodableSuffix(".animation.json");
-        this.registerRelodableSuffix(".vox");
-        this.registerRelodableSuffix("/" + CONFIG_FILE);
-        this.registerRelodableSuffix("/" + DYNAMIC_CONFIG_FILE);
+        this.loaders.addAll(createLoaders());
     }
 
-    /**
-     * Warm the shared Emoticons clip library so the first heavy {@code emoticons/alex}
-     * / {@code steve} load on low-end machines does not contend with parsing actions.bobj.
-     */
-    public void ensureEmoticonDefaultAnimations()
+    /** Teaches BBS to read a model format of an addon's. */
+    public static void registerLoader(Supplier<IModelLoader> loader)
     {
-        for (IModelLoader loader : this.loaders)
-        {
-            if (loader instanceof BOBJModelLoader bobjLoader)
-            {
-                bobjLoader.ensureDefaultAnimations(this.provider, this.parser);
-            }
-            else if (loader instanceof FBXModelLoader fbxLoader)
-            {
-                fbxLoader.ensureDefaultAnimations(this.provider, this.parser);
-            }
-        }
+        EXTRA_LOADERS.add(loader);
     }
 
-    /**
-     * If an already-loaded emoticons model somehow has no clips (failed first-time
-     * actions.bobj parse), merge the shared library in place.
-     */
-    public void ensureEmoticonAnimations(ModelInstance model)
+    private static List<IModelLoader> createLoaders()
     {
-        if (model == null || model.id == null || !model.id.startsWith("emoticons/"))
+        List<IModelLoader> loaders = new ArrayList<>();
+
+        loaders.add(new BOBJModelLoader());
+        loaders.add(new CubicModelLoader());
+        loaders.add(new GeoCubicModelLoader());
+        loaders.add(new JemModelLoader());
+        loaders.add(new VoxModelLoader());
+
+        for (Supplier<IModelLoader> extra : EXTRA_LOADERS)
         {
-            return;
+            loaders.add(extra.get());
         }
 
-        if (model.animations != null && !model.animations.animations.isEmpty())
-        {
-            return;
-        }
-
-        this.ensureEmoticonDefaultAnimations();
-
-        for (IModelLoader loader : this.loaders)
-        {
-            if (loader instanceof BOBJModelLoader bobjLoader)
-            {
-                bobjLoader.ensureDefaultAnimations(this.provider, this.parser);
-                bobjLoader.mergeDefaultAnimationsInto(model);
-
-                break;
-            }
-        }
-    }
-
-    public void registerLoader(IModelLoader loader)
-    {
-        if (loader == null)
-        {
-            return;
-        }
-
-        this.loaders.add(loader);
-    }
-
-    public void registerRelodableSuffix(String suffix)
-    {
-        if (suffix == null || suffix.isEmpty())
-        {
-            return;
-        }
-
-        this.relodableSuffixes.add(suffix);
+        return loaders;
     }
 
     /**
@@ -168,11 +122,6 @@ public class ModelManager implements IWatchDogListener
      */
     public List<String> getAvailableKeys()
     {
-        if (this.availableKeysCache != null)
-        {
-            return new ArrayList<>(this.availableKeysCache);
-        }
-
         List<Link> models = new ArrayList<>(BBSMod.getProvider().getLinksFromPath(Link.assets("models"), true));
         Set<String> keys = new HashSet<>();
 
@@ -196,73 +145,26 @@ public class ModelManager implements IWatchDogListener
             }
         }
 
-        this.availableKeysCache = new ArrayList<>(keys);
-
-        return new ArrayList<>(this.availableKeysCache);
+        return new ArrayList<>(keys);
     }
 
     public ModelInstance getModel(String id)
     {
-        return this.getModel(id, false);
-    }
+        ModelInstance model = this.models.get(id);
 
-    /**
-     * @param priority queue this id first when not yet loaded (visible morph thumbnails).
-     */
-    public ModelInstance getModel(String id, boolean priority)
-    {
-        if (id == null || id.isEmpty())
+        if (model != null)
         {
-            return null;
+            return model;
         }
 
-        ModelInstance loaded = this.models.get(id);
-
-        if (loaded != null)
+        /* Queued exactly once; a failed load stays in requested and is never retried, which
+         * is what the old null-in-the-map marker meant. */
+        if (this.requested.add(id))
         {
-            return loaded;
+            this.loader.add(id);
         }
-
-        if (this.failedModels.contains(id))
-        {
-            return null;
-        }
-
-        if (this.loader.isLoading(id))
-        {
-            if (priority)
-            {
-                this.loader.add(id, true);
-            }
-
-            return null;
-        }
-
-        this.loader.add(id, priority);
 
         return null;
-    }
-
-    public boolean isLoading(String id)
-    {
-        return this.loader.isLoading(id);
-    }
-
-    /**
-     * Queue every known model for background load so morph thumbnails are warm
-     * by the time the player opens the form list.
-     */
-    public void preloadAll()
-    {
-        for (String key : this.getAvailableKeys())
-        {
-            if (key == null || key.isEmpty() || this.models.containsKey(key) || this.failedModels.contains(key))
-            {
-                continue;
-            }
-
-            this.loader.add(key, false);
-        }
     }
 
     public ModelInstance loadModel(String id)
@@ -272,7 +174,9 @@ public class ModelManager implements IWatchDogListener
         Collection<Link> links = this.provider.getLinksFromPath(modelLink, true);
         MapType config = this.loadConfig(modelLink);
 
-        for (IModelLoader loader : this.loaders)
+        /* Fresh loaders per load: BOBJModelLoader keeps state between calls, and the shared
+         * set would leak one model's leftovers into the next. */
+        for (IModelLoader loader : createLoaders())
         {
             model = loader.load(id, this, modelLink, links, config);
 
@@ -285,32 +189,13 @@ public class ModelManager implements IWatchDogListener
         if (model == null)
         {
             System.err.println("Model \"" + id + "\" wasn't loaded properly, or was loaded with no top level groups!");
-            this.failedModels.add(id);
-            this.models.remove(id);
         }
         else
         {
             System.out.println("Model \"" + id + "\" was loaded!");
 
-            ProceduralDefaults.ensureForModelInstance(model, this.provider, this.parser);
-            this.ensureEmoticonAnimations(model);
             model.setup();
-
-            ModelInstance existing = this.models.get(id);
-
-            if (existing != null)
-            {
-                existing.delete();
-
-                if (existing.model instanceof BOBJModel bobjModel)
-                {
-                    bobjModel.delete();
-                }
-            }
-
-            this.failedModels.remove(id);
             this.models.put(id, model);
-            ModelCollisionData.invalidate(id);
         }
 
         return model;
@@ -318,38 +203,11 @@ public class ModelManager implements IWatchDogListener
 
     private MapType loadConfig(Link modelLink)
     {
-        MapType config = this.loadConfigFile(modelLink, CONFIG_FILE);
-        MapType dynamicConfig = this.loadConfigFile(modelLink, DYNAMIC_CONFIG_FILE);
-
-        if (config == null && dynamicConfig == null)
-        {
-            return null;
-        }
-
-        if (config == null)
-        {
-            config = new MapType();
-        }
-
-        if (dynamicConfig != null && dynamicConfig.has(DYNAMIC_PHYS_BONES_KEY, BaseType.TYPE_LIST))
-        {
-            config.put(DYNAMIC_PHYS_BONES_KEY, dynamicConfig.get(DYNAMIC_PHYS_BONES_KEY).copy());
-        }
-
-        return config;
-    }
-
-    private MapType loadConfigFile(Link modelLink, String fileName)
-    {
-        try (InputStream asset = this.provider.getAsset(modelLink.combine(fileName)))
+        try (InputStream asset = this.provider.getAsset(modelLink.combine("config.json")))
         {
             String string = IOUtils.readText(asset);
-            BaseType base = DataToString.fromString(string);
 
-            if (BaseType.isMap(base))
-            {
-                return base.asMap();
-            }
+            return (MapType) DataToString.fromString(string);
         }
         catch (Exception e)
         {}
@@ -357,10 +215,166 @@ public class ModelManager implements IWatchDogListener
         return null;
     }
 
+    /**
+     * Write a model's {@link ModelConfig} back to its {@code config.json}, in the user assets folder
+     * ({@code config/bbs/assets/models/<id>/}). For a built-in model served from the jar this forks a
+     * user copy that overrides it on the next load. Returns whether the file was written.
+     */
+    public boolean saveConfig(String id, ModelConfig config)
+    {
+        return this.saveConfig(id, config.toData().asMap());
+    }
+
+    public boolean saveConfig(String id, MapType data)
+    {
+        File file = this.provider.getFile(Link.assets(MODELS_PREFIX + id).combine("config.json"));
+
+        if (file == null)
+        {
+            return false;
+        }
+
+        file.getParentFile().mkdirs();
+
+        return DataToString.writeSilently(file, data, true);
+    }
+
+    /**
+     * Make a new model from scratch in the user assets folder ({@code config/bbs/assets/models/<id>/}):
+     * a {@code model.bbs.json} with one group holding one block-sized cube on the floor, and a white
+     * {@code model.png} it is unwrapped onto. The cube is not decoration — a model with no groups
+     * doesn't load at all, and one with an empty group opens as an empty viewport.
+     *
+     * <p>Refuses a folder that is already there, model or not: writing into it would turn somebody's
+     * textures into a model. Returns whether the model was written.</p>
+     */
+    public boolean createModel(String id)
+    {
+        Link link = Link.assets(MODELS_PREFIX + id);
+        File folder = this.provider.getFile(link);
+
+        if (folder == null || folder.exists() || !folder.mkdirs())
+        {
+            return false;
+        }
+
+        Model model = new Model(this.parser);
+        ModelGroup group = new ModelGroup("group");
+        ModelCube cube = new ModelCube();
+        MapType data = new MapType(false);
+
+        model.textureWidth = NEW_MODEL_TEXTURE;
+        model.textureHeight = NEW_MODEL_TEXTURE;
+
+        cube.size.set(NEW_MODEL_CUBE, NEW_MODEL_CUBE, NEW_MODEL_CUBE);
+        cube.origin.set(-NEW_MODEL_CUBE / 2F, 0F, -NEW_MODEL_CUBE / 2F);
+        cube.setupBoxUV(new Vector2f(0F, 0F), false);
+        group.cubes.add(cube);
+        model.topGroups.add(group);
+        data.put("model", model.toData());
+
+        Pixels pixels = Pixels.fromSize(NEW_MODEL_TEXTURE, NEW_MODEL_TEXTURE);
+
+        try
+        {
+            pixels.drawRect(0, 0, NEW_MODEL_TEXTURE, NEW_MODEL_TEXTURE, Colors.WHITE);
+            PNGEncoder.writeToFile(pixels, new File(folder, "model.png"));
+        }
+        catch (IOException e)
+        {
+            e.printStackTrace();
+
+            return false;
+        }
+        finally
+        {
+            pixels.delete();
+        }
+
+        if (!DataToString.writeSilently(new File(folder, "model.bbs.json"), data, true))
+        {
+            return false;
+        }
+
+        /* A model once asked for under this name and not found is never looked for again. */
+        this.forget(id);
+
+        return true;
+    }
+
+    /**
+     * Write a model's groups back to the file it was read from, over the file as it stands: its
+     * animations stay as they are (the instance's list also holds the ones the config pulls in from
+     * other files, and those must not end up baked in), and so does anything else in it, such as
+     * the exporter's version stamp. Only for a model the editor may edit
+     * ({@link ModelInstance#getModelFile()}); returns whether the file was written.
+     */
+    public boolean saveModel(ModelInstance instance, List<String[]> renames)
+    {
+        Link link = instance.getModelFile();
+        File file = link == null ? null : this.provider.getFile(link);
+
+        if (file == null || !(instance.getModel() instanceof Model model))
+        {
+            return false;
+        }
+
+        MapType data = this.readModelFile(file);
+
+        data.put("model", model.toData());
+
+        if (!renames.isEmpty() && data.has("animations"))
+        {
+            renameAnimationBones(data.getMap("animations"), renames);
+        }
+
+        return DataToString.writeSilently(file, data, true);
+    }
+
+    /** Move the bone keys of every animation in the file along the renames, oldest first. */
+    private static void renameAnimationBones(MapType animations, List<String[]> renames)
+    {
+        for (Map.Entry<String, BaseType> entry : animations)
+        {
+            if (!entry.getValue().isMap() || !entry.getValue().asMap().has("groups"))
+            {
+                continue;
+            }
+
+            MapType groups = entry.getValue().asMap().getMap("groups");
+
+            for (String[] rename : renames)
+            {
+                if (groups.has(rename[0]))
+                {
+                    BaseType part = groups.get(rename[0]);
+
+                    groups.remove(rename[0]);
+                    groups.put(rename[1], part);
+                }
+            }
+        }
+    }
+
+    /** The file as it stands, to be written over in place; an empty ordered map when it can't be read. */
+    private MapType readModelFile(File file)
+    {
+        MapType data = null;
+
+        try
+        {
+            data = CubicLoader.loadFile(new FileInputStream(file));
+        }
+        catch (IOException e)
+        {
+            System.err.println("Failed to read the model file before saving it: " + file);
+        }
+
+        return data == null ? new MapType(false) : data;
+    }
+
     public void reload()
     {
-        this.availableKeysCache = null;
-
         for (ModelInstance model : this.models.values())
         {
             if (model != null)
@@ -370,8 +384,8 @@ public class ModelManager implements IWatchDogListener
         }
 
         this.models.clear();
-        this.failedModels.clear();
-        ModelCollisionData.invalidateAll();
+        this.requested.clear();
+        ModelPhysicsRuntime.clearCache();
         PoseManager.INSTANCE.clear();
         ShapeKeysManager.INSTANCE.clear();
         this.setupLoaders();
@@ -389,70 +403,15 @@ public class ModelManager implements IWatchDogListener
             return false;
         }
 
-        for (String suffix : this.relodableSuffixes)
-        {
-            if (link.path.endsWith(suffix))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public void saveConfig(String id, MapType config)
-    {
-        if (config == null)
-        {
-            return;
-        }
-
-        Link modelLink = Link.assets(MODELS_PREFIX + id);
-        MapType baseConfig = config.copy().asMap();
-
-        this.writeConfigIfChanged(modelLink, CONFIG_FILE, baseConfig);
-    }
-
-    private void writeConfigIfChanged(Link modelLink, String fileName, MapType config)
-    {
-        File file = BBSMod.getProvider().getFile(modelLink.combine(fileName));
-
-        if (file != null)
-        {
-            try
-            {
-                if (file.exists())
-                {
-                    BaseType existing = DataToString.fromString(IOUtils.readText(file));
-
-                    if (BaseType.isMap(existing) && existing.asMap().equals(config))
-                    {
-                        return;
-                    }
-                }
-
-                IOUtils.writeText(file, DataToString.toString(config, true));
-            }
-            catch (Exception e)
-            {
-                e.printStackTrace();
-            }
-        }
-    }
-
-    public boolean renameModel(String from, String to)
-    {
-        Link fromLink = Link.assets(MODELS_PREFIX + from);
-        Link toLink = Link.assets(MODELS_PREFIX + to);
-        File fromFile = BBSMod.getProvider().getFile(fromLink);
-        File toFile = BBSMod.getProvider().getFile(toLink);
-
-        if (fromFile != null && fromFile.exists() && fromFile.isDirectory() && toFile != null && !toFile.exists())
-        {
-            return fromFile.renameTo(toFile);
-        }
-
-        return false;
+        return link.path.endsWith(".bbs.json")
+            || link.path.endsWith(".geo.json")
+            || link.path.endsWith(".bobj")
+            || link.path.endsWith(".obj")
+            || link.path.endsWith(".animation.json")
+            || link.path.endsWith(".jem")
+            || link.path.endsWith(".jpm")
+            || link.path.endsWith(".vox")
+            || link.path.endsWith("/config.json");
     }
 
     /**
@@ -469,37 +428,79 @@ public class ModelManager implements IWatchDogListener
             return;
         }
 
+        if (!link.path.startsWith(MODELS_PREFIX))
+        {
+            return;
+        }
+
+        String modelPath = link.path.substring(MODELS_PREFIX.length());
+
         if (this.isRelodable(link))
         {
-            this.availableKeysCache = null;
-            String key = StringUtils.parentPath(link.path.substring(MODELS_PREFIX.length()));
+            /* A model is the folder the file sits in. */
+            this.forget(StringUtils.parentPath(modelPath));
 
-            if (link.path.endsWith("/" + CONFIG_FILE) || link.path.endsWith("/" + DYNAMIC_CONFIG_FILE))
+            return;
+        }
+
+        /* Not a file a loader reads. A deleted model folder arrives exactly this way - by the time the
+         * event is handled the path is no longer a directory, so it names the model itself - and without
+         * this a model deleted and put back under the same name came back as the copy still in memory,
+         * which is what made a rejoin the only way to see it change. */
+        this.forget(modelPath);
+
+        for (String key : new ArrayList<>(this.models.keySet()))
+        {
+            if (key.startsWith(modelPath + "/"))
             {
-                this.failedModels.remove(key);
-                return;
+                this.forget(key);
             }
+        }
+    }
 
-            ModelInstance model = this.models.remove(key);
-
-            this.failedModels.remove(key);
-
-            if (model != null)
+    /**
+     * Drop every model of a folder, so the next request loads them again. For a source BBS does not
+     * watch — the models a resource pack serves — where a change arrives as one event for all of them
+     * rather than as a file the watchdog saw.
+     */
+    public void forgetFolder(String prefix)
+    {
+        for (String key : new ArrayList<>(this.models.keySet()))
+        {
+            if (key.startsWith(prefix))
             {
-                /* VAO deletion must happen on the render/GL thread — the watchdog runs
-                 * on a file-system watcher thread that has no OpenGL context. */
-                final ModelInstance toDelete = model;
-
-                Minecraft.getInstance().execute(() ->
-                {
-                    toDelete.delete();
-
-                    if (toDelete.model instanceof BOBJModel bobjModel)
-                    {
-                        bobjModel.delete();
-                    }
-                });
+                this.forget(key);
             }
+        }
+
+        /* A model that failed to load is remembered as requested and never retried, so it has to go
+         * too, or a pack that arrives later can never be picked up. */
+        for (String key : new ArrayList<>(this.requested))
+        {
+            if (key.startsWith(prefix))
+            {
+                this.requested.remove(key);
+            }
+        }
+    }
+
+    /** Drop a model from the cache so the next request loads it from disk again. */
+    private void forget(String key)
+    {
+        if (key.isEmpty())
+        {
+            return;
+        }
+
+        ModelInstance model = this.models.remove(key);
+
+        /* Un-mark it too, or the next getModel would treat the key as already queued and
+         * the edited model would never reload. */
+        this.requested.remove(key);
+
+        if (model != null)
+        {
+            model.delete();
         }
     }
 }

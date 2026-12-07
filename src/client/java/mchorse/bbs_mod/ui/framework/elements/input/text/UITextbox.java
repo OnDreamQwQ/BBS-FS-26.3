@@ -1,12 +1,12 @@
 package mchorse.bbs_mod.ui.framework.elements.input.text;
+import mchorse.bbs_mod.utils.BBSKeys;
 
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.ITextColoring;
+import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.utils.Patterns;
-
-import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -36,7 +36,7 @@ public class UITextbox extends UIBaseTextbox implements ITextColoring
 
         this.callback = callback;
 
-        this.border().h(20);
+        this.border().h(UIConstants.CONTROL_HEIGHT);
     }
 
     public UITextbox(int maxLength, Consumer<String> callback)
@@ -81,13 +81,6 @@ public class UITextbox extends UIBaseTextbox implements ITextColoring
     public UITextbox border()
     {
         this.textbox.setBorder(true);
-
-        return this;
-    }
-
-    public UITextbox noBorder()
-    {
-        this.textbox.setBorder(false);
 
         return this;
     }
@@ -182,19 +175,19 @@ public class UITextbox extends UIBaseTextbox implements ITextColoring
     {
         if (this.isFocused())
         {
-            if (context.isPressed(GLFW.GLFW_KEY_TAB))
+            if (context.isPressed(BBSKeys.GLFW_KEY_TAB))
             {
                 context.focus(this, Window.isShiftPressed() ? -1 : 1);
 
                 return true;
             }
-            else if (context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+            else if (context.isPressed(BBSKeys.GLFW_KEY_ESCAPE))
             {
                 context.unfocus();
 
                 return true;
             }
-            else if (context.isPressed(GLFW.GLFW_KEY_ENTER) && this.delayedInput)
+            else if (context.isPressed(BBSKeys.GLFW_KEY_ENTER) && this.delayedInput)
             {
                 if (this.callback != null)
                 {
@@ -217,11 +210,7 @@ public class UITextbox extends UIBaseTextbox implements ITextColoring
     @Override
     public void render(UIContext context)
     {
-        if (this.area.isInside(context))
-        {
-            context.requestCursor(GLFW.GLFW_IBEAM_CURSOR);
-        }
-
+        this.requestTextCursor(context);
         this.textbox.render(context);
 
         this.renderLockedArea(context);

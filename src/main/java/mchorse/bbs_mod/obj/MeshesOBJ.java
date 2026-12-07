@@ -3,7 +3,7 @@ package mchorse.bbs_mod.obj;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -14,7 +14,7 @@ public class MeshesOBJ implements IMeshes
 
     public void mergeShape(String name, MeshesOBJ shape)
     {
-        this.shapes = this.shapes == null ? new HashMap<String, List<MeshOBJ>>() : this.shapes;
+        this.shapes = this.shapes == null ? new WeakHashMap<String, List<MeshOBJ>>() : this.shapes;
         this.shapes.put(name, shape.meshes);
     }
 

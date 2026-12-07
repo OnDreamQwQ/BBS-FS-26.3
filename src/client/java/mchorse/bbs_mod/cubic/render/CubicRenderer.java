@@ -1,28 +1,22 @@
 package mchorse.bbs_mod.cubic.render;
+import net.minecraft.core.Rotations;
 
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.cubic.data.model.Model;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
-import mchorse.bbs_mod.utils.joml.QuaternionMath;
-
+import mchorse.bbs_mod.utils.joml.Matrices;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.PoseStack;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 public class CubicRenderer
 {
-    public static final List<String> STENCIL_PICK_PRIORITY_BONES = Arrays.asList("low_body");
-
+    private static final float EPS = 1.0e-6f;
     /**
      * Process/render given model
      *
@@ -44,55 +38,6 @@ public class CubicRenderer
     }
 
     /**
-     * Re-render specific groups after the main pass so coplanar / z-tied stencil picks
-     * prefer these bones over parents/siblings drawn earlier (e.g. low_body over torso).
-     * Depth testing stays on: closer geometry (e.g. head in front of torso) must keep winning.
-     */
-    public static void renderStencilPickPriority(ICubicRenderer renderProcessor, BufferBuilder builder, PoseStack stack, Model model, Collection<String> boneIds)
-    {
-        BBSRendering.enableDepthTest();
-        BBSRendering.depthMask(true);
-
-        for (String boneId : boneIds)
-        {
-            ModelGroup group = model.getGroup(boneId);
-
-            if (group != null)
-            {
-                renderGroupBranch(renderProcessor, builder, stack, model, group);
-            }
-        }
-    }
-
-    public static void renderGroupBranch(ICubicRenderer renderProcessor, BufferBuilder builder, PoseStack stack, Model model, ModelGroup target)
-    {
-        List<ModelGroup> path = new ArrayList<>();
-        ModelGroup current = target;
-
-        while (current != null)
-        {
-            path.add(0, current);
-            current = current.parent;
-        }
-
-        for (ModelGroup group : path)
-        {
-            stack.pushPose();
-            renderProcessor.applyGroupTransformations(stack, group);
-        }
-
-        if (target.visible)
-        {
-            renderProcessor.renderGroup(builder, stack, target, model);
-        }
-
-        for (int i = 0, c = path.size(); i < c; i++)
-        {
-            stack.popPose();
-        }
-    }
-
-    /**
      * Apply the render processor, recursively
      */
     private static boolean processRenderRecursively(ICubicRenderer renderProcessor, BufferBuilder builder, PoseStack stack, Model model, ModelGroup group)
@@ -100,7 +45,7 @@ public class CubicRenderer
         stack.pushPose();
         renderProcessor.applyGroupTransformations(stack, group);
 
-        if (group.visible)
+        if (group.isVisible())
         {
             if (renderProcessor.renderGroup(builder, stack, group, model))
             {
@@ -126,11 +71,10 @@ public class CubicRenderer
     }
 
     /**
-     * @param scale the accumulated scale the bone's frame sits under (its ancestors' bone
-     * scales). Rotations are captured normalized, so it drops out of everything the solve
-     * does — but a TRANSLATION written back into that frame (the IK stretch offset) is
-     * scaled by the renderer, so it has to be divided out to land the bone where the solve
-     * put it.
+     * @param scale the accumulated scale the bone's frame sits under (its ancestors' bone scales).
+     * Rotations are captured normalized, so it drops out of everything the solve does — but a
+     * TRANSLATION written back into that frame (the IK stretch offset) is scaled by the renderer,
+     * so it has to be divided out to land the bone where the solve put it.
      */
     public static record PivotFrame(Vector3f position, Quaternionf parentRotation, Quaternionf worldRotation, Vector3f scale)
     {
@@ -147,9 +91,14 @@ public class CubicRenderer
     }
 
     /**
-     * @param applyStretch when true, each bone's transient {@link ModelGroup#offset}
-     * is folded into its frame like the renderer does — so a chain collected after
-     * an ancestor stretch sees the shifted position.
+     * @param applyStretch when true, each bone's transient {@link ModelGroup#offset} — the IK
+     * stretch — is folded into its frame exactly as {@link ICubicRenderer#applyGroupTransformations}
+     * folds it, offset first in the parent frame, so a chain collected AFTER an ancestor chain has
+     * stretched reads the ancestor at the spot the renderer will draw it. Off (the default) reads
+     * the un-stretched pose, which is what the debug overlay and a chain's OWN solve want: a chain
+     * writes its offsets only when its own solve runs, so even with this on a chain can only ever
+     * inherit ANCESTOR stretch, never its own. The offset is a pure translation, so it moves
+     * {@code position} only — {@code parentRotation}/{@code worldRotation} are untouched.
      */
     public static void collectPivotFrames(Model model, Set<String> wanted, Map<String, PivotFrame> out, Matrix4f baseTransform, boolean applyStretch)
     {
@@ -162,18 +111,18 @@ public class CubicRenderer
 
         if (baseTransform != null)
         {
-            /* Unnormalized, NOT getNormalizedRotation: the base transform carries the model's
-             * and the form's scale, and getNormalizedRotation assumes an already orthonormal
-             * 3x3 — it does not divide the scale out, it is simply invalid input for it. Beyond
-             * returning a wrong rotation, it is DISCONTINUOUS with scale folded in: it picks a
-             * branch off the 3x3's trace, and the branches only agree at their boundary when the
-             * axes are unit length. So a scaled model just turning smoothly makes the frame snap
-             * as it crosses one — which is the physics twitching on a resized model.
+            /* Unnormalized, NOT getNormalizedRotation: the base transform carries the model's and the
+             * form's scale, and getNormalizedRotation assumes an already orthonormal 3x3 — it does not
+             * divide the scale out, it is simply invalid input for it. Beyond returning a wrong rotation,
+             * it is DISCONTINUOUS with scale folded in: it picks a branch off the 3x3's trace, and the
+             * branches only agree at their boundary when the axes are unit length. So a scaled model just
+             * turning smoothly makes the frame snap as it crosses one (measured on the game's JOML 1.10.5:
+             * at scale 2 a quarter-degree step jumped the frame by 2 blocks around 119 degrees of yaw,
+             * while scale 1 stayed smooth) — which is the physics twitching on a resized model.
              * getUnnormalizedRotation normalizes the axes first, so scale drops out cleanly. */
             Vector3f t = baseTransform.getTranslation(new Vector3f());
             Quaternionf r = baseTransform.getUnnormalizedRotation(new Quaternionf());
             Matrix4f rigid = new Matrix4f().rotation(r).setTranslation(t);
-
             stack.last().pose().set(rigid);
         }
 
@@ -202,10 +151,9 @@ public class CubicRenderer
 
         if (store)
         {
-            /* Unnormalized for the same reason as the base frame above: scaleGroup runs before
-             * the children recurse, so any scaled ancestor bone leaves its scale on this stack. */
+            /* Unnormalized for the same reason as the base frame above: scaleGroup runs before the children
+             * recurse, so any scaled ancestor bone leaves its scale on this stack. */
             Matrix4f mat = stack.last().pose();
-
             pos = mat.getTranslation(new Vector3f());
             parentRot = mat.getUnnormalizedRotation(new Quaternionf());
             scale = mat.getScale(new Vector3f());
@@ -223,7 +171,6 @@ public class CubicRenderer
         {
             Matrix4f mat = stack.last().pose();
             Quaternionf worldRot = mat.getUnnormalizedRotation(new Quaternionf());
-
             out.put(group.id, new PivotFrame(pos, parentRot, worldRot, scale));
         }
 
@@ -238,9 +185,15 @@ public class CubicRenderer
         stack.popPose();
     }
 
-    private static final float EPS = 1.0e-6f;
-
-    public static void applyRotations(Model model, Quaternionf rootParentRotation, List<String> ids, Vector3f[] positions)
+    /**
+     * Directs a solved chain (physics, short IK) onto cubic bones: rebuilds each bone's local
+     * rotation from its solved segment (keeping the FK twist about the limb axis), blends it
+     * against the evaluated FK base by {@code weight}, and writes the result to
+     * {@link ModelGroup#orient} — the euler channels stay read-only FK truth (the constraint-stack
+     * contract). The parent frame advances by the applied (blended) rotation, the same frame the
+     * renderer establishes for children.
+     */
+    public static void applyRotations(Model model, Quaternionf rootParentRotation, List<String> ids, Vector3f[] positions, float weight)
     {
         if (model == null || rootParentRotation == null || ids == null || positions == null || ids.isEmpty() || positions.length < 2)
         {
@@ -268,26 +221,28 @@ public class CubicRenderer
             {
                 restDirLocal = new Vector3f(child.initial.translate).sub(bone.initial.translate).mul(1.0f / 16.0f);
             }
-            else if (boneCount >= 2)
-            {
-                ModelGroup parent = model.getGroup(ids.get(i - 1));
-
-                if (parent == null)
-                {
-                    return;
-                }
-
-                restDirLocal = new Vector3f(bone.initial.translate).sub(parent.initial.translate).mul(1.0f / 16.0f);
-            }
-            else if (bone.children != null && !bone.children.isEmpty())
-            {
-                ModelGroup firstChild = bone.children.get(0);
-
-                restDirLocal = new Vector3f(firstChild.initial.translate).sub(bone.initial.translate).mul(1.0f / 16.0f);
-            }
             else
             {
-                restDirLocal = new Vector3f(0F, -1F, 0F);
+                if (boneCount >= 2)
+                {
+                    ModelGroup parent = model.getGroup(ids.get(i - 1));
+
+                    if (parent == null)
+                    {
+                        return;
+                    }
+
+                    restDirLocal = new Vector3f(bone.initial.translate).sub(parent.initial.translate).mul(1.0f / 16.0f);
+                }
+                else if (bone.children != null && !bone.children.isEmpty())
+                {
+                    ModelGroup firstChild = bone.children.get(0);
+                    restDirLocal = new Vector3f(firstChild.initial.translate).sub(bone.initial.translate).mul(1.0f / 16.0f);
+                }
+                else
+                {
+                    restDirLocal = new Vector3f(0F, -1F, 0F);
+                }
             }
 
             Vector3f desiredDirWorld = new Vector3f(positions[i + 1]).sub(positions[i]);
@@ -302,7 +257,6 @@ public class CubicRenderer
 
             Quaternionf invParent = new Quaternionf(parentWorld).invert();
             Vector3f desiredDirLocal = new Vector3f(desiredDirWorld);
-
             invParent.transform(desiredDirLocal);
 
             if (desiredDirLocal.lengthSquared() < EPS * EPS)
@@ -312,46 +266,15 @@ public class CubicRenderer
 
             desiredDirLocal.normalize();
 
-            Quaternionf localRot = QuaternionMath.fromToWithMirror(restDirLocal, desiredDirLocal);
-            Quaternionf fkLocal = QuaternionMath.composeFromEulerZYX(bone.current.rotate.x, bone.current.rotate.y, bone.current.rotate.z);
+            Quaternionf base = bone.evaluatedRotation();
+            Quaternionf localRot = Matrices.fromToMirroredX(restDirLocal, desiredDirLocal);
 
-            if (bone.current.rotate2.x != 0F || bone.current.rotate2.y != 0F || bone.current.rotate2.z != 0F)
-            {
-                fkLocal.mul(QuaternionMath.composeFromEulerZYX(bone.current.rotate2.x, bone.current.rotate2.y, bone.current.rotate2.z));
-            }
+            localRot.mul(Matrices.twistAbout(base, restDirLocal));
 
-            localRot.mul(QuaternionMath.extractTwistComponent(fkLocal, restDirLocal));
+            Quaternionf applied = weight >= 1F - EPS ? localRot : new Quaternionf(base).slerp(localRot, weight);
 
-            Vector3f eulerDeg = QuaternionMath.decomposeEulerZYX(localRot);
-
-            eulerDeg.x = wrapDegreesNear(eulerDeg.x, bone.current.rotate.x);
-            eulerDeg.y = wrapDegreesNear(eulerDeg.y, bone.current.rotate.y);
-            eulerDeg.z = wrapDegreesNear(eulerDeg.z, bone.current.rotate.z);
-
-            bone.current.rotate.set(eulerDeg);
-            bone.current.rotate2.set(0F, 0F, 0F);
-            bone.orient = null;
-
-            parentWorld.mul(QuaternionMath.composeFromEulerZYX(eulerDeg.x, eulerDeg.y, eulerDeg.z));
+            bone.orient = applied;
+            parentWorld.mul(applied);
         }
-    }
-
-    private static float wrapDegreesNear(float angle, float reference)
-    {
-        float delta = angle - reference;
-
-        while (delta > 180F)
-        {
-            angle -= 360F;
-            delta -= 360F;
-        }
-
-        while (delta < -180F)
-        {
-            angle += 360F;
-            delta += 360F;
-        }
-
-        return angle;
     }
 }

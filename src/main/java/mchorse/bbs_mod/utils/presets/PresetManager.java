@@ -7,107 +7,57 @@ import mchorse.bbs_mod.data.types.MapType;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
-import java.util.function.Supplier;
 
 public class PresetManager
 {
-    public static final PresetManager CLIPS = new PresetManager("presets/clips");
-    public static final PresetManager CLIP_LAYOUTS = new PresetManager("presets/clip_layouts");
-    public static final PresetManager PARTICLE_LAYOUTS = new PresetManager("presets/particle_layouts");
-    public static final PresetManager BODY_PARTS = new PresetManager("presets/body_parts");
-    public static final PresetManager TEXTURES = new PresetManager("presets/textures");
-    public static final PresetManager KEYFRAMES = new PresetManager("presets/keyframes");
-    public static final PresetManager GUNS = new PresetManager("presets/guns");
-    public static final PresetManager ANIMATION_STATES = new PresetManager("presets/animation_states");
-    public static final PresetManager SHAPE_GRAPHS = new PresetManager("presets/shape_graphs");
-    public static final PresetManager LAYOUTS = new PresetManager("presets/layouts");
+    public static final PresetManager CLIPS = new PresetManager(BBSMod.getSettingsPath("presets/clips"));
+    public static final PresetManager LAYOUTS = new PresetManager(BBSMod.getSettingsPath("presets/layouts"));
+    public static final PresetManager PARTICLE_LAYOUTS = new PresetManager(BBSMod.getSettingsPath("presets/particle_layouts"));
+    public static final PresetManager BODY_PARTS = new PresetManager(BBSMod.getSettingsPath("presets/body_parts"));
+    public static final PresetManager TEXTURES = new PresetManager(BBSMod.getSettingsPath("presets/textures"));
+    public static final PresetManager KEYFRAMES = new PresetManager(BBSMod.getSettingsPath("presets/keyframes"));
+    public static final PresetManager GUNS = new PresetManager(BBSMod.getSettingsPath("presets/guns"));
+    public static final PresetManager ANIMATION_STATES = new PresetManager(BBSMod.getSettingsPath("presets/animation_states"));
+    public static final PresetManager REPLAYS = new PresetManager(BBSMod.getSettingsPath("presets/replays"));
+    public static final PresetManager MODEL_WELDS = new PresetManager(BBSMod.getSettingsPath("presets/model_welds"));
 
-    private Supplier<File> folderSupplier;
-
-    public PresetManager(String relativePath)
-    {
-        this(() -> BBSMod.getSettingsPath(relativePath));
-    }
+    private final File folder;
+    private final Path rootPath;
 
     public PresetManager(File folder)
     {
-        this(() -> folder);
-    }
+        this.folder = folder;
+        this.folder.mkdirs();
 
-    public PresetManager(Supplier<File> folderSupplier)
-    {
-        this.folderSupplier = folderSupplier;
+        Path p;
+
+        try
+        {
+            p = this.folder.getCanonicalFile().toPath();
+        }
+        catch (IOException e)
+        {
+            p = this.folder.toPath().toAbsolutePath().normalize();
+        }
+
+        this.rootPath = p;
     }
 
     public File getFolder()
     {
-        File f = this.folderSupplier.get();
-
-        if (f != null)
-        {
-            f.mkdirs();
-        }
-
-        return f;
-    }
-
-    private static String normalizePath(String path)
-    {
-        if (path == null)
-        {
-            return "";
-        }
-
-        String normalized = path.trim().replace('\\', '/');
-
-        while (normalized.startsWith("/"))
-        {
-            normalized = normalized.substring(1);
-        }
-
-        while (normalized.endsWith("/"))
-        {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
-
-        return normalized;
-    }
-
-    private File getPresetFile(String id)
-    {
-        String normalized = normalizePath(id);
-
-        return new File(this.getFolder(), normalized + ".json");
-    }
-
-    private File getDirectory(String directory)
-    {
-        String normalized = normalizePath(directory);
-
-        return normalized.isEmpty() ? this.getFolder() : new File(this.getFolder(), normalized);
-    }
-
-    public boolean exists(String id)
-    {
-        if (id == null || id.trim().isEmpty())
-        {
-            return false;
-        }
-
-        return this.getPresetFile(id).exists();
+        return this.folder;
     }
 
     public MapType load(String id)
     {
-        File file = this.getPresetFile(id);
+        File file = this.fileForPresetId(id);
 
-        if (!file.exists())
+        if (file == null || !file.isFile())
         {
             return null;
         }
@@ -129,16 +79,15 @@ public class PresetManager
         return null;
     }
 
-    public boolean save(String id, MapType mapType)
+    public void save(String id, MapType mapType)
     {
-        if (id == null || id.trim().isEmpty() || mapType == null)
+        File file = this.fileForPresetId(id);
+
+        if (file == null)
         {
-            return false;
+            return;
         }
 
-        this.getFolder().mkdirs();
-
-        File file = this.getPresetFile(id);
         File parent = file.getParentFile();
 
         if (parent != null)
@@ -146,208 +95,116 @@ public class PresetManager
             parent.mkdirs();
         }
 
-        File tempFile = new File(parent == null ? this.getFolder() : parent, file.getName() + ".tmp");
-
-        if (!DataToString.writeSilently(tempFile, mapType, true))
-        {
-            return false;
-        }
-
-        try
-        {
-            Files.move(tempFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-
-            return true;
-        }
-        catch (IOException atomicMoveException)
-        {
-            try
-            {
-                Files.move(tempFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-
-                return true;
-            }
-            catch (IOException moveException)
-            {
-                moveException.printStackTrace();
-            }
-        }
-
-        tempFile.delete();
-
-        return false;
+        DataToString.writeSilently(file, mapType, true);
     }
 
-    public boolean delete(String id)
+    public List<String> listDirectory(String relativePath)
     {
-        if (id == null || id.trim().isEmpty())
+        ArrayList<String> strings = new ArrayList<>();
+        File dir = this.directoryForRelative(relativePath);
+
+        if (dir == null || !dir.isDirectory())
         {
-            return false;
+            return strings;
         }
 
-        File file = this.getPresetFile(id);
+        if (relativePath != null && !relativePath.isEmpty())
+        {
+            strings.add("..");
+        }
 
-        return !file.exists() || file.delete();
+        File[] files = dir.listFiles();
+
+        if (files == null)
+        {
+            return strings;
+        }
+
+        Arrays.sort(files, (a, b) ->
+        {
+            if (a.isDirectory() != b.isDirectory())
+            {
+                return a.isDirectory() ? -1 : 1;
+            }
+
+            return a.getName().compareToIgnoreCase(b.getName());
+        });
+
+        for (File file : files)
+        {
+            String name = file.getName();
+
+            if (file.isDirectory())
+            {
+                strings.add(name + "/");
+            }
+            else if (name.endsWith(".json"))
+            {
+                strings.add(name.substring(0, name.length() - 5));
+            }
+        }
+
+        return strings;
     }
 
-    public boolean rename(String from, String to, boolean overwrite)
-    {
-        if (from == null || to == null)
-        {
-            return false;
-        }
-
-        from = from.trim();
-        to = to.trim();
-
-        if (from.isEmpty() || to.isEmpty())
-        {
-            return false;
-        }
-
-        File source = this.getPresetFile(from);
-        File target = this.getPresetFile(to);
-
-        if (!source.exists())
-        {
-            return false;
-        }
-
-        if (source.equals(target))
-        {
-            return true;
-        }
-
-        if (target.exists() && !overwrite)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (overwrite)
-            {
-                Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            }
-            else
-            {
-                Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE);
-            }
-
-            return true;
-        }
-        catch (IOException atomicMoveException)
-        {
-            try
-            {
-                if (overwrite)
-                {
-                    Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                }
-                else
-                {
-                    Files.move(source.toPath(), target.toPath());
-                }
-
-                return true;
-            }
-            catch (IOException moveException)
-            {
-                moveException.printStackTrace();
-            }
-        }
-
-        return false;
-    }
-
+    /**
+     * Preset ids at repository root only (no subfolders), for legacy call sites.
+     */
     public List<String> getKeys()
     {
-        ArrayList<String> keys = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
 
-        this.collectKeysRecursive(this.getFolder(), "", keys);
-        keys.sort(Comparator.comparing((s) -> s.toLowerCase(Locale.ROOT)));
+        for (String s : this.listDirectory(""))
+        {
+            if (!s.endsWith("/"))
+            {
+                keys.add(s);
+            }
+        }
 
         return keys;
     }
 
-    public List<String> getKeys(String directory)
+    /**
+     * Joins cwd and a segment with {@code /} (preset id path).
+     */
+    public static String joinRelative(String cwd, String name)
     {
-        ArrayList<String> strings = new ArrayList<>();
-        File dir = this.getDirectory(directory);
-        File[] files = dir.listFiles();
-
-        if (files == null)
-        {
-            return strings;
-        }
-
-        String prefix = normalizePath(directory);
-
-        if (!prefix.isEmpty())
-        {
-            prefix += "/";
-        }
-
-        for (File file : files)
-        {
-            String name = file.getName();
-
-            if (file.isFile() && name.endsWith(".json"))
-            {
-                strings.add(prefix + name.substring(0, name.length() - 5));
-            }
-        }
-
-        strings.sort(Comparator.comparing((s) -> s.toLowerCase(Locale.ROOT)));
-
-        return strings;
+        return cwd.isEmpty() ? name : cwd + "/" + name;
     }
 
-    public List<String> getFolders(String directory)
+    private File directoryForRelative(String relativePath)
     {
-        ArrayList<String> strings = new ArrayList<>();
-        File dir = this.getDirectory(directory);
-        File[] files = dir.listFiles();
-
-        if (files == null)
+        if (relativePath == null || relativePath.isEmpty())
         {
-            return strings;
+            return this.folder;
         }
 
-        for (File file : files)
+        Path sub = Paths.get(relativePath.replace('/', File.separatorChar));
+        Path resolved = this.rootPath.resolve(sub).normalize();
+
+        if (!resolved.startsWith(this.rootPath))
         {
-            if (file.isDirectory())
-            {
-                strings.add(file.getName());
-            }
+            return null;
         }
 
-        strings.sort(Comparator.comparing((s) -> s.toLowerCase(Locale.ROOT)));
-
-        return strings;
+        return resolved.toFile();
     }
 
-    private void collectKeysRecursive(File directory, String prefix, List<String> output)
+    private File fileForPresetId(String id)
     {
-        File[] files = directory.listFiles();
-
-        if (files == null)
+        if (id == null || id.isEmpty())
         {
-            return;
+            return null;
         }
 
-        for (File file : files)
-        {
-            String name = file.getName();
+        Path resolved = this.rootPath.resolve(id + ".json").normalize();
 
-            if (file.isDirectory())
-            {
-                this.collectKeysRecursive(file, prefix + name + "/", output);
-            }
-            else if (name.endsWith(".json"))
-            {
-                output.add(prefix + name.substring(0, name.length() - 5));
-            }
+        if (!resolved.startsWith(this.rootPath))
+        {
+            return null;
         }
+
+        return resolved.toFile();
     }
 }

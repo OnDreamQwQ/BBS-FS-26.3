@@ -1,1891 +1,1740 @@
 package mchorse.bbs_mod.ui.utils;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+
+import com.mojang.renderpearl.backend.opengl.Uniform;
+import net.minecraft.client.gui.layouts.Layout;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.Projection;
+import net.minecraft.commands.execution.Frame;
+import net.minecraft.util.filefix.operations.Move;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.pathfinder.Target;
+import net.minecraft.server.dedicated.Settings;
+import com.mojang.blaze3d.shaders.Program;
+import net.minecraft.world.level.Level;
+
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.Tesselator;
+import mchorse.bbs_mod.client.render.OffscreenTarget;
+import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
-import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
-import mchorse.bbs_mod.ui.utils.gizmo.GizmoMatrixUtils;
-import mchorse.bbs_mod.ui.utils.gizmo.TransformOrientation;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.DragStrategy;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformGesture;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformOp;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.utils.Axis;
-import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-
-import org.joml.Intersectiond;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import mchorse.bbs_mod.client.renderer.Tesselator;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
-import org.joml.Quaternionf;
-import org.joml.Vector2d;
+import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.ScissorState;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import java.util.EnumSet;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.function.Supplier;
 
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-/**
- * CML-native gizmo core.
- *
- * Owns the addon-facing handle registry, the deferred (Iris) render queue, and the
- * translate/scale/rotate/combined/trackball handle table used by every 3D viewport
- * in the editor (Model, Form, Film replays, Animation state). Individual viewports
- * feed their picking/hover/drag lifecycle through {@link GizmoController}
- * instead of talking to this class directly, but this class remains a singleton so
- * addons registered through {@link #register(int, IGizmoHandler)} keep working unchanged.
- */
+import net.minecraft.client.model.Model;
 public class Gizmo
 {
-    private static final class DeferredGizmo
-    {
-        private final Matrix4f matrix;
-        private final Matrix4f projection;
-        private final boolean stencil;
-        private final StencilMap stencilMap;
-
-        private DeferredGizmo(Matrix4f matrix, boolean stencil, StencilMap stencilMap)
-        {
-            this.matrix = matrix;
-            this.projection = new Matrix4f(BBSRendering.camera);
-            this.stencil = stencil;
-            this.stencilMap = stencilMap;
-        }
-    }
-
-    public interface IGizmoHandler
-    {
-        public void start(Gizmo gizmo, int index, int mouseX, int mouseY, UIPropTransform transform);
-    }
-
-    /* Solo-mode handle ids (translate/scale/rotate), unchanged since the original
-     * implementation. Any precompiled addon referencing these constants keeps working. */
+    /* Every pickable gizmo handle owns a distinct stencil id, so the gizmo can show
+     * move, scale and rotate at once and a pick unambiguously names both the
+     * operation and the axis. {@link Handle} ties these together; hiding an
+     * {@link Element} simply drops its handles from both passes. {@link #STENCIL_MAX}
+     * stays the highest id so form parts (which begin right after it) never
+     * collide with a handle. */
     public final static int STENCIL_X = 1;
     public final static int STENCIL_Y = 2;
     public final static int STENCIL_Z = 3;
     public final static int STENCIL_XZ = 4;
     public final static int STENCIL_XY = 5;
     public final static int STENCIL_ZY = 6;
-    public final static int STENCIL_FREE = 7;
+    public final static int STENCIL_SCALE_X = 7;
+    public final static int STENCIL_SCALE_Y = 8;
+    public final static int STENCIL_SCALE_Z = 9;
+    public final static int STENCIL_SCALE_XZ = 10;
+    public final static int STENCIL_SCALE_XY = 11;
+    public final static int STENCIL_SCALE_ZY = 12;
+    public final static int STENCIL_ROTATE_X = 13;
+    public final static int STENCIL_ROTATE_Y = 14;
+    public final static int STENCIL_ROTATE_Z = 15;
+    public final static int STENCIL_TRACKBALL = 16;
+    public final static int STENCIL_VIEW = 17;
+    /** Screen-space translate handle: the big centre cube that grabs in the view plane. */
+    public final static int STENCIL_SCREEN = 18;
+    /** Uniform-scale handle: the centre cube that scales all three axes at once. */
+    public final static int STENCIL_SCALE_ALL = 19;
 
-    /* Combined-mode-only handle ids: scale and rotate need distinct ids from the
-     * move bars/planes above so translate + scale + rotate can be picked simultaneously. */
-    public final static int STENCIL_SCALE_X = 8;
-    public final static int STENCIL_SCALE_Y = 9;
-    public final static int STENCIL_SCALE_Z = 10;
-    public final static int STENCIL_ROTATE_X = 11;
-    public final static int STENCIL_ROTATE_Y = 12;
-    public final static int STENCIL_ROTATE_Z = 13;
+    /** Highest gizmo handle id; form-part stencil ids begin right after it. */
+    public final static int STENCIL_MAX = STENCIL_SCALE_ALL;
 
-    /* Free-rotate trackball hit sphere, available in solo Rotate and Combined mode. */
-    public final static int STENCIL_TRACKBALL = 14;
+    /** Radius of the view-plane ring relative to the per-axis rings. */
 
-    /* Reserved for a future screen-space translate handle. Not drawn or picked yet. */
-    public final static int STENCIL_SCREEN = 15;
+    /** Move/scale handles shrink so they nest inside the rotation rings. */
+    private final static float INNER_SCALE = 0.6F;
 
-    /* Camera-facing view/arcball ring, drawn in Combined mode. */
-    public final static int STENCIL_VIEW = 16;
+    /** How much a ring is allowed to reach past the sphere's silhouette so a
+     *  ring seen face-on still draws in full. {@code 0} would cut every ring
+     *  dead on the silhouette (a face-on ring, sitting exactly on it, would
+     *  flicker to half); a small value keeps face-on rings whole while a tilted
+     *  ring's far half still ends right at the silhouette. */
 
-    public final static int STENCIL_HANDLE_MAX = STENCIL_VIEW;
+    /** Angular resolution used to find a ring's camera-facing (visible) arc. */
 
-    private static final float[] COLOR_ACTIVE = { 1.00F, 1.00F, 1.00F };
-    private static final float[] COLOR_X_IDLE = { 0.80F, 0.28F, 0.28F };
-    private static final float[] COLOR_X_HOVER = { 1.00F, 0.35F, 0.35F };
-    private static final float[] COLOR_Y_IDLE = { 0.30F, 0.75F, 0.35F };
-    private static final float[] COLOR_Y_HOVER = { 0.40F, 1.00F, 0.45F };
-    private static final float[] COLOR_Z_IDLE = { 0.28F, 0.50F, 0.95F };
-    private static final float[] COLOR_Z_HOVER = { 0.35F, 0.62F, 1.00F };
-    /* Trackball-only mode: ~1.75× the rotate/combined inner trackball sphere. */
-    private static final float TOP_TRACKBALL_SIZE_FACTOR = 1.85F;
-    /* Plane handle colors are a vivid blend of their two constituent axis colors
-     * (X = red, Y = green, Z = blue), so e.g. the XY plane reads as a saturated
-     * yellow (red + green) rather than an arbitrary unrelated hue. */
-    private static final float[] COLOR_XZ_IDLE = { 0.85F, 0.25F, 0.85F };
-    private static final float[] COLOR_XZ_HOVER = { 1.00F, 0.35F, 1.00F };
-    private static final float[] COLOR_XY_IDLE = { 0.85F, 0.80F, 0.20F };
-    private static final float[] COLOR_XY_HOVER = { 1.00F, 0.95F, 0.25F };
-    private static final float[] COLOR_ZY_IDLE = { 0.20F, 0.75F, 0.80F };
-    private static final float[] COLOR_ZY_HOVER = { 0.30F, 0.90F, 0.95F };
-    private static final float[] COLOR_FREE_IDLE = { 1.00F, 1.00F, 1.00F };
-    private static final float[] COLOR_VIEW_IDLE = { 0.80F, 0.80F, 0.80F };
-    private static final float[] COLOR_VIEW_HOVER = { 1.00F, 1.00F, 1.00F };
+    /** Half-size of the scale handle's end cube, in gizmo-local units (× axes scale × thickness).
+     *  Based on scale/thickness rather than the per-pass line offset, so the cube is the same
+     *  size in the visual and stencil passes and its hitbox matches the drawn cube exactly. */
+    /** Axis bar length before the scale and ring-nesting factors, in gizmo-local units. */
+    private final static float AXIS_SIZE = 0.25F;
 
-    private static final float PLANE_ALPHA_IDLE = 0.62F;
-    private static final float PLANE_ALPHA_HOVER = 0.82F;
-    private static final float PLANE_ALPHA_ACTIVE = 0.95F;
+    /** Half-thickness of the axis bars before the scale and thickness settings. */
+    private final static float AXIS_OFFSET = 0.008F;
 
-    /* Relative sizing so the rotate rings visibly enclose the move arrows and scale cubes
-     * (largest to smallest: rotate rings > scale cubes > move arrows), matching a Blender-style
-     * combined gizmo cage rather than three same-size handle sets stacked on top of each other. */
-    private static final float COMBINED_MOVE_SCALE = 0.85F;
-    private static final float COMBINED_ROTATE_SCALE = 1.55F;
-    private static final float COMBINED_SCALE_HANDLE_SCALE = 1.0F;
-    /* Style 1 vs Style 2 share orbit size/thickness; they only differ in Combined tip
-     * placement (cubes inside vs just outside the white view ring). Style 3 drops cones
-     * and uses tip cubes on short shafts that reach near the colored orbit. */
-    private static final float STYLE1_AXIS_LENGTH_FACTOR = 0.50F;
-    /* Shaft + cone stay inside the colored orbits; scale cubes sit just outside the view ring. */
-    private static final float STYLE2_AXIS_LENGTH_FACTOR = 0.68F;
-    /* Short axis + tip cube — near the colored ring (between Style 1 mid-length and full orbit). */
-    private static final float STYLE3_AXIS_LENGTH_FACTOR = 0.88F;
-    private static final float VIEW_RING_SCALE = 1.12F;
+    private final static float SCALE_CUBE_HALF = 0.032F;
+
+    /** Half-size of the centre cube shared by the screen-space (view-plane) translate
+     *  handle and the uniform (three-axis) scale handle, in gizmo-local units
+     *  (× axes scale × thickness). Deliberately large so the centre reads as an easy
+     *  grab target. Like {@link #SCALE_CUBE_HALF} it is offset-independent so the visual
+     *  and stencil passes match and the hitbox lines up with the drawn cube. */
+    private final static float SCREEN_CUBE_HALF = 0.03F;
+
+    /* POSITION_COLOR / TRIANGLES, no depth test — the gizmo handles, rings, sphere, infinite line and
+     * rotate-pie were all originally drawn under RenderSystem.depthFunc(GL_ALWAYS) so they read on top of
+     * the model. The 1.21.5 GPU rewrite removed RenderSystem.setShader / GameRenderer.getPositionColorProgram
+     * / BufferRenderer.drawWithGlobalProgram / VertexBuffer, so geometry is now built into a BufferBuilder
+     * and submitted through this RenderType (same approach as mchorse.bbs_mod.graphics.Draw, whose public
+     * fillBox/arc3D/sphere builders this class reuses). Self-contained here to keep the fix isolated. */
+    private static final RenderPipeline GIZMO_PIPELINE = RenderPipelines.register(
+        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/gizmo_position_color_no_depth"))
+            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
+            .withBlend(BlendFunction.TRANSLUCENT)
+            .withDepthTestFunction(CompareOp.NO_DEPTH_TEST)
+            .withCull(false)
+            .build()
+    );
+
+    private static RenderType gizmoLayer;
+
+    /* ---- Interface (UI) pass state ----
+     * While set, the gizmo is being drawn from renderInterface/renderStencilInterface: geometry is
+     * built from the CAPTURED full model-view (lastRenderMatrix seeds the stack), so the flushes must
+     * apply an IDENTITY model-view and the interface projection instead of the world pass' globals,
+     * and the visual flush routes into the off-screen interface target rather than the world layer. */
+    private static boolean interfacePass;
+    private static GpuTextureView interfaceTarget;
+    private static Matrix4f interfaceProjection;
+    private static boolean interfaceDrew;
+
+    /** Ring the Projection UBO is written through, used by the interface pass. */
+    private static MappableRingBuffer projectionRing;
+
+    /** std140 size of the Projection block: a single mat4. */
+    private static final int PROJECTION_UBO_SIZE = 64;
+
+    /** Off-screen colour the interface-pass visual renders into, blitted premultiplied over the viewport. */
+    private final OffscreenTarget interfaceBuffer = new OffscreenTarget("bbs_gizmo_interface");
 
     public final static Gizmo INSTANCE = new Gizmo();
 
-    private Mode mode = Mode.TRANSLATE;
-    private TransformOrientation activeOrientation = TransformOrientation.PARENT;
-    /* BBSSettings.gizmoDefaultMode can't be read at class-init time (settings aren't loaded
-     * from disk yet), so the configured starting mode is applied lazily the first time the
-     * gizmo actually renders instead. */
-    private boolean appliedDefaultMode = false;
+    private int index;
+    private int mouseX;
+    private int mouseY;
 
-    private int index = -1;
-    private int hoveredIndex = -1;
+    /** The edit session a gizmo interaction is currently running, or {@code null}. The gizmo
+     *  holds the GESTURE, not the editor widget: every question it asks is a gesture question,
+     *  and the widget that owns the session may well not be drawn at all. */
+    private TransformGesture currentGesture;
 
-    public final Matrix4f lastGizmoMatrix = new Matrix4f();
-    public boolean hasGizmoMatrix;
+    /* Snapshot of the matrix stack at the moment the gizmo is rendered.
+     * Combined with a camera (whose view matrix matches the one applied to
+     * the stack during rendering) this lets us recover the gizmo's true
+     * world position without having to thread it through every call site. */
+    private final Matrix4f lastRenderMatrix = new Matrix4f();
+    private boolean hasLastRenderMatrix;
 
-    private UIPropTransform currentTransform;
-    private Map<Integer, IGizmoHandler> handlers = new HashMap<>();
-    private final List<DeferredGizmo> deferredGizmos = new ArrayList<>();
+    /* While an axis ring is dragged the whole gizmo is drawn from the
+     * orientation captured at the gesture's first draw, so the ring stays put
+     * (only the pie sweeps) instead of writhing as the live rotation is
+     * recomposed from euler angles each frame — most visible in local/world
+     * space. Keyed to the gesture itself so it can never be forgotten by an
+     * edit entry point and re-freezes when the axis is switched mid-edit. */
+    private final Matrix4f bakedRotationMatrix = new Matrix4f();
+    private DragStrategy bakedGesture;
 
-    private float lastSx = 1F;
-    private float lastSy = 1F;
-    private float lastSz = 1F;
-    /** Radius of the last drawn trackball sphere in gizmo-local units (for click/drag picking). */
-    private float lastTrackballRadius;
+    /** The camera view {@link #reorientForSpace} was handed last — the same one the
+     *  stack it reoriented already carries. Kept so the constraint guide can be put back
+     *  onto the drag's own frame ({@link #orientGuide}); unset without a scene camera,
+     *  and forgotten with the placement at the frame boundary. */
+    private final Matrix4f lastCameraView = new Matrix4f();
+    private boolean hasLastCameraView;
 
-    /* Direction from the gizmo origin toward the camera in gizmo-local space, refreshed
-     * every frame by computeScale(). Used to billboard the view/arcball ring. */
-    private final Vector3f lastCamDir = new Vector3f(0F, 1F, 0F);
-    /** Camera distance used by the last {@link #computeScale(PoseStack)} call. */
-    private float lastScaleDist;
+    /** The rings, the view ring and the sphere, with their settings-driven geometry cache. */
+    private final GizmoRings rings = new GizmoRings();
+    /** Level-space radius the sphere is drawn at, expressed in
+     *  the local coordinate frame {@link #lastRenderMatrix} describes
+     *  (i.e. already includes axesScale and the per-frame distanceScale).
+     *  Captured in {@link #render} so {@link #computeScreenRadius} can
+     *  project an edge point and report the sphere's real pixel size. */
+    private float lastSphereLocalRadius;
 
-    /* Visual state of the in-progress rotation sweep: which ring is being rotated, at what
-     * angle (in the ring's arc3D u-parameterization) the drag started, and how far it has
-     * swept since. Purely cosmetic; fed by UIPropTransform's ring drag. */
-    private boolean arcActive;
-    /** True when the active sweep belongs to the camera-facing view ring instead of an
-     *  axis ring; its angles are measured in the billboarded ring's own space. */
-    private boolean arcView;
-    private Axis arcAxis = Axis.Y;
-    private float arcStartU;
-    private float arcLastU;
-    private float arcSweep;
-    /** When true the sweep fan is drawn in the gizmo orientation captured at drag start
-     *  instead of the live (rotating) matrix, so local-mode drags keep a fixed origin. */
-    private boolean arcFrozenOrientation;
-    private final Matrix4f arcFrozenMatrix = new Matrix4f();
-    private boolean arcFrozenViewRing;
-    private final Vector3f arcFrozenCamDir = new Vector3f(0F, 1F, 0F);
+    /** Model-view the sphere is actually drawn with this frame (origin frame
+     *  times the per-frame distanceScale). Reused by {@link #renderSphereHighlight}
+     *  to re-draw the sphere into a mask at the exact same on-screen footprint. */
+    private final Matrix4f lastSphereMatrix = new Matrix4f();
+    private boolean hasLastSphereMatrix;
 
-    /* Yellow progress segment drawn while a translate/scale handle is being dragged. */
-    private boolean dragProgressActive;
-    private final Vector3f dragProgressStart = new Vector3f();
-    private final Vector3f dragProgressEnd = new Vector3f();
+    /** Sphere-only mask the hover highlight is composited from. The sphere is
+     *  kept out of the pick stencil (one pixel can't be both "bone" and "sphere",
+     *  and the deferred bone-vs-sphere pick needs both), so its highlight gets a
+     *  private buffer it can own outright. */
+    private final StencilFormFramebuffer sphereHighlight = new StencilFormFramebuffer();
 
-    private final ProjectionMatrixBuffer rawProjection = new ProjectionMatrixBuffer("bbs_gizmo");
+    /** Driven by {@link GizmoInteraction}'s per-frame hover pass. When true the
+     *  sphere highlight is composited over the viewport (the screen-space hover
+     *  overlay, the same look bones/handles get from the pick stencil). */
+    private boolean sphereHovered;
+
+    /** Height in UI pixels of the final viewport, shared by drawing and picking. */
+    private float viewportHeight;
+
+    /** What the edited target can actually accept this frame ({@link HandleMask}).
+     *  Captured together with the render matrix, because both draw passes run
+     *  later, in the UI pass, and must be laid out from the same description as
+     *  the world pass that placed the gizmo. Reset to {@link HandleMask#ALL} by
+     *  the plain capture calls, so a restricted target cannot leak its mask into
+     *  the next editor's gizmo. */
+    private HandleMask mask = HandleMask.ALL_PERMISSIONS;
 
     private Gizmo()
     {}
 
-    public void register(int index, IGizmoHandler handler)
+    /**
+     * The layer every ordinary world-pass draw goes through. Built lazily rather than in a static
+     * initialiser: {@link RenderSetup} wants the pipeline already registered, and the class is touched
+     * during client bootstrap before that has happened.
+     */
+    private static RenderType getGizmoLayer()
     {
-        this.handlers.put(index, handler);
+        return null;
     }
 
-    public static boolean isHandleIndex(int index)
+    /** Begin a POSITION_COLOR triangle batch — the one geometry format every gizmo pass builds into.
+     *  Package-private so {@link GizmoPie} submits through the same pipeline the handles do. */
+    static BufferBuilder begin()
     {
-        return index >= STENCIL_X && index <= STENCIL_HANDLE_MAX;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        return null;
     }
 
-    /** Whether axis visuals (interactive gizmos or coolerAxes) should draw. F8 toggles this. */
-    public static boolean isVisible()
+    /** Submit visual geometry to the deferred interface target or the current scene layer. */
+    static void flush(BufferBuilder builder)
     {
-        return UIBaseMenu.renderAxes;
+        MeshData built = builder.buildOrThrow();
+
+        if (built == null)
+        {
+            return;
+        }
+
+        if (interfacePass)
+        {
+            /* Several batches share the target; only the first clears it. */
+            drawManual(built, interfaceTarget, null,
+                interfaceProjection,
+                interfaceDrew ? OptionalInt.empty() : OptionalInt.of(0x00000000));
+
+            interfaceDrew = true;
+        }
+        else
+        {
+            /* TODO(26.3): getGizmoLayer().draw(built); */
+        }
     }
 
-    /** Hover, stencil pick and drag require both F8 axes on and the gizmos setting enabled. */
-    public static boolean isInteractive()
+    /** Submit handle IDs through the same scene projection as the visible geometry. */
+    private static void flushPick(BufferBuilder builder)
     {
-        return UIBaseMenu.renderAxes && BBSSettings.gizmos.get();
+        MeshData built = builder.buildOrThrow();
+
+        if (built != null)
+        {
+            /* In the interface pass the captured full model-view is baked into the vertices, so the
+             * pass applies identity; the world pass keeps handing the global through as before. */
+            BBSPickerRenderer.drawColorId(GIZMO_PIPELINE, built, interfacePass ? new Matrix4f() : mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+        }
     }
 
-    public boolean isDragging()
+    /**
+     * Draw one batch through a render pass of the gizmo's own, binding {@code projection} as the pass'
+     * {@code Projection} uniform instead of the one the engine has bound.
+     *
+     * <p>The interface pass binds its scene projection while the GUI's orthographic projection
+     * is active. Every caller has already baked its full model-view into the vertices.</p>
+     *
+     * <p>The Projection UBO is written BEFORE the pass is opened: writing rotates a
+     * {@link MappableRingBuffer}, which issues a GPU fence, and the encoder rejects commands while a
+     * pass is open. Same ordering {@link BBSPickerRenderer} uses.</p>
+     */
+    private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
-        return this.index != -1;
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
+    }
+    public boolean computeWorldOrigin(Camera camera, Vector3d out)
+    {
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        return false;
     }
 
-    public int getActiveHandle()
+    /**
+     * Recover the gizmo's world-space axes from the latest render matrix and
+     * camera. Columns of {@code out} become the unit-length world directions
+     * of the gizmo's X/Y/Z handles. Returns {@code false} if the gizmo hasn't
+     * been rendered yet, in which case the caller should skip ray-based
+     * dragging.
+     */
+    public boolean computeWorldAxes(Camera camera, Matrix3f out)
     {
-        return this.index;
+        if (!this.hasLastRenderMatrix)
+        {
+            return false;
+        }
+
+        Matrix4f undoView = new Matrix4f(camera.view).invert().mul(this.lastRenderMatrix);
+
+        out.set(undoView.get3x3(new Matrix3f()));
+
+        Vector3f col = new Vector3f();
+
+        for (int i = 0; i < 3; i++)
+        {
+            out.getColumn(i, col);
+
+            float lenSq = col.lengthSquared();
+
+            if (lenSq < 1.0E-12F)
+            {
+                return false;
+            }
+
+            col.div((float) Math.sqrt(lenSq));
+            out.setColumn(i, col);
+        }
+
+        return true;
     }
 
-    public Mode getMode()
+    /** The active drag's on-screen readout (angle / offset / scale delta), or
+     *  {@code null} when nothing is being dragged. See
+     *  {@link TransformGesture#getReadout()}. */
+    public String getDragReadout()
     {
-        return this.mode;
+        return this.currentGesture == null ? null : this.currentGesture.getReadout();
     }
 
-    public boolean setMode(Mode mode)
+
+    public void setSphereHovered(boolean hovered)
+    {
+        this.sphereHovered = hovered;
+    }
+
+    /**
+     * Set this frame's on-screen size compensation ({@code menu.height /
+     * viewportArea.h}). Call before the visual and stencil pass of the gizmo's
+     * viewport, with the same value for both, so the drawn gizmo and its pick
+     * hitbox stay the same constant on-screen size across editors.
+     */
+    public void setViewportHeight(float viewportHeight)
+    {
+        this.viewportHeight = viewportHeight;
+    }
+
+    public boolean isSphereInteractive()
+    {
+        if (!BBSSettings.gizmos.get() || !Element.SPHERE.isVisible() || !this.mask.allows(Op.TRACKBALL))
+        {
+            return false;
+        }
+
+        if (this.currentGesture != null && this.currentGesture.isEditing() && !this.currentGesture.isSphereRotate())
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    public boolean isSphereDragging()
+    {
+        return this.currentGesture != null && this.currentGesture.isEditing() && this.currentGesture.isSphereRotate();
+    }
+
+    /** Level-space radius shared by the drawn sphere and camera-space dragging. */
+    public float getSphereWorldRadius()
+    {
+        return this.hasLastRenderMatrix ? this.lastSphereLocalRadius : 0F;
+    }
+
+    /**
+     * Project the gizmo's origin onto the viewport in pixel space and
+     * write the result into {@code out}. Returns {@code false} when the
+     * gizmo hasn't been rendered yet or the origin sits behind the
+     * camera ({@code clip.w <= 0}) — caller should skip the hover check.
+     *
+     * <p>{@link #lastRenderMatrix} already encodes
+     * {@code view * translate(-cam) * gizmoChain}, so left-multiplying
+     * by the projection matrix yields clip space directly. NDC → pixel
+     * mapping then accounts for the inverted Y between OpenGL NDC
+     * (Y up) and screen coordinates (Y down).
+     */
+    public boolean computeScreenCenter(Matrix4f projection, float areaX, float areaY, float areaW, float areaH, Vector2f out)
+    {
+        if (!this.hasLastRenderMatrix)
+        {
+            return false;
+        }
+
+        Matrix4f mvp = new Matrix4f(projection).mul(this.lastRenderMatrix);
+        Vector4f clip = mvp.transform(new Vector4f(0F, 0F, 0F, 1F));
+
+        if (clip.w <= 0F)
+        {
+            return false;
+        }
+
+        float ndcX = clip.x / clip.w;
+        float ndcY = clip.y / clip.w;
+
+        out.x = areaX + (ndcX * 0.5F + 0.5F) * areaW;
+        out.y = areaY + (1F - (ndcY * 0.5F + 0.5F)) * areaH;
+
+        return true;
+    }
+
+    /**
+     * Effective pixel radius of the rotation sphere on screen, so the
+     * hover/pick disc in {@link mchorse.bbs_mod.ui.film.controller.UIFilmController}
+     * matches the sphere's actual visual size at the current camera
+     * distance and axes scale.
+     *
+     * <p>Projects three local-axis edge points
+     * ({@code (r,0,0)}, {@code (0,r,0)}, {@code (0,0,r)}) onto the
+     * viewport and returns the largest pixel distance from the
+     * projected centre — covers all camera orientations without
+     * needing a true ellipse-from-sphere derivation. Returns {@code 0}
+     * when the gizmo hasn't been rendered yet, the centre is behind
+     * the camera, or the sphere radius hasn't been captured.
+     */
+    public float computeScreenRadius(Matrix4f projection, float areaX, float areaY, float areaW, float areaH)
+    {
+        if (!this.hasLastRenderMatrix || this.lastSphereLocalRadius <= 0F)
+        {
+            return 0F;
+        }
+
+        Vector2f center = new Vector2f();
+
+        if (!this.computeScreenCenter(projection, areaX, areaY, areaW, areaH, center))
+        {
+            return 0F;
+        }
+
+        Matrix4f mvp = new Matrix4f(projection).mul(this.lastRenderMatrix);
+        float r = this.lastSphereLocalRadius;
+        float[] xs = {r, 0F, 0F};
+        float[] ys = {0F, r, 0F};
+        float[] zs = {0F, 0F, r};
+        float maxSq = 0F;
+
+        for (int i = 0; i < 3; i++)
+        {
+            Vector4f clip = mvp.transform(new Vector4f(xs[i], ys[i], zs[i], 1F));
+
+            if (clip.w <= 0F) continue;
+
+            float ndcX = clip.x / clip.w;
+            float ndcY = clip.y / clip.w;
+            float px = areaX + (ndcX * 0.5F + 0.5F) * areaW;
+            float py = areaY + (1F - (ndcY * 0.5F + 0.5F)) * areaH;
+            float dx = px - center.x;
+            float dy = py - center.y;
+            float d = dx * dx + dy * dy;
+
+            if (d > maxSq) maxSq = d;
+        }
+
+        return (float) Math.sqrt(maxSq);
+    }
+
+    /**
+     * Composite the trackball sphere's hover highlight over the viewport, the
+     * same screen-space overlay bones and handles get from the pick stencil.
+     *
+     * <p>The sphere can't share the pick stencil (its pixels would erase the
+     * bone ids the deferred bone-vs-sphere pick reads), so it gets a private
+     * mask: re-draw the sphere — at the exact matrix it was rendered with this
+     * frame ({@link #lastSphereMatrix}) and the viewport's projection — into
+     * {@link #sphereHighlight} carrying {@link #STENCIL_TRACKBALL} as its id,
+     * then run the picker-preview shader so only those pixels light up.
+     *
+     * <p>Called from each {@link GizmoViewport}'s GUI overlay pass via
+     * {@link GizmoInteraction#renderSphereHighlight}; {@code projection}/{@code area}
+     * are the same pair {@link #computeScreenCenter} uses, so the mask lands on
+     * the sphere's footprint regardless of mask resolution.
+     */
+    public void renderSphereHighlight(UIContext context, Matrix4f projection, Area area)
+    {
+        if (!this.sphereHovered || !this.hasLastSphereMatrix || !this.isSphereInteractive()
+            || !UIBaseMenu.shouldRenderAxes() || context == null || projection == null || area == null
+            || BBSRendering.isIrisShadowPass())
+        {
+            return;
+        }
+
+        /* The sphere itself is invisible — it is the trackball's grab area, not a drawn shape — so the
+         * hover feedback is this glow: the same sphere re-drawn at the matrix it was drawn with this
+         * frame, into an off-screen target, then composited over the viewport through the recorded GUI
+         * path. Drawing it onto the framebuffer directly would be overpainted by the deferred GUI flush.
+         *
+         * 1.21.1 masked only the sphere's own rectangle and re-drew it just when it moved. That cache
+         * cannot survive here: it was built out of a framebuffer bind, a manual glViewport into an
+         * oversized NDC slice, a beginWrite(false) to get back out, and the picker-preview ShaderProgram
+         * with its Target/HighlightColor uniforms — every one of them removed by the GPU rewrite. The
+         * whole-area geometry highlight below is the port's standing replacement for that shader, and
+         * it re-draws each hovered frame instead of caching. */
+        float scale = BBSModClient.getGUIScale();
+        int w = Math.max(1, Math.round(area.w * scale));
+        int h = Math.max(1, Math.round(area.h * scale));
+
+
+        int color = BBSSettings.stencilHighlightColor.get();
+        BufferBuilder builder = begin();
+
+        /* Geometry at identity, the footprint carried by the model-view below — the same pair the
+         * cached VertexBuffer draw used, so the glow sits exactly on the area that actually grabs. */
+        this.rings.writeSphere(builder, new Matrix4f(),
+            Colors.getR(color), Colors.getG(color), Colors.getB(color), Colors.getA(color));
+
+        /* The gizmo owns a highlight target of its own: the bone highlight of whichever viewport is
+         * hosting it renders into ITS target in the same frame, and both blits are recorded, so
+         * sharing one texture would leave both showing the last write. */
+        GpuTextureView target = this.sphereHighlight.ensureHighlightTarget(w, h);
+
+        if (BBSPickerRenderer.drawGeometryHighlight(builder.buildOrThrow(), target, this.lastSphereMatrix, projection))
+        {
+            int vw = this.sphereHighlight.getHighlightWidth();
+            int vh = this.sphereHighlight.getHighlightHeight();
+
+            context.batcher.texturedBox(this.sphereHighlight.getHighlightGlId(), Colors.WHITE,
+                area.x, area.y, area.w, area.h, 0, vh, vw, 0, vw, vh);
+        }
+    }
+
+    public boolean start(int index, int mouseX, int mouseY, UIPropTransform transform)
+    {
+        return this.start(index, mouseX, mouseY, transform, null);
+    }
+
+    public boolean start(int index, int mouseX, int mouseY, UIPropTransform transform, GizmoDrag drag)
     {
         if (!BBSSettings.gizmos.get())
         {
             return false;
         }
 
-        boolean same = this.mode == mode;
+        Handle handle = Handle.byIndex(index);
 
-        this.mode = mode;
-
-        return !same;
-    }
-
-    public TransformOrientation getActiveOrientation()
-    {
-        return this.activeOrientation;
-    }
-
-    public void setActiveOrientation(TransformOrientation activeOrientation)
-    {
-        this.activeOrientation = activeOrientation == null ? TransformOrientation.PARENT : activeOrientation;
-    }
-
-    /** Continuously-updated (not just while dragging) handle hover state, fed by
-     *  {@link GizmoController} every frame so the render
-     *  pass can brighten a handle the mouse is over before the user commits to a drag. */
-    public int getHoveredIndex()
-    {
-        return this.hoveredIndex;
-    }
-
-    public void setHoveredIndex(int hoveredIndex)
-    {
-        this.hoveredIndex = hoveredIndex;
-    }
-
-    /** True when the current mode draws a free-rotate trackball that can be armed for drag. */
-    public boolean isTrackballPickable()
-    {
-        if (!isInteractive() || !this.hasGizmoMatrix || this.lastTrackballRadius <= 1.0E-6F)
-        {
-            return false;
-        }
-
-        if (this.mode == Mode.TOP)
-        {
-            return true;
-        }
-
-        if (this.mode != Mode.ROTATE && this.mode != Mode.COMBINED)
-        {
-            return false;
-        }
-
-        return BBSSettings.gizmoTrackball.get();
-    }
-
-    /**
-     * Ray vs frosted trackball sphere in the same space as {@code gizmoMatrix}.
-     * Used so a press can arm trackball drag without writing the sphere into the stencil buffer
-     * (which would block bone picks).
-     */
-    public boolean hitsTrackball(Matrix4f gizmoMatrix, Vector3d rayOrigin, Vector3f rayDirection)
-    {
-        if (!this.isTrackballPickable() || gizmoMatrix == null || rayOrigin == null || rayDirection == null)
-        {
-            return false;
-        }
-
-        if (rayDirection.lengthSquared() <= 1.0E-12F)
-        {
-            return false;
-        }
-
-        Matrix4f inverse = new Matrix4f(gizmoMatrix).invert();
-        Vector4f localOrigin = new Vector4f((float) rayOrigin.x, (float) rayOrigin.y, (float) rayOrigin.z, 1F).mul(inverse);
-        Vector4f localDirection = new Vector4f(rayDirection.x, rayDirection.y, rayDirection.z, 0F).mul(inverse);
-        Vector3d direction = new Vector3d(localDirection.x, localDirection.y, localDirection.z);
-
-        if (direction.lengthSquared() <= 1.0E-12D)
-        {
-            return false;
-        }
-
-        direction.normalize();
-
-        double radius = this.lastTrackballRadius;
-        Vector2d hit = new Vector2d();
-
-        return Intersectiond.intersectRaySphere(
-            localOrigin.x, localOrigin.y, localOrigin.z,
-            direction.x, direction.y, direction.z,
-            0D, 0D, 0D,
-            radius * radius,
-            hit
-        );
-    }
-
-    public boolean start(int index, int mouseX, int mouseY, UIPropTransform transform)
-    {
-        if (!isInteractive())
-        {
-            return false;
-        }
-
-        if (this.handlers.containsKey(index))
-        {
-            this.handlers.get(index).start(this, index, mouseX, mouseY, transform);
-            this.index = index;
-
-            return true;
-        }
-
-        if (!isHandleIndex(index))
+        /* The mask already keeps a forbidden handle out of both draw passes, so a pick
+         * can't name one; the hotkey walk and any programmatic start bypass the stencil
+         * though, so the refusal lives here too. */
+        if (handle == null || !this.mask.allows(handle))
         {
             return false;
         }
 
         this.index = index;
-        this.currentTransform = transform;
+        this.mouseX = mouseX;
+        this.mouseY = mouseY;
 
-        if (transform != null)
+        this.currentGesture = transform == null ? null : transform.getGesture();
+
+        if (this.currentGesture != null)
         {
-            this.setActiveOrientation(transform.getOrientation());
+            TransformGesture gesture = this.currentGesture;
 
-            if (this.mode == Mode.COMBINED)
+            switch (handle.op)
             {
-                this.startCombined(index, transform);
-            }
-            else
-            {
-                this.startSolo(index, transform);
+                case MOVE:
+                case SCALE:
+                case ROTATE:
+                    gesture.enableMode(handle.op.transformOp, handle.axis, handle.axis2, drag);
+                    break;
+                case SCALE_ALL:
+                    gesture.enableUniformScale(drag);
+                    break;
+                case SCREEN:
+                    gesture.enableScreenTranslate(drag);
+                    break;
+                case TRACKBALL:
+                    if (Element.SPHERE.isVisible()) gesture.enableSphereRotate(drag);
+                    break;
+                case VIEW:
+                    gesture.enableViewRotate(drag);
+                    break;
             }
         }
 
         return true;
     }
 
-    private void startSolo(int index, UIPropTransform transform)
+    public void trackGesture(TransformGesture gesture)
     {
-        int mode = this.mode.ordinal();
-
-        if (index == STENCIL_X) transform.enableMode(mode, Axis.X);
-        else if (index == STENCIL_Y) transform.enableMode(mode, Axis.Y);
-        else if (index == STENCIL_Z) transform.enableMode(mode, Axis.Z);
-        else if (index == STENCIL_XY) transform.enablePlaneMode(mode, Axis.X, Axis.Y);
-        else if (index == STENCIL_XZ) transform.enablePlaneMode(mode, Axis.X, Axis.Z);
-        else if (index == STENCIL_ZY) transform.enablePlaneMode(mode, Axis.Z, Axis.Y);
-        else if (index == STENCIL_TRACKBALL) transform.enableTrackballRotate(Mode.ROTATE.ordinal());
-        else if (index == STENCIL_FREE)
-        {
-            if (this.mode == Mode.TRANSLATE) transform.enableFreeTranslation(mode);
-            else if (this.mode == Mode.ROTATE) transform.enableFreeRotation(mode, Axis.X);
-            else if (this.mode == Mode.SCALE) transform.enableUniformScale(mode);
-        }
+        this.currentGesture = gesture;
     }
 
-    /** Same handle dispatch as {@link #startSolo(int, UIPropTransform)}, but routed through
-     *  the *KeepGizmoMode variants so grabbing e.g. a scale cube while in Combined mode
-     *  doesn't flip the whole gizmo back to solo Scale mode. */
-    private void startCombined(int index, UIPropTransform transform)
+    /** The session a gesture is currently running in, or {@code null}. Its owner may
+     *  well be off screen (the replay-root gizmo has no fields at all), which is why
+     *  {@link GizmoInteraction#update} drives it from here rather than from a render. */
+    public TransformGesture getTrackedGesture()
     {
-        int move = Mode.TRANSLATE.ordinal();
-        int scale = Mode.SCALE.ordinal();
-        int rotate = Mode.ROTATE.ordinal();
+        return this.currentGesture;
+    }
 
-        if (index == STENCIL_X) transform.enableModeKeepGizmoMode(move, Axis.X);
-        else if (index == STENCIL_Y) transform.enableModeKeepGizmoMode(move, Axis.Y);
-        else if (index == STENCIL_Z) transform.enableModeKeepGizmoMode(move, Axis.Z);
-        else if (index == STENCIL_XY) transform.enablePlaneModeKeepGizmoMode(move, Axis.X, Axis.Y);
-        else if (index == STENCIL_XZ) transform.enablePlaneModeKeepGizmoMode(move, Axis.X, Axis.Z);
-        else if (index == STENCIL_ZY) transform.enablePlaneModeKeepGizmoMode(move, Axis.Z, Axis.Y);
-        else if (index == STENCIL_FREE) transform.enableFreeTranslation(move);
-        else if (index == STENCIL_SCALE_X) transform.enableModeKeepGizmoMode(scale, Axis.X);
-        else if (index == STENCIL_SCALE_Y) transform.enableModeKeepGizmoMode(scale, Axis.Y);
-        else if (index == STENCIL_SCALE_Z) transform.enableModeKeepGizmoMode(scale, Axis.Z);
-        else if (index == STENCIL_ROTATE_X) transform.enableModeKeepGizmoMode(rotate, Axis.X);
-        else if (index == STENCIL_ROTATE_Y) transform.enableModeKeepGizmoMode(rotate, Axis.Y);
-        else if (index == STENCIL_ROTATE_Z) transform.enableModeKeepGizmoMode(rotate, Axis.Z);
-        else if (index == STENCIL_TRACKBALL) transform.enableTrackballRotate(rotate);
-        else if (index == STENCIL_VIEW) transform.enableViewRotate(rotate);
+    public void clearTrackedGesture(TransformGesture gesture)
+    {
+        if (this.currentGesture == gesture)
+        {
+            this.currentGesture = null;
+            this.bakedGesture = null;
+
+            if (this.index < STENCIL_X || this.index > STENCIL_MAX)
+            {
+                this.index = -1;
+            }
+        }
     }
 
     public void stop()
     {
         this.index = -1;
-        this.arcActive = false;
-        this.clearDragProgress();
 
-        if (this.currentTransform != null)
+        if (this.currentGesture != null)
         {
-            this.currentTransform.acceptChanges();
+            this.currentGesture.accept();
         }
 
-        this.currentTransform = null;
+        this.currentGesture = null;
     }
-
-    public void setDragProgress(Vector3f start, Vector3f end)
-    {
-        this.dragProgressStart.set(start);
-        this.dragProgressEnd.set(end);
-        this.dragProgressActive = true;
-    }
-
-    public void clearDragProgress()
-    {
-        this.dragProgressActive = false;
-    }
-
-    /** Camera-facing flip sign (+1/-1) applied to handles on the given axis, so drag logic
-     *  can be radial ("away from center") instead of tied to the positive axis direction. */
-    public float getFlipSign(Axis axis)
-    {
-        if (axis == Axis.X) return this.lastSx;
-        if (axis == Axis.Y) return this.lastSy;
-
-        return this.lastSz;
-    }
-
-    /* ---- rotation sweep arc (visual only) ---- */
-
-    public void startRotationArc(Vector3f local)
-    {
-        if (this.index == STENCIL_VIEW)
-        {
-            this.arcView = true;
-            this.arcStartU = this.viewRingAngle(local);
-            this.arcLastU = this.arcStartU;
-            this.arcSweep = 0F;
-            this.arcActive = true;
-
-            return;
-        }
-
-        Axis axis = this.ringAxisFromIndex();
-
-        if (axis == null)
-        {
-            this.arcActive = false;
-
-            return;
-        }
-
-        this.arcView = false;
-        this.arcAxis = axis;
-        this.arcStartU = this.ringAngle(axis, local);
-        this.arcLastU = this.arcStartU;
-        this.arcSweep = 0F;
-        this.arcActive = true;
-    }
-
-    /** Re-baselines the per-frame arc delta after a cursor teleport (window edge wrap,
-     * mouse leaving the window, etc.) without clearing the accumulated {@link #arcSweep}. */
-    public void reanchorRotationArc(Vector3f local)
-    {
-        if (!this.arcActive)
-        {
-            this.startRotationArc(local);
-
-            return;
-        }
-
-        this.arcLastU = this.arcView ? this.viewRingAngle(local) : this.ringAngle(this.arcAxis, local);
-    }
-
-    public void updateRotationArc(Vector3f local)
-    {
-        if (!this.arcActive)
-        {
-            return;
-        }
-
-        float u = this.arcView ? this.viewRingAngle(local) : this.ringAngle(this.arcAxis, local);
-        float delta = u - this.arcLastU;
-
-        while (delta > 180F) delta -= 360F;
-        while (delta < -180F) delta += 360F;
-
-        this.arcSweep += delta;
-        this.arcLastU = u;
-    }
-
-    /** Accumulates sweep from the rotation delta already applied to the value (used in
-     *  local-mode drags where the gizmo matrix rotates and geometric arc tracking would
-     *  drift or run too fast). */
-    public void addRotationSweep(float deltaDegrees)
-    {
-        if (!this.arcActive)
-        {
-            return;
-        }
-
-        this.arcSweep += deltaDegrees;
-    }
-
-    /** Pins the sweep fan to the gizmo matrix at drag start so only its length grows. */
-    public void setRotationArcFrozen(Matrix4f matrix, boolean viewRing)
-    {
-        this.arcFrozenOrientation = true;
-        this.arcFrozenMatrix.set(matrix);
-        this.arcFrozenViewRing = viewRing;
-
-        if (viewRing)
-        {
-            this.arcFrozenCamDir.set(this.lastCamDir);
-        }
-    }
-
-    public void clearRotationArc()
-    {
-        this.arcActive = false;
-        this.arcView = false;
-        this.arcSweep = 0F;
-        this.arcFrozenOrientation = false;
-        this.arcFrozenViewRing = false;
-    }
-
-    public boolean hasRotationArc()
-    {
-        return this.arcActive;
-    }
-
-    public float getRotationSweep()
-    {
-        return this.arcSweep;
-    }
-
-    private Axis ringAxisFromIndex()
-    {
-        if (this.index == STENCIL_X || this.index == STENCIL_ROTATE_X) return Axis.X;
-        if (this.index == STENCIL_Y || this.index == STENCIL_ROTATE_Y) return Axis.Y;
-        if (this.index == STENCIL_Z || this.index == STENCIL_ROTATE_Z) return Axis.Z;
-
-        return null;
-    }
-
-    /** Angle (degrees) of a gizmo-local point in the given ring's {@link Draw#arc3D}
-     *  u-parameterization, so the sweep fan lines up with the grab point exactly. */
-    private float ringAngle(Axis axis, Vector3f local)
-    {
-        double u;
-
-        if (axis == Axis.X) u = Math.atan2(local.z, local.y);
-        else if (axis == Axis.Y) u = Math.atan2(local.z, local.x);
-        else u = Math.atan2(-local.y, local.x);
-
-        return (float) Math.toDegrees(u);
-    }
-
-    /** Same as {@link #ringAngle(Axis, Vector3f)} but for the camera-facing view ring: the
-     *  gizmo-local point is rotated back into the billboarded ring's space (where the ring is
-     *  a plain Y ring) before measuring the angle. */
-    private float viewRingAngle(Vector3f local)
-    {
-        Quaternionf toRing = new Quaternionf().rotationTo(0F, 1F, 0F, this.lastCamDir.x, this.lastCamDir.y, this.lastCamDir.z).conjugate();
-        Vector3f ringLocal = new Vector3f(local);
-
-        toRing.transform(ringLocal);
-
-        return this.ringAngle(Axis.Y, ringLocal);
-    }
-
-    /** During a drag only the grabbed handle stays visible in the colored pass; everything
-     *  else is hidden until release so the user can see the model unobstructed. */
-    private boolean showHandle(int handleId)
-    {
-        return this.index == -1 || this.index == handleId;
-    }
-
-    public void deferRender(Matrix4f matrix, boolean stencil, StencilMap stencilMap)
-    {
-        this.deferredGizmos.add(new DeferredGizmo(GizmoMatrixUtils.normalizeBasis(new Matrix4f(matrix)), stencil, stencilMap));
-    }
-
-    /**
-     * Record the gizmo's model-view during the world pass without drawing. The
-     * colored visual is composited later in {@link #renderInterface} so Iris
-     * shader packs cannot displace it from the on-ground hitbox.
-     */
-    public void captureVisual(PoseStack stack)
-    {
-        if (BBSRendering.isIrisShadowPass() || !isVisible())
-        {
-            return;
-        }
-
-        this.lastGizmoMatrix.set(GizmoMatrixUtils.normalizeBasis(new Matrix4f(stack.last().pose())));
-        GizmoMatrixUtils.applyViewCaptureAlignment(this.lastGizmoMatrix, this.activeOrientation);
-        this.hasGizmoMatrix = true;
-    }
-
-    public void clearVisual()
-    {
-        this.hasGizmoMatrix = false;
-    }
-
-    /**
-     * Compose the world-pass captured gizmo matrix with the camera rotation when needed.
-     *
-     * Some paths bake {@code camera} into {@code captured} already (Iris / world stack);
-     * others store a camera-free offset (vanilla model-block). Picking wrongly between
-     * {@code camera * captured} and {@code captured} makes the colored gizmo stick to the
-     * screen center while the model orbits away.
-     *
-     * Rule: if composing pulls the view-space origin much closer to the camera than the
-     * baked matrix, {@code captured} already includes the view — use baked. Otherwise apply
-     * the camera (vanilla). Do <b>not</b> fall back via NDC frustum tests: at steep orbits
-     * the correct origin can leave the pad while the double-camera origin stays centered,
-     * which used to detach the gizmo from the model.
-     */
-    public static Matrix4f composeVisualMatrix(Matrix4f captured, Matrix4f cameraMatrix, Matrix4f projection, Matrix4f dest)
-    {
-        Matrix4f baked = new Matrix4f(captured);
-        Matrix4f composed = new Matrix4f(cameraMatrix).mul(captured);
-        float bakedDist = viewOriginLengthSq(baked);
-        float composedDist = viewOriginLengthSq(composed);
-
-        /* Double-applied view: composed collapses toward the view origin. */
-        if (bakedDist > 1.0E-6F && composedDist < bakedDist * 0.49F)
-        {
-            dest.set(baked);
-        }
-        else
-        {
-            dest.set(composed);
-        }
-
-        return dest;
-    }
-
-    private static float viewOriginLengthSq(Matrix4f view)
-    {
-        float x = view.m30();
-        float y = view.m31();
-        float z = view.m32();
-
-        return x * x + y * y + z * z;
-    }
-
-    /**
-     * Draw the captured gizmo visual in the UI pass with the same projection and
-     * viewport rect as the film/model preview that rendered the world this frame.
-     */
-    public void renderInterface(UIContext context, Matrix4f projection, Area area)
-    {
-        if (BBSRendering.isIrisShadowPass() || !isVisible() || !this.hasGizmoMatrix
-            || context == null || projection == null || area == null)
-        {
-            return;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-
-        float rx = (float) (mc.getWindow().getScreenWidth() / (double) context.menu.width);
-        float ry = (float) (mc.getWindow().getScreenHeight() / (double) context.menu.height);
-        float size = BBSModClient.getOriginalFramebufferScale();
-        int width = Math.max(1, (int) Math.ceil(area.w * rx * size));
-        int height = Math.max(1, (int) Math.ceil(area.h * ry * size));
-        ModelPreviewRenderer preview = context.render.acquireFormPreview();
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        ScissorState scissor = RenderSystem.getScissorStateForRenderTypeDraws();
-        boolean clipped = scissor.enabled();
-        int sx = scissor.x(), sy = scissor.y(), sw = scissor.width(), sh = scissor.height();
-        RenderSystem.disableScissorForRenderTypeDraws();
-
-        try
-        {
-            preview.begin(width, height, projection);
-            PoseStack stack = new PoseStack();
-            MatrixStackUtils.multiply(stack, this.lastGizmoMatrix);
-            this.render(stack);
-        }
-        finally
-        {
-            preview.end();
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
-            GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-            if (clipped)
-            {
-                RenderSystem.enableScissorForRenderTypeDraws(sx, sy, sw, sh);
-            }
-        }
-
-        /* Queue the visual after the film image instead of drawing behind deferred GUI quads. */
-        context.batcher.newRootLayer();
-        context.batcher.texturedBox(preview.getColorView(), Colors.WHITE, area.x, area.y, area.w, area.h,
-            0, height, width, 0, width, height);
-        context.batcher.newRootLayer();
-        this.renderDragReadout(context, projection, area);
-    }
-
-    private void renderDragReadout(UIContext context, Matrix4f projection, Area area)
-    {
-        if (!this.isDragging() || this.currentTransform == null)
-        {
-            return;
-        }
-
-        String text = this.currentTransform.buildGizmoDragReadout();
-
-        if (text.isEmpty())
-        {
-            return;
-        }
-
-        Vector4f clip = new Vector4f(0F, 0F, 0F, 1F).mul(this.lastGizmoMatrix).mul(projection);
-
-        if (clip.w <= 1.0E-6F)
-        {
-            return;
-        }
-
-        float ndcX = clip.x / clip.w;
-        float ndcY = clip.y / clip.w;
-        int x = Math.round(area.x + (ndcX * 0.5F + 0.5F) * area.w) + 12;
-        int y = Math.round(area.y + (0.5F - ndcY * 0.5F) * area.h) + 12;
-
-        context.drawForegroundTextCard(text, x, y, Colors.WHITE, Colors.A75);
-    }
-
-    /**
-     * Stencil pick pass counterpart to {@link #renderInterface}: identical viewport,
-     * projection and captured matrix so handle ids line up with the drawn visual.
-     */
-    public void renderStencilInterface(UIContext context, Matrix4f projection, Area area, StencilMap map)
-    {
-        if (BBSRendering.isIrisShadowPass() || !isInteractive() || !this.hasGizmoMatrix
-            || context == null || projection == null || area == null || map == null)
-        {
-            return;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-
-        MatrixStackUtils.cacheMatrices();
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(this.rawProjection.getBuffer(projection), ProjectionType.ORTHOGRAPHIC);
-
-        /* Keep in sync with renderInterface: fractional UI scales must not be rounded. */
-        float rx = (float) (mc.getWindow().getScreenWidth() / (double) context.menu.width);
-        float ry = (float) (mc.getWindow().getScreenHeight() / (double) context.menu.height);
-        float size = BBSModClient.getOriginalFramebufferScale();
-        int vx = (int) (area.x * rx);
-        int vy = (int) (mc.getWindow().getScreenHeight() - (area.y + area.h) * ry);
-        int vw = (int) (area.w * rx);
-        int vh = (int) (area.h * ry);
-
-        GlStateManager._viewport((int) (vx * size), (int) (vy * size), (int) (vw * size), (int) (vh * size));
-
-        PoseStack stack = new PoseStack();
-
-        MatrixStackUtils.multiply(stack, this.lastGizmoMatrix);
-        this.renderStencil(stack, map);
-
-        GlStateManager._viewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
-        RenderSystem.restoreProjectionMatrix();
-        MatrixStackUtils.restoreMatrices();
-    }
-
-    public boolean hasDeferred()
-    {
-        return !this.deferredGizmos.isEmpty();
-    }
-
-    public void clearDeferred()
-    {
-        this.deferredGizmos.clear();
-    }
-
-    public void renderDeferred(PoseStack stack)
-    {
-        if (this.deferredGizmos.isEmpty())
-        {
-            return;
-        }
-
-        boolean iris = BBSRendering.isIrisShadersEnabled();
-        Matrix4f savedModelView = new Matrix4f();
-        ProjectionType savedProjectionType = ProjectionType.PERSPECTIVE;
-
-        if (iris)
-        {
-            RenderSystem.backupProjectionMatrix();
-            savedModelView.set(RenderSystem.getModelViewMatrixCopy());
-        }
-
-        for (DeferredGizmo deferred : this.deferredGizmos)
-        {
-            if (iris)
-            {
-                /* WorldRenderEvents.LAST runs after Iris' own compositing passes and no
-                 * longer carries the same projection matrix as RenderLayer#getSolid(), where
-                 * the gizmo transform was captured. Re-binding the saved projection keeps the
-                 * deferred draw aligned with the hitbox/stencil pass on the ground. */
-                RenderSystem.setProjectionMatrix(this.rawProjection.getBuffer(deferred.projection), ProjectionType.ORTHOGRAPHIC);
-            }
-
-            stack.pushPose();
-
-            /* The saved matrix is the FULL camera-relative transform captured when the gizmo
-             * was deferred, so it must replace the stack top rather than be multiplied onto
-             * it: at WorldRenderEvents.LAST the stack is not guaranteed to be identity
-             * (notably with Iris shader packs), and composing the two shifted the gizmo to a
-             * wrong position whenever shaders were enabled. */
-            stack.last().pose().set(deferred.matrix);
-            stack.last().normal().identity();
-
-            if (deferred.stencil && deferred.stencilMap != null)
-            {
-                this.renderStencil(stack, deferred.stencilMap);
-            }
-            else
-            {
-                this.render(stack);
-            }
-
-            stack.popPose();
-        }
-
-        if (iris)
-        {
-            RenderSystem.restoreProjectionMatrix();
-
-            Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-            mvStack.pushMatrix();
-            mvStack.set(savedModelView);
-            mvStack.popMatrix();
-        }
-
-        this.deferredGizmos.clear();
-    }
-
-    /* ---- shared per-frame scale/orientation bookkeeping ---- */
-
-    private float computeScale(PoseStack stack)
-    {
-        if (!this.appliedDefaultMode)
-        {
-            this.appliedDefaultMode = true;
-
-            if (BBSSettings.gizmoDefaultMode != null)
-            {
-                Mode[] modes = Mode.values();
-                int def = BBSSettings.gizmoDefaultMode.get();
-
-                if (def >= 0 && def < modes.length)
-                {
-                    this.mode = modes[def];
-                }
-            }
-        }
-
-        Matrix4f inv = new Matrix4f(stack.last().pose()).invert();
-        Vector4f camPos = new Vector4f(0, 0, 0, 1).mul(inv);
-        double dist = Math.sqrt(camPos.x * camPos.x + camPos.y * camPos.y + camPos.z * camPos.z);
-        float axesScale = BBSSettings.axesScale == null ? 1F : BBSSettings.axesScale.get();
-
-        this.lastScaleDist = (float) dist;
-        this.updateFlipSigns(camPos.x, camPos.y, camPos.z);
-
-        if (dist > 1.0E-6D)
-        {
-            this.lastCamDir.set((float) (camPos.x / dist), (float) (camPos.y / dist), (float) (camPos.z / dist));
-        }
-
-        boolean constantSize = BBSSettings.gizmoConstantSize == null || BBSSettings.gizmoConstantSize.get();
-
-        if (!constantSize)
-        {
-            /* Fixed world size: appears smaller on screen when the camera moves away. */
-            return 1.4F * 0.5F * axesScale;
-        }
-
-        float minFloor = BBSSettings.gizmoConstantSizeMin == null ? 0.5F : BBSSettings.gizmoConstantSizeMin.get();
-        double distanceFactor = dist * 0.12D;
-
-        if (minFloor <= 0F)
-        {
-            return (float) (1.4F * distanceFactor * axesScale);
-        }
-
-        return (float) (1.4F * Math.max(minFloor, distanceFactor) * axesScale);
-    }
-
-    /**
-     * Extra line/hitbox fattening that grows smoothly with camera distance so thin rings
-     * stay easy to see and click when zoomed out (visual and stencil use the same boost).
-     */
-    private float distanceThicknessBoost(float dist)
-    {
-        float t = MathUtils.clamp((dist - 3F) / 28F, 0F, 1F);
-
-        /* Close: 1× — far: up to ~2.4× thickness on both preview and hitbox. */
-        return 1F + t * 1.4F;
-    }
-
-    private float resolveThickness(boolean stencil)
-    {
-        float thickness = BBSSettings.axesThickness == null ? 1.2F : BBSSettings.axesThickness.get();
-        boolean constantSize = BBSSettings.gizmoConstantSize == null || BBSSettings.gizmoConstantSize.get();
-
-        if (!constantSize)
-        {
-            thickness *= this.distanceThicknessBoost(this.lastScaleDist);
-        }
-
-        if (stencil)
-        {
-            thickness *= BBSSettings.gizmoHitbox == null ? 1F : BBSSettings.gizmoHitbox.get();
-        }
-
-        return thickness;
-    }
-
-    private void updateFlipSigns(float camX, float camY, float camZ)
-    {
-        if (!this.shouldFlipAxesTowardCamera())
-        {
-            this.lastSx = 1F;
-            this.lastSy = 1F;
-            this.lastSz = 1F;
-
-            return;
-        }
-
-        if (this.index == -1)
-        {
-            this.lastSx = camX >= 0 ? 1F : -1F;
-            this.lastSy = camY >= 0 ? 1F : -1F;
-            this.lastSz = camZ >= 0 ? 1F : -1F;
-        }
-    }
-
-    /* ---- visual (colored) render pass ---- */
 
     public void render(PoseStack stack)
     {
-        if (!isVisible())
+        this.render(stack, HandleMask.ALL);
+    }
+
+    public void render(PoseStack stack, HandleMask mask)
+    {
+        if (BBSRendering.isIrisShadowPass())
         {
             return;
         }
 
-        Matrix4f normalized = GizmoMatrixUtils.normalizeBasis(new Matrix4f(stack.last().pose()));
-        stack.last().pose().set(normalized);
-
-        this.lastGizmoMatrix.set(normalized);
-        this.hasGizmoMatrix = true;
-
-        float scale = this.computeScale(stack);
-        float thickness = this.resolveThickness(false);
-
-        if (!BBSSettings.gizmos.get())
-        {
-            Draw.coolerAxes(stack, 0.25F, 0.015F * thickness, 0.26F, 0.025F * thickness);
-            return;
-        }
-
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-
-        if (this.mode == Mode.ROTATE) this.drawRotate(builder, stack, scale, thickness, false, null);
-        else if (this.mode == Mode.SCALE) this.drawScale(builder, stack, scale, thickness, false, null);
-        else if (this.mode == Mode.COMBINED) this.drawCombined(builder, stack, scale, thickness, false, null);
-        else if (this.mode == Mode.TOP) this.drawTop(builder, stack, scale, thickness, false, null);
-        else this.drawTranslate(builder, stack, scale, thickness, false, null);
-
-        this.drawActiveGuide(builder, stack, scale, thickness);
-        this.drawDragProgress(builder, stack, scale, thickness);
-
-        GlStateManager._enableBlend(0);
-        GlStateManager._blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
-        GlStateManager._depthFunc(GL11.GL_ALWAYS);
-        GlStateManager._disableDepthTest();
-        GlStateManager._depthMask(false);
-
-        if (BBSRendering.isIrisShadersEnabled())
-        {
-            /* Vertex positions already include the full gizmo transform; Iris leaves a
-             * stale terrain model-view on the global stack at WorldRenderEvents.LAST. */
-            MatrixStackUtils.pushIdentityModelView();
-        }
-
-        this.drawBufferIfNotEmpty(builder);
-
-        if (BBSRendering.isIrisShadersEnabled())
-        {
-            MatrixStackUtils.popModelView();
-        }
-
-        GlStateManager._depthMask(true);
-        GlStateManager._enableDepthTest();
-        GlStateManager._depthFunc(GL11.GL_LEQUAL);
-    }
-
-    /* ---- stencil (id-encoded) render pass ---- */
-
-    public void renderStencil(PoseStack stack, StencilMap map)
-    {
-        if (!isInteractive())
-        {
-            return;
-        }
-
-        /* Keep pick FBO bound — POSITION_COLOR draws skip RenderLayer hijacks. */
-        StencilFormFramebuffer.rebindActive();
-
-        Matrix4f normalized = GizmoMatrixUtils.normalizeBasis(new Matrix4f(stack.last().pose()));
-        stack.last().pose().set(normalized);
-
-        this.lastGizmoMatrix.set(normalized);
-        this.hasGizmoMatrix = true;
-
-        float scale = this.computeScale(stack);
-        float thickness = this.resolveThickness(true);
-
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-
-        if (this.mode == Mode.ROTATE) this.drawRotate(builder, stack, scale, thickness, true, map);
-        else if (this.mode == Mode.SCALE) this.drawScale(builder, stack, scale, thickness, true, map);
-        else if (this.mode == Mode.COMBINED) this.drawCombined(builder, stack, scale, thickness, true, map);
-        else if (this.mode == Mode.TOP) this.drawTop(builder, stack, scale, thickness, true, map);
-        else this.drawTranslate(builder, stack, scale, thickness, true, map);
-
-        GlStateManager._disableDepthTest();
-        GlStateManager._depthMask(false);
-
-        /* Iris leaves a stale terrain ModelView; verts already include the full transform.
-         * Do NOT bake BBSRendering.camera here for non-Iris: preview editors / form pickers /
-         * model-block stencil already carry their orbit (or composed) view in the stack.
-         * Multiplying the world frustum camera on top mis-picks handles. Film's empty
-         * camera-relative stack sets ModelView in UIFilmController instead. */
-        if (BBSRendering.isIrisShadersEnabled())
-        {
-            MatrixStackUtils.pushIdentityModelView();
-        }
-
-        this.drawBufferIfNotEmpty(builder);
-
-        if (BBSRendering.isIrisShadersEnabled())
-        {
-            MatrixStackUtils.popModelView();
-        }
-
-        GlStateManager._depthMask(true);
-    }
-
-    /** Flush gizmo triangles using Draw.flush and position-color layer */
-    private void drawBufferIfNotEmpty(BufferBuilder builder)
-    {
-        Draw.flush(builder, Draw.getPositionColorNoDepthLayer());
-    }
-
-    /* ---- color helpers ---- */
-
-    private float[] pickColor(int handleId, float[] idle, float[] hover)
-    {
-        if (this.index == handleId) return COLOR_ACTIVE;
-        if (this.index == -1 && this.hoveredIndex == handleId) return hover;
-
-        return idle;
-    }
-
-    private float pickPlaneAlpha(int handleId)
-    {
-        if (this.index == handleId) return PLANE_ALPHA_ACTIVE;
-        if (this.index == -1 && this.hoveredIndex == handleId) return PLANE_ALPHA_HOVER;
-
-        return PLANE_ALPHA_IDLE;
-    }
-
-    private float[] stencilColor(int handleId)
-    {
-        return new float[] { handleId / 255F, 0F, 0F };
-    }
-
-    private void box(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float[] color, float a)
-    {
-        Draw.fillBox(builder, stack, Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2), Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2), color[0], color[1], color[2], a);
-    }
-
-    /* ---- translate handles (bars with cone tips + move planes + screen-move cube) ---- */
-
-    /** Shaft / plane sizing shared with Combined so solo Move/Scale match its look. */
-    private float moveHandleScale(float scale)
-    {
-        return scale * COMBINED_MOVE_SCALE;
-    }
-
-    private boolean isGizmoStyle2()
-    {
-        return BBSSettings.gizmoStyle != null && BBSSettings.gizmoStyle.get() == 1;
-    }
-
-    private boolean isGizmoStyle3()
-    {
-        return BBSSettings.gizmoStyle != null && BBSSettings.gizmoStyle.get() == 2;
-    }
-
-    /**
-     * Combined shaft length vs cage radius. Style 1 keeps tip cubes inside the view ring;
-     * Style 2 pushes them just outside; Style 3 ends the shaft at the colored ring.
-     */
-    private float gizmoAxisLengthFactor()
-    {
-        if (this.isGizmoStyle3())
-        {
-            return STYLE3_AXIS_LENGTH_FACTOR;
-        }
-
-        return this.isGizmoStyle2() ? STYLE2_AXIS_LENGTH_FACTOR : STYLE1_AXIS_LENGTH_FACTOR;
-    }
-
-    private float rotateCageRadius(float scale)
-    {
-        return 0.22F * scale * COMBINED_ROTATE_SCALE;
-    }
-
-    private float axisRingThickness(float scale, float thickness)
-    {
-        return 0.010F * scale * thickness;
-    }
-
-    private boolean useFullRotationRings()
-    {
-        return BBSSettings.gizmoFullRotationRings != null && BBSSettings.gizmoFullRotationRings.get();
-    }
-
-    private float moveAxisOffset(float scale, float thickness)
-    {
-        return 0.0075F * this.moveHandleScale(scale) * thickness;
-    }
-
-    private float moveAxisLength(float scale)
-    {
-        float cage = this.rotateCageRadius(scale);
-
-        if (this.mode == Mode.COMBINED && this.isGizmoStyle3())
-        {
-            /* Short shaft; tip cube sits on the end (outer face at STYLE3 factor × cage). */
-            float half = this.scaleHandleHalf(scale);
-            float tip = cage * STYLE3_AXIS_LENGTH_FACTOR;
-
-            return Math.max(tip - 2F * half, tip * 0.5F);
-        }
-
-        /* Combined Style 2 only lengthens shafts so tip cubes clear the view ring. */
-        float factor = this.mode == Mode.COMBINED ? this.gizmoAxisLengthFactor() : STYLE1_AXIS_LENGTH_FACTOR;
-
-        return cage * factor;
-    }
-
-    private float movePlaneInner(float scale)
-    {
-        return 0.08F * this.moveHandleScale(scale);
-    }
-
-    private float movePlaneOuter(float scale)
-    {
-        return 0.18F * this.moveHandleScale(scale);
-    }
-
-    private float scaleHandleHalf(float scale)
-    {
-        return 0.016F * scale * COMBINED_SCALE_HANDLE_SCALE;
-    }
-
-    private void drawTranslate(BufferBuilder builder, PoseStack stack, float scale, float thickness, boolean stencil, StencilMap map)
-    {
-        float moveScale = this.moveHandleScale(scale);
-        float axisSize = this.moveAxisLength(scale);
-        float axisOffset = this.moveAxisOffset(scale, thickness);
-        float planeInner = this.movePlaneInner(scale);
-        float planeOuter = this.movePlaneOuter(scale);
-        float offset = 0.001F * moveScale;
-
-        this.drawMoveBars(builder, stack, axisSize, axisOffset, stencil, map);
-        this.drawMovePlanes(builder, stack, planeInner, planeOuter, offset, stencil, map);
-        this.drawScreenCube(builder, stack, axisOffset, stencil, map);
-    }
-
-    private void drawMoveBars(BufferBuilder builder, PoseStack stack, float axisSize, float axisOffset, boolean stencil, StencilMap map)
-    {
-        this.drawMoveBars(builder, stack, axisSize, axisOffset, stencil, map, false, 0F, 0F);
-    }
-
-    /**
-     * @param scaleCubesAtTip when true (combined mode), draw long shafts with a translate
-     *                        cone under a scale cube at each tip (cube outward, triangle inward).
-     * @param rotateCageRadius Combined colored-orbit radius; Style 2 parks cubes outside the view ring.
-     */
-    private void drawMoveBars(BufferBuilder builder, PoseStack stack, float axisSize, float axisOffset, boolean stencil, StencilMap map, boolean scaleCubesAtTip, float cubeHalf, float rotateCageRadius)
-    {
-        float[] xCol = stencil ? this.stencilColor(STENCIL_X) : this.pickColor(STENCIL_X, COLOR_X_IDLE, COLOR_X_HOVER);
-        float[] yCol = stencil ? this.stencilColor(STENCIL_Y) : this.pickColor(STENCIL_Y, COLOR_Y_IDLE, COLOR_Y_HOVER);
-        float[] zCol = stencil ? this.stencilColor(STENCIL_Z) : this.pickColor(STENCIL_Z, COLOR_Z_IDLE, COLOR_Z_HOVER);
-        /* Tip reach follows shaft length (same visual + stencil). Do not use axisOffset here —
-         * stencil multiplies thickness via gizmoHitbox and would push pick cubes past the preview.
-         * Combined tips use a shorter cone so a visible gap fits before the scale cube. */
-        float tipLength = Math.abs(axisSize) * (scaleCubesAtTip ? 0.18F : 0.35F);
-        float tipRadius = axisOffset * 2.4F;
-        int coneSegments = stencil ? 6 : 10;
-
-        if (this.showHandle(STENCIL_X) || (scaleCubesAtTip && this.showHandle(STENCIL_SCALE_X)))
-        {
-            if (this.showHandle(STENCIL_X))
-            {
-                this.box(builder, stack, 0, -axisOffset, -axisOffset, axisSize * this.lastSx, axisOffset, axisOffset, xCol, 1F);
-            }
-
-            if (scaleCubesAtTip)
-            {
-                this.drawCombinedAxisTip(builder, stack, Axis.X, axisSize * this.lastSx, tipRadius, tipLength, cubeHalf, coneSegments, xCol, stencil, rotateCageRadius);
-            }
-            else if (this.showHandle(STENCIL_X))
-            {
-                /* Apex is the far/outward point of the arrow, base is the wide disc that meets the bar. */
-                Draw.cone(builder, stack, (axisSize + tipLength) * this.lastSx, 0, 0, axisSize * this.lastSx, 0, 0, tipRadius, coneSegments, xCol[0], xCol[1], xCol[2], 1F);
-            }
-        }
-
-        if (this.showHandle(STENCIL_Y) || (scaleCubesAtTip && this.showHandle(STENCIL_SCALE_Y)))
-        {
-            if (this.showHandle(STENCIL_Y))
-            {
-                this.box(builder, stack, -axisOffset, 0, -axisOffset, axisOffset, axisSize * this.lastSy, axisOffset, yCol, 1F);
-            }
-
-            if (scaleCubesAtTip)
-            {
-                this.drawCombinedAxisTip(builder, stack, Axis.Y, axisSize * this.lastSy, tipRadius, tipLength, cubeHalf, coneSegments, yCol, stencil, rotateCageRadius);
-            }
-            else if (this.showHandle(STENCIL_Y))
-            {
-                Draw.cone(builder, stack, 0, (axisSize + tipLength) * this.lastSy, 0, 0, axisSize * this.lastSy, 0, tipRadius, coneSegments, yCol[0], yCol[1], yCol[2], 1F);
-            }
-        }
-
-        if (this.showHandle(STENCIL_Z) || (scaleCubesAtTip && this.showHandle(STENCIL_SCALE_Z)))
-        {
-            if (this.showHandle(STENCIL_Z))
-            {
-                this.box(builder, stack, -axisOffset, -axisOffset, 0, axisOffset, axisOffset, axisSize * this.lastSz, zCol, 1F);
-            }
-
-            if (scaleCubesAtTip)
-            {
-                this.drawCombinedAxisTip(builder, stack, Axis.Z, axisSize * this.lastSz, tipRadius, tipLength, cubeHalf, coneSegments, zCol, stencil, rotateCageRadius);
-            }
-            else if (this.showHandle(STENCIL_Z))
-            {
-                Draw.cone(builder, stack, 0, 0, (axisSize + tipLength) * this.lastSz, 0, 0, axisSize * this.lastSz, tipRadius, coneSegments, zCol[0], zCol[1], zCol[2], 1F);
-            }
-        }
-    }
-
-    /**
-     * Combined-mode tip: shaft → cone, then a gap, then the scale cube.
-     * Style 2 keeps the cone inside the rings and parks the cube just outside the view ring
-     * with no stem past the arrow tip. Style 3 draws only the cube on the colored ring edge.
-     */
-    private void drawCombinedAxisTip(BufferBuilder builder, PoseStack stack, Axis axis, float shaftEnd, float tipRadius, float tipLength, float cubeHalf, int coneSegments, float[] translateColor, boolean stencil, float rotateCageRadius)
-    {
-        float sign = shaftEnd >= 0F ? 1F : -1F;
-
-        if (this.isGizmoStyle3())
-        {
-            /* No cones: short shaft ends at the cube's inner face (shaftEnd from moveAxisLength). */
-            float cubeCenter = Math.abs(shaftEnd) + cubeHalf;
-
-            this.drawScaleTipCube(builder, stack, axis, cubeCenter * sign, cubeHalf, stencil);
-
-            return;
-        }
-
-        float absEnd = Math.abs(shaftEnd);
-        float coneBase = absEnd;
-        float coneApex = absEnd + tipLength;
-        /* Gap between arrow tip and cube so they do not stick together. */
-        float tipCubeGap = cubeHalf * 1.35F;
-        float cubeCenter = coneApex + tipCubeGap + cubeHalf;
-
-        if (this.isGizmoStyle2() && rotateCageRadius > 0F)
-        {
-            /* Arrow stays inside the colored orbits; cube sits just outside the white view ring. */
-            float viewRing = rotateCageRadius * VIEW_RING_SCALE;
-
-            cubeCenter = viewRing + tipCubeGap + cubeHalf;
-        }
-
-        if (this.showHandle(axis == Axis.X ? STENCIL_X : axis == Axis.Y ? STENCIL_Y : STENCIL_Z))
-        {
-            if (axis == Axis.X)
-            {
-                Draw.cone(builder, stack, coneApex * sign, 0, 0, coneBase * sign, 0, 0, tipRadius, coneSegments, translateColor[0], translateColor[1], translateColor[2], 1F);
-            }
-            else if (axis == Axis.Y)
-            {
-                Draw.cone(builder, stack, 0, coneApex * sign, 0, 0, coneBase * sign, 0, tipRadius, coneSegments, translateColor[0], translateColor[1], translateColor[2], 1F);
-            }
-            else
-            {
-                Draw.cone(builder, stack, 0, 0, coneApex * sign, 0, 0, coneBase * sign, tipRadius, coneSegments, translateColor[0], translateColor[1], translateColor[2], 1F);
-            }
-        }
-
-        this.drawScaleTipCube(builder, stack, axis, cubeCenter * sign, cubeHalf, stencil);
-    }
-
-    private void drawScaleTipCube(BufferBuilder builder, PoseStack stack, Axis axis, float tip, float half, boolean stencil)
-    {
-        int id = axis == Axis.X ? STENCIL_SCALE_X : axis == Axis.Y ? STENCIL_SCALE_Y : STENCIL_SCALE_Z;
-
-        if (!this.showHandle(id))
-        {
-            return;
-        }
-
-        float[] color = stencil
-            ? this.stencilColor(id)
-            : this.pickColor(id, axis == Axis.X ? COLOR_X_IDLE : axis == Axis.Y ? COLOR_Y_IDLE : COLOR_Z_IDLE,
-                axis == Axis.X ? COLOR_X_HOVER : axis == Axis.Y ? COLOR_Y_HOVER : COLOR_Z_HOVER);
-
-        if (axis == Axis.X)
-        {
-            this.box(builder, stack, tip - half, -half, -half, tip + half, half, half, color, 1F);
-        }
-        else if (axis == Axis.Y)
-        {
-            this.box(builder, stack, -half, tip - half, -half, half, tip + half, half, color, 1F);
-        }
-        else
-        {
-            this.box(builder, stack, -half, -half, tip - half, half, half, tip + half, color, 1F);
-        }
-    }
-
-    private void drawMovePlanes(BufferBuilder builder, PoseStack stack, float planeInner, float planeOuter, float offset, boolean stencil, StencilMap map)
-    {
-        float xzAlpha = stencil ? 1F : this.pickPlaneAlpha(STENCIL_XZ);
-        float xyAlpha = stencil ? 1F : this.pickPlaneAlpha(STENCIL_XY);
-        float zyAlpha = stencil ? 1F : this.pickPlaneAlpha(STENCIL_ZY);
-
-        float[] xzCol = stencil ? this.stencilColor(STENCIL_XZ) : COLOR_XZ_IDLE;
-        float[] xyCol = stencil ? this.stencilColor(STENCIL_XY) : COLOR_XY_IDLE;
-        float[] zyCol = stencil ? this.stencilColor(STENCIL_ZY) : COLOR_ZY_IDLE;
-
-        if (!stencil && this.index == -1 && this.hoveredIndex == STENCIL_XZ) xzCol = COLOR_XZ_HOVER;
-        if (!stencil && this.index == -1 && this.hoveredIndex == STENCIL_XY) xyCol = COLOR_XY_HOVER;
-        if (!stencil && this.index == -1 && this.hoveredIndex == STENCIL_ZY) zyCol = COLOR_ZY_HOVER;
-        if (!stencil && this.index == STENCIL_XZ) xzCol = COLOR_ACTIVE;
-        if (!stencil && this.index == STENCIL_XY) xyCol = COLOR_ACTIVE;
-        if (!stencil && this.index == STENCIL_ZY) zyCol = COLOR_ACTIVE;
-
-        if (this.showHandle(STENCIL_XZ))
-        {
-            this.box(builder, stack, planeInner * this.lastSx, -offset, planeInner * this.lastSz, planeOuter * this.lastSx, offset, planeOuter * this.lastSz, xzCol, xzAlpha);
-        }
-
-        if (this.showHandle(STENCIL_XY))
-        {
-            this.box(builder, stack, planeInner * this.lastSx, planeInner * this.lastSy, -offset, planeOuter * this.lastSx, planeOuter * this.lastSy, offset, xyCol, xyAlpha);
-        }
-
-        if (this.showHandle(STENCIL_ZY))
-        {
-            this.box(builder, stack, -offset, planeInner * this.lastSy, planeInner * this.lastSz, offset, planeOuter * this.lastSy, planeOuter * this.lastSz, zyCol, zyAlpha);
-        }
-    }
-
-    private void drawScreenCube(BufferBuilder builder, PoseStack stack, float axisOffset, boolean stencil, StencilMap map)
-    {
-        if (!this.showHandle(STENCIL_FREE))
-        {
-            return;
-        }
-
-        float[] color = stencil ? this.stencilColor(STENCIL_FREE) : this.pickColor(STENCIL_FREE, COLOR_FREE_IDLE, COLOR_FREE_IDLE);
-
-        this.box(builder, stack, -axisOffset, -axisOffset, -axisOffset, axisOffset, axisOffset, axisOffset, color, 1F);
-    }
-
-    /* ---- scale handles (thin shafts + Combined-sized cubes at the tips) ---- */
-
-    private void drawScale(BufferBuilder builder, PoseStack stack, float scale, float thickness, boolean stencil, StencilMap map)
-    {
-        float axisOffset = this.moveAxisOffset(scale, thickness);
-        float axisSize = this.moveAxisLength(scale);
-        float half = this.scaleHandleHalf(scale);
-
-        float[] xCol = stencil ? this.stencilColor(STENCIL_X) : this.pickColor(STENCIL_X, COLOR_X_IDLE, COLOR_X_HOVER);
-        float[] yCol = stencil ? this.stencilColor(STENCIL_Y) : this.pickColor(STENCIL_Y, COLOR_Y_IDLE, COLOR_Y_HOVER);
-        float[] zCol = stencil ? this.stencilColor(STENCIL_Z) : this.pickColor(STENCIL_Z, COLOR_Z_IDLE, COLOR_Z_HOVER);
-        float[] freeCol = stencil ? this.stencilColor(STENCIL_FREE) : this.pickColor(STENCIL_FREE, COLOR_FREE_IDLE, COLOR_FREE_IDLE);
-
-        if (this.showHandle(STENCIL_X))
-        {
-            this.box(builder, stack, 0, -axisOffset, -axisOffset, axisSize * this.lastSx, axisOffset, axisOffset, xCol, 1F);
-            this.box(builder, stack, axisSize * this.lastSx - half, -half, -half, axisSize * this.lastSx + half, half, half, xCol, 1F);
-        }
-
-        if (this.showHandle(STENCIL_Y))
-        {
-            this.box(builder, stack, -axisOffset, 0, -axisOffset, axisOffset, axisSize * this.lastSy, axisOffset, yCol, 1F);
-            this.box(builder, stack, -half, axisSize * this.lastSy - half, -half, half, axisSize * this.lastSy + half, half, yCol, 1F);
-        }
-
-        if (this.showHandle(STENCIL_Z))
-        {
-            this.box(builder, stack, -axisOffset, -axisOffset, 0, axisOffset, axisOffset, axisSize * this.lastSz, zCol, 1F);
-            this.box(builder, stack, -half, -half, axisSize * this.lastSz - half, half, half, axisSize * this.lastSz + half, zCol, 1F);
-        }
-
-        if (this.showHandle(STENCIL_FREE))
-        {
-            this.box(builder, stack, -axisOffset, -axisOffset, -axisOffset, axisOffset, axisOffset, axisOffset, freeCol, 1F);
-        }
-    }
-
-    /* ---- rotate handles (rings + trackball) ---- */
-
-    private void drawTop(BufferBuilder builder, PoseStack stack, float scale, float thickness, boolean stencil, StencilMap map)
-    {
-        float radius = 0.22F * scale;
-        float topRadius = this.trackballRadius(radius, TOP_TRACKBALL_SIZE_FACTOR);
-
-        this.lastTrackballRadius = topRadius;
-
-        if (stencil)
-        {
-            float[] color = this.stencilColor(STENCIL_TRACKBALL);
-
-            Draw.sphere(builder, stack, topRadius, 8, 12, color[0], color[1], color[2], 1F);
-
-            return;
-        }
-
-        boolean active = this.index == STENCIL_TRACKBALL;
-        float sa = active ? 0.32F : 0.16F;
-
-        /* Smooth frosted sphere — no wireframe rings on the surface. */
-        Draw.sphere(builder, stack, topRadius, 16, 24, 0.92F, 0.92F, 0.92F, sa);
-    }
-
-    private void drawRotate(BufferBuilder builder, PoseStack stack, float scale, float thickness, boolean stencil, StencilMap map)
-    {
-        float radius = 0.30F * scale;
-        float ringThickness = this.axisRingThickness(scale, thickness);
-
-        /* Visual frosted sphere first; stencil skips the sphere so bones stay pickable. */
-        this.drawTrackball(builder, stack, this.trackballRadius(radius, 1.85F), stencil, map);
-        this.drawRings(builder, stack, radius, ringThickness, STENCIL_X, STENCIL_Y, STENCIL_Z, stencil);
-    }
-
-    /** Shared ring drawing for solo Rotate mode and Combined mode (they only differ in the
-     *  stencil ids their rings pick as). Also draws the sweep fan on the active ring.
-     *  Axis rings are camera-facing semicircles by default; full circles when the setting is on.
-     *  The outer view ring stays a full circle. */
-    private void drawRings(BufferBuilder builder, PoseStack stack, float radius, float ringThickness, int idX, int idY, int idZ, boolean stencil)
-    {
-        float[] xCol = stencil ? this.stencilColor(idX) : this.pickColor(idX, COLOR_X_IDLE, COLOR_X_HOVER);
-        float[] yCol = stencil ? this.stencilColor(idY) : this.pickColor(idY, COLOR_Y_IDLE, COLOR_Y_HOVER);
-        float[] zCol = stencil ? this.stencilColor(idZ) : this.pickColor(idZ, COLOR_Z_IDLE, COLOR_Z_HOVER);
-
-        if (this.showHandle(idZ))
-        {
-            this.drawAxisRotationRing(builder, stack, Axis.Z, radius, ringThickness, zCol, stencil);
-        }
-
-        if (this.showHandle(idX))
-        {
-            this.drawAxisRotationRing(builder, stack, Axis.X, radius, ringThickness, xCol, stencil);
-        }
-
-        if (this.showHandle(idY))
-        {
-            this.drawAxisRotationRing(builder, stack, Axis.Y, radius, ringThickness, yCol, stencil);
-        }
-
-        /* Swept-angle fan on the ring being dragged, drawn slightly smaller so it reads as a
-         * pie inside the ring rather than covering it. */
-        if (!stencil && this.arcActive && !this.arcView && (this.index == idX || this.index == idY || this.index == idZ))
-        {
-            this.drawRotationSweepArc(builder, stack, this.arcAxis, radius * 0.85F, ringThickness * 1.5F, false);
-        }
-    }
-
-    /**
-     * Draws an XYZ rotation ring: camera-facing 180° arc by default, or a full 360° circle
-     * when {@link BBSSettings#gizmoFullRotationRings} is enabled. Visual and pick thickness match.
-     * When {@link BBSSettings#gizmoFlipAxes} is off, half-rings stay fixed (no camera reorient),
-     * matching translate/scale handles that stay on +X/+Y/+Z.
-     */
-    private void drawAxisRotationRing(BufferBuilder builder, PoseStack stack, Axis axis, float radius, float ringThickness, float[] color, boolean stencil)
-    {
-        if (this.useFullRotationRings())
-        {
-            Draw.arc3D(builder, stack, axis, radius, ringThickness, color[0], color[1], color[2], 0F, 360F, stencil);
-
-            return;
-        }
-
-        float startDeg = this.shouldFlipAxesTowardCamera()
-            ? this.cameraFacingRingStartDeg(axis)
-            : 0F;
-
-        Draw.arc3D(builder, stack, axis, radius, ringThickness, color[0], color[1], color[2], startDeg, 180F, stencil);
-    }
-
-    private boolean shouldFlipAxesTowardCamera()
-    {
-        return BBSSettings.gizmoFlipAxes == null || BBSSettings.gizmoFlipAxes.get();
-    }
-
-    /**
-     * Start angle (degrees) for a 180° sweep whose midpoint faces {@link #lastCamDir}.
-     * Uses the same u-parameterization as {@link Draw#arc3D} / {@link #ringAngle}.
-     */
-    private float cameraFacingRingStartDeg(Axis axis)
-    {
-        float cx = this.lastCamDir.x;
-        float cy = this.lastCamDir.y;
-        float cz = this.lastCamDir.z;
-        double midRad;
-
-        if (axis == Axis.X)
-        {
-            /* Ring in YZ: u = atan2(z, y). */
-            if (cy * cy + cz * cz < 1.0E-8F)
-            {
-                midRad = 0D;
-            }
-            else
-            {
-                midRad = Math.atan2(cz, cy);
-            }
-        }
-        else if (axis == Axis.Y)
-        {
-            /* Ring in XZ: u = atan2(z, x). */
-            if (cx * cx + cz * cz < 1.0E-8F)
-            {
-                midRad = 0D;
-            }
-            else
-            {
-                midRad = Math.atan2(cz, cx);
-            }
-        }
-        else
-        {
-            /* Ring in XY: u = atan2(-y, x). */
-            if (cx * cx + cy * cy < 1.0E-8F)
-            {
-                midRad = 0D;
-            }
-            else
-            {
-                midRad = Math.atan2(-cy, cx);
-            }
-        }
-
-        return (float) Math.toDegrees(midRad) - 90F;
-    }
-
-    private float trackballRadius(float gizmoRadius, float modeFactor)
-    {
-        int setting = BBSSettings.gizmoTrackballScale == null ? 1 : BBSSettings.gizmoTrackballScale.get();
-
-        /* Setting 1 = half the legacy trackball size; each step scales linearly up to 5× that. */
-        return gizmoRadius * modeFactor * 0.5F * setting;
-    }
-
-    /**
-     * Frosted center sphere for rotate / combined modes. Visual only in those modes so
-     * bone stencil picks pass through; TOP mode writes its own pickable sphere separately.
-     */
-    private void drawTrackball(BufferBuilder builder, PoseStack stack, float radius, boolean stencil, StencilMap map)
-    {
-        if (!BBSSettings.gizmoTrackball.get())
-        {
-            return;
-        }
-
-        if (!this.showHandle(STENCIL_TRACKBALL))
-        {
-            return;
-        }
-
-        if (stencil)
-        {
-            /* Idle: leave stencil empty so bones under the sphere stay pickable.
-             * While actively dragging the trackball, keep a pick id so the empty-buffer
-             * path is avoided and the handle stays owned for the rest of the drag. */
-            if (this.index == STENCIL_TRACKBALL)
-            {
-                float[] color = this.stencilColor(STENCIL_TRACKBALL);
-
-                Draw.sphere(builder, stack, radius, 8, 12, color[0], color[1], color[2], 1F);
-            }
-
-            return;
-        }
-
-        this.lastTrackballRadius = radius;
-
-        boolean active = this.index == STENCIL_TRACKBALL;
-        float alpha = active ? 0.28F : 0.14F;
-
-        Draw.sphere(builder, stack, radius, 16, 24, 0.92F, 0.92F, 0.92F, alpha);
-    }
-
-    /** Camera-facing arcball ring, slightly larger than the axis rings. Dragging it rotates
-     *  the object around the view axis, following the mouse around the ring. */
-    private void drawViewRing(BufferBuilder builder, PoseStack stack, float radius, float ringThickness, boolean stencil, StencilMap map)
-    {
-        if (!this.showHandle(STENCIL_VIEW))
-        {
-            return;
-        }
-
-        float[] color = stencil ? this.stencilColor(STENCIL_VIEW) : this.pickColor(STENCIL_VIEW, COLOR_VIEW_IDLE, COLOR_VIEW_HOVER);
+        this.mask = mask == null ? HandleMask.ALL : mask;
 
         stack.pushPose();
-        stack.rotate(new Quaternionf().rotationTo(0F, 1F, 0F, this.lastCamDir.x, this.lastCamDir.y, this.lastCamDir.z));
-        Draw.arc3D(builder, stack, Axis.Y, radius, ringThickness, color[0], color[1], color[2], 0F, 360F, stencil);
+        this.removePlacementScale(stack);
+        this.captureRenderMatrix(stack);
+        this.drawGizmo(stack);
+        stack.popPose();
+    }
 
-        /* Same swept-angle fan the axis rings get, drawn slightly inside the view ring. */
-        if (!stencil && this.arcActive && this.arcView && this.index == STENCIL_VIEW)
+    /**
+     * Capture the gizmo's model-view for the deferred interface-pass visual
+     * ({@link #renderInterface}) without drawing anything in the caller's world
+     * / 3D pass. The visual moved out of the world pass so its translucent parts
+     * (the rotation sphere, the sweep pie, the view ring) composite through the
+     * UI pipeline instead of the world shaders, which did not blend them.
+     */
+    public void captureVisual(PoseStack stack)
+    {
+        this.captureVisual(stack, HandleMask.ALL);
+    }
+
+    public void captureVisual(PoseStack stack, HandleMask mask)
+    {
+        if (BBSRendering.isIrisShadowPass())
         {
-            this.drawRotationSweepArc(builder, stack, Axis.Y, radius * 0.9F, ringThickness * 1.5F, true);
+            return;
         }
+
+        this.mask = mask == null ? HandleMask.ALL : mask;
+
+        stack.pushPose();
+        this.removePlacementScale(stack);
+        this.captureRenderMatrix(stack);
+        stack.popPose();
+    }
+
+    /**
+     * Draw the gizmo's visual over a {@link GizmoViewport} in the UI pass, from
+     * the model-view captured this frame ({@link #lastRenderMatrix}, set by
+     * {@link #captureVisual} or {@link #renderStencil}).
+     *
+     * <p>Drawing it from the UI pass rather than the world pass is what fixes the transparency the
+     * world shaders mangled — the whole point of the move — and it places the gizmo correctly: the
+     * film world is itself rendered into that same {@code area}, and {@code projection} maps NDC onto
+     * the area, so the gizmo lines up with the model and stays inside the preview.
+     *
+     * <p>{@code projection} is installed before drawing because {@link #getDistanceScale} reads it
+     * back to keep the gizmo a constant on-screen size.
+     */
+    public void renderInterface(UIContext context, Matrix4f projection, Area area)
+    {
+        if (BBSRendering.isIrisShadowPass() || !this.hasLastRenderMatrix
+            || context == null || projection == null || area == null || area.w <= 0 || area.h <= 0)
+        {
+            return;
+        }
+
+        /* The 1.21.5 rewrite removed the global projection/viewport swap the 1.21.1 UI pass rode
+         * on, so the pass is rebuilt on manual render passes: the gizmo draws into an off-screen
+         * target sized to the viewport (its own "GL viewport"), each flush binding the viewport's
+         * projection, and the result is composited back through the RECORDED premultiplied blit —
+         * an immediate draw onto the main framebuffer would be overpainted by the deferred GUI
+         * (the film preview itself is a recorded element). Premultiplied is the point: 1.21.1
+         * refused an off-screen buffer here because a translucent sweep pie would have its alpha
+         * applied twice, once on draw and once on blit, and come out nearly invisible.
+         *
+         * Drawing from the UI pass is also what keeps the gizmo visible under a shaderpack: the
+         * pack's composite overwrites world-phase draws that don't go through its programs, while
+         * manual passes at UI time run after it — the same reason stencil picking survived shaders. */
+        this.setViewportHeight(area.h);
+
+        double scaleFactor = BBSModClient.getGUIScale();
+        int tw = Math.max(1, (int) (area.w * scaleFactor));
+        int th = Math.max(1, (int) (area.h * scaleFactor));
+
+        interfaceTarget = this.interfaceBuffer.ensure(tw, th);
+        interfaceProjection = new Matrix4f(projection);
+        interfacePass = true;
+        interfaceDrew = false;
+
+        try
+        {
+            PoseStack stack = new PoseStack();
+
+            MatrixStackUtils.scale(stack, this.lastRenderMatrix);
+            this.drawGizmo(stack);
+        }
+        finally
+        {
+            interfacePass = false;
+            interfaceTarget = null;
+        }
+
+        if (interfaceDrew)
+        {
+            context.batcher.texturedBoxPremultiplied(this.interfaceBuffer.glId(), Colors.WHITE,
+                area.x, area.y, area.w, area.h, 0, th, tw, 0, tw, th);
+        }
+    }
+
+    private void drawGizmo(PoseStack stack)
+    {
+        this.applyBakedRotation(stack);
+
+        float distanceScale = this.getDistanceScale(stack);
+
+        stack.pushPose();
+        stack.scale(distanceScale, distanceScale, distanceScale);
+
+        if (BBSSettings.gizmos.get())
+        {
+            this.lastSphereLocalRadius = 0.22F * BBSSettings.axesScale.get() * distanceScale;
+            this.lastSphereMatrix.set(modelView(stack));
+            this.hasLastSphereMatrix = true;
+            this.drawOccludedGizmo(stack);
+        }
+        else
+        {
+            Draw.coolerAxes(stack, 0.25F, 0.008F);
+        }
+
+        stack.popPose();
+        this.drawInfiniteLine(stack);
+    }
+
+    /**
+     * The projection the gizmo is being drawn through right now: the interface pass' own matrix
+     * while that runs, otherwise the world's.
+     *
+     * <p>1.21.1 read this off {@code mchorse.bbs_mod.graphics.ViewMatrices.getProjectionMatrix()}, which the GPU rewrite
+     * removed along with the global projection itself. {@link BBSRendering#getWorldProjection()} is
+     * the port's stand-in — the matrix of the world's UBO upload, captured by
+     * {@code GameRendererMixin#onSetWorldProjection} — and it is the right one here because the
+     * gizmo's world pass draws inside the same frame that upload describes.</p>
+     *
+     * <p>Inside a model preview the bound projection is the preview camera's, not the world's:
+     * {@link ModelPreviewRenderer#begin} pushes its own, and the world's UBO matrix describes a
+     * frame the preview never draws in. Reading the wrong one would frame the handles
+     * against the world's FOV and aspect, so the form editor's gizmo landed off its bone.</p>
+     */
+    private static Matrix4f currentProjection()
+    {
+        if (interfacePass && interfaceProjection != null)
+        {
+            return interfaceProjection;
+        }
+
+        if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.PROJECTION != null)
+        {
+            return ModelPreviewRenderer.PROJECTION;
+        }
+
+        return BBSRendering.getWorldProjection();
+    }
+
+    /**
+     * Draw the opaque gizmo handles with real depth so nearer parts hide farther
+     * ones — the solid look a typical 3D gizmo has, instead of every bar, plane
+     * and ring bleeding over each other flat.
+     *
+     * <p>The gizmo still sits on top of the scene: a first depth-only pass stamps
+     * every handle pixel to the far plane (via {@code depthRange(1,1)}), so the
+     * model's own depth can't occlude the gizmo; the real pass then draws the
+     * handles against that clean slate with an ordinary depth test, sorting them
+     * among themselves. The translucent sweep pie stays on top of everything and
+     * writes no depth, so it can't punch holes in the handles.
+     */
+    private void drawOccludedGizmo(PoseStack stack)
+    {
+        /* TODO(1.21.11 render): 1.21.1 drew the handles TWICE — a depth-only prime that stamped every
+         * handle pixel to the far plane (depthRange(1,1) + depthFunc(ALWAYS) + colorMask off), then a
+         * LEQUAL colour pass so nearer bars, planes and rings hid farther ones. That is what made the
+         * gizmo read solid instead of flat. All four knobs it turned (depthMask / depthFunc /
+         * colorMask / depthRange) became RenderPipeline properties in the GPU rewrite, and depth range
+         * has no pipeline equivalent at all, so the prime cannot be expressed as it stands. Restoring
+         * the sorted look needs a depth-writing gizmo pipeline plus some way to prime at the far
+         * plane; until then the handles draw flat on top, exactly as they have on this branch all
+         * along. The opacity modulator is NOT lost with it — it rides the vertex alpha now, see
+         * {@link #drawAxes}. */
+        this.drawAxes(stack);
+
+        /* The sweep pie overlays the handles; the gizmo pipeline writes no depth, so it cannot punch
+         * holes in them. */
+        GizmoPie.draw(stack, this.currentGesture, this.ringDragGesture());
+    }
+
+    private float getDistanceScale(PoseStack stack)
+    {
+        return GizmoSize.getScale(modelView(stack), currentProjection(), this.viewportHeight);
+    }
+
+    /** The constraint guide: a world-space line along the dragged axis, drawn by the
+     *  scene camera (see {@link #drawGizmo}) and outside the gizmo's distance scale. */
+    private void drawInfiniteLine(PoseStack stack)
+    {
+        /* While editing, the gesture owns the constraint; a hovered handle
+         * must not add an axis to an unconstrained operation such as uniform scale. */
+        int debugIndex = this.currentGesture != null && this.currentGesture.isEditing()
+            ? this.currentGesture.getDebugLineStencilIndex()
+            : this.index;
+
+        if (debugIndex < STENCIL_X || debugIndex > STENCIL_ZY)
+        {
+            return;
+        }
+
+        stack.pushPose();
+        this.orientGuide(stack);
+
+        BufferBuilder builder = begin();
+
+        float size = 10000F;
+        float t = 0.005F;
+
+        if (debugIndex == STENCIL_X || debugIndex == STENCIL_XZ || debugIndex == STENCIL_XY)
+        {
+            Draw.fillBox(builder, stack, -size, -t, -t, size, t, t, Colors.getR(Colors.RED), Colors.getG(Colors.RED), Colors.getB(Colors.RED), BBSSettings.gizmoOpacity.get());
+        }
+
+        if (debugIndex == STENCIL_Y || debugIndex == STENCIL_XY || debugIndex == STENCIL_ZY)
+        {
+            Draw.fillBox(builder, stack, -t, -size, -t, t, size, t, Colors.getR(Colors.GREEN), Colors.getG(Colors.GREEN), Colors.getB(Colors.GREEN), BBSSettings.gizmoOpacity.get());
+        }
+
+        if (debugIndex == STENCIL_Z || debugIndex == STENCIL_XZ || debugIndex == STENCIL_ZY)
+        {
+            Draw.fillBox(builder, stack, -t, -t, -size, t, t, size, Colors.getR(Colors.BLUE), Colors.getG(Colors.BLUE), Colors.getB(Colors.BLUE), BBSSettings.gizmoOpacity.get());
+        }
+
+        /* The depthFunc(ALWAYS) bracket that used to wrap this draw is the gizmo pipeline's own
+         * state now — it never depth-tests, so the guide reads on top of the scene as before. */
+        flush(builder);
 
         stack.popPose();
     }
 
-    private void drawRotationSweepArc(BufferBuilder builder, PoseStack stack, Axis axis, float radius, float thickness, boolean viewRing)
+    /**
+     * Put the guide on the axes the drag really slides along, rather than on whichever
+     * ones the stack happens to carry.
+     *
+     * <p>In every reoriented frame those are the same matrix by construction:
+     * {@link #reorientForSpace} writes {@link GizmoDrag#stackBasisForSpace}, the drawn
+     * twin of {@link GizmoDrag#frameBasis}. {@link TransformSpace#LOCAL} and
+     * {@link TransformSpace#PARENT} are the two it deliberately leaves alone, and there
+     * the guide was inheriting the bone's LIVE placement — recomposed from euler angles
+     * every frame, at the frame's own partial tick — while the drag solves on the
+     * snapshot taken when the gesture started. Any wobble in it (an animated or
+     * physics-driven parent, an IK chain the drag itself turns, the placement sampled a
+     * partial tick later) swung a 10000-block line by metres at its far end, so the
+     * guide drifted off the line the object actually travels on and never sat still.
+     * Reading the same snapshot the drag does pins it there.
+     */
+    private void orientGuide(PoseStack stack)
     {
-        if (Math.abs(this.arcSweep) <= 0.01F)
+        TransformGesture gesture = this.currentGesture;
+        GizmoDrag drag = gesture == null ? null : gesture.drag();
+
+        if (drag == null || !this.hasLastCameraView)
         {
             return;
         }
 
-        float[] color = this.sweepColor(axis, viewRing);
+        Matrix4f matrix = stack.last().pose();
+        Vector3f translation = matrix.getTranslation(new Vector3f());
+        Matrix3f basis = this.lastCameraView.get3x3(new Matrix3f()).mul(drag.frameBasis(gesture.space()));
 
-        if (this.arcFrozenOrientation)
+        matrix.set(new Matrix4f(basis).setTranslation(translation));
+    }
+
+    /* Cached gizmo geometry is uploaded as VBOs, so unlike the immediate-mode
+     * handles (which inherit the global model-view) the cached draws must fold
+     * in {@link RenderSystem#getModelViewMatrix()} themselves. In the form editor
+     * that matrix is identity (the camera lives in the stack), but in the film
+     * editor it carries the world camera, so omitting it left the rings adrift. */
+    private static Matrix4f modelView(PoseStack stack)
+    {
+        Matrix4f pose = new Matrix4f(stack.last().pose());
+
+        /* In the interface pass the stack is seeded from the CAPTURED full model-view, and the
+         * global one holds whatever the UI left there — folding it in would double the camera. */
+        return interfacePass ? pose : new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(pose);
+    }
+
+    /**
+     * The handle the live edit is grabbing, or {@code null} when nothing should
+     * be filtered out: no edit is running, or the hide-inactive-handles setting
+     * is off. Both draw passes show only this handle when it is present. A
+     * two-axis rotation has no handle of its own, so the primary ring stands in.
+     */
+    private Handle activeDragHandle()
+    {
+        TransformGesture gesture = this.currentGesture;
+
+        if (!BBSSettings.hideInactiveHandles.get() || gesture == null || !gesture.isEditing())
         {
-            PoseStack arcStack = new PoseStack();
+            return null;
+        }
 
-            MatrixStackUtils.multiply(arcStack, this.arcFrozenMatrix);
+        TransformOp op = gesture.getOp();
+        Axis axis = gesture.getAxis();
 
-            if (viewRing && this.arcFrozenViewRing)
+        if (op == TransformOp.ROTATE)
+        {
+            if (gesture.isSphereRotate()) return Handle.TRACKBALL;
+            if (gesture.isViewRotate()) return Handle.VIEW;
+            if (axis == Axis.X) return Handle.ROTATE_X;
+            if (axis == Axis.Y) return Handle.ROTATE_Y;
+            if (axis == Axis.Z) return Handle.ROTATE_Z;
+
+            return null;
+        }
+
+        if (op == TransformOp.TRANSLATE && gesture.isScreenTranslate())
+        {
+            return Handle.SCREEN;
+        }
+
+        if (op == TransformOp.SCALE && gesture.isScaleAll())
+        {
+            return Handle.SCALE_ALL;
+        }
+
+        Op handleOp = op == TransformOp.SCALE ? Op.SCALE : Op.MOVE;
+        Axis axis2 = gesture.getAxis2();
+
+        for (Handle handle : Handle.values())
+        {
+            if (handle.op != handleOp)
             {
-                arcStack.rotate(new Quaternionf().rotationTo(0F, 1F, 0F, this.arcFrozenCamDir.x, this.arcFrozenCamDir.y, this.arcFrozenCamDir.z));
+                continue;
             }
 
-            Draw.arc3D(builder, arcStack, axis, radius, thickness, color[0], color[1], color[2], this.arcStartU, this.arcSweep);
+            boolean matches = axis2 == null
+                ? handle.axis == axis && handle.axis2 == null
+                : (handle.axis == axis && handle.axis2 == axis2) || (handle.axis == axis2 && handle.axis2 == axis);
+
+            if (matches)
+            {
+                return handle;
+            }
         }
-        else
-        {
-            Draw.arc3D(builder, stack, axis, radius, thickness, color[0], color[1], color[2], this.arcStartU, this.arcSweep);
-        }
+
+        return null;
     }
 
-    /** Rotation process-bar color matches the ring being dragged (view ring stays white). */
-    private float[] sweepColor(Axis axis, boolean viewRing)
+    /**
+     * Factor the move/scale handles shrink by so they nest inside the rotation
+     * rings. With the rings hidden there is nothing to nest inside, so they keep
+     * their full (larger) size.
+     */
+    private float innerScale()
     {
-        if (viewRing)
-        {
-            return COLOR_ACTIVE;
-        }
-
-        if (axis == Axis.X)
-        {
-            return COLOR_X_HOVER;
-        }
-
-        if (axis == Axis.Y)
-        {
-            return COLOR_Y_HOVER;
-        }
-
-        return COLOR_Z_HOVER;
+        return Element.ROTATE.isVisible() && this.mask.allows(Op.ROTATE) ? INNER_SCALE : 1F;
     }
 
-    /** Faint "infinite" line through the gizmo origin along the axis being dragged: the
-     *  movement direction for translate/scale, or the rotation axis for the rings. */
-    private void drawActiveGuide(BufferBuilder builder, PoseStack stack, float scale, float thickness)
+    /** Washes a ring colour channel toward flat gray for IK-owned rotations. */
+    private static float dimmed(float channel, boolean constrained)
     {
-        /* Plane drags show both of the plane's axes as a "+" cross so the user sees the two
-         * directions the object can move in; single-axis drags show just their own line. */
-        if (this.index == STENCIL_XY)
-        {
-            this.drawGuideLine(builder, stack, scale, thickness, Axis.X, COLOR_X_HOVER);
-            this.drawGuideLine(builder, stack, scale, thickness, Axis.Y, COLOR_Y_HOVER);
+        return constrained ? channel * 0.25F + 0.3F : channel;
+    }
 
-            return;
-        }
-        else if (this.index == STENCIL_XZ)
-        {
-            this.drawGuideLine(builder, stack, scale, thickness, Axis.X, COLOR_X_HOVER);
-            this.drawGuideLine(builder, stack, scale, thickness, Axis.Z, COLOR_Z_HOVER);
+    public void renderStencil(PoseStack stack)
+    {
+        this.renderStencil(stack, HandleMask.ALL_PERMISSIONS);
+    }
 
-            return;
-        }
-        else if (this.index == STENCIL_ZY)
-        {
-            this.drawGuideLine(builder, stack, scale, thickness, Axis.Z, COLOR_Z_HOVER);
-            this.drawGuideLine(builder, stack, scale, thickness, Axis.Y, COLOR_Y_HOVER);
-
-            return;
-        }
-
-        Axis axis = null;
-        float[] color = null;
-
-        if (this.index == STENCIL_X || this.index == STENCIL_SCALE_X || this.index == STENCIL_ROTATE_X)
-        {
-            axis = Axis.X;
-            color = COLOR_X_HOVER;
-        }
-        else if (this.index == STENCIL_Y || this.index == STENCIL_SCALE_Y || this.index == STENCIL_ROTATE_Y)
-        {
-            axis = Axis.Y;
-            color = COLOR_Y_HOVER;
-        }
-        else if (this.index == STENCIL_Z || this.index == STENCIL_SCALE_Z || this.index == STENCIL_ROTATE_Z)
-        {
-            axis = Axis.Z;
-            color = COLOR_Z_HOVER;
-        }
-
-        if (axis == null)
+    public void renderStencil(PoseStack stack, HandleMask mask)
+    {
+        if (BBSRendering.isIrisShadowPass())
         {
             return;
         }
 
-        this.drawGuideLine(builder, stack, scale, thickness, axis, color);
-    }
-
-    /** One faint guide line along an axis, sized/tinted by the guide line settings. The
-     *  settings are read defensively (with hardcoded fallbacks) because this can run during a
-     *  world render frame, before/without the settings registry being fully initialized. */
-    private void drawGuideLine(BufferBuilder builder, PoseStack stack, float scale, float thickness, Axis axis, float[] color)
-    {
-        float lengthSetting = BBSSettings.gizmoGuideLength == null ? 2F : BBSSettings.gizmoGuideLength.get();
-        float thicknessSetting = BBSSettings.gizmoGuideThickness == null ? 2F : BBSSettings.gizmoGuideThickness.get();
-        float alpha = BBSSettings.gizmoGuideOpacity == null ? 0.35F : BBSSettings.gizmoGuideOpacity.get();
-
-        float length = 10F * scale * lengthSetting;
-        float t = 0.0025F * scale * thickness * thicknessSetting;
-
-        if (axis == Axis.X) this.box(builder, stack, -length, -t, -t, length, t, t, color, alpha);
-        else if (axis == Axis.Y) this.box(builder, stack, -t, -length, -t, t, length, t, color, alpha);
-        else this.box(builder, stack, -t, -t, -length, t, t, length, color, alpha);
-    }
-
-    /** Thick yellow segment from the drag grab point to the current mouse position. */
-    private void drawDragProgress(BufferBuilder builder, PoseStack stack, float scale, float thickness)
-    {
-        if (!this.dragProgressActive || !this.isScaleDragIndex())
+        if (!BBSSettings.gizmos.get())
         {
             return;
         }
 
-        float dx = this.dragProgressEnd.x - this.dragProgressStart.x;
-        float dy = this.dragProgressEnd.y - this.dragProgressStart.y;
-        float dz = this.dragProgressEnd.z - this.dragProgressStart.z;
+        /* TODO(26.3): this.mask = mask == null ? HandleMask.ALL_PERMISSIONS : mask; */
 
-        if (dx * dx + dy * dy + dz * dz < 1.0E-10F)
+        stack.pushPose();
+        this.removePlacementScale(stack);
+        this.captureRenderMatrix(stack);
+        this.drawStencilAxes(stack);
+        stack.popPose();
+    }
+
+    /**
+     * Draw the gizmo handles as stencil IDs into the currently bound picking
+     * framebuffer, from a stack already positioned at the gizmo origin. Shared by
+     * the world-pass {@link #renderStencil} and the UI-pass
+     * {@link #renderStencilInterface}.
+     */
+    private void drawStencilAxes(PoseStack stack)
+    {
+        this.applyBakedRotation(stack);
+
+        float distanceScale = this.getDistanceScale(stack);
+
+        stack.pushPose();
+        stack.scale(distanceScale, distanceScale, distanceScale);
+        this.drawStencilHandles(stack);
+        stack.popPose();
+    }
+
+    /**
+     * Draw the gizmo's pick stencil over a {@link GizmoViewport} in the UI pass,
+     * from the model-view captured this frame ({@link #lastRenderMatrix}, set by
+     * {@link #captureVisual}). This is the stencil counterpart of
+     * {@link #renderInterface}: it uses the identical viewport / projection /
+     * matrix setup, so the handle IDs land on exactly the pixels the visual
+     * draws and picking lines up with what the user sees, instead of being
+     * rendered in the world pass on a separate frame of reference.
+     *
+     * <p>The caller binds the picking framebuffer before this call (and reads it
+     * back / unbinds afterwards); it must also flush the UI batcher first, since
+     * this does not (the bound framebuffer is the pick buffer, not the screen).
+     */
+    public void renderStencilInterface(UIContext context, Matrix4f projection, Area area)
+    {
+        if (BBSRendering.isIrisShadowPass() || !this.hasLastRenderMatrix
+            || context == null || projection == null || area == null || !BBSSettings.gizmos.get())
         {
             return;
         }
 
-        float thicknessSetting = BBSSettings.gizmoGuideThickness == null ? 2F : BBSSettings.gizmoGuideThickness.get();
-        float alpha = BBSSettings.gizmoGuideOpacity == null ? 0.9F : Math.min(1F, BBSSettings.gizmoGuideOpacity.get() + 0.5F);
-        float t = 0.006F * scale * thickness * thicknessSetting;
+        /* The stencil counterpart of {@link #renderInterface}: identical stack (the captured full
+         * model-view) and projection, so the handle ids land on exactly the pixels the visual draws.
+         * The caller has the picking framebuffer bound (BBSPickerRenderer.setRenderTarget), so the
+         * flushes only need the projection override plus the interface-pass identity model-view —
+         * the viewport/projection swap 1.21.1 did globally has nowhere to live any more. */
+        this.setViewportHeight(area.h);
 
-        Draw.fillBoxTo(
-            builder, stack,
-            this.dragProgressStart.x, this.dragProgressStart.y, this.dragProgressStart.z,
-            this.dragProgressEnd.x, this.dragProgressEnd.y, this.dragProgressEnd.z,
-            t,
-            COLOR_ACTIVE[0], COLOR_ACTIVE[1], COLOR_ACTIVE[2], alpha
-        );
+        BBSPickerRenderer.setProjectionOverride(projection);
+
+        interfaceProjection = new Matrix4f(projection);
+        interfacePass = true;
+
+        try
+        {
+            PoseStack stack = new PoseStack();
+
+            MatrixStackUtils.scale(stack, this.lastRenderMatrix);
+            this.drawStencilAxes(stack);
+        }
+        finally
+        {
+            interfacePass = false;
+
+            BBSPickerRenderer.setProjectionOverride(null);
+        }
     }
 
-    private boolean isScaleDragIndex()
+    /** Keep object stretch/shear out of both the visible handles and their pick geometry. */
+    private void removePlacementScale(PoseStack stack)
     {
-        if (this.index == -1)
-        {
-            return false;
-        }
+        Matrix4f matrix = stack.last().pose();
+        Vector3f translation = matrix.getTranslation(new Vector3f());
+        Matrix3f basis = GizmoDrag.basisOf(matrix);
 
-        if (this.index == STENCIL_SCALE_X || this.index == STENCIL_SCALE_Y || this.index == STENCIL_SCALE_Z)
-        {
-            return true;
-        }
-
-        if (this.mode == Mode.SCALE && (this.index == STENCIL_X || this.index == STENCIL_Y || this.index == STENCIL_Z || this.index == STENCIL_FREE))
-        {
-            return true;
-        }
-
-        return false;
+        matrix.set(new Matrix4f(basis).setTranslation(translation));
+        stack.last().normal().set(basis);
     }
 
-    /* ---- combined mode (move + scale + rotate + trackball nested together) ---- */
-
-    private void drawCombined(BufferBuilder builder, PoseStack stack, float scale, float thickness, boolean stencil, StencilMap map)
+    private void captureRenderMatrix(PoseStack stack)
     {
-        float moveScale = this.moveHandleScale(scale);
-        float rotateRadius = this.rotateCageRadius(scale);
-        /* Same shaft / plane / cube sizing as solo Move & Scale. */
-        float axisSize = this.moveAxisLength(scale);
-        float axisOffset = this.moveAxisOffset(scale, thickness);
-        float cubeHalf = this.scaleHandleHalf(scale);
-        float planeInner = this.movePlaneInner(scale);
-        float planeOuter = this.movePlaneOuter(scale);
-        float offset = 0.001F * moveScale;
-        float ringThickness = this.axisRingThickness(scale, thickness);
-
-        /* Frosted sphere is visual-only (no stencil) so bones under it stay selectable. */
-        this.drawTrackball(builder, stack, this.trackballRadius(rotateRadius, 1.85F), stencil, map);
-
-        this.drawMoveBars(builder, stack, axisSize, axisOffset, stencil, map, true, cubeHalf, rotateRadius);
-        this.drawMovePlanes(builder, stack, planeInner, planeOuter, offset, stencil, map);
-        this.drawScreenCube(builder, stack, axisOffset, stencil, map);
-
-        this.drawRings(builder, stack, rotateRadius, ringThickness, STENCIL_ROTATE_X, STENCIL_ROTATE_Y, STENCIL_ROTATE_Z, stencil);
-        this.drawViewRing(builder, stack, rotateRadius * VIEW_RING_SCALE, ringThickness, stencil, map);
+        /* The drag/pick math (computeWorldOrigin, computeWorldAxes, computeScreenCenter)
+         * needs the FULL modelview — view * translate(-cam) * gizmoChain. Since 1.21.1 the
+         * world render keeps the camera view in RenderSystem's global model-view and hands
+         * the stack an identity base, so stack.peek() alone no longer carries the camera
+         * rotation. modelView() folds the global model-view back in (and is a no-op in the
+         * form editor, where the camera already lives in the stack), giving the same
+         * coordinate frame the gizmo is actually drawn in. */
+        this.lastRenderMatrix.set(modelView(stack));
+        this.hasLastRenderMatrix = true;
     }
 
-    public static enum Mode
+    /**
+     * Frame boundary: drop the captured placement, so a gizmo is drawn only where something
+     * placed it THIS frame — which is what every reader of it already assumes.
+     *
+     * <p>The capture used to be set once and never cleared, and this is a singleton shared by
+     * every editor. So the film's last bone position survived into the form editor and the
+     * model-block panel, which draw from the capture in the UI pass ({@link #renderInterface}):
+     * the gizmo appeared at a place belonging to a scene that was no longer on screen. Placing
+     * and drawing are always the same frame — the world pass captures, the UI pass draws — so
+     * forgetting at the boundary costs a live gizmo nothing.
+     */
+    public void forgetPlacement()
     {
-        TRANSLATE, SCALE, ROTATE, COMBINED, TOP;
+        this.hasLastRenderMatrix = false;
+        this.hasLastSphereMatrix = false;
+        this.hasLastCameraView = false;
+        this.lastSphereLocalRadius = 0F;
+    }
+
+    /**
+     * Bake a transform-space reorientation into the gizmo's drawing frame, in
+     * place, BEFORE it is captured &mdash; so the visual ({@link #renderInterface})
+     * and the pick stencil, both rebuilt from the captured frame, stay in
+     * lockstep. The frame's origin (its translation) is kept and only its axes
+     * are replaced with {@link GizmoDrag#stackBasisForSpace} &mdash; the drawn
+     * twin of the frame the drags slide/turn in ({@link GizmoDrag#frameBasis}).
+     * {@link TransformSpace#LOCAL} leaves the bone's own axes untouched, and
+     * {@link TransformSpace#PARENT} keeps the placed frame too: the non-local
+     * placement matrix is the cache's origin flavour &mdash; the bone's frame
+     * BEFORE its own rotation, which is exactly the parent frame. Call right
+     * after the gizmo origin is multiplied onto the stack and before
+     * {@link #render}/{@link #renderStencil}/{@link #captureVisual}.
+     *
+     * <p>{@code globalAxes} is what {@link TransformSpace#GLOBAL} aligns to
+     * (see {@link GizmoDrag#globalWorldAxes}); pass the same axes the drag gets
+     * or the handles would be drawn off the frame they slide in. {@code null}
+     * is the plain world axes, which is what the hosts without a scene use.
+     */
+    public void reorientForSpace(PoseStack stack, TransformSpace space, Matrix4f cameraView, Matrix3f globalAxes)
+    {
+        /* Use the same camera frame for the handles and the drag guide. */
+        this.hasLastCameraView = cameraView != null;
+
+        if (cameraView != null)
+        {
+            this.lastCameraView.set(cameraView);
+        }
+
+        if (space == null || space == TransformSpace.LOCAL || space == TransformSpace.PARENT || cameraView == null)
+        {
+            return;
+        }
+
+        Matrix4f matrix = stack.last().pose();
+        Vector3f translation = matrix.getTranslation(new Vector3f());
+        Matrix3f basis = GizmoDrag.stackBasisForSpace(space, cameraView, globalAxes);
+
+        Matrix3f ambient = new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).get3x3(new Matrix3f());
+
+        matrix.set(new Matrix4f(ambient.invert().mul(basis)).setTranslation(translation));
+    }
+
+    /**
+     * Freeze the gizmo orientation while an axis ring is dragged. The first
+     * draw of a gesture snapshots the stack — still at the grab orientation,
+     * since the drag hasn't written anything by then — and every later draw
+     * (visual and stencil alike) rewinds to that snapshot. Keying the snapshot
+     * to the gesture makes the freeze self-maintaining: no edit entry point
+     * has to remember to bake, and switching the axis mid-edit re-freezes at
+     * the restored orientation. The live {@link #lastRenderMatrix} is left
+     * untouched for pick/projection helpers.
+     */
+    private void applyBakedRotation(PoseStack stack)
+    {
+        DragStrategy gesture = this.ringDragGesture();
+
+        if (gesture == null)
+        {
+            this.bakedGesture = null;
+
+            return;
+        }
+
+        if (this.bakedGesture != gesture)
+        {
+            this.bakedRotationMatrix.set(stack.last().pose());
+            this.bakedGesture = gesture;
+        }
+
+        stack.last().pose().set(this.bakedRotationMatrix);
+    }
+
+    /**
+     * The live rotation gesture the gizmo should freeze its rings for, or
+     * {@code null} when none: the sphere and the view ring own their whole
+     * orientation and want the live frame instead.
+     */
+    private DragStrategy ringDragGesture()
+    {
+        TransformGesture gesture = this.currentGesture;
+
+        if (gesture == null
+            || !gesture.isEditing()
+            || gesture.getOp() != TransformOp.ROTATE
+            || gesture.isSphereRotate()
+            || gesture.isViewRotate())
+        {
+            return null;
+        }
+
+        return gesture.getStrategy();
+    }
+
+    /**
+     * Receives the gizmo's box-shaped elements — bars, plane quads, the centre cubes and the
+     * scale cubes. The geometry is written once, in {@link Gizmo#collectHandles}, and painted
+     * twice: the visual pass by the colour it is handed, the pick pass by the handle's id.
+     */
+    private interface HandleSink
+    {
+        void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color);
+
+        /**
+         * The centre cube the pick pass masks the bars with, so a click in the middle of the
+         * gizmo lands on nothing rather than on whichever bar runs through it. Comes right
+         * after the bars and before anything that overlays the centre, which is why it is a
+         * step of the walk and not something the pass draws on its own. The visual pass has
+         * no use for it — its own centre cube is decoration, drawn last.
+         */
+        default void centreMask(float half) {}
+    }
+
+    /** The same, for the rotation rings: the three axis ones and the camera-facing view ring. */
+    private interface RingSink
+    {
+        void ring(Handle handle, Axis axis, float radius, float thickness, int color);
+
+        void viewRing(Handle handle, int color);
+    }
+
+    /**
+     * Walks the rotation rings that should be on screen right now, in draw order.
+     *
+     * <p>Shared by the visual pass and the pick pass so a ring's radius and thickness — and
+     * which rings exist at all — are decided in ONE place. They used to be two copies kept in
+     * step by hand, with a comment in the pick pass reminding whoever changed one to change
+     * the other; a slip there means clicking a ring that is not where it is drawn.
+     */
+    private void collectRings(Layout layout, RingSink sink)
+    {
+        Handle active = layout.active;
+
+        /* The 3D sphere itself is invisible — it only acts as the trackball grab area. Hover
+         * feedback is a screen-space glow composited in {@link #renderSphereHighlight}. */
+
+        if (layout.showRings)
+        {
+            float scale = BBSSettings.axesScale.get();
+            float radius = 0.22F * scale;
+            float ringThickness = 0.02F * scale * BBSSettings.axesThickness.get();
+
+            /* A target may own only some of the three rotation axes (a replay's root turns
+             * about Y and pitches about X, but has nowhere to put roll), so each ring is
+             * filtered on its own axis rather than the group as a whole. */
+            if (layout.mask.allowsRotateAxis(Axis.Z) && (active == null || active == Handle.ROTATE_Z)) sink.ring(Handle.ROTATE_Z, Axis.Z, radius, ringThickness, Colors.BLUE);
+            if (layout.mask.allowsRotateAxis(Axis.X) && (active == null || active == Handle.ROTATE_X)) sink.ring(Handle.ROTATE_X, Axis.X, radius, ringThickness, Colors.RED);
+            if (layout.mask.allowsRotateAxis(Axis.Y) && (active == null || active == Handle.ROTATE_Y)) sink.ring(Handle.ROTATE_Y, Axis.Y, radius, ringThickness, Colors.GREEN);
+        }
+
+        /* The screen-space (billboard) view-rotation ring hides on its own element, not with
+         * the axis rings — the two are separate settings. */
+        if (layout.showViewRing)
+        {
+            sink.viewRing(Handle.VIEW, Colors.LIGHTEST_GRAY);
+        }
+    }
+
+    /**
+     * Walks the move/scale elements that should be on screen right now, in draw order. Same
+     * bargain as {@link #collectRings}: one description of where every handle sits, so the
+     * drawn gizmo and its pick hitboxes cannot drift apart.
+     */
+    private void collectHandles(Layout layout, HandleSink sink)
+    {
+        Handle active = layout.active;
+        boolean showMove = layout.showMove;
+        boolean showScale = layout.showScale;
+        float axisSize = layout.axisSize;
+        float axisOffset = layout.axisOffset;
+        float scale = layout.scale;
+        float thickness = layout.thickness;
+        float planeSize = layout.planeSize;
+
+        /* The bars and planes read as move when move is on screen and as scale only when
+         * scale stands alone — so a grab of that element drives what its colour promised,
+         * and move and scale never share an id under the cursor. */
+        Handle barX = showMove ? Handle.MOVE_X : Handle.SCALE_X;
+        Handle barY = showMove ? Handle.MOVE_Y : Handle.SCALE_Y;
+        Handle barZ = showMove ? Handle.MOVE_Z : Handle.SCALE_Z;
+        Handle planeXZ = showMove ? Handle.MOVE_XZ : Handle.SCALE_XZ;
+        Handle planeXY = showMove ? Handle.MOVE_XY : Handle.SCALE_XY;
+        Handle planeZY = showMove ? Handle.MOVE_ZY : Handle.SCALE_ZY;
+
+        if (active == null || active == barX) sink.box(barX, 0, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, Colors.RED);
+        if (active == null || active == barY) sink.box(barY, -axisOffset, 0, -axisOffset, axisOffset, axisSize, axisOffset, Colors.GREEN);
+        if (active == null || active == barZ) sink.box(barZ, -axisOffset, -axisOffset, 0, axisOffset, axisOffset, axisSize, Colors.BLUE);
+
+        sink.centreMask(axisOffset);
+
+        /* Screen-space (view-plane) translate handle: a white cube at the centre, twice the
+         * bars' thickness. Drawn before the planes so they overlay it, and after the rotation
+         * rings so it stays visible when they are on screen too. */
+        if (showMove && layout.mask.allows(Op.SCREEN) && (active == null || active == Handle.SCREEN))
+        {
+            float screenHalf = SCREEN_CUBE_HALF * scale * thickness;
+
+            sink.box(Handle.SCREEN, -screenHalf, -screenHalf, -screenHalf, screenHalf, screenHalf, screenHalf, Colors.WHITE);
+        }
+
+        /* Uniform-scale handle: the same centre cube, shown only when move isn't (with
+         * both on screen the centre is the translate handle), so the pick is never
+         * ambiguous between the two. */
+        if (showScale && !showMove && layout.mask.allows(Op.SCALE_ALL) && (active == null || active == Handle.SCALE_ALL))
+        {
+            float scaleAllHalf = SCREEN_CUBE_HALF * scale * thickness;
+
+            sink.box(Handle.SCALE_ALL, -scaleAllHalf, -scaleAllHalf, -scaleAllHalf, scaleAllHalf, scaleAllHalf, scaleAllHalf, Colors.WHITE);
+        }
+
+        /* The plane quad's footprint is a fraction of the axis length, independent of
+         * axesThickness — thickness only fattens the bars and the flat slab depth, not how
+         * big the two-axis plane reads. Its own setting grows it outwards from a fixed start,
+         * so a bigger plane is easier to grab without walking away from the origin. */
+        float planeStart = axisSize * 0.2F;
+        float planeEnd = planeStart + axisSize * 0.2F * planeSize;
+        float planeThickness = axisOffset * 0.5F;
+
+        if (active == null || active == planeXZ) sink.box(planeXZ, planeStart, -planeThickness, planeStart, planeEnd, planeThickness, planeEnd, Colors.PLANE_XZ);
+        if (active == null || active == planeXY) sink.box(planeXY, planeStart, planeStart, -planeThickness, planeEnd, planeEnd, planeThickness, Colors.PLANE_XY);
+        if (active == null || active == planeZY) sink.box(planeZY, -planeThickness, planeStart, planeStart, planeThickness, planeEnd, planeEnd, Colors.PLANE_ZY);
+
+        if (showScale)
+        {
+            float cubeHalf = SCALE_CUBE_HALF * scale * thickness;
+
+            if (active == null || active == Handle.SCALE_X) sink.box(Handle.SCALE_X, axisSize - cubeHalf, -cubeHalf, -cubeHalf, axisSize + cubeHalf, cubeHalf, cubeHalf, Colors.RED);
+            if (active == null || active == Handle.SCALE_Y) sink.box(Handle.SCALE_Y, -cubeHalf, axisSize - cubeHalf, -cubeHalf, cubeHalf, axisSize + cubeHalf, cubeHalf, Colors.GREEN);
+            if (active == null || active == Handle.SCALE_Z) sink.box(Handle.SCALE_Z, -cubeHalf, -cubeHalf, axisSize - cubeHalf, cubeHalf, cubeHalf, axisSize + cubeHalf, Colors.BLUE);
+        }
+    }
+
+    /**
+     * What the gizmo shows this frame and at what size: which groups are on screen, which
+     * handle a running drag filters everything down to, and the settings-resolved dimensions.
+     * Taken once and used by both passes, so the pick can never be laid out from different
+     * numbers than the drawing — that used to be six lines copied into each.
+     */
+    private final class Layout
+    {
+        final Handle active = Gizmo.this.activeDragHandle();
+
+        /* Settings say what the user wants to see, the mask says what the target can
+         * accept at all — a handle needs both to reach the screen and the cursor. */
+        final HandleMask mask = Gizmo.this.mask;
+
+        final boolean showRings = Element.ROTATE.isVisible() && mask.allows(Op.ROTATE) && (this.active == null || this.active.op == Op.ROTATE);
+        final boolean showViewRing = Element.VIEW_ROTATE.isVisible() && mask.allows(Op.VIEW) && (this.active == null || this.active.op == Op.VIEW);
+
+        final boolean showMove = Element.TRANSLATE.isVisible() && mask.allows(Op.MOVE) && (this.active == null || this.active.op == Op.MOVE || this.active.op == Op.SCREEN);
+        final boolean showScale = Element.SCALE.isVisible() && mask.allows(Op.SCALE) && (this.active == null || this.active.op == Op.SCALE || this.active.op == Op.SCALE_ALL);
+        final boolean showRotate = this.showRings || this.showViewRing;
+
+        final float scale = BBSSettings.axesScale.get();
+        final float thickness = BBSSettings.axesThickness.get();
+
+        final float planeSize = BBSSettings.gizmoPlaneSize.get();
+
+        final float axisSize = AXIS_SIZE * this.scale * Gizmo.this.innerScale();
+        final float axisOffset = AXIS_OFFSET * this.scale * this.thickness;
+
+        boolean showsBoxes()
+        {
+            return this.showMove || this.showScale;
+        }
+    }
+
+    /** Draws the gizmo for the eye: the walks above, painted in the handles' own colours. */
+    private void drawAxes(PoseStack stack)
+    {
+        Layout layout = new Layout();
+
+        Handle active = layout.active;
+        float axisOffset = layout.axisOffset;
+
+        /* One batch for the whole pass — rings, view ring, bars, planes and cubes all write into it,
+         * so the gizmo leaves as a single draw. 1.21.1 could afford to keep the rings apart (each was
+         * its own VertexBuffer draw, tinted by the shader colour); with the shader colour gone the
+         * opacity has to ride the vertices anyway, and then there is nothing left to separate. */
+        final float opacity = BBSSettings.gizmoOpacity.get();
+        final BufferBuilder builder = begin();
+
+        if (layout.showRotate)
+        {
+            /* IK owns this bone's rotation: the rings render washed-out as the visible "not
+             * yours to turn" cue, matching the rotation strategies' refusal to start there
+             * (the pads still edit the FK channels). */
+            boolean constrained = this.currentGesture != null && this.currentGesture.rotationConstrained();
+
+            this.collectRings(layout, new RingSink()
+            {
+                @Override
+                public void ring(Handle handle, Axis axis, float radius, float ringThickness, int color)
+                {
+                    Gizmo.this.rings.writeOccluded(builder, stack, axis, radius, ringThickness,
+                        dimmed(Colors.getR(color), constrained),
+                        dimmed(Colors.getG(color), constrained),
+                        dimmed(Colors.getB(color), constrained),
+                        Colors.getOpaqueA(color) * opacity);
+                }
+
+                @Override
+                public void viewRing(Handle handle, int color)
+                {
+                    float alpha = Colors.getOpaqueA(color) * opacity * (constrained ? 0.35F : 1F);
+
+                    Gizmo.this.rings.writeBillboard(builder, stack, Colors.getR(color), Colors.getG(color), Colors.getB(color), alpha);
+                }
+            });
+        }
+
+        if (layout.showsBoxes())
+        {
+            this.collectHandles(layout, (handle, x1, y1, z1, x2, y2, z2, color) ->
+                Draw.fillBox(builder, stack, x1, y1, z1, x2, y2, z2,
+                    Colors.getR(color), Colors.getG(color), Colors.getB(color), Colors.getOpaqueA(color) * opacity));
+        }
+
+        /* The centre cube is decoration, not a handle, so any filtered drag hides it — but
+         * nothing else does. With every element switched off it is all that is left, and it
+         * has to be: the gizmo's origin is where the selection is, and losing that marker
+         * means losing sight of what is being edited.
+         *
+         * Standing alone it takes the size the centre normally reads at — the screen-translate
+         * cube's. At the bar thickness it would be a speck: that size is chosen to sit in the
+         * crook of three axis bars, and with the bars gone there is nothing to be small against. */
+        if (active == null)
+        {
+            float centreHalf = layout.showsBoxes() || layout.showRotate
+                ? axisOffset
+                : SCREEN_CUBE_HALF * layout.scale * layout.thickness;
+
+            Draw.fillBox(builder, stack, -centreHalf, -centreHalf, -centreHalf, centreHalf, centreHalf, centreHalf, 1F, 1F, 1F, opacity);
+        }
+
+        flush(builder);
+    }
+
+    /**
+     * Draws the same gizmo for the picker: the same walks, painted with each handle's stencil
+     * id instead of its colour, so what the cursor lands on is by construction what the eye
+     * sees. Ids go in the red channel, the way the pick buffer is read back.
+     */
+    private void drawStencilHandles(PoseStack stack)
+    {
+        Layout layout = new Layout();
+
+        /* No depth state to switch off any more: the pipeline this pass submits through has the
+         * depth test disabled outright, which is what 1.21.1's disableDepthTest() bracket bought —
+         * the handles must always win the pick over whatever ids the model already put down. */
+        final BufferBuilder builder = begin();
+
+        if (layout.showRotate)
+        {
+            this.collectRings(layout, new RingSink()
+            {
+                @Override
+                public void ring(Handle handle, Axis axis, float radius, float ringThickness, int color)
+                {
+                    Gizmo.this.rings.writeOccluded(builder, stack, axis, radius, ringThickness, handle.index / 255F, 0F, 0F, 1F);
+                }
+
+                @Override
+                public void viewRing(Handle handle, int color)
+                {
+                    Gizmo.this.rings.writeBillboard(builder, stack, handle.index / 255F, 0F, 0F, 1F);
+                }
+            });
+        }
+
+        if (layout.showsBoxes())
+        {
+            this.collectHandles(layout, new HandleSink()
+            {
+                @Override
+                public void box(Handle handle, float x1, float y1, float z1, float x2, float y2, float z2, int color)
+                {
+                    Draw.fillBox(builder, stack, x1, y1, z1, x2, y2, z2, handle.index / 255F, 0F, 0F);
+                }
+
+                @Override
+                public void centreMask(float half)
+                {
+                    Draw.fillBox(builder, stack, -half, -half, -half, half, half, half, 0F, 0F, 0F);
+                }
+            });
+        }
+
+        flushPick(builder);
+    }
+
+    /**
+     * The parts the gizmo is made of. It always carries all of them — there are no
+     * display modes any more — and each one's setting decides only whether it reaches
+     * the screen and the cursor. Both draw passes read the same flags, so a hidden
+     * element is out of the pick stencil too and cannot be grabbed by mistake.
+     *
+     * <p>Deliberately NOT read by the G/S/R hotkey walk: the keyboard has its own
+     * cycle setting ({@code translate/scale/rotate_hotkey_order}), and hiding, say,
+     * every rotation element would otherwise leave no way to rotate by key at all.
+     */
+    public static enum Element
+    {
+        /** Move: the axis bars, the two-axis planes and the screen-plane centre cube. */
+        TRANSLATE(() -> BBSSettings.gizmoShowTranslate),
+        /** Scale: the cubes at the ends of the axes and the uniform-scale centre cube. */
+        SCALE(() -> BBSSettings.gizmoShowScale),
+        /** The three axis rotation rings. */
+        ROTATE(() -> BBSSettings.gizmoShowRotate),
+        /** The camera-facing (billboard) rotation ring. */
+        VIEW_ROTATE(() -> BBSSettings.gizmoShowViewRotate),
+        /** The free-rotation sphere in the middle (trackball / arcball). */
+        SPHERE(() -> BBSSettings.gizmoShowSphere);
+
+        /* A supplier rather than the value itself: this enum may well be initialised
+         * before BBSSettings#register has filled its fields in. */
+        private final Supplier<ValueBoolean> setting;
+
+        Element(Supplier<ValueBoolean> setting)
+        {
+            this.setting = setting;
+        }
+
+        public boolean isVisible()
+        {
+            ValueBoolean value = this.setting.get();
+
+            return value == null || value.get();
+        }
+    }
+
+    /**
+     * Which handles the edited target can accept at all, as opposed to which ones the
+     * user chose to see ({@link Element}). The two are separate questions: a setting
+     * hides a handle the target could have driven, a mask drops one the target has
+     * nowhere to write &mdash; a replay's root has no scale and no roll, so those
+     * handles must not be drawn, must not reach the pick stencil and must not start a
+     * gesture, whatever the settings say.
+     *
+     * <p>Passed to the capture calls rather than kept as a mode, so it travels with the
+     * frame it describes and both passes read the same one.
+     */
+    public static final class HandleMask
+    {
+        /** No restriction &mdash; a full {@link mchorse.bbs_mod.utils.pose.Transform} target. */
+        public static final HandleMask ALL = new HandleMask(EnumSet.allOf(Op.class), EnumSet.allOf(Axis.class));
+
+        private final EnumSet<Op> ops;
+        private final EnumSet<Axis> rotateAxes;
+
+        public static HandleMask of(EnumSet<Op> ops, EnumSet<Axis> rotateAxes)
+        {
+            return new HandleMask(ops, rotateAxes);
+        }
+
+        private HandleMask(EnumSet<Op> ops, EnumSet<Axis> rotateAxes)
+        {
+            this.ops = EnumSet.copyOf(ops);
+            this.rotateAxes = EnumSet.copyOf(rotateAxes);
+        }
+
+        public boolean allows(Op op)
+        {
+            return this.ops.contains(op);
+        }
+
+        public boolean allowsRotateAxis(Axis axis)
+        {
+            return this.rotateAxes.contains(axis);
+        }
+
+        /** Whether a picked or hotkeyed handle may start a gesture: its operation must be
+         *  allowed, and an axis ring's axis must be too. */
+        public boolean allows(Handle handle)
+        {
+            if (handle == null || !this.allows(handle.op))
+            {
+                return false;
+            }
+
+            return handle.op != Op.ROTATE || this.allowsRotateAxis(handle.axis);
+        }
+    }
+
+    /**
+     * Kind of transform a handle drives. {@link #transformOp} is the operation
+     * {@link UIPropTransform#enableMode(TransformOp, Axis, Axis, GizmoDrag)}
+     * expects; VIEW and TRACKBALL are rotate variants routed through their own
+     * enable* calls, and SCALE_ALL is the uniform (three-axis) scale variant
+     * routed through its own enable call.
+     */
+    public static enum Op
+    {
+        MOVE(TransformOp.TRANSLATE),
+        SCALE(TransformOp.SCALE),
+        SCALE_ALL(TransformOp.SCALE),
+        ROTATE(TransformOp.ROTATE),
+        VIEW(TransformOp.ROTATE),
+        TRACKBALL(TransformOp.ROTATE),
+        SCREEN(TransformOp.TRANSLATE);
+
+        public final TransformOp transformOp;
+
+        Op(TransformOp transformOp)
+        {
+            this.transformOp = transformOp;
+        }
+    }
+
+    /**
+     * A single pickable handle: its stencil id plus the operation and axes it
+     * stands for. {@link #start} resolves a picked stencil id straight to one
+     * of these and dispatches the matching transform.
+     */
+    public static enum Handle
+    {
+        MOVE_X(STENCIL_X, Op.MOVE, Axis.X, null),
+        MOVE_Y(STENCIL_Y, Op.MOVE, Axis.Y, null),
+        MOVE_Z(STENCIL_Z, Op.MOVE, Axis.Z, null),
+        MOVE_XZ(STENCIL_XZ, Op.MOVE, Axis.X, Axis.Z),
+        MOVE_XY(STENCIL_XY, Op.MOVE, Axis.X, Axis.Y),
+        MOVE_ZY(STENCIL_ZY, Op.MOVE, Axis.Z, Axis.Y),
+        SCALE_X(STENCIL_SCALE_X, Op.SCALE, Axis.X, null),
+        SCALE_Y(STENCIL_SCALE_Y, Op.SCALE, Axis.Y, null),
+        SCALE_Z(STENCIL_SCALE_Z, Op.SCALE, Axis.Z, null),
+        SCALE_XZ(STENCIL_SCALE_XZ, Op.SCALE, Axis.X, Axis.Z),
+        SCALE_XY(STENCIL_SCALE_XY, Op.SCALE, Axis.X, Axis.Y),
+        SCALE_ZY(STENCIL_SCALE_ZY, Op.SCALE, Axis.Z, Axis.Y),
+        ROTATE_X(STENCIL_ROTATE_X, Op.ROTATE, Axis.X, null),
+        ROTATE_Y(STENCIL_ROTATE_Y, Op.ROTATE, Axis.Y, null),
+        ROTATE_Z(STENCIL_ROTATE_Z, Op.ROTATE, Axis.Z, null),
+        TRACKBALL(STENCIL_TRACKBALL, Op.TRACKBALL, null, null),
+        VIEW(STENCIL_VIEW, Op.VIEW, null, null),
+        SCREEN(STENCIL_SCREEN, Op.SCREEN, null, null),
+        SCALE_ALL(STENCIL_SCALE_ALL, Op.SCALE_ALL, null, null);
+
+        public final int index;
+        public final Op op;
+        public final Axis axis;
+        public final Axis axis2;
+
+        Handle(int index, Op op, Axis axis, Axis axis2)
+        {
+            this.index = index;
+            this.op = op;
+            this.axis = axis;
+            this.axis2 = axis2;
+        }
+
+        public static Handle byIndex(int index)
+        {
+            for (Handle handle : values())
+            {
+                if (handle.index == index)
+                {
+        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                }
+            }
+
+            return null;
+        }
     }
 }

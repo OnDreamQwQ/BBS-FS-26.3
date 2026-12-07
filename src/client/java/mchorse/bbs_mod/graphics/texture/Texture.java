@@ -1,9 +1,11 @@
 package mchorse.bbs_mod.graphics.texture;
-
-import mchorse.bbs_mod.utils.resources.Pixels;
-
+import com.mojang.blaze3d.platform.TextureUtil;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.backend.opengl.GlCommandEncoder;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 
+
+import mchorse.bbs_mod.utils.resources.Pixels;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
@@ -26,6 +28,7 @@ public class Texture
 
     private boolean mipmap;
     private boolean clearable;
+    private boolean translucent;
 
     private AnimatedTexture parent;
     private TextureFormat format = TextureFormat.RGBA_U8;
@@ -38,28 +41,11 @@ public class Texture
             return null;
         }
 
-        int prevPbo = GL11.glGetInteger(GL30.GL_PIXEL_PACK_BUFFER_BINDING);
-        int prevPackAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
-        int prevPackRowLength = GL11.glGetInteger(GL11.GL_PACK_ROW_LENGTH);
-
         ByteBuffer buffer = MemoryUtil.memAlloc(texture.width * texture.height * 4);
 
-        try
-        {
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
-            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
-
-            texture.bind();
-            GL11.glGetTexImage(texture.target, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
-            texture.unbind();
-        }
-        finally
-        {
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, prevPbo);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, prevPackAlignment);
-            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, prevPackRowLength);
-        }
+        texture.bind();
+        GL11.glGetTexImage(texture.target, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
+        texture.unbind();
 
         return new Pixels(buffer, texture.width, texture.height);
     }
@@ -77,6 +63,10 @@ public class Texture
 
     public Texture()
     {
+        /* TODO(1.21.11 render): verify at runtime. TextureUtil.generateTextureId() was removed in
+         * the 1.21.5 GPU rewrite; GlStateManager moved to com.mojang.blaze3d.opengl and exposes
+         * _genTexture() as the direct-GL replacement. Functions while the mod still uses raw GL
+         * textures; the eventual GpuTexture migration will replace this whole class. */
         this.id = GlStateManager._genTexture();
         this.target = GL11.GL_TEXTURE_2D;
 
@@ -113,6 +103,16 @@ public class Texture
         return this.mipmap;
     }
 
+    /**
+     * Whether this texture has semi-transparent pixels (alpha strictly between the model
+     * shader's 0.1 cutout threshold and fully opaque). Such textures need the two-pass
+     * translucency treatment; plain opaque/cutout textures render in a single pass.
+     */
+    public boolean hasTranslucency()
+    {
+        return this.translucent;
+    }
+
     public boolean isReallyMipmap()
     {
         return this.mipmap && this.getParameter(GL30.GL_TEXTURE_MAX_LEVEL) > 0;
@@ -123,23 +123,24 @@ public class Texture
         return this.id >= 0;
     }
 
+    /* NOTE(1.21.11 render): bind/unbind/delete MUST go through GlStateManager, not raw GL.
+     * The 1.21.1 original used raw GL11.glBindTexture and it was fine, but the 1.21.5+ GPU rewrite
+     * made the new GL backend (GlCommandEncoder / RenderPassImpl) — which vanilla's glyph-atlas
+     * UPLOAD and SAMPLING now run through — trust GlStateManager's per-unit bound-texture cache and
+     * SKIP the real glBindTexture when the cache says the id is already bound. Raw binds here mutate
+     * real GL state without updating that cache, desyncing it; vanilla then skips a needed bind for
+     * whichever glyph is being baked at that moment, so that one atlas tile samples foreign GPU
+     * memory (observed: the '5' glyph rendering as garbage). Routing through GlStateManager keeps the
+     * cache coherent. The unit arg is a raw 0-based index, so it must become the GL_TEXTURE0+unit enum
+     * — passing the raw index also caused the GL_INVALID_ENUM "exceeds max combined texture image
+     * units" spam. (target is always GL_TEXTURE_2D, which _bindTexture targets.) */
     public void bind()
     {
-        if (this.id <= 0)
-        {
-            return;
-        }
-
         GlStateManager._bindTexture(this.id);
     }
 
     public void bind(int unit)
     {
-        if (this.id <= 0)
-        {
-            return;
-        }
-
         GlStateManager._activeTexture(GL13.GL_TEXTURE0 + unit);
         GlStateManager._bindTexture(this.id);
     }
@@ -203,23 +204,39 @@ public class Texture
         this.setParameter(GL11.GL_TEXTURE_WRAP_T, mode);
     }
 
+    /**
+     * Set a texture parameter on THIS texture.
+     *
+     * <p>{@code glTexParameteri} addresses whatever is currently bound to the target, not the object it is
+     * called on, so this has to bind first. Without that every {@code setFilter}/{@code setFilterMipmap}
+     * landed on whichever texture happened to be bound at the time: a billboard asking for linear filtering
+     * could turn a model or block texture blurry instead, and the matching reset went to the wrong texture
+     * too, so it never came back. That is what made model and block textures go linear "sometimes" and stay
+     * that way.
+     */
     public void setParameter(int param, int value)
     {
+        this.bind();
+
         GL11.glTexParameteri(this.target, param, value);
     }
 
     public void delete()
     {
+        /* Use GlStateManager._deleteTexture (not raw GL11.glDeleteTextures): it also walks the
+         * per-unit bound-texture cache and resets any entry holding this id. Otherwise the cache
+         * keeps claiming a freed id is bound, and when the driver recycles that id (e.g. for a new
+         * glyph-atlas page) vanilla skips the real bind → corruption. */
         GlStateManager._deleteTexture(this.id);
         this.id = -1;
     }
 
     public void setSize(int width, int height)
     {
-        this.width = Math.max(1, width);
-        this.height = Math.max(1, height);
+        this.width = width;
+        this.height = height;
 
-        GL11.glTexImage2D(this.target, 0, this.format.internal, this.width, this.height, 0, this.format.format, this.format.type, 0);
+        GL11.glTexImage2D(this.target, 0, this.format.internal, width, height, 0, this.format.format, this.format.type, 0);
     }
 
     public void updateTexture(Pixels pixels)
@@ -251,6 +268,11 @@ public class Texture
          * https://www.khronos.org/opengl/wiki/Pixel_Transfer#Pixel_layout */
         GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
 
+        if (level == 0)
+        {
+            this.translucent = scanTranslucency(pixels);
+        }
+
         this.setFormat(pixels.bits == 4 ? TextureFormat.RGBA_U8 : TextureFormat.RGB_U8);
         this.uploadTexture(target, level, pixels.width, pixels.height, pixels.getBuffer());
 
@@ -259,23 +281,11 @@ public class Texture
 
     public void uploadTexture(int target, int level, int w, int h, ByteBuffer buffer)
     {
-        try
-        {
-            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, w);
-            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
-            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, w);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
 
-            GL11.glTexImage2D(target, level, this.format.internal, w, h, 0, this.format.format, this.format.type, buffer);
-        }
-        finally
-        {
-            /* Leaving ROW_LENGTH = w blacks out the block atlas / GUI icons (same class of
-             * leak as VideoForm ffmpeg uploads — see VideoFormEngine). */
-            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
-            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
-            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
-            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
-        }
+        GL11.glTexImage2D(target, level, this.format.internal, w, h, 0, this.format.format, this.format.type, buffer);
 
         if (level == 0)
         {
@@ -289,5 +299,31 @@ public class Texture
         this.mipmap = true;
 
         GL30.glGenerateMipmap(this.target);
+    }
+
+    /**
+     * The 26..254 alpha range mirrors the model shader: below 0.1 the fragment is discarded
+     * outright (cutout), at 255 it's opaque — only the range between makes blending matter.
+     */
+    private static boolean scanTranslucency(Pixels pixels)
+    {
+        if (pixels.bits != 4)
+        {
+            return false;
+        }
+
+        ByteBuffer buffer = pixels.getBuffer();
+
+        for (int i = 3, c = buffer.limit(); i < c; i += 4)
+        {
+            int alpha = buffer.get(i) & 0xff;
+
+            if (alpha >= 26 && alpha <= 254)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

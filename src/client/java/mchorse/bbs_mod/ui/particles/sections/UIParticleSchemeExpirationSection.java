@@ -46,7 +46,7 @@ public class UIParticleSchemeExpirationSection extends UIParticleSchemeSection
         {
             this.editMoLang("expiration.lifetime", (str) -> this.lifetime.expression = this.parse(str, this.lifetime.expression), this.lifetime.expression);
         });
-        this.expression.icon(Icons.SKULL).tooltip(IKey.EMPTY);
+        this.expression.icon(Icons.SKULL).tooltip(IKey.DISCARDING);
 
         this.a = new UITrackpad((value) ->
         {

@@ -3,7 +3,7 @@ package mchorse.bbs_mod.data;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class DataStorageContext
@@ -42,7 +42,7 @@ public class DataStorageContext
     {
         if (this.keyMap == null)
         {
-            this.keyMap = new HashMap<>();
+            this.keyMap = new WeakHashMap<>();
         }
 
         if (!this.keyMap.containsKey(key))
@@ -54,7 +54,7 @@ public class DataStorageContext
 
     public void read() throws IOException
     {
-        this.intMap = new HashMap<>();
+        this.intMap = new WeakHashMap<>();
         this.type = KeyType.from(this.in.readByte());
 
         int c = this.type.read(this.in);
@@ -74,7 +74,7 @@ public class DataStorageContext
     {
         if (this.keyMap == null)
         {
-            this.keyMap = new HashMap<>();
+            this.keyMap = new WeakHashMap<>();
         }
 
         if (this.keyMap.size() < 256)

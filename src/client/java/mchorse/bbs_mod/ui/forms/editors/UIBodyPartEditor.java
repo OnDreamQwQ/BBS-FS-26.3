@@ -1,32 +1,45 @@
 package mchorse.bbs_mod.ui.forms.editors;
 
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.ModelForm;
+import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
+import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.forms.editors.utils.UIFormSectionExpand;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
-import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIIconToggles;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
-import mchorse.bbs_mod.ui.framework.elements.input.list.UISearchList;
-import mchorse.bbs_mod.ui.framework.elements.input.list.UIStringList;
+import mchorse.bbs_mod.ui.utils.UIConstants;
+import mchorse.bbs_mod.ui.utils.bones.UIBonePicker;
+import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Pair;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 public class UIBodyPartEditor extends UIScrollView
 {
     public UIButton pick;
     public UIToggle useTarget;
-    public UIStringList bone;
-    public UISearchList<String> boneSearch;
+    public UIBonePicker bone;
+    public UIIconToggles inherit;
     public UIPropTransform transform;
 
     private final UIFormEditor editor;
 
     private BodyPart part;
+
+    /** The form the body part is attached to — whose bones the picker offers. */
+    private Form owner;
 
     public UIBodyPartEditor(UIFormEditor editor)
     {
@@ -42,6 +55,11 @@ public class UIBodyPartEditor extends UIScrollView
 
                 Form partForm = current.part.getForm();
 
+                if (partForm instanceof ModelForm m)
+                {
+                    m.boneTracks.set(false);
+                }
+
                 if (partForm != null && partForm.getFormId().contains("particle"))
                 {
                     current.part.useTarget.set(true);
@@ -56,86 +74,144 @@ public class UIBodyPartEditor extends UIScrollView
 
         this.useTarget = new UIToggle(UIKeys.FORMS_EDITOR_USE_TARGET, (b) ->
         {
-            for (UIForms.FormEntry entry : this.editor.formsList.getCurrent())
+            this.part.useTarget.set(b.getValue());
+        });
+        this.useTarget.valueBinding(() ->
+        {
+            if (this.part != null)
             {
-                if (entry.part != null)
-                {
-                    entry.part.useTarget.set(b.getValue());
-                }
+                this.useTarget.setValue(this.part.useTarget.get());
             }
         });
 
-        this.bone = new UIStringList((l) -> this.part.bone.set(l.get(0)));
-        this.bone.background().h(16 * 6);
-        this.boneSearch = new UISearchList<>(this.bone);
-        this.boneSearch.label(UIKeys.GENERAL_SEARCH);
-        this.boneSearch.h(16 * 6 + 20);
+        this.bone = new UIBonePicker((b) ->
+        {
+            if (this.part == null)
+            {
+                return;
+            }
 
-        this.transform = new UIPropTransform().callbacks(() -> this.part.transform);
+            this.part.bone.set(b);
+            this.bone.setLabel(this.boneLabel(b));
+        });
+        this.bone.menu((picker) ->
+        {
+            if (this.part == null || this.owner == null)
+            {
+                return;
+            }
+
+            ModelInstance model = this.owner instanceof ModelForm modelForm ? ModelFormRenderer.getModel(modelForm) : null;
+
+            if (model != null && model.model != null)
+            {
+                /* Same visibility rule as FormUtilsClient.getBones: disabled bones
+                 * hide unless the pose setting shows them. */
+                picker.bones(model.model, BBSSettings.poseShowDisabledBones.get() ? null : model.getDisabledBones());
+            }
+            else
+            {
+                IBoneHierarchy hierarchy = FormUtilsClient.getBoneHierarchy(this.owner);
+
+                if (hierarchy == null)
+                {
+                    /* Bones without any tree behind them list flat. */
+                    List<String> bones = new ArrayList<>(FormUtilsClient.getBones(this.owner));
+
+                    bones.sort(String::compareToIgnoreCase);
+                    picker.list(bones);
+                }
+                else
+                {
+                    picker.bones(hierarchy, null);
+                }
+            }
+
+            picker.none().set(this.part.bone.get());
+        });
+        this.bone.viewport(new UIBonePicker.Viewport()
+        {
+            @Override
+            public void startPicking(Consumer<String> callback)
+            {
+                /* The eyedropper catches bones of the OWNER form (the parent the
+                 * part hangs off), not the part's own form being edited. */
+                UIBodyPartEditor.this.editor.startBonePicking((pair) ->
+                {
+                    BodyPart part = UIBodyPartEditor.this.part;
+
+                    callback.accept(pair != null && part != null && part.getManager().getOwner() == pair.a ? pair.b : null);
+                });
+            }
+
+            @Override
+            public void stopPicking()
+            {
+                UIBodyPartEditor.this.editor.stopBonePicking();
+            }
+        });
+
+        /* Which components of the bone's frame the part rides, as one strip: the same three icons
+         * the gizmo uses for the same three ideas. Bound to the part's own values, so it neither
+         * needs filling in when the part changes nor writing back when a cell is clicked. */
+        this.inherit = new UIIconToggles(null)
+            .add(Icons.ALL_DIRECTIONS, UIKeys.INHERIT_POSITION, () -> this.part.inheritPosition)
+            .add(Icons.ORBIT, UIKeys.INHERIT_ROTATION, () -> this.part.inheritRotation)
+            .add(Icons.SCALE, UIKeys.INHERIT_SCALE, () -> this.part.inheritScale)
+            .resettable();
+
+        this.transform = new UIPropTransform().callbacks(() -> this.part.transform).barBackground();
+        this.transform.enableHotkeys(this.editor::isBodyPartGizmoMode);
+        this.transform.hotkeyDrag(() -> this.editor.buildHotkeyDrag(this.transform));
+        this.transform.valueBinding(() -> this.transform.setTransform(this.part == null ? null : this.part.transform.get()));
 
         this.pick.keys().register(Keys.FORMS_EDIT, this.pick::clickItself);
 
-        this.column(8).vertical().stretch().scroll().padding(10);
+        this.column(UIConstants.MARGIN).vertical().stretch().scroll().padding(UIConstants.SCROLL_PADDING);
         this.scroll.cancelScrolling();
-    }
-
-    public BodyPart getPart()
-    {
-        return this.part;
     }
 
     public void setPart(BodyPart part, Form form)
     {
-        BodyPart previous = this.part;
-
         this.part = part;
+        this.owner = form;
 
         this.removeAll();
 
-        this.useTarget.setValue(part.useTarget.get());
-        this.bone.clear();
-        this.bone.add(FormUtilsClient.getBones(form));
-        this.bone.sort();
-        this.bone.setCurrentScroll(part.bone.get());
+        this.bone.setLabel(this.boneLabel(part.bone.get()));
 
-        UISection formSection = UIFormSectionExpand.bind(
-            new UISection(UIKeys.FORMS_EDITOR_FORM, this.pick, this.useTarget),
-            UIFormSectionExpand.BODY_FORM
-        );
-        this.add(formSection);
-
-        if (!this.bone.getList().isEmpty())
+        /* The inheritance toggles filter the attachment bone's matrix, so they are offered only
+         * where there is a bone to attach to at all — the same condition the picker has. */
+        if (!FormUtilsClient.getBones(form).isEmpty())
         {
-            UISection boneSection = UIFormSectionExpand.bind(
-                new UISection(UIKeys.FORMS_EDITOR_BONE, this.boneSearch),
-                UIFormSectionExpand.BODY_BONE
-            );
-            this.add(boneSection);
+            this.add(this.pick, this.bone, this.inherit.labelRow(UIKeys.INHERIT_TITLE), this.useTarget, this.transform);
+        }
+        else
+        {
+            this.add(this.pick, this.useTarget, this.transform);
         }
 
-        UISection transformSection = UIFormSectionExpand.bind(
-            new UISection(UIKeys.FORMS_EDITOR_LIMB_TRANSFORMS, this.transform),
-            UIFormSectionExpand.BODY_TRANSFORM
-        );
-        this.add(transformSection);
-
-        this.transform.setTransform(part.transform.get());
-
-        if (previous != part)
-        {
-            this.scroll.setScroll(0);
-        }
-
+        this.scroll.setScroll(0);
         this.resize();
     }
 
-    public void pickBone(Pair<Form, String> pair)
+    private IKey boneLabel(String bone)
+    {
+        return bone == null || bone.isEmpty() ? UIKeys.MODEL_EDITOR_PICK_BONE : IKey.constant(bone);
+    }
+
+    /** Attach the active body part to the clicked parent bone; returns whether it did. */
+    public boolean pickBone(Pair<Form, String> pair)
     {
         /* Ctrl + clicking to pick the parent bone to attach to */
-        if (this.part != null && this.bone.getList().contains(pair.b) && this.part.getManager().getOwner() == pair.a)
+        if (this.part != null && !pair.b.isEmpty() && this.part.getManager().getOwner() == pair.a)
         {
             this.part.bone.set(pair.b);
-            this.bone.setCurrentScroll(pair.b);
+            this.bone.setLabel(this.boneLabel(pair.b));
+
+            return true;
         }
+
+        return false;
     }
 }

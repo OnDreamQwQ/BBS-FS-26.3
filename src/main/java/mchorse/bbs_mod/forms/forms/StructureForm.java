@@ -1,131 +1,68 @@
 package mchorse.bbs_mod.forms.forms;
 
-import mchorse.bbs_mod.forms.forms.utils.StructureLightSettings;
-import mchorse.bbs_mod.forms.structure.StructureCollisionData;
+import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueString;
-import mchorse.bbs_mod.settings.values.misc.ValueStructureLightSettings;
-import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
-import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
-import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import mchorse.bbs_mod.settings.values.misc.ValueVector3f;
 import mchorse.bbs_mod.utils.colors.Color;
+import org.joml.Vector3f;
 
 /**
- * StructureForm
- *
- * Un formulario ligero para renderizar estructuras guardadas en archivos NBT.
- * Minimiza archivos al encapsular únicamente las propiedades necesarias.
+ * The {@code bbs:structure} form: renders a structure NBT file (saved by a vanilla structure
+ * block into {@code world/generated/<ns>/structures}) as a model, with a selectable biome that
+ * drives grass/foliage/water tinting.
  */
 public class StructureForm extends Form
 {
-    /** Ruta relativa dentro de assets al archivo de estructura (.nbt), por ejemplo: "structures/casa.nbt" */
-    public final ValueString structureFile = new ValueString("structure_file", "");
-    /** Color de tinte aplicado al renderizado (multiplicado) */
-    public final ValueColor color = new ValueColor("color", new Color(1F, 1F, 1F, 1F));
-    /** Bioma seleccionado para coloreo (override). Vacío para usar el del mundo */
-    public final ValueString biomeId = new ValueString("biome_id", "");
-    /** Alterna si los bloques de iluminación de la estructura emiten luz */
-    public final ValueBoolean emitLight = new ValueBoolean("emit_light", false);
-    /** Intensidad de luz emitida por los bloques de la estructura (1-15) */
-    public final ValueInt lightIntensity = new ValueInt("light_intensity", 15);
-    /** Pista unificada de luz de estructura (enabled + intensity) */
-    public final ValueStructureLightSettings structureLight = new ValueStructureLightSettings("structure_light", new StructureLightSettings(false, 15));
-    /** Aplica el tinte global también a Block Entities (cofres, carteles, etc.) */
-    public final ValueBoolean tintBlockEntities = new ValueBoolean("tint_block_entities", false);
-    /** Alterna el renderizado de fluidos (agua/lava) en la estructura */
-    public final ValueBoolean renderFluid = new ValueBoolean("render_fluid", false);
-    /** Pivote manual en coordenadas de bloque (permite decimales) */
-    public final ValueFloat pivotX = new ValueFloat("pivot_x", 0f);
-    public final ValueFloat pivotY = new ValueFloat("pivot_y", 0f);
-    public final ValueFloat pivotZ = new ValueFloat("pivot_z", 0f);
-    /** Structure size/scale multipliers (1 = original size) */
-    public final ValueFloat scaleX = new ValueFloat("scale_x", 1f);
-    public final ValueFloat scaleY = new ValueFloat("scale_y", 1f);
-    public final ValueFloat scaleZ = new ValueFloat("scale_z", 1f);
-    public final ValueBoolean solidHitbox = new ValueBoolean("solid_hitbox", false);
+    public static final Link FORM_ID = Link.bbs("structure");
+
+    /** What a new structure form shows: the portal that ships in BBS's own structures folder. */
+    public static final String DEFAULT_STRUCTURE = "assets:portal";
+
+    /**
+     * Structure id: {@code assets:path} for one of BBS's own, {@code namespace:name} for one the
+     * world's {@code generated} folder holds.
+     *
+     * <p>Starts on the portal BBS ships, so a fresh structure form is something rather than an
+     * empty spot waiting for the picker.</p>
+     */
+    public final ValueString structure = new ValueString("structure", DEFAULT_STRUCTURE);
+
+    /** Biome id used for tint colors (grass/foliage/water), e.g. {@code minecraft:plains}. */
+    public final ValueString biome = new ValueString("biome", "minecraft:plains");
+
+    /** Tint applied to the whole structure (blended with the film's color keyframes). */
+    public final ValueColor color = new ValueColor("color", Color.white());
+
+    /**
+     * Where the form's pivot sits inside the structure, in blocks, relative to the default: the
+     * middle of the footprint at its lowest layer (X/Z centered, Y at the bottom). Raising a
+     * component pushes the pivot that way through the structure, so the structure itself renders
+     * the other way and the form's transform rotates it around the new point.
+     *
+     * <p>Shown as "Anchor" and not animatable: it says where the structure is held, and moving the
+     * structure over time is what the form's own transform is for.</p>
+     */
+    public final ValueVector3f origin = new ValueVector3f("origin", new Vector3f());
 
     public StructureForm()
     {
-        super();
-
-        this.add(this.structureFile);
+        this.add(this.structure);
+        this.add(this.biome);
         this.add(this.color);
-        this.add(this.biomeId);
-        this.add(this.emitLight);
-        this.add(this.lightIntensity);
-        /* Ocultar del timeline el tinte de Block Entities */
-        this.tintBlockEntities.invisible();
-        this.add(this.tintBlockEntities);
-        this.add(this.structureLight);
-        /* Ocultar pistas escalares del timeline; se mantienen para UI manual */
-        this.pivotX.invisible();
-        this.pivotY.invisible();
-        this.pivotZ.invisible();
-
-        this.add(this.pivotX);
-        this.add(this.pivotY);
-        this.add(this.pivotZ);
-
-        this.scaleX.invisible();
-        this.scaleY.invisible();
-        this.scaleZ.invisible();
-        this.add(this.scaleX);
-        this.add(this.scaleY);
-        this.add(this.scaleZ);
-        /* Ocultar del timeline */
-        this.renderFluid.invisible();
-        this.add(this.renderFluid);
-
-        /* Nueva pista unificada de keyframes y ocultar pista booleana suelta */
-        this.emitLight.invisible();
-        this.lightIntensity.invisible();
-
-        this.solidHitbox.invisible();
-        this.add(this.solidHitbox);
-
-        /* Drop stale / unreadable collision cache when the structure path or solid toggle changes. */
-        this.structureFile.postCallback((value, flag) ->
-        {
-            StructureCollisionData.invalidate(this.structureFile.get());
-        });
-        this.solidHitbox.postCallback((value, flag) ->
-        {
-            StructureCollisionData.invalidate(this.structureFile.get());
-        });
+        this.add(this.origin);
     }
 
+    /**
+     * The structure's id, whole — the way a billboard, an audio clip or a video form name
+     * themselves. Every structure form used to read "Structure", which told a list of them nothing
+     * about which was which.
+     */
     @Override
     protected String getDefaultDisplayName()
     {
-        String path = this.structureFile.get();
+        String id = this.structure.get();
 
-        if (path == null || path.isEmpty())
-        {
-            return super.getDefaultDisplayName();
-        }
-
-        int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-        String prefix = slash >= 0 ? path.substring(0, slash + 1) : "";
-        String name = slash >= 0 ? path.substring(slash + 1) : path;
-
-        String base = name.toLowerCase().endsWith(".nbt") ? name.substring(0, name.length() - 4) : name;
-
-        return prefix + base;
-    }
-
-    @Override
-    public String getTrackName(String property)
-    {
-        int slash = property.lastIndexOf('/');
-        String prefix = slash == -1 ? "" : property.substring(0, slash + 1);
-        String last = slash == -1 ? property : property.substring(slash + 1);
-
-        String mapped = last;
-        if ("structure_file".equals(last)) mapped = "structure";
-        else if ("biome_id".equals(last)) mapped = "biome";
-        /* Mostrar el nombre visual como 'structure_light' en lugar de 'light' */
-        else if ("structure_light".equals(last)) mapped = "structure_light";
-
-        return super.getTrackName(prefix + mapped);
+        return id.isEmpty() ? "Structure" : id;
     }
 }

@@ -1,215 +1,134 @@
 package mchorse.bbs_mod.utils;
 
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.graphics.InverseView;
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Transform;
-
-import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
-import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
-
+import net.minecraft.world.entity.Pose;
 public class MatrixStackUtils
 {
     private static Matrix3f normal = new Matrix3f();
+    private static Matrix3f billboardView = new Matrix3f();
 
-    private static Matrix4f oldProjection = new Matrix4f();
-    private static Matrix4f oldMV = new Matrix4f();
     private static Matrix3f oldInverse = new Matrix3f();
-    private static ProjectionType oldProjectionType = ProjectionType.ORTHOGRAPHIC;
-    private static final Quaternionf tempQuaternion = new Quaternionf();
-    /* Near-zero axis scale collapses ModelView; Iris then rebuilds normals from a singular
-     * inverse-transpose and lit meshes go solid black. Keep a tiny thickness for lighting. */
-    private static final float MIN_SCALE = 1.0E-4F;
 
     /**
-     * Reciprocal safe for normal-matrix correction when an axis scale is 0 (flat bones/billboards).
+     * Unwind a render scope to the entry saved before its push, including pushes left
+     * behind by a failing nested renderer. The caller's own stack levels stay intact.
      */
-    public static float safeNormalScaleReciprocal(float scale)
+    public static void restore(PoseStack stack, PoseStack.Pose entry)
     {
-        return Math.abs(scale) < MIN_SCALE ? 1F : 1F / scale;
-    }
-
-    /**
-     * Non-zero scale for position matrices so Iris/vanilla inverse-transpose normals stay valid.
-     */
-    public static float safePositionScale(float scale)
-    {
-        if (Math.abs(scale) >= MIN_SCALE)
+        while (stack.last() != entry)
         {
-            return scale;
-        }
-
-        return scale < 0F ? -MIN_SCALE : MIN_SCALE;
-    }
-
-    /**
-     * 1.20.4 exposed this on {@link RenderSystem}; 1.21.1 removed it. Rebuild the
-     * camera's inverse view-rotation matrix from the active game camera quaternion.
-     * When a BBS camera controller is active, also undo film/orbit roll (applied in
-     * {@code GameRendererMixin.tiltViewWhenHurt} but missing from {@code Camera}).
-     */
-    public static Matrix4f getInverseViewRotationMatrix()
-    {
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        Matrix4f inverse = new Matrix4f().rotation(camera.rotation().conjugate(MatrixStackUtils.tempQuaternion));
-        CameraController controller = BBSModClient.getCameraController();
-
-        if (controller.getCurrent() != null)
-        {
-            float rollDeg = controller.getRoll();
-
-            if (Math.abs(rollDeg) > 1.0E-4F)
+            if (stack.isEmpty())
             {
-                /* View = Rz(roll) * ViewRot → Inv = ViewRot^-1 * Rz(-roll). */
-                inverse.rotateZ(-MathUtils.toRad(rollDeg));
+                throw new IllegalStateException("Renderer popped the saved matrix stack entry");
             }
-        }
 
-        return inverse;
-    }
-
-    /**
-     * Allocation-free {@link #getInverseViewRotationMatrix()} into {@code dest}.
-     */
-    public static void loadInverseViewRotationMatrix4(Matrix4f dest)
-    {
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-
-        dest.rotation(camera.rotation().conjugate(MatrixStackUtils.tempQuaternion));
-
-        CameraController controller = BBSModClient.getCameraController();
-
-        if (controller.getCurrent() != null)
-        {
-            float rollDeg = controller.getRoll();
-
-            if (Math.abs(rollDeg) > 1.0E-4F)
-            {
-                dest.rotateZ(-MathUtils.toRad(rollDeg));
-            }
+            stack.popPose();
         }
     }
 
-    /**
-     * View rotation matrix paired with {@link #getInverseViewRotationMatrix()}.
-     */
-    public static Matrix4f getViewRotationMatrix()
+    public static void scale(PoseStack stack, Matrix4f matrix)
     {
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        stack.mulPose(matrix);
+    }
 
-        return new Matrix4f().rotation(camera.rotation());
+    public static void mul(PoseStack stack, Matrix4f matrix)
+    {
+        stack.mulPose(matrix);
     }
 
     public static void scaleStack(PoseStack stack, float x, float y, float z)
     {
-        stack.last().pose().scale(safePositionScale(x), safePositionScale(y), safePositionScale(z));
+        stack.last().pose().scale(x, y, z);
         stack.last().normal().scale(x < 0F ? -1F : 1F, y < 0F ? -1F : 1F, z < 0F ? -1F : 1F);
     }
 
     /**
-     * UI previews flip Y lighting; divide out current normal scale without Inf on flat axes.
+     * Orient the matrix stack's top so that geometry drawn on the local XY plane always faces the
+     * camera (billboarding). The form's own scale and translation are preserved; its rotation is
+     * intentionally discarded — that's the point of a billboard.
+     *
+     * <p>Since 1.21.1 the camera view rotation is no longer baked into the form matrix stack (its
+     * base is identity); it lives in {@link RenderSystem#getModelViewMatrix()} and is re-applied by
+     * the shader at draw time. So we replace the model's orientation with the inverse of that view
+     * rotation: once the shader multiplies the view back in, the two cancel and the quad ends up
+     * screen-facing. The pre-1.21.1 trick of setting the orientation to identity only worked because
+     * the view used to live in this very matrix.
      */
-    public static void invertUiNormalY(PoseStack stack)
+    public static void billboard(PoseStack stack)
     {
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(
-            safeNormalScaleReciprocal(Vectors.EMPTY_3F.x),
-            -safeNormalScaleReciprocal(Vectors.EMPTY_3F.y),
-            safeNormalScaleReciprocal(Vectors.EMPTY_3F.z)
-        );
+        Matrix4f position = stack.last().pose();
+        Vector3f scale = Vectors.TEMP_3F;
+
+        position.getScale(scale);
+
+        mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().get3x3(billboardView);
+        billboardView.invert();
+
+        position.m00(billboardView.m00()).m01(billboardView.m01()).m02(billboardView.m02());
+        position.m10(billboardView.m10()).m11(billboardView.m11()).m12(billboardView.m12());
+        position.m20(billboardView.m20()).m21(billboardView.m21()).m22(billboardView.m22());
+
+        position.scale(scale);
+
+        stack.last().normal().identity();
     }
 
+    /**
+     * Put the render system on an identity model-view for a 3D pass drawn inside the UI, remembering
+     * the UI's matrices for {@link #restoreMatrices()}.
+     *
+     * <p>The identity is left ON the model-view stack until the restore, so the stack's top and the
+     * applied matrix agree throughout the pass. They used to diverge (the identity was popped right
+     * after being applied), and any vanilla render layer with a layering phase — armor's
+     * {@code VIEW_OFFSET_Z_LAYERING} — does {@code push / scale / applyModelViewMatrix / pop /
+     * applyModelViewMatrix}: it drew itself with the UI's matrix instead of the identity, and left
+     * that matrix applied, so everything vanilla drew after it in the pass (gizmo handles, the pick
+     * stencil, more armor) landed off screen. Every caller pairs the two calls, so the extra level
+     * is balanced.</p>
+     */
     public static void cacheMatrices()
     {
         /* Cache the global stuff */
-        RenderSystem.backupProjectionMatrix();
-        oldMV.set(RenderSystem.getModelViewMatrixCopy());
-        oldInverse.set(new Matrix3f(RenderSystem.getModelViewMatrixCopy()));
+        oldInverse.set(InverseView.get());
 
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.identity();
+        /* TODO(1.21.11 render): the projection matrix is now GPU-owned (mchorse.bbs_mod.graphics.ViewMatrices.getProjectionMatrix()
+         * / setProjectionMatrix(Matrix4f, VertexSorter) were removed). Using the new GPU-side projection
+         * backup/restore pair instead of caching/re-applying a Matrix4f. RenderSystem.applyModelViewMatrix()
+         * was also removed (the model-view stack is auto-applied), so it is no longer called. Verify at
+         * runtime that the picking projection is correctly preserved across this push. */
+        RenderSystem.backupProjectionMatrix();
+
+        Matrix4fStack renderStack = RenderSystem.getModelViewStack();
+
+        renderStack.pushMatrix();
+        renderStack.identity();
     }
 
     public static void restoreMatrices()
     {
         /* Return back to orthographic projection */
         RenderSystem.restoreProjectionMatrix();
+        InverseView.set(oldInverse);
 
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.set(oldMV);
-    }
+        Matrix4fStack renderStack = RenderSystem.getModelViewStack();
 
-    public static void applyModelViewMatrix()
-    {
-        /* 1.21.11: RenderPipeline handles ModelViewMat */
-    }
-
-    public static void pushIdentityModelView()
-    {
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        mvStack.pushMatrix();
-        mvStack.identity();
-    }
-
-    public static void popModelView()
-    {
-        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
-
-        mvStack.popMatrix();
-    }
-
-    /**
-     * Pop leaked {@link PoseStack} entries until {@code parent} is on top again.
-     * Vanilla {@code ModelPart.render} has no try/finally; a throw after {@code push}
-     * otherwise trips WorldRenderer "Pose stack not empty".
-     */
-    public static void popUntil(PoseStack stack, PoseStack.Pose parent)
-    {
-        if (stack == null || parent == null)
-        {
-            return;
-        }
-
-        int guard = 32;
-
-        while (guard-- > 0 && !stack.isEmpty() && stack.last() != parent)
-        {
-            stack.popPose();
-        }
+        renderStack.popMatrix();
     }
 
     public static void applyTransform(PoseStack stack, Transform transform)
     {
         stack.translate(transform.translate.x, transform.translate.y, transform.translate.z);
-
-        if (transform.pivot.x != 0F || transform.pivot.y != 0F || transform.pivot.z != 0F)
-        {
-            stack.translate(transform.pivot.x, transform.pivot.y, transform.pivot.z);
-        }
-
-        stack.rotate(Axis.ZP.rotation(transform.rotate.z));
-        stack.rotate(Axis.YP.rotation(transform.rotate.y));
-        stack.rotate(Axis.XP.rotation(transform.rotate.x));
-        stack.rotate(Axis.ZP.rotation(transform.rotate2.z));
-        stack.rotate(Axis.YP.rotation(transform.rotate2.y));
-        stack.rotate(Axis.XP.rotation(transform.rotate2.x));
+        stack.scale(transform.createRotation());
         scaleStack(stack, transform.scale.x, transform.scale.y, transform.scale.z);
-
-        if (transform.pivot.x != 0F || transform.pivot.y != 0F || transform.pivot.z != 0F)
-        {
-            stack.translate(-transform.pivot.x, -transform.pivot.y, -transform.pivot.z);
-        }
     }
 
     public static void multiply(PoseStack stack, Matrix4f matrix)
@@ -217,9 +136,9 @@ public class MatrixStackUtils
         normal.set(matrix);
         normal.getScale(Vectors.TEMP_3F);
 
-        Vectors.TEMP_3F.x = safeNormalScaleReciprocal(Vectors.TEMP_3F.x);
-        Vectors.TEMP_3F.y = safeNormalScaleReciprocal(Vectors.TEMP_3F.y);
-        Vectors.TEMP_3F.z = safeNormalScaleReciprocal(Vectors.TEMP_3F.z);
+        Vectors.TEMP_3F.x = Vectors.TEMP_3F.x == 0F ? 0F : 1F / Vectors.TEMP_3F.x;
+        Vectors.TEMP_3F.y = Vectors.TEMP_3F.y == 0F ? 0F : 1F / Vectors.TEMP_3F.y;
+        Vectors.TEMP_3F.z = Vectors.TEMP_3F.z == 0F ? 0F : 1F / Vectors.TEMP_3F.z;
 
         normal.scale(Vectors.TEMP_3F);
 

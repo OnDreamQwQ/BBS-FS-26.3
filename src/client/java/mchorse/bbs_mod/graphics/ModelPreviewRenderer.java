@@ -1,226 +1,218 @@
 package mchorse.bbs_mod.graphics;
 
-import mchorse.bbs_mod.client.BBSRendering;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.renderer.fog.FogRenderer;
+import com.mojang.blaze3d.systems.RenderSystem;
+import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.Lighting;
 
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
-import org.joml.Vector4f;
+import org.joml.Matrix4fStack;
 
-import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
-
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.system.MemoryStack;
-
-import java.nio.ByteBuffer;
-
+import net.minecraft.client.Camera;
+import net.minecraft.client.data.models.model.ModelInstance;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 /**
- * Owns an off-screen preview target and scopes the uniforms used by its render passes.
+ * Off-screen 3D model preview target for the in-panel viewports (1.21.11 port).
+ *
+ * <p>The 1.21.6+ GUI is two-phase: {@code Screen.render} only RECORDS into a {@code GuiRenderState} that
+ * composites later, and the 1.21.5 GPU rewrite removed imperative {@code RenderSystem.setProjectionMatrix(Matrix4f)}
+ * / raw-FBO binding. Vanilla now draws 3D-into-GUI through {@code PictureInPictureRenderer}, whose registry is
+ * closed (no Fabric hook). So this class reproduces that mechanism standalone: it renders the BBS cubic model
+ * through a VANILLA entity {@code RenderType} (working shader + std140 UBO + lighting) into our own off-screen
+ * colour+depth {@link GpuTexture}s via the {@link RenderSystem#outputColorTextureOverride}/{@code Depth} statics,
+ * then the caller blits the colour texture back into the GUI via the existing {@code texturedBox(int)} bridge.</p>
+ *
+ * <p>Projection is BBS's perspective {@link mchorse.bbs_mod.camera.Camera#projection} uploaded through
+ * {@link ProjectionMatrixBuffer} (the same path vanilla uses for the world); the model-view (camera rotation +
+ * {@code -position} translation + element transform) is pushed onto {@link RenderSystem#getModelViewStack()};
+ * per-model bone transforms are baked into the vertices by {@code CubicCubeRenderer}. Globals are saved/restored
+ * around the draw so the surrounding 2D GUI is undisturbed.</p>
+ *
+ * <p>{@link #ACTIVE}/{@link #TEXTURE} form the gate that {@code ModelInstance.render} (and the BOBJ path) reads
+ * to route cubic geometry into the BBS model layer keyed on {@link #TEXTURE}, bypassing the world's deferred
+ * queue. It used to route into vanilla {@code entityCutoutNoCull} while the BBS layer was unported — CUTOUT's
+ * missing blend is what made a faded model read "lighter" instead of transparent in previews.
+ * {@code ModelFormRenderer.render3D} sets {@link #TEXTURE} to the adopted model texture while {@link #ACTIVE}.</p>
+ *
+ * TODO(1.21.11 render): verify at runtime (same-frame compositing of the imperative draw, FBO V-orientation,
+ * ENTITY_IN_UI light direction vs the old setupLevelDiffuseLighting).
  */
-public class ModelPreviewRenderer implements AutoCloseable
+public class ModelPreviewRenderer
 {
-    private static final Vector4f CLEAR_COLOR = new Vector4f(0F, 0F, 0F, 0F);
+    /* COPY_DST | COPY_SRC | TEXTURE_BINDING | RENDER_ATTACHMENT (mirrors vanilla Framebuffer's attachments:
+     * usable as a render target AND sampled afterwards for the GUI blit). */
+    private static final int USAGE = GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC
+        | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT;
 
-    private TextureTarget framebuffer;
-    private GpuBuffer projection;
-    private GpuBuffer fog;
-    private GpuTextureView previousColor;
-    private GpuTextureView previousDepth;
-    private GpuBufferSlice previousProjection;
-    private GpuBufferSlice previousFog;
-    private GpuBufferSlice previousLights;
-    private final Matrix4f previousBbsProjection = new Matrix4f();
-    private ProjectionType previousProjectionType;
-    private boolean active;
-    private int guiFramebuffer;
+    /** Set true by the orchestrator around {@code renderUserModel} so the cubic path draws into a vanilla layer. */
+    public static boolean ACTIVE = false;
 
-    public void beginGui(int width, int height, int guiWidth, int guiHeight)
+    /**
+     * The projection {@link #begin} bound, or null outside a preview. The GPU rewrite left no global
+     * projection to read back, so anything that must know the matrix it is drawn through (the gizmo
+     * lens) reads it here instead of falling back to the world's, which describes a different frame.
+     * A copy, so the caller may keep mutating its own camera matrix after {@link #begin} returns.
+     */
+    public static Matrix4f PROJECTION = null;
+
+    /** Adopted {@link net.minecraft.resources.Identifier} of the current model texture (set by {@code ModelFormRenderer}). */
+    public static net.minecraft.resources.Identifier TEXTURE = null;
+
+    private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("bbs_model_preview");
+
+    /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */
+    private com.mojang.blaze3d.buffers.GpuBufferSlice previousLights;
+
+    private GpuTexture color;
+    private GpuTexture depth;
+    private GpuTextureView colorView;
+    private GpuTextureView depthView;
+    private int width = -1;
+    private int height = -1;
+
+    private void resize(int w, int h)
     {
-        this.begin(width, height, new Matrix4f().setOrtho(0F, guiWidth, guiHeight, 0F, -3000F, 3000F));
-        RenderSystem.setProjectionMatrix(this.projection.slice(), ProjectionType.ORTHOGRAPHIC);
-
-        if (this.guiFramebuffer == 0)
+        if (this.color != null && this.width == w && this.height == h)
         {
-            this.guiFramebuffer = GL30.glGenFramebuffers();
+            return;
         }
 
-        /* Legacy forms still issue direct GL draws. Bind the same attachments that
-         * RenderLayer sees through output overrides, including after target resize. */
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.guiFramebuffer);
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_TEXTURE_2D,
-            ((GlTexture) this.framebuffer.getColorTexture()).glId(), 0);
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL30.GL_TEXTURE_2D,
-            ((GlTexture) this.framebuffer.getDepthTexture()).glId(), 0);
-        GL30.glViewport(0, 0, width, height);
+        this.releaseTextures();
+
+        GpuDevice device = RenderSystem.getDevice();
+
+        /* TODO(26.3): this.color = device.createTexture("bbs_preview_color", USAGE, TextureFormat.RGBA8, w, h, 1, 1); */
+        /* TODO(26.3): this.depth = device.createTexture("bbs_preview_depth", USAGE, TextureFormat.DEPTH32, w, h, 1, 1); */
+        this.colorView = device.createTextureView(this.color);
+        this.depthView = device.createTextureView(this.depth);
+
+        this.width = w;
+        this.height = h;
     }
 
-    public void begin(int width, int height, Matrix4fc projectionMatrix)
+    /**
+     * Set up the off-screen 3D state and bind it as the active render target. Caller then draws the model
+     * (cubic geometry routed through {@code RenderLayers.entityCutoutNoCull}) and finally calls {@link #end()}.
+     */
+    public void begin(int w, int h, Matrix4f projectionMatrix)
     {
-        RenderSystem.assertOnRenderThread();
+        this.resize(w, h);
 
-        if (this.active)
-        {
-            throw new IllegalStateException("Model preview is already active");
-        }
+        /* Clear the FBO to fully transparent (RGBA 0) so only the model's own pixels carry alpha; the
+         * GUI_TEXTURED blit (texel.a * vertex.a) then composites the model over the panel with the empty
+         * area transparent. The model draws opaque via entityCutoutNoCull, so its silhouette stays alpha=1. */
+        RenderSystem.getDevice().createCommandEncoder()
+            .clearColorAndDepthTextures(this.color, 0x00000000, this.depth, 1.0D);
 
-        if (width <= 0 || height <= 0)
-        {
-            throw new IllegalArgumentException("Model preview dimensions must be positive");
-        }
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(this.projection.set(projectionMatrix), ProjectionType.PERSPECTIVE);
 
-        this.ensureTarget(width, height);
-        this.updateProjection(projectionMatrix);
-        this.ensureFog();
+        PROJECTION = new Matrix4f(projectionMatrix);
 
-        this.previousBbsProjection.set(BBSRendering.projection);
-        BBSRendering.projection.set(projectionMatrix);
+        /* Keep the GLOBAL model-view identity: the camera model-view is baked into the per-vertex
+         * PoseStack (UIModelRenderer.createCameraStack) so positions reach the shader already in view
+         * space. This matches vanilla entity rendering (ModelViewMat ~identity, camera in the position
+         * matrix). Pushing the camera here instead left the model flat (ModelViewMat not applied as hoped). */
+        Matrix4fStack stack = RenderSystem.getModelViewStack();
+        stack.pushMatrix();
+        stack.identity();
 
-        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-            this.framebuffer.getColorTexture(), CLEAR_COLOR, this.framebuffer.getDepthTexture(), 1D);
-
-        this.previousColor = BBSRendering.outputColorTextureOverride;
-        this.previousDepth = BBSRendering.outputDepthTextureOverride;
-        this.previousProjection = RenderSystem.getProjectionMatrixBuffer();
-        this.previousProjectionType = RenderSystem.getProjectionType();
-        this.previousFog = RenderSystem.getShaderFog();
+        /* Snapshot the bound diffuse-light slice before taking it over. This bind used to LEAK: the
+         * dashboard's in-panel previews run inside the world phase (screen.renderInWorld) BEFORE the
+         * film's forms draw, so every immediate form draw of the frame shaded with the UI preview
+         * profile, while the deferred translucency replay ran after something rebound the world
+         * profile — a model's shading visibly jumped at the alpha == 1 boundary, because that is
+         * exactly where a draw moves from immediate to deferred. Restore-the-snapshot, not a "known
+         * good" value: the enclosing phase owns the choice, we only borrow the binding. */
         this.previousLights = RenderSystem.getShaderLights();
 
-        RenderSystem.getModelViewStack().pushMatrix();
-        this.active = true;
+        /* TODO(26.3): Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI); */
 
-        try
-        {
-            RenderSystem.getModelViewStack().identity();
-            BBSRendering.outputColorTextureOverride = this.framebuffer.getColorTextureView();
-            BBSRendering.outputDepthTextureOverride = this.framebuffer.getDepthTextureView();
-            RenderSystem.setProjectionMatrix(this.projection.slice(), ProjectionType.PERSPECTIVE);
-            RenderSystem.setShaderFog(this.fog.slice());
-        }
-        catch (RuntimeException | Error e)
-        {
-            this.end();
-
-            throw e;
-        }
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = this.colorView; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = this.depthView; */
     }
 
-    private void ensureTarget(int width, int height)
-    {
-        if (this.framebuffer == null)
-        {
-            this.framebuffer = new TextureTarget("BBS model preview", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
-        }
-        else if (this.framebuffer.width != width || this.framebuffer.height != height)
-        {
-            this.framebuffer.resize(width, height);
-        }
-    }
-
-    private void updateProjection(Matrix4fc projectionMatrix)
-    {
-        try (MemoryStack stack = MemoryStack.stackPush())
-        {
-            ByteBuffer data = Std140Builder.onStack(stack, RenderSystem.PROJECTION_MATRIX_UBO_SIZE)
-                .putMat4f(projectionMatrix).get();
-
-            if (this.projection == null)
-            {
-                this.projection = RenderSystem.getDevice().createBuffer(() -> "BBS preview projection",
-                    GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, data);
-            }
-            else
-            {
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.projection.slice(), data);
-            }
-        }
-    }
-
-    private void ensureFog()
-    {
-        if (this.fog != null)
-        {
-            return;
-        }
-
-        try (MemoryStack stack = MemoryStack.stackPush())
-        {
-            ByteBuffer data = Std140Builder.intoBuffer(stack.calloc((FogRenderer.FOG_UBO_SIZE + 15) & ~15))
-                .putVec4(0F, 0F, 0F, 0F)
-                .putFloat(Float.MAX_VALUE).putFloat(Float.MAX_VALUE)
-                .putFloat(Float.MAX_VALUE).putFloat(Float.MAX_VALUE)
-                .putFloat(Float.MAX_VALUE).putFloat(Float.MAX_VALUE)
-                .align(16).get();
-
-            this.fog = RenderSystem.getDevice().createBuffer(() -> "BBS preview fog", GpuBuffer.USAGE_UNIFORM, data);
-        }
-    }
-
-    public GpuTextureView getColorView()
-    {
-        return this.framebuffer == null ? null : this.framebuffer.getColorTextureView();
-    }
-
+    /** Restore all global render state mutated by {@link #begin}. */
     public void end()
     {
-        if (!this.active)
+        /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
+        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
+
+        PROJECTION = null;
+
+        if (this.previousLights != null)
         {
-            return;
+            RenderSystem.setShaderLights(this.previousLights);
+
+            this.previousLights = null;
         }
 
-        BBSRendering.outputColorTextureOverride = this.previousColor;
-        BBSRendering.outputDepthTextureOverride = this.previousDepth;
-        RenderSystem.setProjectionMatrix(this.previousProjection, this.previousProjectionType);
-        RenderSystem.setShaderFog(this.previousFog);
-        RenderSystem.setShaderLights(this.previousLights);
         RenderSystem.getModelViewStack().popMatrix();
-
-        this.previousColor = null;
-        this.previousDepth = null;
-        this.previousProjection = null;
-        this.previousFog = null;
-        this.previousLights = null;
-        this.active = false;
-
-        BBSRendering.projection.set(this.previousBbsProjection);
+        RenderSystem.restoreProjectionMatrix();
     }
 
-    @Override
+    /** Raw GL id of the off-screen colour texture, for blitting via {@code Batcher2D.texturedBox(int,...)}. */
+    public int getColorGlId()
+    {
+        return ((GlTexture) this.color).glId();
+    }
+
+    public int getWidth()
+    {
+        return this.width;
+    }
+
+    public int getHeight()
+    {
+        return this.height;
+    }
+
+    private void releaseTextures()
+    {
+        if (this.colorView != null)
+        {
+            this.colorView.close();
+            this.colorView = null;
+        }
+
+        if (this.depthView != null)
+        {
+            this.depthView.close();
+            this.depthView = null;
+        }
+
+        if (this.color != null)
+        {
+            this.color.close();
+            this.color = null;
+        }
+
+        if (this.depth != null)
+        {
+            this.depth.close();
+            this.depth = null;
+        }
+    }
+
     public void close()
     {
-        this.end();
-
-        if (this.guiFramebuffer != 0)
-        {
-            GL30.glDeleteFramebuffers(this.guiFramebuffer);
-            this.guiFramebuffer = 0;
-        }
-
-        if (this.framebuffer != null)
-        {
-            this.framebuffer.destroyBuffers();
-            this.framebuffer = null;
-        }
-
-        if (this.projection != null)
-        {
-            this.projection.close();
-            this.projection = null;
-        }
-
-        if (this.fog != null)
-        {
-            this.fog.close();
-            this.fog = null;
-        }
+        this.releaseTextures();
+        this.projection.close();
+        this.width = this.height = -1;
     }
 }

@@ -76,7 +76,7 @@ public class UIParticleSchemeShapeSection extends UIParticleSchemeModeSection<Pa
         });
         this.radius.icon(Icons.OUTLINE_SPHERE).tooltip(UIKeys.SNOWSTORM_SHAPE_RADIUS);
 
-        this.label = UI.label(IKey.EMPTY, 20).labelAnchor(0, 1F);
+        this.label = UI.label(IKey.DISCARDING, 20).labelAnchor(0, 1F);
         this.x = new UIMolangExpression(() -> this.normalDimension(0), (str) -> this.updateNormalDimension(0));
         this.x.icon(Icons.X).barColor(Colors.RED).tooltip(UIKeys.GENERAL_X);
         this.y = new UIMolangExpression(() -> this.normalDimension(1), (str) -> this.updateNormalDimension(1));

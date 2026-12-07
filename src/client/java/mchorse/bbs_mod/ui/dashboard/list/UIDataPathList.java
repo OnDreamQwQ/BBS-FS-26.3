@@ -1,19 +1,20 @@
 package mchorse.bbs_mod.ui.dashboard.list;
+import net.minecraft.world.level.pathfinder.Path;
 
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIList;
+import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.NaturalOrderComparator;
-import mchorse.bbs_mod.utils.Pair;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 
 public class UIDataPathList extends UIList<DataPath>
@@ -35,50 +36,36 @@ public class UIDataPathList extends UIList<DataPath>
     private Icon fileIcon = Icons.FILE;
 
     private DataPath previousPath;
-
-    public IMoveCallback moveCallback;
-
-    public interface IMoveCallback
-    {
-        public void move(DataPath from, DataPath to);
-    }
+    private boolean openOnSingleClick = true;
+    private Consumer<List<DataPath>> openCallback;
+    private ArrayList<DataPath> openArgs = new ArrayList<>(1);
 
     public UIDataPathList(Consumer<List<DataPath>> callback)
     {
         super(null);
 
+        this.openCallback = callback;
         this.scroll.scrollItemSize = 16;
-        this.callback = (l) -> this.fileCallback(callback, l);
     }
 
-    private void fileCallback(Consumer<List<DataPath>> callback, List<DataPath> strings)
+    public UIDataPathList openOnSingleClick(boolean openOnSingleClick)
     {
-        DataPath dataPath = strings.get(0);
+        this.openOnSingleClick = openOnSingleClick;
 
-        if (dataPath.folder)
+        return this;
+    }
+
+    private void open(DataPath dataPath)
+    {
+        if (this.openCallback == null)
         {
-            if (Objects.equals(this.previousPath, dataPath))
-            {
-                DataPath newPath;
-
-                if (dataPath.getLast().equals(".."))
-                {
-                    newPath = this.path.getParent();
-                }
-                else
-                {
-                    newPath = dataPath;
-                }
-
-                this.goTo(newPath);
-            }
-        }
-        else
-        {
-            callback.accept(strings);
+            return;
         }
 
-        this.previousPath = dataPath.copy();
+        this.openArgs.clear();
+        this.openArgs.add(dataPath);
+
+        this.openCallback.accept(this.openArgs);
     }
 
     public void setFileIcon(Icon icon)
@@ -105,13 +92,6 @@ public class UIDataPathList extends UIList<DataPath>
         return copy;
     }
 
-    public boolean isFolderSelected()
-    {
-        DataPath item = this.getCurrentFirst();
-
-        return item != null && item.folder;
-    }
-
     public void fill(Collection<String> hierarchy)
     {
         this.hierarchy.clear();
@@ -121,10 +101,10 @@ public class UIDataPathList extends UIList<DataPath>
             this.hierarchy.add(new DataPath(string));
         }
 
-        this.goTo(DataPath.EMPTY);
+        this.goTo(DataPath.DISCARDING);
     }
 
-    public void goTo(DataPath path)
+    private void goTo(DataPath path)
     {
         this.path.copy(path);
         this.previousPath = null;
@@ -177,35 +157,20 @@ public class UIDataPathList extends UIList<DataPath>
         return this.hierarchy.contains(path);
     }
 
-    public void addFile(String path)
-    {
-        this.addFile(path, true);
-    }
-
     /**
      * Add file path to this hierarchy.
      */
-    public void addFile(String path, boolean select)
+    public void addFile(String path)
     {
         DataPath dataPath = this.getFilename(path);
 
         if (dataPath != null)
         {
-            List<DataPath> current = this.getCurrent();
-
             this.hierarchy.add(dataPath);
 
             this.add(dataPath);
             this.sort();
-
-            if (select)
-            {
-                this.setCurrentFile(path);
-            }
-            else
-            {
-                this.setCurrent(current);
-            }
+            this.setCurrentFile(path);
         }
     }
 
@@ -253,7 +218,7 @@ public class UIDataPathList extends UIList<DataPath>
 
         if (dataPath.strings.size() == 1)
         {
-            this.goTo(DataPath.EMPTY);
+            this.goTo(DataPath.DISCARDING);
             this.setCurrentScroll(dataPath);
         }
         else
@@ -263,22 +228,73 @@ public class UIDataPathList extends UIList<DataPath>
         }
     }
 
-    public List<DataPath> getFilteredList()
+    /* UIList overrides */
+
+    @Override
+    public boolean subMouseClicked(UIContext context)
     {
-        if (this.isFiltering())
+        if (this.scroll.mouseClicked(context))
         {
-            List<DataPath> list = new ArrayList<>();
-            for (Pair<DataPath, Integer> pair : this.filtered)
-            {
-                list.add(pair.a);
-            }
-            return list;
+            return true;
         }
 
-        return this.list;
+        if (this.area.isInside(context) && context.mouseButton == 0)
+        {
+            int index = this.getIndexAtCursor(context);
+
+            if (this.exists(index))
+            {
+                this.applySelectionOnClick(index);
+
+                DataPath dataPath = this.list.get(index);
+
+                if (dataPath.folder)
+                {
+                    if (Objects.equals(this.previousPath, dataPath))
+                    {
+                        DataPath newPath;
+
+                        if (dataPath.getLast().equals(".."))
+                        {
+                            newPath = this.path.getParent();
+                        }
+                        else
+                        {
+                            newPath = dataPath;
+                        }
+
+                        this.goTo(newPath);
+                    }
+                }
+                else if (this.openOnSingleClick || Objects.equals(this.previousPath, dataPath))
+                {
+                    this.open(dataPath);
+                }
+
+                this.previousPath = dataPath.copy();
+
+                return true;
+            }
+        }
+
+        return super.subMouseClicked(context);
     }
 
-    /* UIList overrides */
+    @Override
+    protected boolean mouseClickedContextMenu(UIContext context)
+    {
+        if (this.area.isInside(context) && context.mouseButton == 1 && !context.hasContextMenu())
+        {
+            int index = this.getIndexAtCursor(context);
+
+            if (this.exists(index) && !this.current.contains(index))
+            {
+                this.setIndex(index);
+            }
+        }
+
+        return super.mouseClickedContextMenu(context);
+    }
 
     @Override
     protected boolean sortElements()
@@ -300,7 +316,7 @@ public class UIDataPathList extends UIList<DataPath>
     @Override
     protected void renderElementPart(UIContext context, DataPath element, int i, int x, int y, boolean hover, boolean selected)
     {
-        context.batcher.icon(element.folder ? Icons.FOLDER : this.fileIcon, x, y);
+        context.batcher.icon(element.folder ? Icons.FOLDER : this.fileIcon, RowStyle.iconColor(hover || selected), x, y + this.rowHeight() / 2F, 0F, 0.5F);
 
         super.renderElementPart(context, element, i, x + 12, y, hover, selected);
     }
@@ -309,77 +325,5 @@ public class UIDataPathList extends UIList<DataPath>
     protected String elementToString(UIContext context, int i, DataPath element)
     {
         return element.getLast() + (element.folder ? "/" : "");
-    }
-
-    @Override
-    public boolean isDragging()
-    {
-        return this.exists(this.dragging) && System.currentTimeMillis() - this.dragTime > 250;
-    }
-
-    @Override
-    public boolean subMouseClicked(UIContext context)
-    {
-        boolean result = super.subMouseClicked(context);
-
-        if (this.area.isInside(context) && context.mouseButton == 0 && this.moveCallback != null)
-        {
-            int index = this.scroll.getIndex(context.mouseX, context.mouseY);
-
-            if (this.isFiltering())
-            {
-                index = this.exists(this.filtered, index) ? this.filtered.get(index).b : -1;
-            }
-
-            if (this.exists(index))
-            {
-                DataPath clicked = this.getElementAt(this.scroll.getIndex(context.mouseX, context.mouseY));
-
-                if (clicked != null && !clicked.getLast().equals(".."))
-                {
-                    this.dragging = index;
-                    this.dragTime = System.currentTimeMillis();
-                }
-            }
-        }
-
-        return result;
-    }
-
-    @Override
-    public boolean subMouseReleased(UIContext context)
-    {
-        if (this.dragging != -1 && this.moveCallback != null)
-        {
-            if (this.isDragging())
-            {
-                int index = this.scroll.getIndex(context.mouseX, context.mouseY);
-                DataPath target = this.getElementAt(index);
-
-                if (target != null && (target.folder || target.getLast().equals("..")))
-                {
-                    DataPath dragElement = this.list.get(this.dragging);
-
-                    if (!target.equals(dragElement))
-                    {
-                        DataPath targetPath = target.getLast().equals("..") ? this.path.getParent() : target;
-                        DataPath destPath = targetPath.copy();
-
-                        destPath.combine(new DataPath(dragElement.getLast()));
-
-                        if (dragElement.folder)
-                        {
-                            destPath.folder = true;
-                        }
-
-                        this.moveCallback.move(dragElement, destPath);
-                    }
-                }
-            }
-
-            this.dragging = -1;
-        }
-
-        return super.subMouseReleased(context);
     }
 }

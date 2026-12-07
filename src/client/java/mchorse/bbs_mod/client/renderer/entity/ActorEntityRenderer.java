@@ -1,261 +1,146 @@
 package mchorse.bbs_mod.client.renderer.entity;
+import net.minecraft.client.renderer.LevelRenderer;
+import com.mojang.blaze3d.systems.RenderSystem;
 
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
-import mchorse.bbs_mod.client.renderer.MorphFireRenderer;
-import mchorse.bbs_mod.client.renderer.MultiBufferSource;
-import mchorse.bbs_mod.client.renderer.WorldFormRenderer;
-import mchorse.bbs_mod.cubic.render.vanilla.ArmorRenderer;
+import mchorse.bbs_mod.client.renderer.DeathPose;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.MCEntity;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
-import mchorse.bbs_mod.forms.renderers.utils.FormDeathTilt;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.client.model.object.equipment.ElytraModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.entity.ArmorModelSet;
 import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.EntityRendererProvider;
+
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+
+
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Pose;
-
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.util.Mth;
 import com.mojang.math.Axis;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 
-import org.lwjgl.opengl.GL11;
-
-public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntityRenderer.ActorEntityState>
+public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntityRenderer.ActorRenderState>
 {
-    public static class ActorEntityState extends LivingEntityRenderState
+
+    /**
+     * The form + vanilla-entity context cannot be carried on a vanilla render state, so the actual
+     * BBS form rendering still reads off the live {@link ActorEntity}. It rides on the state the
+     * frame is drawn from and never on the renderer: 1.21.11 fills the render states of every entity
+     * first (LevelRenderer#fillEntityRenderStates) and draws them only afterwards
+     * (LevelRenderer#pushEntityRenders), so a field on the renderer holds whichever actor was
+     * extracted last - and every actor of the film gets drawn with that one's form and pose.
+     */
+    public static class ActorRenderState extends LivingEntityRenderState
     {
         public ActorEntity entity;
         public float tickDelta;
-        public float bodyYaw;
-        public float prevBodyYaw;
-        public float deathTime;
-        public boolean isSleeping;
     }
 
-    public static ArmorRenderer armorRenderer;
-
-    public ActorEntityRenderer(EntityRendererProvider.Context ctx)
+    public ActorEntityRenderer(EntityRendererFactory.Context ctx)
     {
         super(ctx);
 
-        /* Private copies — ArmorRenderer mutates pivots/wings; never share with vanilla players. */
-        armorRenderer = new ArmorRenderer(
-            ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, ctx.getModelSet(), HumanoidModel::new),
-            new ElytraModel(ctx.bakeLayer(ModelLayers.ELYTRA))
-        );
-    }
 
-    /**
-     * Keep dispatcher {@link #shadowRadius} in sync with this entity's film shadow.
-     * Without shaders the ground blob is drawn in {@link #submit} (size X/Z + offset);
-     * with a shader pack the vanilla radius is used so packs that still sample the
-     * shadow {@code .png} can respect the replay toggle / size.
-     */
-    public static void updateShadowRadius(ActorEntity entity)
-    {
-        if (entity == null)
-        {
-            return;
-        }
-
-        EntityRenderer<?, ?> renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
-
-        if (renderer instanceof ActorEntityRenderer actorRenderer)
-        {
-            actorRenderer.applyShadowRadius(entity);
-        }
-    }
-
-    private void applyShadowRadius(ActorEntity entity)
-    {
-        if (!entity.shouldRenderFilmGroundShadow())
-        {
-            this.shadowRadius = 0F;
-
-            return;
-        }
-
-        float radius = Math.max(entity.getFilmShadowRadiusX(), entity.getFilmShadowRadiusZ());
-
-        if (BBSRendering.isIrisShadersEnabled())
-        {
-            /* Packs that still draw the vanilla shadow texture honor this; Comp/BSL
-             * mesh shadows are separate and stay as they are for stubs. */
-            this.shadowRadius = radius;
-        }
-        else
-        {
-            /* Custom blob below handles XZ / offset — suppress the circular default. */
-            this.shadowRadius = 0F;
-        }
+        /* The film draws an actor's shadow itself, sized and offset by the replay. A vanilla shadow
+         * underneath would be a second one, at a fixed size nobody asked for. */
+        this.shadowRadius = 0F;
     }
 
     @Override
-    public ActorEntityState createRenderState()
+    public ActorRenderState createRenderState()
     {
-        return new ActorEntityState();
+        return new ActorRenderState();
     }
 
-    @Override
-    public void extractRenderState(ActorEntity entity, ActorEntityState state, float tickDelta)
+    
+    public void updateRenderState(ActorEntity entity, ActorRenderState state, float tickDelta)
     {
-        super.extractRenderState(entity, state, tickDelta);
+        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
+
         state.entity = entity;
         state.tickDelta = tickDelta;
-        state.bodyYaw = entity.yBodyRot;
-        state.prevBodyYaw = entity.yBodyRotO;
-        state.deathTime = (float) entity.deathTime;
-        state.isSleeping = entity.hasPose(Pose.SLEEPING);
+
+        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.yBodyRot); */
+        state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0F;
+
+        /* The red damage flash, exactly as LivingEntityRenderer derives it: a blow OR a death. The
+         * death half is what keeps the body red for the whole fall - this renderer extends
+         * EntityRenderer and fills the living state itself, so nothing else was setting it. */
+        /* TODO(26.3): state.hurt = entity.hurtTime > 0 || entity.deathTime > 0; */
+        state.pose = entity.getPose();
+        state.invisible = entity.isInvisible();
     }
 
-    public Identifier getTexture(ActorEntityState state)
+    
+    public void render(ActorRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
-        return Identifier.fromNamespaceAndPath("minecraft", "textures/entity/player/wide/steve.png");
-    }
+        ActorEntity entity = state.entity;
 
-    @Override
-    public void submit(ActorEntityState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
-    {
-        if (!WorldFormRenderer.defer(matrices, stack -> this.renderForm(state, stack)))
-        {
-            this.renderForm(state, matrices);
-        }
-
-        super.submit(state, matrices, queue, cameraState);
-    }
-
-    private void renderForm(ActorEntityState state, PoseStack matrices)
-    {
-        ActorEntity livingEntity = state.entity;
-
-        if (livingEntity == null)
+        /* A film running on this client draws its own actors, from their keyframes — drawing them
+         * here as well would be a second body, a frame behind the first. This is for everyone else:
+         * a player who happens to be standing in someone else's scene still sees the cast. */
+        if (entity != null && BBSModClient.getFilms().isActorDrawn(entity.getId()))
         {
             return;
         }
 
-        float tickDelta = state.tickDelta;
+        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
 
-        this.applyShadowRadius(livingEntity);
-
-        if (this.shouldDrawCustomGroundShadow(livingEntity))
+        if (entity == null || !this.isVisible(state))
         {
-            this.renderFilmGroundShadow(livingEntity, tickDelta, matrices, FormUtilsClient.getProvider());
-            FormUtilsClient.getProvider().draw();
+            return;
         }
 
         matrices.pushPose();
 
-        float bodyYaw = Mth.rotLerp(tickDelta, state.prevBodyYaw, state.bodyYaw);
-        int overlay = livingEntity.shouldShowDamageFlashOverlay()
-            ? LivingEntityRenderer.getOverlayCoords(state, 0F)
-            : OverlayTexture.NO_OVERLAY;
-        float animDelta = livingEntity.areNaturalAnimationsPaused() ? 0F : tickDelta;
+        int overlay = 0;
 
-        this.setupTransforms(livingEntity, matrices, bodyYaw, animDelta);
+        this.setupTransforms(state, matrices);
 
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; the explicit
+         * RenderSystem.enableBlend/enableDepthTest toggles were removed. */
+        Form form = entity.getForm();
 
-        /* Same NeoForge/Connector lightmap isolation as BaseFilmController#render for stubs:
-         * ModelForm can leave diffuse/Sampler2 dirty; actors skip the film stub loop
-         * (physicalActor), so re-arm here before each ActorEntity form draw. Skip Iris
-         * shadow pass — different GL contract (see docs/architecture/rendering-iris.md §5). */
-        if (!BBSRendering.isIrisShadowPass())
+        /* An actor standing in the world is a world draw, so it goes inside the world-forms span —
+         * the same rule the morph's first-person arm and a held model item already follow. Outside it
+         * the draw takes the shared {@code bbs:pipeline/model}, which carries no shaderpack program
+         * assignment ("Missing program bbs:pipeline/model in override list" in the log), so under a
+         * pack the actor came out ghosted while every replay the film editor draws itself — those go
+         * through the span — stayed solid. That asymmetry was the whole bug report: the actor turns
+         * see-through the moment shaders are on. */
+        boolean prevWorldForms = BBSRendering.beginWorldForms();
+
+        try
         {
-            BBSRendering.prepareVanillaEntityLighting();
+            FormUtilsClient.render(form, new FormRenderingContext()
+                .set(FormRenderType.ENTITY, entity.getFormEntity(), matrices, state.light, overlay, state.tickDelta)
+                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
         }
-        FormUtilsClient.render(livingEntity.getForm(), new FormRenderingContext()
-            .set(FormRenderType.ENTITY, livingEntity.getWrappingEntity(), matrices, state.lightCoords, overlay, animDelta)
-            .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-
-        if (livingEntity.getWrappingEntity().getFireTicks() > 0)
+        finally
         {
-            MorphFireRenderer.render(
-                matrices,
-                livingEntity.getWrappingEntity(),
-                livingEntity.getForm(),
-                animDelta,
-                Minecraft.getInstance().gameRenderer.mainCamera(),
-                false
-            );
+            BBSRendering.endWorldForms(prevWorldForms);
+
+            matrices.popPose();
         }
-
-        BBSRendering.restoreWorldRenderState();
-        GlStateManager._disableDepthTest();
-        GlStateManager._depthFunc(GL11.GL_LEQUAL);
-        GlStateManager._disableBlend(0);
-
-        matrices.popPose();
-
     }
 
-    private boolean shouldDrawCustomGroundShadow(ActorEntity entity)
+    protected boolean isVisible(LivingEntityRenderState state)
     {
-        return entity.shouldRenderFilmGroundShadow()
-            && !BBSRendering.isIrisShadersEnabled()
-            && !BBSRendering.isIrisShadowPass();
+        return !state.invisible;
     }
 
-    private void renderFilmGroundShadow(ActorEntity entity, float tickDelta, PoseStack matrices, MultiBufferSource vertexConsumers)
+    protected void setupTransforms(LivingEntityRenderState state, PoseStack matrices)
     {
-        double x = Mth.lerp(tickDelta, entity.xOld, entity.getX()) + entity.getFilmShadowOffsetX();
-        double y = Mth.lerp(tickDelta, entity.yOld, entity.getY());
-        double z = Mth.lerp(tickDelta, entity.zOld, entity.getZ()) + entity.getFilmShadowOffsetZ();
-
-        matrices.pushPose();
-        /* X/Z follow the sample point; Y lifts the PNG (entity Y stays at feet to avoid fade). */
-        matrices.translate(entity.getFilmShadowOffsetX(), 0F, entity.getFilmShadowOffsetZ());
-        ModelBlockEntityRenderer.renderShadow(
-            vertexConsumers,
-            matrices,
-            tickDelta,
-            x,
-            y,
-            z,
-            0F,
-            entity.getFilmShadowOffsetY(),
-            0F,
-            entity.getFilmShadowRadiusX(),
-            entity.getFilmShadowRadiusZ(),
-            entity.getFilmShadowOpacity());
-        matrices.popPose();
-    }
-
-    @Override
-    protected boolean shouldShowName(ActorEntity entity, double squaredDistanceToCamera)
-    {
-        /* Same visibility rules as stub film nametags / vanilla labels. */
-        return entity.hasCustomName();
-    }
-
-    protected boolean isVisible(ActorEntity entity)
-    {
-        return !entity.isInvisible();
-    }
-
-    protected void setupTransforms(ActorEntity entity, PoseStack matrices, float bodyYaw, float tickDelta)
-    {
-        if (!entity.hasPose(Pose.SLEEPING))
+        if (!state.isInPose(Pose.SLEEPING))
         {
-            matrices.rotate(Axis.YP.rotationDegrees(-bodyYaw));
+            /* TODO(26.3): matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.yBodyRot)); */
         }
 
-        /* Float death_time tip for ModelForm and MobForm (morph.deathTime stays 0). */
-        FormDeathTilt.apply(matrices, new MCEntity(entity), entity.getForm(), tickDelta);
+        DeathPose.apply(matrices, state.deathTime);
     }
 }

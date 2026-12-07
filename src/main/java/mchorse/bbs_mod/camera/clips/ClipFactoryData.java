@@ -6,14 +6,14 @@ import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.colors.Colors;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class ClipFactoryData
 {
     public final Icon icon;
     public final int color;
-    public final Map<Link, IClipConverter<? extends Clip, ? extends Clip>> converters = new HashMap<>();
+    public final Map<Link, IClipConverter<? extends Clip, ? extends Clip>> converters = new WeakHashMap<>();
 
     public ClipFactoryData(Icon icon, int color)
     {

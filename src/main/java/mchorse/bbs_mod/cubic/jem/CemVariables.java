@@ -2,7 +2,7 @@ package mchorse.bbs_mod.cubic.jem;
 
 import mchorse.bbs_mod.math.Variable;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -30,7 +30,7 @@ public class CemVariables
      * boxing costs nothing next to evaluating the statements, and it keeps this package free of
      * dependencies the rest of {@code main} does not use.
      */
-    private final Map<String, Double> values = new HashMap<>();
+    private final Map<String, Double> values = new WeakHashMap<>();
 
     /** Push the stored values into a program's variables before it evaluates a frame. */
     public void load(List<Variable> variables)

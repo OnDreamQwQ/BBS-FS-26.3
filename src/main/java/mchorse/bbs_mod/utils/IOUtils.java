@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -51,22 +53,16 @@ public class IOUtils
      */
     public static String readText(InputStream in)
     {
-        try (Scanner scanner = new Scanner(new InputStreamReader(in, StandardCharsets.UTF_8)))
-        {
-            scanner.useDelimiter("\\A");
+        Scanner scanner = new Scanner(new InputStreamReader(in, StandardCharsets.UTF_8));
+        String result = scanner.useDelimiter("\\A").next();
 
-            /* Empty/corrupt config files must not crash startup via next(). */
-            return scanner.hasNext() ? scanner.next() : "";
-        }
+        scanner.close();
+
+        return result;
     }
 
     public static void writeText(File file, String string) throws IOException
     {
-        if (file == null)
-        {
-            return;
-        }
-
         File parent = file.getParentFile();
 
         if (parent != null && !parent.isDirectory())
@@ -74,28 +70,21 @@ public class IOUtils
             parent.mkdirs();
         }
 
-        /* Write to a temp file first. Opening the real path with FileOutputStream
-         * truncates immediately — a crash mid-write left bbs.json at 0 bytes and
-         * the next launch overwrote user settings with defaults. */
-        File temp = new File(file.getAbsolutePath() + ".tmp");
+        /* Write to a sibling temp file, flush it all the way to disk, then atomically
+         * swap it into place. A direct FileOutputStream(file) truncates the live file
+         * the instant the stream opens, so a crash or power loss mid-write left it empty
+         * or partial — which is why an unexpected shutdown wiped settings/keybinds. With
+         * temp + fsync + atomic move, a crash leaves either the old intact file or the
+         * new one, never a corrupt one. */
+        File temp = new File(parent, file.getName() + ".tmp");
 
-        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(temp), StandardCharsets.UTF_8)))
+        try (FileOutputStream fos = new FileOutputStream(temp))
         {
+            Writer writer = new BufferedWriter(new OutputStreamWriter(fos, StandardCharsets.UTF_8));
+
             writer.write(string);
-        }
-
-        if (file.isFile() && file.length() > 0)
-        {
-            File backup = new File(file.getAbsolutePath() + ".bak");
-
-            try
-            {
-                Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-            catch (IOException e)
-            {
-                e.printStackTrace();
-            }
+            writer.flush();
+            fos.getFD().sync();
         }
 
         try
@@ -171,44 +160,6 @@ public class IOUtils
         buffer.flush();
 
         return buffer.toByteArray();
-    }
-
-    public static void copyFolder(File source, File destination) throws IOException
-    {
-        if (source.isDirectory())
-        {
-            if (!destination.exists())
-            {
-                destination.mkdirs();
-            }
-
-            String[] files = source.list();
-
-            if (files != null)
-            {
-                for (String file : files)
-                {
-                    File sourceFile = new File(source, file);
-                    File destinationFile = new File(destination, file);
-
-                    copyFolder(sourceFile, destinationFile);
-                }
-            }
-        }
-        else
-        {
-            try (FileInputStream in = new FileInputStream(source);
-                 FileOutputStream out = new FileOutputStream(destination))
-            {
-                byte[] buffer = new byte[1024];
-                int length;
-
-                while ((length = in.read(buffer)) > 0)
-                {
-                    out.write(buffer, 0, length);
-                }
-            }
-        }
     }
 
     public static void deleteFolder(File folder)

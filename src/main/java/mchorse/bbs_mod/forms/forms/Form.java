@@ -1,5 +1,12 @@
 package mchorse.bbs_mod.forms.forms;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+import mchorse.bbs_mod.api.FormPropertyAliases;
+
+import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -8,95 +15,72 @@ import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.utils.Anchor;
-import mchorse.bbs_mod.forms.forms.utils.FormLighting;
-import mchorse.bbs_mod.forms.forms.utils.GlowSettings;
-import mchorse.bbs_mod.forms.forms.utils.Illusion;
-import mchorse.bbs_mod.forms.forms.utils.LightingSettings;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
-import mchorse.bbs_mod.forms.forms.utils.ShakeSettings;
-import mchorse.bbs_mod.forms.forms.utils.TextureBlend;
 import mchorse.bbs_mod.forms.states.AnimationState;
 import mchorse.bbs_mod.forms.states.AnimationStates;
 import mchorse.bbs_mod.forms.states.StatePlayer;
 import mchorse.bbs_mod.forms.values.ValueAnchor;
-import mchorse.bbs_mod.forms.values.ValueIllusion;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
+import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
+import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
+import mchorse.bbs_mod.settings.values.core.StableIds;
 import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
-import mchorse.bbs_mod.settings.values.misc.ValueGlowSettings;
-import mchorse.bbs_mod.settings.values.misc.ValuePaintSettings;
-import mchorse.bbs_mod.settings.values.misc.ValueShakeSettings;
+import mchorse.bbs_mod.settings.values.core.ValuePose;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
-import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.settings.values.ui.ValueStringKeys;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.interps.Lerps;
-import mchorse.bbs_mod.utils.keyframes.factories.ColorKeyframeFactory;
 import mchorse.bbs_mod.utils.pose.Transform;
-
+import mchorse.bbs_mod.utils.pose.Pose;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
 public abstract class Form extends ValueGroup
 {
+    /** Sentinel in {@link #disabledTracks} meaning every track of this form is hidden on the timeline. */
+    public static final String DISABLED_ALL = "*";
+
     public final ValueBoolean visible = new ValueBoolean("visible", true);
-    public final ValueBoolean render = new ValueBoolean("render", true);
-    public final ValueBoolean animatable = new ValueBoolean("animatable", true);
+    public final ValueBoolean pickable = new ValueBoolean("pickable", true);
+    public final ValueStringKeys disabledTracks = new ValueStringKeys("disabled_tracks");
     public final ValueString trackName = new ValueString("track_name", "");
-    public final ValueFloat lighting = new ValueFloat("lighting", 0F);
+    public final ValueFloat lighting = new ValueFloat("lighting", 1F);
+
+    /** Color overlay (RGB = color, A = strength): mixes the rendered pixels toward the color, surviving shader packs. */
+    public final ValueColor overlayColor = new ValueColor("color_overlay", new Color(1F, 1F, 1F, 0F));
+
+    /** Explicit render layer ({@link #LAYER_AUTO} keeps the old heuristics — see the model renderer). */
+    public final ValueInt renderLayer = new ValueInt("render_layer", 0);
+
+    /**
+     * Draw after every other form of the pass (the client's FormRenderLast): the per-form cure
+     * for a semi-transparent form hiding what is behind it, instead of reordering the list.
+     */
+    public final ValueBoolean renderLast = new ValueBoolean("render_last", false);
+
+    public static final int LAYER_AUTO = 0;
+    public static final int LAYER_SOLID = 1;
+    public static final int LAYER_CUTOUT = 2;
+    public static final int LAYER_TRANSLUCENT = 3;
     public final ValueString name = new ValueString("name", "");
     public final ValueTransform transform = new ValueTransform("transform", new Transform());
     public final ValueTransform transformOverlay = new ValueTransform("transform_overlay", new Transform());
-    public final ValueShakeSettings shake = new ValueShakeSettings("shake", new ShakeSettings());
     public final ValueFloat uiScale = new ValueFloat("uiScale", 1F);
     public final ValueAnchor anchor = new ValueAnchor("anchor", new Anchor());
     public final ValueBoolean shaderShadow = new ValueBoolean("shaderShadow", true);
-    /**
-     * When true under Iris, this form uses the clean deferred opacity path for its
-     * {@code color} alpha (same compositing as post-{@code #1b}) without affecting
-     * paint redraw. Legacy films may still store this flag on Color keyframes.
-     */
-    public final ValueBoolean noshadingOpacity = new ValueBoolean("noshading_opacity", false);
-
-    /* FS-style paint overlay: paintSettings controls color and intensity; paintColor is kept for backward compatibility */
-    public final ValueColor paintColor = new ValueColor("paint_color", new Color().set(1F, 1F, 1F, 0F));
-    public final ValuePaintSettings paintSettings = new ValuePaintSettings("paint", new PaintSettings());
-
-    /* FS-style additive glow: glowingColor is RGB only; glowSettings controls brightness and spread */
-    public final ValueColor glowingColor = new ValueColor("glowing_color", new Color().set(1F, 1F, 1F, 1F));
-    public final ValueGlowSettings glowSettings = new ValueGlowSettings("glow", new GlowSettings());
-
-    /** Silhouette outline settings — a screen-space outline traced around the outer visible
-     * edge of the whole rendered form (see {@code FormOutlineRenderer} on the client). */
-    public final ValueBoolean outline = new ValueBoolean("outline", false);
-    public final ValueColor outlineColor = new ValueColor("outline_color", new Color().set(1F, 0.85F, 0F, 1F));
-    public final ValueFloat outlineThickness = new ValueFloat("outline_thickness", 2F);
-    public final ValueBoolean outlineRainbow = new ValueBoolean("outline_rainbow", false);
-    public final ValueFloat outlineRainbowSpeed = new ValueFloat("outline_rainbow_speed", 1F);
-    public final ValueFloat outlineRainbowScale = new ValueFloat("outline_rainbow_scale", 1F);
-
-    /* Illusions: purely visual duplicates of this form that spread away from it in
-     * the picked directions (no extra entities, so they're cheap to render) */
-    public final ValueIllusion illusion = new ValueIllusion("illusion", new Illusion());
-    public final ValueIllusion illusionOverlay = new ValueIllusion("illusion_overlay", new Illusion());
-
-    /* Extra transform that gets applied only to the illusions (optionally gradually
-     * from the first illusion to the last one, see Illusion.gradual) */
-    public final ValueTransform illusionTransform = new ValueTransform("illusion_transform", new Transform());
-    public final ValueTransform illusionTransformOverlay = new ValueTransform("illusion_transform_overlay", new Transform());
+    public final ValueBoolean additiveColor = new ValueBoolean("additive_color", false);
 
     public final List<ValueTransform> additionalTransforms = new ArrayList<>();
-    public final List<ValueIllusion> additionalIllusions = new ArrayList<>();
-    public final List<ValueTransform> additionalIllusionTransforms = new ArrayList<>();
+    public final List<ValuePose> additionalOverlays = new ArrayList<>();
 
     /* Hitbox properties */
     public final ValueBoolean hitbox = new ValueBoolean("hitbox", false);
@@ -108,12 +92,7 @@ public abstract class Form extends ValueGroup
     /* Morphing properties */
     public final ValueFloat hp = new ValueFloat("hp", 20F);
     public final ValueFloat speed = new ValueFloat("movement_speed", 0.1F);
-    public final ValueFloat stepHeight = new ValueFloat("step_height", 0.6F);
-    /**
-     * Default actor-mode film invulnerability when the replay {@code invulnerable}
-     * keyframe track is empty. Keyframes on that track override this.
-     */
-    public final ValueBoolean filmInvulnerable = new ValueBoolean("film_invulnerable", false);
+    public final ValueFloat stepHeight = new ValueFloat("step_height", 0.5F);
 
     public final ValueInt hotkey = new ValueInt("keybind", 0);
 
@@ -123,94 +102,70 @@ public abstract class Form extends ValueGroup
     protected Object renderer;
     protected String cachedID;
 
-    /** Bumped when any nested value changes; used for incremental entity sync and UI preview cache. */
-    private transient int editRevision = 0;
-
-    /** Runtime texture crossfade state driven by the film texture track bend keyframes. */
-    public transient TextureBlend textureBlend;
-
-    /** Runtime texture crossfade between illusion keyframes with bend enabled. */
-    public transient TextureBlend illusionTextureBlend;
+    private final List<StatePlayer> statePlayers = new ArrayList<>();
 
     /**
-     * Film lighting-track override. When non-null, renderers use this instead of only
-     * {@link #lighting} (supports fixed absolute light levels).
+     * Bumped whenever anything that can move this form's evaluated pose changes: every value
+     * notification bubbling through this form ({@link #postNotify(BaseValue, int)}) and the
+     * animation state applications, which write silently. Together with the render frame's
+     * epoch this keys the per-frame pose caches; a spare bump costs one cache miss (today's
+     * behaviour), a missed one costs correctness — so bumping errs generous.
      */
-    public transient LightingSettings lightingSettings;
+    private int poseVersion;
 
-    private final List<StatePlayer> statePlayers = new ArrayList<>();
+    public int getPoseVersion()
+    {
+        this.syncOverlayTracks();
+        return this.poseVersion;
+    }
+
+    public void bumpPoseVersion()
+    {
+        this.poseVersion += 1;
+    }
+
+    @Override
+    public void postNotify(BaseValue value, int flag)
+    {
+        this.poseVersion += 1;
+
+        super.postNotify(value, flag);
+    }
 
     public Form()
     {
         super("");
 
-        this.animatable.invisible();
+        this.disabledTracks.invisible();
         this.trackName.invisible();
         this.name.invisible();
         this.uiScale.invisible();
         this.shaderShadow.invisible();
-        this.noshadingOpacity.invisible();
-        this.render.invisible();
+        this.additiveColor.invisible();
+
+        /* Not animated: one-off authoring switches, like the hitbox or the hotkey. */
+        this.pickable.invisible();
+        this.renderLayer.invisible();
+        this.renderLast.invisible();
+
         this.add(this.visible);
-        this.add(this.render);
-        this.add(this.animatable);
+        this.add(this.pickable);
+        this.add(this.disabledTracks);
         this.add(this.trackName);
         this.add(this.lighting);
+        this.add(this.overlayColor);
+        this.add(this.renderLayer);
+        this.add(this.renderLast);
         this.add(this.name);
         this.add(this.transform);
         this.add(this.transformOverlay);
-        /* Hidden from form/replay timeline UI — shake returns as a 3.0 modifier instead. */
-        this.shake.invisible();
-        this.add(this.shake);
 
-        for (int i = 0; i < BBSSettings.recordingPoseTransformOverlays.get(); i++)
-        {
-            ValueTransform valueTransform = new ValueTransform("transform_overlay" + i, new Transform());
-
-            this.additionalTransforms.add(valueTransform);
-            this.add(valueTransform);
-        }
+        this.syncOverlayTracks();
 
         this.add(this.uiScale);
         this.add(this.anchor);
         this.add(this.shaderShadow);
-        this.add(this.noshadingOpacity);
-        this.add(this.paintColor);
-        this.add(this.paintSettings);
-        this.add(this.glowingColor);
-        this.add(this.glowSettings);
-        this.add(this.outline);
-        this.add(this.outlineColor);
-        this.add(this.outlineThickness);
-        this.add(this.outlineRainbow);
-        this.add(this.outlineRainbowSpeed);
-        this.add(this.outlineRainbowScale);
-
-        this.add(this.illusion);
-        this.add(this.illusionOverlay);
-
-        for (int i = 0; i < BBSSettings.recordingPoseTransformOverlays.get(); i++)
-        {
-            ValueIllusion valueIllusion = new ValueIllusion("illusion_overlay" + i, new Illusion());
-
-            this.additionalIllusions.add(valueIllusion);
-            this.add(valueIllusion);
-        }
-
-        this.add(this.illusionTransform);
-        this.add(this.illusionTransformOverlay);
-
-        this.illusionTransform.invisible();
-        this.illusionTransformOverlay.invisible();
-
-        for (int i = 0; i < BBSSettings.recordingPoseTransformOverlays.get(); i++)
-        {
-            ValueTransform valueTransform = new ValueTransform("illusion_transform_overlay" + i, new Transform());
-
-            valueTransform.invisible();
-            this.additionalIllusionTransforms.add(valueTransform);
-            this.add(valueTransform);
-        }
+        this.add(this.additiveColor);
 
         this.hitbox.invisible();
         this.hitboxWidth.invisible();
@@ -227,12 +182,10 @@ public abstract class Form extends ValueGroup
         this.hp.invisible();
         this.speed.invisible();
         this.stepHeight.invisible();
-        this.filmInvulnerable.invisible();
 
         this.add(this.hp);
         this.add(this.speed);
         this.add(this.stepHeight);
-        this.add(this.filmInvulnerable);
 
         this.hotkey.invisible();
 
@@ -240,6 +193,59 @@ public abstract class Form extends ValueGroup
 
         this.add(this.parts);
         this.add(this.states);
+    }
+
+    /** Apply the global overlay counts to existing forms as well as newly created ones. */
+    public final void syncOverlayTracks()
+    {
+        int transforms = BBSSettings.recordingTransformOverlays == null ? 0 : BBSSettings.recordingTransformOverlays.get();
+        int poses = this instanceof IPosedForm && super.get("pose") != null && BBSSettings.recordingPoseOverlays != null
+            ? BBSSettings.recordingPoseOverlays.get() : 0;
+        boolean changed = this.additionalTransforms.size() != transforms || this.additionalOverlays.size() != poses;
+
+        while (this.additionalTransforms.size() > transforms) this.remove(this.additionalTransforms.remove(this.additionalTransforms.size() - 1));
+        while (this.additionalOverlays.size() > poses) this.remove(this.additionalOverlays.remove(this.additionalOverlays.size() - 1));
+        while (this.additionalTransforms.size() < transforms)
+        {
+            ValueTransform value = new ValueTransform("transform_overlay" + this.additionalTransforms.size(), new Transform());
+            this.additionalTransforms.add(value);
+            this.add(value);
+        }
+        while (this.additionalOverlays.size() < poses)
+        {
+            ValuePose value = new ValuePose("pose_overlay" + this.additionalOverlays.size(), new Pose());
+            this.additionalOverlays.add(value);
+            this.add(value);
+        }
+        if (changed) this.bumpPoseVersion();
+    }
+
+    @Override
+    public List<BaseValue> getAll()
+    {
+        this.syncOverlayTracks();
+        return super.getAll();
+    }
+
+    @Override
+    public BaseValue get(String key)
+    {
+        this.syncOverlayTracks();
+        return super.get(key);
+    }
+
+    @Override
+    public BaseValueBasic getBasic(String key)
+    {
+        this.syncOverlayTracks();
+        return super.getBasic(key);
+    }
+
+    @Override
+    public void copy(BaseValueGroup group)
+    {
+        this.syncOverlayTracks();
+        super.copy(group);
     }
 
     public Object getRenderer()
@@ -330,6 +336,14 @@ public abstract class Form extends ValueGroup
 
     public void applyStates(float transition)
     {
+        /* States mutate the pose without notifications; bump only when there are any, so a
+         * state-less form keeps one pose version across its render passes and the per-frame
+         * pose caches hold. */
+        if (!this.statePlayers.isEmpty())
+        {
+            this.poseVersion += 1;
+        }
+
         for (StatePlayer statePlayer : this.statePlayers)
         {
             statePlayer.assignValues(this, transition);
@@ -338,6 +352,11 @@ public abstract class Form extends ValueGroup
 
     public void unapplyStates()
     {
+        if (!this.statePlayers.isEmpty())
+        {
+            this.poseVersion += 1;
+        }
+
         for (StatePlayer statePlayer : this.statePlayers)
         {
             statePlayer.resetValues(this);
@@ -358,17 +377,7 @@ public abstract class Form extends ValueGroup
             entity.setHealth(hp);
         }
         if (speed != 0.1F) entity.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(speed);
-        /* setStepHeight() was removed in 1.20.5+; step-up is STEP_HEIGHT attribute now in 1.21.4.
-         * Default matches vanilla living/player step height (0.6). */
-        if (stepHeight != 0.6F)
-        {
-            AttributeInstance step = entity.getAttribute(Attributes.STEP_HEIGHT);
-
-            if (step != null)
-            {
-                step.setBaseValue(stepHeight);
-            }
-        }
+        if (stepHeight != 0.5F) entity.getAttribute(Attributes.STEP_HEIGHT).setBaseValue(stepHeight);
     }
 
     public void onDemorph(LivingEntity entity)
@@ -376,14 +385,7 @@ public abstract class Form extends ValueGroup
         entity.getAttribute(Attributes.MAX_HEALTH).setBaseValue(20F);
         entity.setHealth(20F);
         entity.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.1F);
-
-        AttributeInstance step = entity.getAttribute(Attributes.STEP_HEIGHT);
-
-        if (step != null)
-        {
-            /* Vanilla player / living default step height. */
-            step.setBaseValue(0.6D);
-        }
+        entity.getAttribute(Attributes.STEP_HEIGHT).setBaseValue(0.5F);
     }
 
     /* ID and display name */
@@ -405,6 +407,16 @@ public abstract class Form extends ValueGroup
         return name.isEmpty() ? this.getFormId() : name;
     }
 
+    /**
+     * The icon this kind of form wears — the one on its main tab in the form editor, and the one a
+     * timeline draws on the row of a body part holding it. Declared here so the two agree by
+     * construction instead of by two lists kept in step by hand.
+     */
+    public Icon getIcon()
+    {
+        return Icons.GEAR;
+    }
+
     public final String getDisplayName()
     {
         String name = this.name.get();
@@ -422,29 +434,85 @@ public abstract class Form extends ValueGroup
         return this.getFormId();
     }
 
-    public final String getDefaultDisplayNameForHud()
-    {
-        return this.getDefaultDisplayName();
-    }
-
+    /**
+     * What a timeline calls a track of this form: the animator's own track name when they set one,
+     * otherwise the form's name followed by the property.
+     *
+     * <p>Never the raw address. A track's address is a chain of body part ids, and an id is a
+     * random eight characters — readable as data, meaningless as a label. (It was the part's list
+     * position before stable ids, which read no better and moved when parts were reordered.)</p>
+     *
+     * <p>Empty {@code property} asks for the form's label alone, and answers with the custom name
+     * or nothing — the callers that show a form itself have their own fallback.</p>
+     */
     public String getTrackName(String property)
     {
-        String s = this.trackName.get();
+        String custom = this.trackName.get();
 
-        if (!s.isEmpty())
+        if (property.isEmpty())
         {
-            if (property.isEmpty())
-            {
-                return s;
-            }
-
-            int slash = property.lastIndexOf('/');
-            String last = slash == -1 ? property : property.substring(slash + 1);
-
-            return s + (StringUtils.isInteger(last) ? "" : "/" + last);
+            return custom;
         }
 
-        return property;
+        TrackId track = TrackId.parse(property);
+        String last;
+
+        if (track == null)
+        {
+            int slash = property.lastIndexOf('/');
+
+            last = slash == -1 ? property : property.substring(slash + 1);
+        }
+        else
+        {
+            /* Asked of the address itself: a bone track reads "head", not "pose.bones.head". */
+            last = track.label();
+        }
+
+        /* An address segment (a body part's stable id, or a legacy index) is not a name. */
+        boolean address = StableIds.isStableId(last) || StringUtils.isInteger(last);
+        String leaf = address ? "" : last;
+        String owner = this.getTrackLabel();
+
+        if (owner.isEmpty())
+        {
+            return leaf;
+        }
+
+        return leaf.isEmpty() ? owner : owner + "/" + leaf;
+    }
+
+    /**
+     * What a timeline calls this form when it prefixes one of its tracks: the animator's own track
+     * name when set, otherwise the names of the forms it hangs under as a body part, root-first.
+     * Empty for a root form, whose tracks stand for the replay itself and need no prefix.
+     *
+     * <p>This is the label side of a track's identity; the address side is
+     * {@link FormUtils#getPath}. They must not be confused: the address is
+     * built from random stable ids and is unreadable by design.</p>
+     */
+    public String getTrackLabel()
+    {
+        String custom = this.trackName.get();
+
+        if (!custom.isEmpty())
+        {
+            return custom;
+        }
+
+        List<String> names = new ArrayList<>();
+        Form form = this;
+
+        while (form.getParentForm() != null)
+        {
+            names.add(form.getDisplayName());
+
+            form = form.getParentForm();
+        }
+
+        Collections.reverse(names);
+
+        return String.join("/", names);
     }
 
     /* Update */
@@ -473,24 +541,18 @@ public abstract class Form extends ValueGroup
         }
     }
 
-    public int getEditRevision()
-    {
-        return this.editRevision;
-    }
+    /* Data comparison and (de)serialization */
 
     @Override
-    public void postNotify(BaseValue value, int flag)
+    protected String resolveReadKey(String key)
     {
-        this.editRevision += 1;
-
-        super.postNotify(value, flag);
+        return FormPropertyAliases.resolve(key);
     }
-
-    /* Data comparison and (de)serialization */
 
     @Override
     public void fromData(BaseType data)
     {
+        this.syncOverlayTracks();
         if (data instanceof MapType map)
         {
             /* Compatibility with older forms */
@@ -504,229 +566,58 @@ public abstract class Form extends ValueGroup
                     map.put("parts", bodyParts.getList("parts"));
                 }
             }
-
-            if (map.has("glow_settings") && !map.has("glow"))
-            {
-                map.put("glow", map.get("glow_settings"));
-                map.remove("glow_settings");
-            }
-
-            /* Drop removed render-depth feature keys from older morphs/films. */
-            map.remove("render_depth");
-            map.remove("render_depth_enabled");
-
-            if (map.has("shake_amount") || map.has("shake_active"))
-            {
-                ShakeSettings settings = this.shake.get().copy();
-
-                if (map.has("shake_amount"))
-                {
-                    BaseType amount = map.get("shake_amount");
-
-                    if (amount.isNumeric())
-                    {
-                        settings.shakeAmount = (float) amount.asNumeric().doubleValue();
-                    }
-
-                    map.remove("shake_amount");
-                }
-
-                if (map.has("shake_active"))
-                {
-                    settings.active = map.getInt("shake_active", settings.active);
-                    map.remove("shake_active");
-                }
-
-                if (map.has("shake") && map.get("shake").isNumeric())
-                {
-                    settings.shake = (float) map.get("shake").asNumeric().doubleValue();
-                    map.remove("shake");
-                }
-
-                this.shake.set(settings);
-            }
         }
 
         super.fromData(data);
 
+        Set<String> migratedTracks = new LinkedHashSet<>();
+        for (String track : this.disabledTracks.get())
+        {
+            migratedTracks.add(FormPropertyAliases.resolve(track));
+        }
+        this.disabledTracks.get().clear();
+        this.disabledTracks.get().addAll(migratedTracks);
+
         if (data instanceof MapType map)
         {
-            /* Legacy lighting was world-influence (1=natural, 0/neg=full bright). */
-            if (!map.getBool("lighting_v2") && map.has("lighting"))
-            {
-                BaseType lightingData = map.get("lighting");
-
-                if (lightingData != null && lightingData.isNumeric())
-                {
-                    this.lighting.set(FormLighting.legacyToBrightness(lightingData.asNumeric().floatValue()));
-                }
-            }
-
-            if (map.has("glow"))
-            {
-                MapType glowMap = map.getMap("glow");
-
-                if (!glowMap.has("r") && map.has("glowing_color"))
-                {
-                    GlowSettings settings = this.glowSettings.get().copy();
-                    Color glowing = this.glowingColor.get();
-
-                    settings.r = glowing.r;
-                    settings.g = glowing.g;
-                    settings.b = glowing.b;
-                    this.glowSettings.set(settings);
-                }
-            }
-
-            if (map.has("paint"))
-            {
-                MapType paintMap = map.getMap("paint");
-
-                if (!paintMap.has("r") && map.has("paint_color"))
-                {
-                    PaintSettings settings = this.paintSettings.get().copy();
-                    Color legacy = this.paintColor.get();
-
-                    settings.r = legacy.r;
-                    settings.g = legacy.g;
-                    settings.b = legacy.b;
-                    settings.intensity = PaintSettings.resolveLegacyPaintIntensity(legacy);
-
-                    if (legacy.transform != null && legacy.transform.isActive())
-                    {
-                        settings.transform = legacy.transform.copy();
-                    }
-
-                    this.paintSettings.set(settings);
-                }
-            }
-            else if (map.has("paint_color"))
-            {
-                PaintSettings settings = this.paintSettings.get().copy();
-                Color legacy = this.paintColor.get();
-
-                settings.r = legacy.r;
-                settings.g = legacy.g;
-                settings.b = legacy.b;
-                settings.intensity = PaintSettings.resolveLegacyPaintIntensity(legacy);
-
-                if (legacy.transform != null && legacy.transform.isActive())
-                {
-                    settings.transform = legacy.transform.copy();
-                }
-
-                this.paintSettings.set(settings);
-            }
-
             /* Compatibility with state triggers */
             FormUtils.readOldStateTriggers(this, map);
 
-            /* One-shot merge: legacy era stored fade in "opacity" and tint strength in
-             * color.a. Traditional color uses color.a as opacity; bake intensity into RGB. */
-            this.mergeLegacyOpacityIntoColor(map);
-        }
-    }
-
-    /**
-     * Converts legacy Opacity-track form data into traditional {@code color.a} opacity.
-     */
-    private void mergeLegacyOpacityIntoColor(MapType map)
-    {
-        BaseValue colorValue = this.get("color");
-
-        if (!(colorValue instanceof ValueColor valueColor))
-        {
-            return;
-        }
-
-        Color color = valueColor.get().copy();
-        boolean hadOpacityField = map.has("opacity");
-        boolean colorHadBlendA = colorDataHasBlendA(map.get("color"));
-
-        if (hadOpacityField)
-        {
-            float opacityA = 1F;
-            BaseType opacityType = map.get("opacity");
-
-            if (opacityType != null && opacityType.isNumeric())
+            /* The "animatable" toggle was removed; a disabled one meant the form had no tracks,
+             * which is now expressed by hiding every track of the form on the timeline. */
+            if (map.has("animatable") && !map.getBool("animatable", true))
             {
-                opacityA = MathUtils.clamp(opacityType.asNumeric().floatValue(), 0F, 1F);
+                this.disabledTracks.get().add(DISABLED_ALL);
             }
 
-            /* Early Blend Color: color.a was tint intensity. Dual-write already baked via blend_a. */
-            if (!colorHadBlendA)
+            /* The "additive color" toggle was removed (its brighten math clipped to plain white
+             * under shader packs). Old scenes that used it convert to the color overlay: the tint
+             * becomes the overlay color at the tint's alpha, and the multiply tint resets to white.
+             * Not pixel-identical, but the closest the overlay can honestly do. */
+            if (this.additiveColor.get())
             {
-                float intensity = MathUtils.clamp(color.a, 0F, 1F);
+                if (this.get("color") instanceof ValueColor colorValue)
+                {
+                    Color color = colorValue.get();
 
-                color.r = Lerps.lerp(1F, color.r, intensity);
-                color.g = Lerps.lerp(1F, color.g, intensity);
-                color.b = Lerps.lerp(1F, color.b, intensity);
+                    this.overlayColor.set(new Color(color.r, color.g, color.b, color.a));
+                    colorValue.set(Color.white());
+                }
+
+                this.additiveColor.set(false);
             }
-
-            color.a = opacityA;
-            valueColor.set(color);
         }
-        /* Do not rewrite color.a≈0 → opaque when there is no legacy "opacity" / blend_a
-         * marker: modern films use color.a as intentional opacity (including full fade). */
-    }
-
-    private static boolean colorDataHasBlendA(BaseType colorData)
-    {
-        return colorData instanceof MapType colorMap && colorMap.has(ColorKeyframeFactory.BLEND_A);
-    }
-
-    /**
-     * Soft-fade alpha for shadows / depth sorting. Reads traditional {@code color.a} when present.
-     */
-    public float getFormOpacity()
-    {
-        BaseValue colorValue = this.get("color");
-
-        if (colorValue instanceof ValueColor valueColor)
-        {
-            return MathUtils.clamp(valueColor.get().a, 0F, 1F);
-        }
-
-        return 1F;
-    }
-
-    /**
-     * Writes traditional form opacity ({@code color.a}) onto the render tint.
-     */
-    public void applyFormOpacity(Color color)
-    {
-        if (color == null)
-        {
-            return;
-        }
-
-        color.a = MathUtils.clamp(this.getFormOpacity(), 0F, 1F);
     }
 
     @Override
     public BaseType toData()
     {
+        this.syncOverlayTracks();
         BaseType data = super.toData();
 
         if (data instanceof MapType map)
         {
             BBSMod.getForms().appendId(this, map);
-            map.remove("opacity");
-
-            /* ShapeForm replaces lighting with a boolean; only rewrite form float lighting. */
-            if (this.get("lighting") instanceof ValueFloat valueFloat)
-            {
-                if (BBSSettings.isSaveAsCompatible())
-                {
-                    /* Older builds expect world-influence lighting and ignore lighting_v2. */
-                    map.putFloat("lighting", FormLighting.brightnessToLegacy(valueFloat.get()));
-                    map.remove("lighting_v2");
-                }
-                else
-                {
-                    map.putBool("lighting_v2", true);
-                }
-            }
         }
 
         return data;

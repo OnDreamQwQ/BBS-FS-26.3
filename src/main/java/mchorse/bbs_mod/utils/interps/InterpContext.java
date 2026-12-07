@@ -16,7 +16,18 @@ public class InterpContext
 
     /* Extra variables */
     public final EasingArgs args = new EasingArgs();
-    
+
+    /**
+     * Keyframe segment's length and starting tick. Zero duration means that the
+     * interpolation was invoked outside of a keyframe segment, so there are no
+     * ticks to align to.
+     *
+     * These are deliberately not reset by {@link #set(double, double, double, double, double)},
+     * because segments fill them in before the factory sets up the values.
+     */
+    public double duration;
+    public double startTick;
+
     /* NURBS Weights */
     public double w0;
     public double w1;
@@ -44,21 +55,11 @@ public class InterpContext
         return this;
     }
 
-    public InterpContext weights(double w0, double w1, double w2, double w3)
+    public InterpContext segment(double duration, double startTick)
     {
-        this.w0 = w0;
-        this.w1 = w1;
-        this.w2 = w2;
-        this.w3 = w3;
-        
-        return this;
-    }
+        this.duration = duration;
+        this.startTick = startTick;
 
-    public InterpContext setBoundary(boolean isStart, boolean isEnd)
-    {
-        this.isStart = isStart;
-        this.isEnd = isEnd;
-        
         return this;
     }
 

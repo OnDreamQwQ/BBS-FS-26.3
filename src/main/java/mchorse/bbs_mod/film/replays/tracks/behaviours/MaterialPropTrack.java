@@ -13,7 +13,7 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeSegment;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 /**
@@ -136,7 +136,7 @@ public class MaterialPropTrack implements TrackBehaviour
                     Float current = staticMaterial == null ? 0F : pbrSlider(staticMaterial, property);
                     float value = ((Number) TrackBlend.value(channel, current, segment, blend)).floatValue();
 
-                    modelForm.materialPbrOverrides.computeIfAbsent(material, (k) -> new HashMap<>()).put(property, value);
+                    modelForm.materialPbrOverrides.computeIfAbsent(material, (k) -> new WeakHashMap<>()).put(property, value);
                 }
                 else if (blend >= 1F)
                 {

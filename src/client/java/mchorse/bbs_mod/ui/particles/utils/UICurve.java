@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.ui.particles.utils;
 
+import net.minecraft.client.renderer.rendertype.RenderType;
+
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.line.LineBuilder;
 import mchorse.bbs_mod.graphics.line.SolidColorLineRenderer;
@@ -15,12 +17,11 @@ import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.particles.sections.UIParticleSchemeSection;
 import mchorse.bbs_mod.ui.utils.Area;
-import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.ui.utils.context.MenuVerb;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
-
+import mchorse.bbs_mod.utils.MathUtils;
 import org.joml.Vector2d;
 
 public class UICurve extends UIElement
@@ -55,12 +56,8 @@ public class UICurve extends UIElement
 
         this.context((menu) ->
         {
-            menu.action(Icons.ADD, UIKeys.SNOWSTORM_CURVES_CONTEXT_ADD, this::addPoint);
-
-            if (this.index >= 0)
-            {
-                menu.action(Icons.REMOVE, UIKeys.SNOWSTORM_CURVES_CONTEXT_REMOVE, this::removePoint);
-            }
+            menu.icon(MenuVerb.ADD, this::addPoint).label(UIKeys.SNOWSTORM_CURVES_CONTEXT_ADD);
+            menu.icon(MenuVerb.REMOVE, this::removePoint).label(UIKeys.SNOWSTORM_CURVES_CONTEXT_REMOVE).enabled(this.index >= 0);
         });
     }
 
@@ -148,6 +145,7 @@ public class UICurve extends UIElement
         this.range.set(min, max);
     }
 
+    @Override
     public void resize()
     {
         super.resize();
@@ -252,6 +250,10 @@ public class UICurve extends UIElement
     {
         int c = this.curve.nodes.size();
 
+        /* The graph's bounding lines used to be drawn as a single DEBUG_LINES buffer with a 4x4
+         * matrix; in 1.21.11 the GUI is 2D (Matrix3x2f) and immediate-mode line draws go through a
+         * RenderType. These are all axis-aligned 1px guides, so draw them as thin Batcher2D boxes,
+         * which already adopt the new 2D draw foundation. */
         final int gridColor = Colors.setA(Colors.GRAY, 0.5F);
 
         /* Top and bottom */

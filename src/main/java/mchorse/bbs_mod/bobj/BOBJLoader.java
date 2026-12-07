@@ -1,17 +1,15 @@
 package mchorse.bbs_mod.bobj;
 
 import mchorse.bbs_mod.utils.IOUtils;
-
+import org.apache.commons.lang3.ArrayUtils;
 import org.joml.Matrix4f;
 import org.joml.Vector2d;
 import org.joml.Vector3f;
 
-import org.apache.commons.lang3.ArrayUtils;
-
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -54,8 +52,8 @@ public class BOBJLoader
         List<Vector3f> normals = new ArrayList<Vector3f>();
         List<BOBJMesh> objects = new ArrayList<BOBJMesh>();
 
-        Map<String, BOBJAction> actions = new HashMap<String, BOBJAction>();
-        Map<String, BOBJArmature> armatures = new HashMap<String, BOBJArmature>();
+        Map<String, BOBJAction> actions = new WeakHashMap<String, BOBJAction>();
+        Map<String, BOBJArmature> armatures = new WeakHashMap<String, BOBJArmature>();
 
         BOBJMesh mesh = null;
         BOBJAction action = null;
@@ -176,7 +174,7 @@ public class BOBJLoader
      */
     public static Map<String, CompiledData> loadMeshes(BOBJData data)
     {
-        Map<String, CompiledData> meshes = new HashMap<String, CompiledData>();
+        Map<String, CompiledData> meshes = new WeakHashMap<String, CompiledData>();
 
         for (BOBJMesh mesh : data.meshes)
         {
@@ -340,7 +338,8 @@ public class BOBJLoader
             idxGroups[2] = parseLine(v3);
         }
 
-        public Face() {}
+        public Face()
+        {}
 
         /**
          * Parse index group from a string in format of "1/2/3". It can be also
@@ -410,7 +409,8 @@ public class BOBJLoader
             this.idxVecNormal = n;
         }
 
-        public IndexGroup() {}
+        public IndexGroup()
+        {}
     }
 
     public static class Vertex

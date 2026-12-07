@@ -5,7 +5,7 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.molang.MolangParser;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class Animation implements IMapSerializable
@@ -18,7 +18,7 @@ public class Animation implements IMapSerializable
      */
     private double length;
 
-    public Map<String, AnimationPart> parts = new HashMap<>();
+    public Map<String, AnimationPart> parts = new WeakHashMap<>();
 
     public Animation(String id, MolangParser parser)
     {

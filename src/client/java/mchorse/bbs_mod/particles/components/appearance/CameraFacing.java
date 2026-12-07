@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.particles.components.appearance;
 
+import net.minecraft.client.Camera;
+
 /**
  * Camera facing mode
  */

@@ -4,17 +4,16 @@ import mchorse.bbs_mod.resources.ISourcePack;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.DataPath;
 import mchorse.bbs_mod.utils.StringUtils;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +21,7 @@ import java.util.Optional;
 public class MinecraftSourcePack implements ISourcePack
 {
     private final ResourceManager manager;
-    private Map<String, Object> links = new HashMap<>();
+    private Map<String, Object> links = new WeakHashMap<>();
 
     public MinecraftSourcePack()
     {
@@ -30,21 +29,10 @@ public class MinecraftSourcePack implements ISourcePack
 
         this.setupPaths();
     }
-    
-    private ResourceManager getEffectiveManager(Link link)
-    {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.getSingleplayerServer() != null && (link.path.startsWith("structure/") || link.path.endsWith(".nbt")))
-        {
-            return mc.getSingleplayerServer().getResourceManager();
-        }
-        
-        return this.manager;
-    }
 
     public void setupPaths()
     {
-        Map<Identifier, List<Resource>> map = this.manager.listResourceStacks("textures", (l) -> l.getNamespace().equals("minecraft") && l.getPath().endsWith(".png"));
+        Map<Identifier, List<Resource>> map = this.manager.findAllResources("textures", (l) -> l.getNamespace().equals("minecraft") && l.getPath().endsWith(".png"));
 
         for (Identifier id : map.keySet())
         {
@@ -70,7 +58,7 @@ public class MinecraftSourcePack implements ISourcePack
             {
                 if (!links.containsKey(string))
                 {
-                    links.put(string, new HashMap<>());
+                    links.put(string, new WeakHashMap<>());
                 }
 
                 links = (Map<String, Object>) links.get(string);
@@ -88,39 +76,13 @@ public class MinecraftSourcePack implements ISourcePack
     @Override
     public boolean hasAsset(Link link)
     {
-        Identifier id = Identifier.fromNamespaceAndPath(link.source, link.path);
-        ResourceManager effectiveManager = this.getEffectiveManager(link);
-        
-        if (effectiveManager.getResource(id).isPresent())
-        {
-            return true;
-        }
-        
-        if (!link.path.startsWith("structure/") && link.path.endsWith(".nbt"))
-        {
-             Identifier structureId = Identifier.fromNamespaceAndPath(link.source, "structure/" + link.path);
-             if (effectiveManager.getResource(structureId).isPresent())
-             {
-                 return true;
-             }
-        }
-        
-        return false;
+        return this.manager.getResource(Identifier.parse(link.toString())).isPresent();
     }
 
     @Override
     public InputStream getAsset(Link link) throws IOException
     {
-        Identifier id = Identifier.fromNamespaceAndPath(link.source, link.path);
-        ResourceManager effectiveManager = this.getEffectiveManager(link);
-        
-        Optional<Resource> resource = effectiveManager.getResource(id);
-
-        if (resource.isEmpty() && !link.path.startsWith("structure/") && link.path.endsWith(".nbt"))
-        {
-             Identifier structureId = Identifier.fromNamespaceAndPath(link.source, "structure/" + link.path);
-             resource = effectiveManager.getResource(structureId);
-        }
+        Optional<Resource> resource = this.manager.getResource(Identifier.parse(link.toString()));
 
         if (resource.isPresent())
         {

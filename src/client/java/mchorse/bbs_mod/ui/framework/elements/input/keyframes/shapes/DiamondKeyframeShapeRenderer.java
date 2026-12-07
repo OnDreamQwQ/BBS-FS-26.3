@@ -5,10 +5,8 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-
-import org.joml.Matrix3x2fc;
-
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix3x2fc;
 
 public class DiamondKeyframeShapeRenderer implements IKeyframeShapeRenderer
 {
@@ -27,11 +25,11 @@ public class DiamondKeyframeShapeRenderer implements IKeyframeShapeRenderer
     @Override
     public void renderKeyframe(UIContext uiContext, VertexConsumer builder, Matrix3x2fc matrix, int x, int y, int offset, int c)
     {
-        float fOffset = offset * 1.3F;
+        float fOffset = offset * 1.5F;
 
-        builder.addVertexWith2DPose(matrix, x, y - fOffset).setColor(c);
-        builder.addVertexWith2DPose(matrix, x - fOffset, y).setColor(c);
-        builder.addVertexWith2DPose(matrix, x, y + fOffset).setColor(c);
-        builder.addVertexWith2DPose(matrix, x + fOffset, y).setColor(c);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x, y - fOffset).setColor(c);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x - fOffset, y).setColor(c);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x, y + fOffset).setColor(c);
+        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, x + fOffset, y).setColor(c);
     }
 }

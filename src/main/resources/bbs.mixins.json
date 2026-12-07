@@ -1,25 +1,22 @@
 {
     "required": true,
     "package": "mchorse.bbs_mod.mixin",
-    "compatibilityLevel": "JAVA_25",
+    "compatibilityLevel": "JAVA_21",
     "mixins": [
-        "EntityMixin",
         "PlayerEntityMixin",
         "PlayerEntityMorphMixin",
+        "PlayerLikeEntityMixin",
         "ServerPlayNetworkHandlerMixin",
         "BlockItemMixin",
         "ServerWorldMixin",
         "ItemStackMixin",
-        "WorldMixin",
+        "WorldChunkMixin",
         "LivingEntityMixin",
-        "MobEntityMixin",
         "ServerPlayerEntityMixin",
         "LimbAnimatorAccessor",
         "LevelPropertiesAccessor",
-        "StructureTemplateAccessor",
-        "StructureTemplatePalettedListAccessor",
-        "EntityAccessor",
-        "LivingEntityAccessor"
+        "EntityInvoker",
+        "LivingEntityRollAccessor"
     ],
     "injectors": {
         "defaultRequire": 1

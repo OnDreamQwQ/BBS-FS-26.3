@@ -23,15 +23,13 @@ import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UITextareaOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
-import mchorse.bbs_mod.ui.framework.elements.utils.UIRenderable;
 import mchorse.bbs_mod.ui.utils.Label;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.IOUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
-
-import org.lwjgl.glfw.GLFW;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.File;
@@ -39,7 +37,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -89,12 +87,13 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         this.copy.tooltip(UIKeys.LANGUAGE_EDITOR_COPY);
         this.paste = new UIIcon(Icons.PASTE, (b) -> this.paste());
         this.paste.tooltip(UIKeys.LANGUAGE_EDITOR_PASTE);
-        this.completion = UI.label(IKey.EMPTY);
+        this.completion = UI.label(IKey.DISCARDING);
         this.completion.background(Colors.A50 | BBSSettings.primaryColor.get()).labelAnchor(1F, 0.55F);
         this.completion.relative(this.icons).x(-8).wh(160, 20).anchorX(1F);
 
         this.missing = new UIIcon(Icons.SEARCH, (b) -> this.viewOnlyMissing());
         this.missing.tooltip(UIKeys.LANGUAGE_EDITOR_MISSING);
+        this.missing.highlight(() -> this.viewMissing, Direction.BOTTOM);
         this.search = new UITextbox(this::search);
         this.search.placeholder(UIKeys.GENERAL_SEARCH);
         this.keysView = UI.scrollView(10, 6);
@@ -104,14 +103,14 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         this.keysView.relative(this.content).y(20).w(1F).h(1F, -20);
 
         this.icons.add(this.save, this.folder, this.changeReference, this.paste, this.copy);
-        this.content.add(this.search, new UIRenderable(this::renderMissingBackground), this.missing, this.keysView);
+        this.content.add(this.search, this.missing, this.keysView);
         this.add(this.completion);
 
         this.buildEditor();
         this.readMarkedStrings();
         this.updateCompletionLabel();
 
-        this.keys().register(Keys.SAVE, () -> this.save.clickItself());
+        this.keys().register(Keys.SAVE, this::save);
     }
 
     public boolean hasMarked(String key)
@@ -229,7 +228,7 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
 
     private void save()
     {
-        Map<String, LangKey> keyMap = new HashMap<>();
+        Map<String, LangKey> keyMap = new WeakHashMap<>();
 
         for (UILanguageKey key : this.keys)
         {
@@ -291,7 +290,7 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         buffer.put((byte) '\0');
         buffer.flip();
 
-        GLFW.glfwSetClipboardString(Window.getWindow(), buffer);
+        /* TODO(26.3): GLFW.glfwSetClipboardString(Window.getWindow(), buffer); */
 
         MemoryUtil.memFree(buffer);
     }
@@ -346,14 +345,6 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         }
 
         this.keysView.resize();
-    }
-
-    private void renderMissingBackground(UIContext context)
-    {
-        if (this.viewMissing)
-        {
-            this.missing.area.render(context.batcher, Colors.A50 | BBSSettings.primaryColor.get(), 1);
-        }
     }
 
     @Override

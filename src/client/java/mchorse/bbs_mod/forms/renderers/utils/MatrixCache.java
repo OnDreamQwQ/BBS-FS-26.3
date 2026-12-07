@@ -1,16 +1,17 @@
 package mchorse.bbs_mod.forms.renderers.utils;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.Set;
 
 public class MatrixCache
 {
-    private static final MatrixCacheEntry EMPTY = new MatrixCacheEntry(null, null);
+    private static final MatrixCacheEntry DISCARDING = new MatrixCacheEntry(null, null);
 
-    private Map<String, MatrixCacheEntry> entries = new HashMap<>();
+    private Map<String, MatrixCacheEntry> entries = new WeakHashMap<>();
 
     public void clear()
     {
@@ -24,22 +25,17 @@ public class MatrixCache
 
     public MatrixCacheEntry get(String path)
     {
-        return this.entries.getOrDefault(path, EMPTY);
+        return this.entries.getOrDefault(path, DISCARDING);
     }
 
     public void put(String path, Matrix4f matrix, Matrix4f origin)
     {
-        MatrixCacheEntry existing = this.entries.get(path);
+        this.entries.put(path, new MatrixCacheEntry(matrix, origin));
+    }
 
-        if (existing == null)
-        {
-            this.entries.put(path, new MatrixCacheEntry(new Matrix4f(matrix), new Matrix4f(origin)));
-        }
-        else
-        {
-            existing.matrix().set(matrix);
-            existing.origin().set(origin);
-        }
+    public void put(String path, Matrix4f matrix, Matrix4f origin, Vector3f evaluatedRotation)
+    {
+        this.entries.put(path, new MatrixCacheEntry(matrix, origin, evaluatedRotation));
     }
 
     public Set<String> keySet()

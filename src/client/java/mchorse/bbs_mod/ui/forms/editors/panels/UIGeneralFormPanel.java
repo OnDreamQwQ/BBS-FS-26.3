@@ -1,74 +1,41 @@
 package mchorse.bbs_mod.ui.forms.editors.panels;
 
+import mchorse.bbs_mod.film.replays.tracks.TrackCatalog;
+import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.ParticleForm;
-import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
-import mchorse.bbs_mod.forms.forms.utils.Illusion;
+import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.film.replays.overlays.UIKeyframeSheetFilterOverlayPanel;
 import mchorse.bbs_mod.ui.forms.editors.forms.UIForm;
-import mchorse.bbs_mod.ui.forms.editors.utils.UIFormSectionExpand;
-import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.input.UIKeybind;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
+import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIIllusionKeyframeFactory;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
+import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
 import mchorse.bbs_mod.ui.utils.UI;
-import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
+import mchorse.bbs_mod.ui.utils.values.UIValues;
 
-import com.mojang.logging.LogUtils;
-
-import org.slf4j.Logger;
-
-import java.util.function.Consumer;
+import java.util.WeakHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 
 public class UIGeneralFormPanel extends UIFormPanel
 {
-    private static final Logger LOGGER = LogUtils.getLogger();
-
     public UIKeybind hotkey;
 
     public UIToggle visible;
-    public UIToggle animatable;
+    public UIToggle pickable;
+    public UIButton filterTracks;
+    public UIToggle boneTracks;
+    
     public UITextbox trackName;
-    public UIToggle lighting;
-    public UIToggle noShading;
-    public UIToggle shaderShadow;
-    public UITrackpad illusionCount;
-    public UITrackpad illusionSpread;
-    public UIToggle illusionFront;
-    public UIToggle illusionBack;
-    public UIToggle illusionLeft;
-    public UIToggle illusionRight;
-    public UIToggle illusionUp;
-    public UIToggle illusionDown;
-    public UIToggle illusionUniform;
-    public UITrackpad illusionSpacing;
-    public UITrackpad illusionOffset;
-    public UITrackpad illusionOpacity;
-    public UIToggle illusionOpacityUniform;
-    public UIToggle illusionInvert;
-    public UIButton illusionTextures;
-    public UIButton illusionTexturesClear;
-    public UIToggle illusionRandomTextures;
-    public UIToggle illusionReal;
-    public UITrackpad illusionDelay;
-    public UITrackpad illusionDistort;
-    public UIToggle illusionDistortUniform;
-    public UIToggle illusionDistortInvert;
-    public UITrackpad illusionGlow;
-    public UIToggle illusionGlowUniform;
-    public UIToggle illusionGlowInvert;
-    public UIPropTransform illusionTransformEditor;
-    public UIToggle illusionGradual;
-    public UIToggle illusionGradualInvert;
-    public UIToggle illusionDistributeParticles;
-    public UIToggle illusionIndependentParticles;
     public UITrackpad uiScale;
     public UITextbox name;
     public UIPropTransform transform;
@@ -76,25 +43,12 @@ public class UIGeneralFormPanel extends UIFormPanel
     public UIToggle hitbox;
     public UITrackpad hitboxWidth;
     public UITrackpad hitboxHeight;
-    public UITrackpad hitboxSneakMultiplier;
-    public UITrackpad hitboxEyeHeight;
+    public UISliderTrackpad hitboxSneakMultiplier;
+    public UISliderTrackpad hitboxEyeHeight;
 
     public UITrackpad hp;
-    public UIToggle filmInvulnerable;
     public UITrackpad speed;
     public UITrackpad stepHeight;
-
-    public UISection illusionSection;
-
-    private UIElement illusionOpacityRow;
-    private UIElement illusionOpacityFlagsRow;
-    private UIElement illusionTransformLabel;
-    private UIElement illusionDistortRow;
-    private UIElement illusionDistortFlagsRow;
-    private UIElement illusionDelayRow;
-    private UIElement illusionGlowRow;
-    private UIElement illusionGlowFlagsRow;
-    private UIElement illusionTexturesRow;
 
     public UIGeneralFormPanel(UIForm editor)
     {
@@ -106,330 +60,135 @@ public class UIGeneralFormPanel extends UIFormPanel
         });
         this.hotkey.single().tooltip(UIKeys.FORMS_EDITORS_GENERAL_HOTKEY);
 
-        this.visible = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_VISIBLE, (b) -> this.form.visible.set(b.getValue()));
-        this.animatable = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ANIMATABLE, (b) -> this.form.animatable.set(b.getValue()));
-        this.animatable.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ANIMATABLE_TOOLTIP);
-        this.trackName = new UITextbox(120, (t) -> this.form.trackName.set(t));
+        this.visible = UIValues.toggle(UIKeys.FORMS_EDITORS_GENERAL_VISIBLE, () -> this.form.visible);
+        this.pickable = UIValues.toggle(UIKeys.FORMS_EDITORS_GENERAL_PICKABLE, () -> this.form.pickable);
+        this.pickable.tooltip(UIKeys.FORMS_EDITORS_GENERAL_PICKABLE_TOOLTIP);
+        this.filterTracks = new UIButton(UIKeys.FORMS_EDITORS_GENERAL_FILTER_TRACKS, (b) -> this.openTrackFilter());
+        this.filterTracks.tooltip(UIKeys.FORMS_EDITORS_GENERAL_FILTER_TRACKS_TOOLTIP);
+        this.boneTracks = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_BONE_TRACKS, (b) ->
+        {
+            if (this.form instanceof ModelForm m) m.boneTracks.set(b.getValue());
+        });
+        this.boneTracks.tooltip(UIKeys.FORMS_EDITORS_GENERAL_BONE_TRACKS_TOOLTIP);
+        UIValues.resettable(this.boneTracks, () -> this.form instanceof ModelForm m ? m.boneTracks : null, () ->
+        {
+            if (this.form instanceof ModelForm m) this.boneTracks.setValue(m.boneTracks.get());
+        });
+        this.trackName = UIValues.textbox(120, () -> this.form.trackName);
         this.trackName.tooltip(UIKeys.FORMS_EDITORS_GENERAL_TRACK_NAME_TOOLTIP);
-        this.lighting = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_LIGHTING, (b) -> this.form.lighting.set(b.getValue() ? 0F : 1F));
-        this.lighting.tooltip(UIKeys.FORMS_EDITORS_GENERAL_LIGHTING_TOOLTIP);
-        this.noShading = new UIToggle(UIKeys.FORMS_EDITORS_NOSHADING_SHADERS, (b) -> this.form.noshadingOpacity.set(b.getValue()));
-        this.noShading.tooltip(UIKeys.FORMS_EDITORS_COLOR_NOSHADING_OPACITY_TOOLTIP);
-        this.shaderShadow = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_SHADER_SHADOW, (b) -> this.form.shaderShadow.set(b.getValue()));
-        this.shaderShadow.tooltip(UIKeys.FORMS_EDITORS_GENERAL_SHADER_SHADOW_HINT);
-        this.illusionCount = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.count = v.intValue()));
-        this.illusionCount.limit(0D).integer();
-        this.illusionSpread = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.spread = v.floatValue()));
-        this.illusionSpread.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_SPREAD_TOOLTIP);
-        this.illusionFront = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_FRONT, (b) -> this.toggleIllusionDirection(Illusion.FRONT, b.getValue()));
-        this.illusionBack = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_BACK, (b) -> this.toggleIllusionDirection(Illusion.BACK, b.getValue()));
-        this.illusionLeft = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_LEFT, (b) -> this.toggleIllusionDirection(Illusion.LEFT, b.getValue()));
-        this.illusionRight = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_RIGHT, (b) -> this.toggleIllusionDirection(Illusion.RIGHT, b.getValue()));
-        this.illusionUp = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_UP, (b) -> this.toggleIllusionDirection(Illusion.UP, b.getValue()));
-        this.illusionDown = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DOWN, (b) -> this.toggleIllusionDirection(Illusion.DOWN, b.getValue()));
-        this.illusionUniform = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_UNIFORM, (b) -> this.editIllusion((illusion) -> illusion.uniform = b.getValue()));
-        this.illusionUniform.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_UNIFORM_TOOLTIP);
-        this.illusionSpacing = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.spacing = v.floatValue()));
-        this.illusionSpacing.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_SPACING_TOOLTIP);
-        this.illusionOffset = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.offset = v.floatValue()));
-        this.illusionOffset.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_OFFSET_TOOLTIP);
-        this.illusionOpacity = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.opacity = v.floatValue() / 100F));
-        this.illusionOpacity.limit(0D).tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_OPACITY_TOOLTIP);
-        this.illusionOpacityUniform = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_OPACITY_UNIFORM, (b) -> this.editIllusion((illusion) -> illusion.opacityUniform = b.getValue()));
-        this.illusionOpacityUniform.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_OPACITY_UNIFORM_TOOLTIP);
-        this.illusionInvert = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_INVERT, (b) -> this.editIllusion((illusion) -> illusion.invert = b.getValue()));
-        this.illusionTextures = new UIButton(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_TEXTURES, (b) ->
-        {
-            UIIllusionKeyframeFactory.pickTextures(this.getContext(), () -> this.form.illusion.get().textures, (list) -> this.editIllusion((illusion) ->
-            {
-                illusion.textures.clear();
-                illusion.textures.addAll(list);
-            }));
-        });
-        this.illusionTextures.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_TEXTURES_TOOLTIP);
-        this.illusionTexturesClear = new UIButton(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_TEXTURES_CLEAR, (b) -> this.editIllusion((illusion) -> illusion.textures.clear()));
-        this.illusionRandomTextures = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_TEXTURES_RANDOM, (b) -> this.editIllusion((illusion) -> illusion.randomTextures = b.getValue()));
-        this.illusionRandomTextures.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_TEXTURES_RANDOM_TOOLTIP);
-        this.illusionReal = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_REAL, (b) -> this.editIllusion((illusion) -> illusion.real = b.getValue()));
-        this.illusionReal.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_REAL_TOOLTIP);
-        this.illusionDelay = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.delay = v.floatValue()));
-        this.illusionDelay.limit(0D).tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DELAY_TOOLTIP);
-        this.illusionDistort = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.distort = v.floatValue()));
-        this.illusionDistort.limit(0D).tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTORT_TOOLTIP);
-        this.illusionDistortUniform = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTORT_UNIFORM, (b) -> this.editIllusion((illusion) -> illusion.distortUniform = b.getValue()));
-        this.illusionDistortUniform.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTORT_UNIFORM_TOOLTIP);
-        this.illusionDistortInvert = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTORT_INVERT, (b) -> this.editIllusion((illusion) -> illusion.distortInvert = b.getValue()));
-        this.illusionDistortInvert.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTORT_INVERT_TOOLTIP);
-        this.illusionGlow = new UITrackpad((v) -> this.editIllusion((illusion) -> illusion.glow = v.floatValue()));
-        this.illusionGlow.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GLOW_TOOLTIP);
-        this.illusionGlowUniform = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GLOW_UNIFORM, (b) -> this.editIllusion((illusion) -> illusion.glowUniform = b.getValue()));
-        this.illusionGlowUniform.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GLOW_UNIFORM_TOOLTIP);
-        this.illusionGlowInvert = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GLOW_INVERT, (b) -> this.editIllusion((illusion) -> illusion.glowInvert = b.getValue()));
-        this.illusionGlowInvert.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GLOW_INVERT_TOOLTIP);
-        this.illusionTransformEditor = new UIPropTransform().callbacks(
-            () -> this.form.illusion.preNotify(),
-            () -> this.form.illusion.postNotify()
-        );
-        this.illusionGradual = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GRADUAL, (b) -> this.editIllusion((illusion) -> illusion.gradual = b.getValue()));
-        this.illusionGradual.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GRADUAL_TOOLTIP);
-        this.illusionGradualInvert = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GRADUAL_INVERT, (b) -> this.editIllusion((illusion) -> illusion.gradualInvert = b.getValue()));
-        this.illusionGradualInvert.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GRADUAL_INVERT_TOOLTIP);
-        this.illusionDistributeParticles = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTRIBUTE_PARTICLES, (b) -> this.editIllusion((illusion) -> illusion.distributeParticles = b.getValue()));
-        this.illusionDistributeParticles.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTRIBUTE_PARTICLES_TOOLTIP);
-        this.illusionIndependentParticles = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_INDEPENDENT_PARTICLES, (b) -> this.editIllusion((illusion) -> illusion.independentParticles = b.getValue()));
-        this.illusionIndependentParticles.tooltip(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_INDEPENDENT_PARTICLES_TOOLTIP);
-        this.uiScale = new UITrackpad((v) -> this.form.uiScale.set(v.floatValue()));
+        this.uiScale = UIValues.trackpad(() -> this.form.uiScale);
         this.uiScale.limit(0.01D, 100D);
-        this.name = new UITextbox(120, (t) ->
-        {
-            this.form.name.set(t);
-            LOGGER.info("Form display name changed: formId={}, name={}", this.form.getFormId(), t);
-        });
+        this.name = UIValues.textbox(120, () -> this.form.name);
 
-        this.transform = new UIPropTransform().callbacks(() -> this.form.transform);
-        this.transform.enableHotkeys().relative(this).x(0.5F).y(1F, -10).anchor(0.5F, 1F);
+        this.transform = new UIPropTransform().callbacks(() -> this.form.transform).barBackground();
+        this.transform.enableHotkeys();
+        this.transform.valueBinding(() -> this.transform.setTransform(this.form == null ? null : this.form.transform.get()));
 
-        this.hitbox = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_HITBOX, (b) -> this.form.hitbox.set(b.getValue()));
-        this.hitboxWidth = new UITrackpad((v) -> this.form.hitboxWidth.set(v.floatValue()));
+        this.hitbox = UIValues.toggle(UIKeys.CAMERA_PANELS_ENABLED, () -> this.form.hitbox);
+        this.hitboxWidth = UIValues.trackpad(() -> this.form.hitboxWidth);
         this.hitboxWidth.limit(0).tooltip(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_WIDTH);
-        this.hitboxHeight = new UITrackpad((v) -> this.form.hitboxHeight.set(v.floatValue()));
+        this.hitboxHeight = UIValues.trackpad(() -> this.form.hitboxHeight);
         this.hitboxHeight.limit(0).tooltip(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_HEIGHT);
-        this.hitboxSneakMultiplier = new UITrackpad((v) -> this.form.hitboxSneakMultiplier.set(v.floatValue()));
+        this.hitboxSneakMultiplier = new UISliderTrackpad((v) -> this.form.hitboxSneakMultiplier.set(v.floatValue()));
         this.hitboxSneakMultiplier.limit(0, 1);
-        this.hitboxEyeHeight = new UITrackpad((v) -> this.form.hitboxEyeHeight.set(v.floatValue()));
+        this.hitboxEyeHeight = new UISliderTrackpad((v) -> this.form.hitboxEyeHeight.set(v.floatValue()));
         this.hitboxEyeHeight.limit(0, 1);
 
-        this.hp = new UITrackpad((v) -> this.form.hp.set(v.floatValue()));
+        this.hp = UIValues.trackpad(() -> this.form.hp);
         this.hp.limit(1F);
-        this.filmInvulnerable = new UIToggle(UIKeys.FORMS_EDITORS_GENERAL_FILM_INVULNERABLE, (b) -> this.form.filmInvulnerable.set(b.getValue()));
-        this.filmInvulnerable.tooltip(UIKeys.FORMS_EDITORS_GENERAL_FILM_INVULNERABLE_TOOLTIP);
-        this.speed = new UITrackpad((v) -> this.form.speed.set(v.floatValue()));
+        this.speed = UIValues.trackpad(() -> this.form.speed);
         this.speed.limit(0F);
-        this.stepHeight = new UITrackpad((v) -> this.form.stepHeight.set(v.floatValue()));
+        this.stepHeight = UIValues.trackpad(() -> this.form.stepHeight);
         this.stepHeight.limit(0F);
 
-        this.illusionOpacityRow = UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_OPACITY), this.illusionOpacity);
-        this.illusionOpacityFlagsRow = UI.row(this.illusionOpacityUniform, this.illusionInvert);
-        this.illusionTransformLabel = UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_TRANSFORM);
-        this.illusionDistortRow = UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DISTORT), this.illusionDistort);
-        this.illusionDistortFlagsRow = UI.row(this.illusionDistortUniform, this.illusionDistortInvert);
-        this.illusionDelayRow = UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_DELAY), this.illusionDelay);
-        this.illusionGlowRow = UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_GLOW), this.illusionGlow);
-        this.illusionGlowFlagsRow = UI.row(this.illusionGlowUniform, this.illusionGlowInvert);
-        this.illusionTexturesRow = UI.row(this.illusionTextures, this.illusionTexturesClear, this.illusionRandomTextures);
+        UISection display = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_DISPLAY);
 
-        UIElement illusionContent = UI.column(5, 0,
-            UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_COUNT), this.illusionCount),
-            UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_SPREAD), this.illusionSpread),
-            UI.row(this.illusionFront, this.illusionBack),
-            UI.row(this.illusionLeft, this.illusionRight),
-            UI.row(this.illusionUp, this.illusionDown),
-            this.illusionUniform,
-            this.illusionSpacing,
-            UI.row(UI.label(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION_OFFSET), this.illusionOffset),
-            this.illusionIndependentParticles,
-            this.illusionDistributeParticles,
-            this.illusionOpacityRow,
-            this.illusionOpacityFlagsRow,
-            this.illusionTransformLabel,
-            this.illusionTransformEditor,
-            UI.row(this.illusionGradual, this.illusionGradualInvert),
-            this.illusionDistortRow,
-            this.illusionDistortFlagsRow,
-            this.illusionDelayRow,
-            this.illusionGlowRow,
-            this.illusionGlowFlagsRow,
-            this.illusionTexturesRow,
-            this.illusionReal
-        );
-        illusionContent.context((menu) -> menu.action(Icons.CLOSE, UIKeys.TRANSFORMS_CONTEXT_RESET, this::resetIllusion));
-
-        this.illusionSection = new UISection(UIKeys.FORMS_EDITORS_GENERAL_ILLUSION, illusionContent);
-        this.illusionSection.onToggle((b) ->
-        {
-            if (b)
-            {
-                this.illusionTransformEditor.resize();
-            }
-        });
-        UIFormSectionExpand.bind(this.illusionSection, UIFormSectionExpand.GENERAL_ILLUSION);
-
-        UIElement displayContent = UI.column(5, 0,
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_DISPLAY),
-            this.name,
-            this.hotkey,
-            this.visible,
-            this.animatable,
-            this.trackName,
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_UI_SCALE),
-            this.uiScale,
-            this.lighting,
-            this.noShading,
-            this.shaderShadow,
-            this.filmInvulnerable.marginTop(4)
-        );
-        UISection displaySection = UIFormSectionExpand.bind(
-            new UISection(UIKeys.FORMS_EDITORS_GENERAL, displayContent),
-            UIFormSectionExpand.GENERAL_DISPLAY
+        display.fields.add(
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_DISPLAY, this.name),
+            this.hotkey, this.visible, this.pickable,
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_UI_SCALE, this.uiScale)
         );
 
-        UISection transformSection = UIFormSectionExpand.bind(
-            new UISection(UIKeys.FORMS_EDITORS_TRANSFORMS, this.transform),
-            UIFormSectionExpand.GENERAL_TRANSFORM
-        );
+        UISection tracks = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRACKS);
 
-        UIElement hitboxContent = UI.column(5, 0,
+        tracks.fields.add(this.filterTracks, this.boneTracks, this.trackName);
+
+        UISection transform = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_TRANSFORM);
+
+        transform.fields.add(this.transform);
+
+        UISection hitbox = new UISection(UIKeys.FORMS_EDITORS_GENERAL_HITBOX);
+
+        hitbox.fields.add(
             this.hitbox,
             UI.row(this.hitboxWidth, this.hitboxHeight),
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_SNEAK_MULTIPLIER),
-            this.hitboxSneakMultiplier,
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_EYE_HEIGHT),
-            this.hitboxEyeHeight
-        );
-        UISection hitboxSection = UIFormSectionExpand.bind(
-            new UISection(UIKeys.FORMS_EDITORS_GENERAL_HITBOX, hitboxContent),
-            UIFormSectionExpand.GENERAL_HITBOX
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_SNEAK_MULTIPLIER, this.hitboxSneakMultiplier),
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_HITBOX_EYE_HEIGHT, this.hitboxEyeHeight)
         );
 
-        UIElement statsContent = UI.column(5, 0,
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_HP),
-            this.hp,
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_MOVEMENT_SPEED),
-            this.speed.tooltip(UIKeys.FORMS_EDITORS_GENERAL_MOVEMENT_SPEED_TOOLTIP),
-            UI.label(UIKeys.FORMS_EDITORS_GENERAL_STEP_HEIGHT),
-            this.stepHeight
-        );
-        UISection statsSection = UIFormSectionExpand.bind(
-            new UISection(UIKeys.FORMS_EDITORS_GENERAL_HP, statsContent),
-            UIFormSectionExpand.GENERAL_STATS
+        UISection movement = new UISection(UIKeys.FORMS_EDITORS_GENERAL_SECTION_MOVEMENT);
+
+        movement.fields.add(
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_HP, this.hp),
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_MOVEMENT_SPEED, this.speed.tooltip(UIKeys.FORMS_EDITORS_GENERAL_MOVEMENT_SPEED_TOOLTIP)),
+            UI.labelRow(UIKeys.FORMS_EDITORS_GENERAL_STEP_HEIGHT, this.stepHeight)
         );
 
         this.options.add(
-            displaySection,
-            transformSection.marginTop(4),
-            this.illusionSection.marginTop(4),
-            hitboxSection.marginTop(4),
-            statsSection.marginTop(4)
+            display,
+            tracks,
+            transform,
+            hitbox,
+            movement
         );
     }
-
-
-
-    private void editIllusion(Consumer<Illusion> consumer)
-    {
-        Illusion illusion = this.form.illusion.get().copy();
-
-        consumer.accept(illusion);
-        this.form.illusion.set(illusion);
-        /* Keep the transform editor bound to the live Illusion instance after copy/set. */
-        this.illusionTransformEditor.setTransform(illusion.transform);
-    }
-
-    private void resetIllusion()
-    {
-        if (this.form == null)
-        {
-            return;
-        }
-
-        this.form.illusion.set(new Illusion());
-        /* Refresh this panel only — editor.startEdit() would switch to the Pose default panel. */
-        this.startEdit(this.form);
-    }
-
-    private void toggleIllusionDirection(int bit, boolean enabled)
-    {
-        this.editIllusion((illusion) -> illusion.directions = enabled ? illusion.directions | bit : illusion.directions & ~bit);
-    }
-
-
 
     @Override
     public void startEdit(Form form)
     {
         super.startEdit(form);
 
-        this.hotkey.setKeyCombo(new KeyCombo(IKey.EMPTY, form.hotkey.get()));
+        /* Everything built through UIValues reads its own property — only the controls that
+         * aren't bound to one are filled here. */
+        this.hotkey.setKeyCombo(new KeyCombo(IKey.DISCARDING, form.hotkey.get()));
 
-        this.visible.setValue(form.visible.get());
-        this.animatable.setValue(form.animatable.get());
-        this.trackName.setText(form.trackName.get());
-        this.lighting.setValue(form.lighting.get() < 0.5F);
-        this.noShading.setValue(form.noshadingOpacity.get());
-        this.shaderShadow.setValue(form.shaderShadow.get());
-        Illusion illusion = form.illusion.get();
+        if (form instanceof ModelForm m)
+        {
+            this.boneTracks.setValue(m.boneTracks.get());
+            this.boneTracks.setVisible(true);
+        }
+        else
+        {
+            this.boneTracks.setVisible(false);
+        }
 
-        this.illusionCount.setValue(illusion.count);
-        this.illusionSpread.setValue(illusion.spread);
-        this.illusionFront.setValue((illusion.directions & Illusion.FRONT) != 0);
-        this.illusionBack.setValue((illusion.directions & Illusion.BACK) != 0);
-        this.illusionLeft.setValue((illusion.directions & Illusion.LEFT) != 0);
-        this.illusionRight.setValue((illusion.directions & Illusion.RIGHT) != 0);
-        this.illusionUp.setValue((illusion.directions & Illusion.UP) != 0);
-        this.illusionDown.setValue((illusion.directions & Illusion.DOWN) != 0);
-        this.illusionUniform.setValue(illusion.uniform);
-        this.illusionSpacing.setValue(illusion.spacing);
-        this.illusionOffset.setValue(illusion.offset);
-        this.illusionOpacity.setValue(illusion.opacity * 100F);
-        this.illusionOpacityUniform.setValue(illusion.opacityUniform);
-        this.illusionInvert.setValue(illusion.invert);
-        this.illusionRandomTextures.setValue(illusion.randomTextures);
-        this.illusionReal.setValue(illusion.real);
-        this.illusionDelay.setValue(illusion.delay);
-        this.illusionDistort.setValue(illusion.distort);
-        this.illusionDistortUniform.setValue(illusion.distortUniform);
-        this.illusionDistortInvert.setValue(illusion.distortInvert);
-        this.illusionGlow.setValue(illusion.glow);
-        this.illusionGlowUniform.setValue(illusion.glowUniform);
-        this.illusionGlowInvert.setValue(illusion.glowInvert);
-        this.illusionGradual.setValue(illusion.gradual);
-        this.illusionGradualInvert.setValue(illusion.gradualInvert);
-        this.illusionDistributeParticles.setValue(illusion.distributeParticles);
-        this.illusionIndependentParticles.setValue(illusion.independentParticles);
-        this.illusionTransformEditor.setTransform(illusion.transform);
-        /* Visibility before resize so ColumnResizer.getH matches the laid-out children. */
-        this.updateIllusionParticleOptions(form);
-        this.options.resize();
-        this.uiScale.setValue(form.uiScale.get());
-        this.name.setText(form.name.get());
-        this.transform.setTransform(form.transform.get());
-
-        this.hitbox.setValue(form.hitbox.get());
-        this.hitboxWidth.setValue(form.hitboxWidth.get());
-        this.hitboxHeight.setValue(form.hitboxHeight.get());
         this.hitboxSneakMultiplier.setValue(form.hitboxSneakMultiplier.get());
         this.hitboxEyeHeight.setValue(form.hitboxEyeHeight.get());
 
-        this.hp.setValue(form.hp.get());
-        this.filmInvulnerable.setValue(form.filmInvulnerable.get());
-        this.speed.setValue(form.speed.get());
-        this.stepHeight.setValue(form.stepHeight.get());
+        this.options.resize();
     }
 
-    
-    
-    private void updateIllusionParticleOptions(Form form)
+    private void openTrackFilter()
     {
-        boolean particleForm = form instanceof ParticleForm || form instanceof VanillaParticleForm;
-        boolean customParticleForm = form instanceof ParticleForm;
-        boolean meshIllusionOptions = !particleForm;
-
-        this.illusionIndependentParticles.setVisible(customParticleForm);
-        this.illusionDistributeParticles.setVisible(particleForm);
-        this.illusionDelayRow.setVisible(particleForm || meshIllusionOptions);
-        this.illusionOpacityRow.setVisible(meshIllusionOptions);
-        this.illusionOpacityFlagsRow.setVisible(meshIllusionOptions);
-        this.illusionDistortRow.setVisible(meshIllusionOptions);
-        this.illusionDistortFlagsRow.setVisible(meshIllusionOptions);
-        this.illusionGlowRow.setVisible(meshIllusionOptions);
-        this.illusionGlowFlagsRow.setVisible(meshIllusionOptions);
-        this.illusionTexturesRow.setVisible(meshIllusionOptions);
-        this.illusionReal.setVisible(meshIllusionOptions);
-
-        if (this.illusionSection != null && this.illusionSection.getShell() != null)
+        if (this.form == null)
         {
-            this.illusionSection.getShell().queueRemeasure();
+            return;
         }
-    }
 
+        Set<String> disabled = this.form.disabledTracks.get();
+        Set<String> keys = new LinkedHashSet<>();
+        Map<String, Integer> keyToColor = new WeakHashMap<>();
+
+        for (TrackDescriptor track : TrackCatalog.of(this.form))
+        {
+            keys.add(track.filterKey());
+            keyToColor.put(track.filterKey(), track.color());
+        }
+
+        UIKeyframeSheetFilterOverlayPanel panel = new UIKeyframeSheetFilterOverlayPanel(disabled, keys, keyToColor);
+
+        UIOverlay.addOverlay(this.getContext(), panel, 240, 0.9F);
+
+        panel.onClose(e -> this.form.disabledTracks.set(disabled));
+    }
 }

@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.camera;
+import net.minecraft.util.Ease;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.data.Position;
@@ -8,16 +9,16 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 import mchorse.bbs_mod.utils.Factor;
 import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.joml.Matrices;
-
 import net.minecraft.client.Minecraft;
-
 import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3i;
 import org.joml.Vector4i;
 
+import net.minecraft.client.Camera;
 /**
  * Orbit camera class.
  *
@@ -38,13 +39,23 @@ public class OrbitCamera
     });
     public float fov;
 
+    /* The state the input drives; position/rotation/fov smoothly chase these. */
+    protected final Vector3d targetPosition = new Vector3d();
+    protected final Vector3f targetRotation = new Vector3f();
+    protected float targetFov;
+
     protected int dragging = -1;
     protected int lastX;
     protected int lastY;
 
-    protected float low = 0.05F;
-    protected float normal = 0.25F;
-    protected float high = 1F;
+    /** What Alt, nothing and Ctrl make of an editor camera's speed. */
+    public static final float SPEED_LOW = 0.05F;
+    public static final float SPEED_NORMAL = 0.25F;
+    public static final float SPEED_HIGH = 1F;
+
+    protected float low = SPEED_LOW;
+    protected float normal = SPEED_NORMAL;
+    protected float high = SPEED_HIGH;
 
     protected Vector3d finalPosition = new Vector3d();
 
@@ -53,9 +64,25 @@ public class OrbitCamera
 
     protected boolean fovRoll = true;
 
+    /**
+     * Whether the camera turns with the mouse without a button held down. Flight's free look
+     * asks for it, and while it lasts the mouse is the camera's rather than the cursor's.
+     */
+    protected boolean freeLook;
+
     public void setFovRoll(boolean fovRoll)
     {
         this.fovRoll = fovRoll;
+    }
+
+    public void setFreeLook(boolean freeLook)
+    {
+        this.freeLook = freeLook;
+    }
+
+    public boolean isFreeLook()
+    {
+        return this.freeLook;
     }
 
     public void reset()
@@ -69,6 +96,19 @@ public class OrbitCamera
         this.position.set(camera.position);
         this.rotation.set(camera.rotation);
         this.fov = camera.fov;
+
+        this.syncTarget();
+    }
+
+    /**
+     * Snap the smoothing target onto the current state, so the camera doesn't
+     * glide when it's being synced rather than driven by input.
+     */
+    protected void syncTarget()
+    {
+        this.targetPosition.set(this.position);
+        this.targetRotation.set(this.rotation);
+        this.targetFov = this.fov;
     }
 
     public Vector3i getVelocityPosition()
@@ -118,6 +158,8 @@ public class OrbitCamera
 
         vector = this.getFinalPosition();
         position.point.set(vector.x, vector.y, vector.z);
+
+        this.syncTarget();
     }
 
     public void apply(Position position)
@@ -172,6 +214,18 @@ public class OrbitCamera
         return Matrices.rotation(this.rotation.x, MathUtils.PI - this.rotation.y);
     }
 
+    /**
+     * How far an editor camera turns per pixel of drag, the modifier keys included. It is the
+     * same everywhere one is dragged - the film's orbit and the model previews - so it is
+     * answered here rather than by each of them.
+     */
+    public static float dragAngleSpeed()
+    {
+        float factor = Window.isCtrlPressed() ? SPEED_HIGH : (Window.isAltPressed() ? SPEED_LOW : SPEED_NORMAL);
+
+        return 1 / 80F * BBSSettings.editorCameraAngleSpeed.get() * factor;
+    }
+
     public float getAngleSpeed()
     {
         float factor = Window.isCtrlPressed() ? this.high : (Window.isAltPressed() ? this.low : this.normal);
@@ -210,15 +264,19 @@ public class OrbitCamera
     {
         float angleFactor = this.getAngleSpeed();
 
-        if (this.dragging == 0)
+        /* Free look turns the camera as though the left button were held down, but a button
+         * that is actually held still speaks for itself - roll and FOV stay where they are. */
+        int dragging = this.dragging < 0 && this.freeLook ? 0 : this.dragging;
+
+        if (dragging == 0)
         {
             int x = mouseX - this.lastX;
             int y = mouseY - this.lastY;
 
             if (x != 0 || y != 0)
             {
-                this.rotation.x += y * angleFactor;
-                this.rotation.y += x * angleFactor;
+                this.targetRotation.x += y * angleFactor;
+                this.targetRotation.y += x * angleFactor;
 
                 this.lastX = mouseX;
                 this.lastY = mouseY;
@@ -228,13 +286,13 @@ public class OrbitCamera
         }
         else if (this.fovRoll)
         {
-            if (this.dragging == 1)
+            if (dragging == 1)
             {
                 int x = mouseX - this.lastX;
 
                 if (x != 0)
                 {
-                    this.rotation.z += x * angleFactor;
+                    this.targetRotation.z += x * angleFactor;
 
                     this.lastX = mouseX;
                     this.lastY = mouseY;
@@ -242,13 +300,13 @@ public class OrbitCamera
 
                 return true;
             }
-            else if (this.dragging == 2)
+            else if (dragging == 2)
             {
                 int y = mouseY - this.lastY;
 
                 if (y != 0)
                 {
-                    this.fov += y * angleFactor;
+                    this.targetFov += y * angleFactor;
 
                     this.lastX = mouseX;
                     this.lastY = mouseY;
@@ -327,6 +385,8 @@ public class OrbitCamera
 
     public boolean update(UIContext context)
     {
+        this.applySmoothing();
+
         if (context.isFocused())
         {
             return false;
@@ -336,11 +396,9 @@ public class OrbitCamera
 
         if (this.velocityPosition.lengthSquared() > 0)
         {
-            float lastFrameDuration = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks() * 5F;
+            /* TODO(26.3): float lastFrameDuration = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks() * 5F; */
 
-            this.position.add(this.rotateVector(this.velocityPosition.x, 0, this.velocityPosition.z)
-                .add(0, this.velocityPosition.y, 0)
-                .mul(this.getSpeed() * lastFrameDuration));
+            // TODO(26.3): velocity position 更新已移除
 
             changed = true;
         }
@@ -349,12 +407,37 @@ public class OrbitCamera
         {
             float angleSpeed = -this.getAngleSpeed() * (this.getSpeed() * (1F / this.normal));
 
-            this.rotation.x += this.velocityAngle.x * angleSpeed;
-            this.rotation.y += this.velocityAngle.y * angleSpeed;
+            this.targetRotation.x += this.velocityAngle.x * angleSpeed;
+            this.targetRotation.y += this.velocityAngle.y * angleSpeed;
 
             changed = true;
         }
 
         return changed;
+    }
+
+    /**
+     * Ease the rendered position/rotation/fov toward the input-driven target,
+     * frame-rate independently. Smoothness 0 snaps (instant, legacy behaviour).
+     */
+    protected void applySmoothing()
+    {
+        float smoothness = BBSSettings.editorCameraSmoothness.get();
+
+        if (smoothness <= 0F)
+        {
+            this.position.set(this.targetPosition);
+            this.rotation.set(this.targetRotation);
+            this.fov = this.targetFov;
+
+            return;
+        }
+
+        /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
+        float factor = 0F;
+
+        this.position.lerp(this.targetPosition, factor);
+        this.rotation.lerp(this.targetRotation, factor);
+        this.fov = Lerps.lerp(this.fov, this.targetFov, factor);
     }
 }

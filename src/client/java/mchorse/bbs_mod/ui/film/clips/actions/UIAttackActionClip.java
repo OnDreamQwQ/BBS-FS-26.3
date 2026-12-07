@@ -4,7 +4,6 @@ import mchorse.bbs_mod.actions.types.AttackActionClip;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
-
 public class UIAttackActionClip extends UIActionClip<AttackActionClip>
 {
     public UITrackpad damage;
@@ -19,8 +18,7 @@ public class UIAttackActionClip extends UIActionClip<AttackActionClip>
     {
         super.registerUI();
 
-        this.damage = new UITrackpad((v) -> this.editor.editMultiple(this.clip.damage, (damage) -> damage.set(v.floatValue())));
-        this.damage.limit(0F);
+        this.damage = this.trackpad(this.clip.damage).limit(0F);
     }
 
     @Override
@@ -29,13 +27,5 @@ public class UIAttackActionClip extends UIActionClip<AttackActionClip>
         super.registerPanels();
 
         this.panels.add(this.section(UIKeys.ACTIONS_ATTACK_DAMAGE, this.damage));
-    }
-
-    @Override
-    public void fillData()
-    {
-        super.fillData();
-
-        this.damage.setValue(this.clip.damage.get());
     }
 }

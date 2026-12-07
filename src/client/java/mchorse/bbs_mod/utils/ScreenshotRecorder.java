@@ -1,14 +1,13 @@
 package mchorse.bbs_mod.utils;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import net.minecraft.client.Screenshot;
 
+import mchorse.bbs_mod.graphics.PixelPackState;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.resources.Pixels;
-
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 
 import java.awt.Image;
 import java.awt.Toolkit;
@@ -56,30 +55,20 @@ public class ScreenshotRecorder
      */
     public void takeScreenshot(File output, int texture, int width, int height)
     {
-        int prevPbo = GL11.glGetInteger(GL30.GL_PIXEL_PACK_BUFFER_BINDING);
-        int prevPackAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
-        int prevPackRowLength = GL11.glGetInteger(GL11.GL_PACK_ROW_LENGTH);
-
         FloatBuffer pixelData = BufferUtils.createFloatBuffer(width * height * 4);
 
-        try
-        {
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
-            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+        GlStateManager._bindTexture(texture);
 
-            GlStateManager._bindTexture(texture);
+        /* Pinned pack state: a leftover GL_PACK_ROW_LENGTH would stride these rows past the end
+         * of the buffer (see PixelPackState). */
+        try (PixelPackState pack = PixelPackState.push())
+        {
             GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, pixelData);
-            pixelData.rewind();
+        }
 
-            this.saveScreenshot(pixelData, output, width, height);
-        }
-        finally
-        {
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, prevPbo);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, prevPackAlignment);
-            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, prevPackRowLength);
-        }
+        pixelData.rewind();
+
+        this.saveScreenshot(pixelData, output, width, height);
     }
 
     /**
@@ -87,29 +76,16 @@ public class ScreenshotRecorder
      */
     public void takeScreenshot(File output, int width, int height)
     {
-        int prevPbo = GL11.glGetInteger(GL30.GL_PIXEL_PACK_BUFFER_BINDING);
-        int prevPackAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
-        int prevPackRowLength = GL11.glGetInteger(GL11.GL_PACK_ROW_LENGTH);
-
         FloatBuffer pixelData = BufferUtils.createFloatBuffer(width * height * 4);
 
-        try
+        try (PixelPackState pack = PixelPackState.push())
         {
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, 0);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
-            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
-
             GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, pixelData);
-            pixelData.rewind();
+        }
 
-            this.saveScreenshot(pixelData, output, width, height);
-        }
-        finally
-        {
-            GL30.glBindBuffer(GL30.GL_PIXEL_PACK_BUFFER, prevPbo);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, prevPackAlignment);
-            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, prevPackRowLength);
-        }
+        pixelData.rewind();
+
+        this.saveScreenshot(pixelData, output, width, height);
     }
 
     private void saveScreenshot(FloatBuffer pixelData, File output, int width, int height)
@@ -157,7 +133,6 @@ public class ScreenshotRecorder
 
         public int[] data;
         public File destination;
-        public boolean playSound = true;
 
         public ScreenshotRunner(int width, int height, int[] data, File destination)
         {
@@ -193,10 +168,7 @@ public class ScreenshotRecorder
                     pixels.delete();
                 }
 
-                if (this.playSound)
-                {
-                    UIUtils.playClick();
-                }
+                UIUtils.playClick();
             }
             catch (IOException e)
             {

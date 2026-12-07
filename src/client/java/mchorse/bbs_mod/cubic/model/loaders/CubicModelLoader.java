@@ -21,11 +21,12 @@ import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.resources.LinkUtils;
 
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,62 +37,33 @@ public class CubicModelLoader implements IModelLoader
     @Override
     public ModelInstance load(String id, ModelManager models, Link model, Collection<Link> links, MapType config)
     {
-        Link modelBBS = null;
-
-        for (Link l : links)
-        {
-            if (l.path.endsWith(".bbs.json"))
-            {
-                modelBBS = l;
-                break;
-            }
-        }
-
-        boolean hasOBJ = false;
-
-        for (Link l : links)
-        {
-            if (l.path.endsWith(".obj"))
-            {
-                hasOBJ = true;
-                break;
-            }
-        }
-
-        if (modelBBS == null && !hasOBJ)
-        {
-            return null;
-        }
-
+        Link modelBBS = IModelLoader.getLink(model.combine("model.bbs.json"), links, ".bbs.json");
         Link modelTexture = IModelLoader.getLink(model.combine("model.png"), links, ".png");
         ModelInstance newModel = new ModelInstance(id, null, new Animations(models.parser), modelTexture);
         Map<String, MeshesOBJ> compile = this.tryLoadingOBJMeshes(models, model, IModelLoader.getLinks(links, ".obj"));
         Model theModel = null;
 
-        if (modelBBS != null)
+        try (InputStream stream = models.provider.getAsset(modelBBS))
         {
-            try (InputStream stream = models.provider.getAsset(modelBBS))
+            CubicLoader loader = new CubicLoader();
+            CubicLoader.LoadingInfo info = loader.load(models.parser, stream, modelBBS.path);
+
+            if (info.model != null)
             {
-                CubicLoader loader = new CubicLoader();
-                CubicLoader.LoadingInfo info = loader.load(models.parser, stream, modelBBS.path);
+                theModel = info.model;
+            }
 
-                if (info.model != null)
+            if (info.animations != null)
+            {
+                for (Animation animation : info.animations.getAll())
                 {
-                    theModel = info.model;
-                }
-
-                if (info.animations != null)
-                {
-                    for (Animation animation : info.animations.getAll())
-                    {
-                        newModel.animations.add(animation);
-                    }
+                    newModel.animations.add(animation);
                 }
             }
-            catch (Exception e)
-            {
-                System.err.println("Failed to load BBS file: " + modelBBS);
-            }
+        }
+        catch (Exception e)
+        {
+            System.err.println("Failed to load BBS file: " + modelBBS);
         }
 
         /* Construct the model from compiled data */
@@ -106,7 +78,7 @@ public class CubicModelLoader implements IModelLoader
                 theModel.textureHeight = 1;
             }
 
-            this.tryMakingFlatMaterials(models.provider, links, model, newModel, theModel, compile);
+            this.loadMaterialTextures(models.provider, links, model, newModel, theModel, compile);
 
             for (Map.Entry<String, MeshesOBJ> entry : compile.entrySet())
             {
@@ -124,6 +96,7 @@ public class CubicModelLoader implements IModelLoader
                 {
                     ModelMesh modelMesh = new ModelMesh();
 
+                    modelMesh.material = mesh.material == null ? "" : mesh.material.name;
                     modelMesh.baseData.fill(mesh, theModel.textureWidth, theModel.textureHeight);
                     group.meshes.add(modelMesh);
                 }
@@ -146,6 +119,19 @@ public class CubicModelLoader implements IModelLoader
 
         newModel.model = theModel;
 
+        /* The model editor writes back only what it fully owns: a cubic model that is a real file in
+         * the user's assets (a pack's model resolves to a path that isn't there), with nothing compiled
+         * in from OBJ meshes — serialising those would bake them into the .bbs.json. */
+        if (compile.isEmpty())
+        {
+            File file = models.provider.getFile(modelBBS);
+
+            if (file != null && file.isFile())
+            {
+                newModel.setModelFile(modelBBS);
+            }
+        }
+
         for (Animation animation : this.tryLoadingExternalAnimations(models, config).getAll())
         {
             newModel.animations.add(animation);
@@ -156,21 +142,22 @@ public class CubicModelLoader implements IModelLoader
         return newModel;
     }
 
-    private void tryMakingFlatMaterials(AssetProvider provider, Collection<Link> links, Link model, ModelInstance newModel, Model theModel, Map<String, MeshesOBJ> compile)
+    /**
+     * Load each material's default texture into the model instance. Textures live in a folder
+     * named after the material, either {@code <model>/<material>/} or {@code <model>/textures/<material>/}
+     * (first PNG wins); a material with no such file gets a 1x1 swatch of its flat diffuse (Kd)
+     * color. OBJ UVs stay normalized (0..1) into each material's own texture, so the model's
+     * texture sheet is kept at 1x1.
+     */
+    private void loadMaterialTextures(AssetProvider provider, Collection<Link> links, Link model, ModelInstance newModel, Model theModel, Map<String, MeshesOBJ> compile)
     {
-        /* Collect materials */
         List<OBJMaterial> materials = new ArrayList<>();
 
         for (MeshesOBJ value : compile.values())
         {
             for (MeshOBJ mesh : value.meshes)
             {
-                if (mesh.material == null)
-                {
-                    continue;
-                }
-
-                if (!materials.contains(mesh.material))
+                if (mesh.material != null && !materials.contains(mesh.material))
                 {
                     materials.add(mesh.material);
                 }
@@ -207,7 +194,7 @@ public class CubicModelLoader implements IModelLoader
      */
     private Map<String, MeshesOBJ> tryLoadingOBJMeshes(ModelManager models, Link model, List<Link> modelsOBJ)
     {
-        Map<String, MeshesOBJ> compile = new HashMap<>();
+        Map<String, MeshesOBJ> compile = new WeakHashMap<>();
 
         /* Load the base OBJ file */
         for (Link link : modelsOBJ)

@@ -1,13 +1,11 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
+import mchorse.bbs_mod.utils.BBSKeys;
+
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.utils.Scroll;
-import mchorse.bbs_mod.utils.colors.Colors;
-
 import org.joml.Vector2i;
-
-import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -22,20 +20,28 @@ public class UIDraggable extends UIElement
     private boolean hover;
     private boolean referenceX = true;
     private boolean referenceY = true;
-    private int hoverCursor = GLFW.GLFW_HAND_CURSOR;
-    private int dragCursor = GLFW.GLFW_HAND_CURSOR;
+    private int hoverCursor = BBSKeys.GLFW_HAND_CURSOR;
+    private int dragCursor = BBSKeys.GLFW_HAND_CURSOR;
     private Supplier<Boolean> enabled = () -> true;
 
     private int mouseX;
     private int mouseY;
     private Vector2i referenceMouse;
 
-    private int threshold;
-    private boolean thresholdMet;
-
     public UIDraggable(Consumer<UIContext> callback)
     {
         this.callback = callback;
+    }
+
+    /**
+     * Late binding of the drag callback, for subclasses that can't reference themselves in the
+     * {@code super(...)} argument (Java forbids {@code this} there) yet own the drag logic.
+     */
+    protected UIDraggable callback(Consumer<UIContext> callback)
+    {
+        this.callback = callback;
+
+        return this;
     }
 
     public UIDraggable hoverOnly()
@@ -96,18 +102,9 @@ public class UIDraggable extends UIElement
         return this;
     }
 
-    public UIDraggable threshold(int threshold)
-    {
-        this.threshold = threshold;
-
-        return this;
-    }
-
     /**
-     * Gate interactivity: when the supplier returns {@code false} the draggable is
-     * inert &mdash; it
-     * neither claims clicks nor requests a hover/drag cursor, so the area behaves
-     * as if the handle
+     * Gate interactivity: when the supplier returns {@code false} the draggable is inert &mdash; it
+     * neither claims clicks nor requests a hover/drag cursor, so the area behaves as if the handle
      * weren't there. Defaults to always enabled.
      */
     public UIDraggable enabled(Supplier<Boolean> enabled)
@@ -122,62 +119,6 @@ public class UIDraggable extends UIElement
         return this.dragging;
     }
 
-    public boolean isActivelyDragging()
-    {
-        return this.dragging && this.thresholdMet;
-    }
-
-    /**
-     * Forcefully drop the drag latch. Needed when the handle gets hidden mid drag
-     * (e.g. its panel was torn out into a floating window), because a hidden
-     * element never receives the mouse release that would normally reset it.
-     */
-    public void resetDrag()
-    {
-        this.dragging = false;
-        this.thresholdMet = false;
-    }
-
-    public void updateDrag(UIContext context)
-    {
-        if (this.dragging && this.callback != null)
-        {
-            if (!this.thresholdMet)
-            {
-                int dx = context.mouseX - this.mouseX;
-                int dy = context.mouseY - this.mouseY;
-
-                if (Math.abs(dx) < this.threshold && Math.abs(dy) < this.threshold)
-                {
-                    return;
-                }
-
-                this.thresholdMet = true;
-            }
-
-            int mouseX = context.mouseX;
-            int mouseY = context.mouseY;
-
-            if (this.referenceMouse != null)
-            {
-                if (this.referenceX)
-                {
-                    context.mouseX = this.referenceMouse.x + (mouseX - this.mouseX);
-                }
-
-                if (this.referenceY)
-                {
-                    context.mouseY = this.referenceMouse.y + (mouseY - this.mouseY);
-                }
-            }
-
-            this.callback.accept(context);
-
-            context.mouseX = mouseX;
-            context.mouseY = mouseY;
-        }
-    }
-
     @Override
     protected boolean subMouseClicked(UIContext context)
     {
@@ -186,7 +127,6 @@ public class UIDraggable extends UIElement
             this.mouseX = context.mouseX;
             this.mouseY = context.mouseY;
             this.dragging = true;
-            this.thresholdMet = this.threshold <= 0;
 
             if (this.reference != null)
             {
@@ -203,12 +143,10 @@ public class UIDraggable extends UIElement
     protected boolean subMouseReleased(UIContext context)
     {
         boolean wasDragging = this.dragging;
-        boolean fireEnd = wasDragging && this.thresholdMet;
 
         this.dragging = false;
-        this.thresholdMet = false;
 
-        if (fireEnd && this.dragEndCallback != null)
+        if (wasDragging && this.dragEndCallback != null)
         {
             this.dragEndCallback.run();
         }
@@ -220,12 +158,6 @@ public class UIDraggable extends UIElement
     public void render(UIContext context)
     {
         super.render(context);
-
-        /*
-         * Update drag state first so position changes from the callback
-         * are reflected in this same frame's visual rendering
-         */
-        this.updateDrag(context);
 
         if (this.enabled.get())
         {
@@ -247,8 +179,32 @@ public class UIDraggable extends UIElement
             }
             else
             {
-                Scroll.bar(context.batcher, this.area.x, this.area.y, this.area.ex(), this.area.ey(), Colors.A50);
+                Scroll.bar(context.batcher, this.area.x, this.area.y, this.area.ex(), this.area.ey());
             }
+        }
+
+        if (this.dragging && this.callback != null)
+        {
+            int mouseX = context.mouseX;
+            int mouseY = context.mouseY;
+
+            if (this.referenceMouse != null)
+            {
+                if (this.referenceX)
+                {
+                    context.mouseX = this.referenceMouse.x + (mouseX - this.mouseX);
+                }
+
+                if (this.referenceY)
+                {
+                    context.mouseY = this.referenceMouse.y + (mouseY - this.mouseY);
+                }
+            }
+
+            this.callback.accept(context);
+
+            context.mouseX = mouseX;
+            context.mouseY = mouseY;
         }
     }
 }

@@ -1,15 +1,11 @@
 package mchorse.bbs_mod.utils;
 
+import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.network.ClientNetwork;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.Level;
-
-import com.mojang.authlib.GameProfile;
+import org.joml.Vector3d;
 
 public class PlayerUtils
 {
@@ -18,7 +14,7 @@ public class PlayerUtils
         teleport(x, y, z, yaw, yaw, pitch);
     }
 
-    public static void teleport(double x, double y, double z, float yaw, float bodyYaw, float pitch)
+    public static void teleport(double x, double y, double z, float yaw, float yBodyRot, float pitch)
     {
         LocalPlayer player = Minecraft.getInstance().player;
 
@@ -26,22 +22,62 @@ public class PlayerUtils
         {
             String command = "tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z + " " + yaw + " " + pitch;
 
-            player.connection.sendCommand(command);
+            /* TODO(26.3): player.networkHandler.sendChatCommand(command); */
         }
         else
         {
-            ClientNetwork.sendTeleport(x, y, z, yaw, bodyYaw, pitch);
+            ClientNetwork.sendTeleport(x, y, z, yaw, yBodyRot, pitch);
             player.setYRot(yaw);
-            player.setYHeadRot(yaw);
-            player.setYBodyRot(bodyYaw);
+            /* TODO(26.3): player.setHeadYaw(yaw); */
+            /* TODO(26.3): player.setBodyYaw(yBodyRot); */
             player.setXRot(pitch);
-            /* Seed prev* to the same pose so procedural/limb lerp does not snap from
-             * the pre-teleport player look on the first changeLookDirection. */
-            player.yRotO = yaw;
-            player.yHeadRotO = yaw;
-            player.yBodyRotO = bodyYaw;
-            player.xRotO = pitch;
         }
+    }
+
+    /**
+     * Put the player exactly where a replay stands at the given tick &mdash; position,
+     * yaw, head and body yaw, pitch. This is what the film editor's teleport key does,
+     * and what recording in the world does on its own when
+     * {@link mchorse.bbs_mod.BBSSettings#recordingTeleport} is on, so the two can never
+     * drift apart.
+     *
+     * <p>A replay that has no transform keyframes at all is left alone: its channels
+     * read {@code 0} everywhere, and teleporting would drop the player at the world
+     * origin instead of doing nothing.</p>
+     *
+     * @return the spot the player was sent to, or {@code null} if nothing was done.
+     *         The teleport itself is a round trip through the server, so the player
+     *         is <em>not</em> there yet when this returns
+     */
+    public static Vector3d teleportToReplay(Replay replay, int tick)
+    {
+        ClientPlayerEntity player = Minecraft.getInstance().player;
+        ReplayKeyframes keyframes = replay == null ? null : replay.keyframes;
+
+        if (player == null || keyframes == null || (keyframes.x.isEmpty() && keyframes.y.isEmpty() && keyframes.z.isEmpty()))
+        {
+            return null;
+        }
+
+        /* Through the replay's own clock, so a looping replay hands over the
+         * spot that's actually on screen at that tick */
+        int replayTick = replay.getTick(tick);
+        double x = keyframes.x.interpolate(replayTick);
+        double y = keyframes.y.interpolate(replayTick);
+        double z = keyframes.z.interpolate(replayTick);
+        float yaw = keyframes.yaw.interpolate(replayTick).floatValue();
+        float headYaw = keyframes.headYaw.interpolate(replayTick).floatValue();
+        float yBodyRot = keyframes.yBodyRot.interpolate(replayTick).floatValue();
+        float pitch = keyframes.pitch.interpolate(replayTick).floatValue();
+
+        teleport(x, y, z, headYaw, pitch);
+
+        player.setYRot(yaw);
+        player.setHeadYaw(headYaw);
+        player.setBodyYaw(yBodyRot);
+        player.setXRot(pitch);
+
+        return new Vector3d(x, y, z);
     }
 
     public static void teleport(double x, double y, double z)
@@ -50,7 +86,7 @@ public class PlayerUtils
 
         if (!ClientNetwork.isIsBBSModOnServer())
         {
-            player.connection.sendCommand("tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z);
+            /* TODO(26.3): player.networkHandler.sendChatCommand("tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z); */
         }
         else
         {
@@ -58,34 +94,4 @@ public class PlayerUtils
         }
     }
 
-    public static class ProtectedAccess extends Player
-    {
-        public static EntityDataAccessor<Byte> getModelParts()
-        {
-            return DATA_PLAYER_MODE_CUSTOMISATION;
-        }
-
-        public ProtectedAccess(Level world, GameProfile gameProfile)
-        {
-            super(world, gameProfile);
-        }
-
-        @Override
-        public GameType gameMode()
-        {
-            return GameType.SURVIVAL;
-        }
-
-        @Override
-        public boolean isSpectator()
-        {
-            return false;
-        }
-
-        @Override
-        public boolean isCreative()
-        {
-            return false;
-        }
-    }
 }

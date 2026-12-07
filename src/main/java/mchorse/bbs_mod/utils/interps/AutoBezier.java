@@ -9,7 +9,9 @@ import mchorse.bbs_mod.utils.MathUtils;
  *
  * <p>{@code clamped} selects Blender's two handle types: plain "Auto" carries
  * the tangent through every keyframe (smooth flow, overshoots at extrema), while
- * "Auto Clamped" flattens the tangent at extrema so the curve never overshoots.
+ * "Auto Clamped" flattens the tangent at extrema so the curve never overshoots
+ * (no flow-through at sharp turns). Lets multi-value tracks interpolate smoothly
+ * per number with no curve editor.
  */
 public class AutoBezier
 {
@@ -17,23 +19,13 @@ public class AutoBezier
 
     public static double get(double preA, double a, double b, double postB, float preATick, float aTick, float bTick, float postBTick, boolean clamped, float x)
     {
-        if (x <= 0)
-        {
-            return a;
-        }
-
-        if (x >= 1)
-        {
-            return b;
-        }
+        if (x <= 0) return a;
+        if (x >= 1) return b;
 
         double w = bTick - aTick;
         double h = b - a;
 
-        if (h == 0)
-        {
-            h = 0.00001;
-        }
+        if (h == 0) h = 0.00001;
 
         double[] ah = new double[4];
         double[] bh = new double[4];
@@ -52,6 +44,8 @@ public class AutoBezier
 
     /**
      * Auto handles of a keyframe into out = {leftTick, leftValue, rightTick, rightValue}.
+     * Missing neighbours (curve ends) are reflected, matching Blender. When {@code clamped},
+     * handles are clamped/flattened at extrema so the curve doesn't overshoot.
      */
     public static void handles(double prevT, double prevV, double curT, double curV, double nextT, double nextV, boolean hasPrev, boolean hasNext, boolean clamped, double[] out)
     {

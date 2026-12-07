@@ -5,18 +5,17 @@ import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.clips.ClipContext;
 
-import io.netty.util.collection.IntObjectHashMap;
-import io.netty.util.collection.IntObjectMap;
-
-import java.util.HashMap;
+import java.util.WeakHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Predicate;
 
 public class CameraClipContext extends ClipContext<CameraClip, Position>
 {
-    public IntObjectMap<IEntity> entities = new IntObjectHashMap<>();
+    /** The film's entities keyed by their replay's stable id, in replay-list order. */
+    public Map<String, IEntity> entities = new LinkedHashMap<>();
     private Position lastPosition = new Position();
-    private Map<Clip, Position> snapshots = new HashMap<>();
+    private Map<Clip, Position> snapshots = new WeakHashMap<>();
     private boolean captureSnapshots;
 
     public void captureSnapshots()
@@ -61,37 +60,29 @@ public class CameraClipContext extends ClipContext<CameraClip, Position>
 
             ((CameraClip) clip).apply(this, position);
 
-            if (this.applyDepth == 0)
+            if (this.captureSnapshots)
             {
-                this.applied += 1;
+                Position snapshot = new Position();
+
+                snapshot.copy(position);
+                this.snapshots.put(clip, snapshot);
             }
 
-            if (((CameraClip) clip).isPositionClip())
+            double dx = position.point.x - this.lastPosition.point.x;
+            double dy = position.point.y - this.lastPosition.point.y;
+            double dz = position.point.z - this.lastPosition.point.z;
+
+            if (Double.isNaN(this.distance))
             {
-                if (this.captureSnapshots)
-                {
-                    Position snapshot = new Position();
-
-                    snapshot.copy(position);
-                    this.snapshots.put(clip, snapshot);
-                }
-
-                double dx = position.point.x - this.lastPosition.point.x;
-                double dy = position.point.y - this.lastPosition.point.y;
-                double dz = position.point.z - this.lastPosition.point.z;
-
-                if (Double.isNaN(this.distance))
-                {
-                    this.distance = 0;
-                }
-
-                this.velocity = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                this.distance += this.velocity;
-
-                this.lastPosition.copy(position);
-
-                this.count += 1;
+                this.distance = 0;
             }
+
+            this.velocity = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            this.distance += this.velocity;
+
+            this.lastPosition.copy(position);
+
+            this.count += 1;
 
             return true;
         }

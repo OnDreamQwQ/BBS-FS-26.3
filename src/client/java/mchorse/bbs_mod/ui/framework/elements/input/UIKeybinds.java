@@ -9,13 +9,13 @@ import mchorse.bbs_mod.ui.utils.keys.Keybind;
 import mchorse.bbs_mod.utils.colors.Colors;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class UIKeybinds extends UIScrollView
 {
-    public Map<String, KeybindCategory> keybinds = new HashMap<>();
+    public Map<String, KeybindCategory> keybinds = new WeakHashMap<>();
 
     public UIKeybinds()
     {

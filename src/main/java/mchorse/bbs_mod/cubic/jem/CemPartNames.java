@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.cubic.jem;
 
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -25,7 +25,7 @@ public final class CemPartNames
     /** The vocabulary of an entity nobody had to translate: every name is the same on both sides. */
     public static final CemPartNames SAME = new CemPartNames(Collections.emptyMap());
 
-    private static final Map<String, CemPartNames> BY_ENTITY = new HashMap<>();
+    private static final Map<String, CemPartNames> BY_ENTITY = new WeakHashMap<>();
 
     static
     {

@@ -1,17 +1,13 @@
 package mchorse.bbs_mod.ui.utils;
 
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
-
-import org.lwjgl.glfw.GLFW;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
@@ -77,47 +73,29 @@ public class Scroll
 
     private float scrollbarRatio;
     private double targetScroll;
-    private boolean contentFitAnimating;
-    public BooleanSupplier smoothScrolling;
-    public IntSupplier wheelScrollStep;
+    private BooleanSupplier smoothScrolling;
+    private IntSupplier wheelScrollStep;
 
-    public static void bar(Batcher2D batcher, int x1, int y1, int x2, int y2, int color)
+    public static final int HANDLE_COLOR = 0xff4d525a;
+    public static final int HANDLE_ACTIVE_COLOR = 0xff6e747c;
+
+    /* Band along the edges within which a drag keeps scrolling, and how fast (per frame) */
+    public static final int AUTO_SCROLL_EDGE = 24;
+    public static final int AUTO_SCROLL_SPEED = 6;
+
+    public static void bar(Batcher2D batcher, int x1, int y1, int x2, int y2)
+    {
+        bar(batcher, x1, y1, x2, y2, HANDLE_COLOR);
+    }
+
+    public static void bar(Batcher2D batcher, int x1, int y1, int x2, int y2, int fill)
     {
         if (x2 - x1 == 0 || y2 - y1 == 0)
         {
             return;
         }
 
-        batcher.dropShadow(x1, y1, x2, y2, 5, color, Colors.setA(color, 0F));
-
-        batcher.box(x1, y1, x2, y2, 0xFF2A2A2A);
-        batcher.box(x1 + 1, y1 + 1, x2, y2, 0xFF1A1A1A);
-        batcher.box(x1 + 1, y1 + 1, x2 - 1, y2 - 1, 0xFF333333);
-
-        int dx = x2 - x1;
-        int dy = y2 - y1;
-
-        if (dx + dy < 30)
-        {
-            return;
-        }
-
-        int x = (x2 + x1) / 2;
-        int y = (y2 + y1) / 2;
-
-        /* Little handle */
-        if (dx > dy)
-        {
-            batcher.box(x - 3, y - 1, x - 2, y + 1, Colors.GRAY);
-            batcher.box(x, y - 1, x + 1, y + 1, Colors.GRAY);
-            batcher.box(x + 3, y - 1, x + 4, y + 1, Colors.GRAY);
-        }
-        else
-        {
-            batcher.box(x - 1, y - 3, x + 1, y - 2, Colors.GRAY);
-            batcher.box(x - 1, y, x + 1, y + 1, Colors.GRAY);
-            batcher.box(x - 1, y + 3, x + 1, y + 4, Colors.GRAY);
-        }
+        batcher.surfaceBox(x1, y1, x2, y2, fill, true, false);
     }
 
     public Scroll(Area area)
@@ -173,11 +151,6 @@ public class Scroll
         this.wheelScrollStep = supplier;
 
         return this;
-    }
-
-    private boolean isSmoothScrolling()
-    {
-        return BBSSettings.scrollingSmoothness.get() && (this.smoothScrolling == null || this.smoothScrolling.getAsBoolean());
     }
 
     private int getWheelScrollStep()
@@ -250,7 +223,6 @@ public class Scroll
     public void setScroll(double x)
     {
         this.scroll = this.targetScroll = x;
-        this.contentFitAnimating = false;
 
         this.clamp();
     }
@@ -261,6 +233,37 @@ public class Scroll
     public void scrollBy(double x)
     {
         this.scrollTo(this.targetScroll + x);
+    }
+
+    /**
+     * Keep scrolling while a drag rests near the start or end edge of the area, so
+     * something carried across the view can reach what's scrolled out of sight. Call it
+     * every frame the drag is on; it does nothing when the cursor is outside the area
+     * or away from its edges.
+     *
+     * @param edge  band along each edge (in pixels) that triggers scrolling
+     * @param speed pixels scrolled per call
+     */
+    public void autoScrollAt(int x, int y, int edge, double speed)
+    {
+        if (!this.area.isInside(x, y))
+        {
+            return;
+        }
+
+        boolean vertical = this.direction == ScrollDirection.VERTICAL;
+        int position = vertical ? y : x;
+        int start = vertical ? this.area.y : this.area.x;
+        int end = vertical ? this.area.ey() : this.area.ex();
+
+        if (position < start + edge)
+        {
+            this.scrollBy(-speed);
+        }
+        else if (position > end - edge)
+        {
+            this.scrollBy(speed);
+        }
     }
 
     /**
@@ -276,40 +279,6 @@ public class Scroll
     public void scrollToEnd()
     {
         this.setScroll(Integer.MAX_VALUE);
-    }
-
-    /**
-     * After content height changes, keep the viewport within bounds.
-     * When {@code animate} is true (and UI animations are not simplified),
-     * only the target is clamped so {@link #drag} can ease the view into place.
-     */
-    public void fitAfterContentResize(boolean animate)
-    {
-        int view = this.direction.getSide(this.area);
-        double max = this.scrollSize <= view ? 0D : (double) (this.scrollSize - view);
-
-        if (animate && BBSSettings.editorSimplifyAnimations != null && !BBSSettings.editorSimplifyAnimations.get())
-        {
-            if (this.targetScroll > max)
-            {
-                this.targetScroll = max;
-                this.contentFitAnimating = true;
-            }
-            else if (this.scroll > max)
-            {
-                this.targetScroll = max;
-                this.contentFitAnimating = true;
-            }
-            else
-            {
-                this.contentFitAnimating = false;
-            }
-        }
-        else
-        {
-            this.contentFitAnimating = false;
-            this.clamp();
-        }
     }
 
     public void scrollIntoView(int x)
@@ -361,8 +330,7 @@ public class Scroll
     {
         this.scroll = scroll.scroll;
         this.targetScroll = scroll.targetScroll;
-        this.contentFitAnimating = false;
-        /* Do not copy scrollSize — the new content owner must set it, then fit. */
+        this.scrollSize = scroll.scrollSize;
     }
 
     /**
@@ -526,7 +494,7 @@ public class Scroll
 
         if (isInside)
         {
-            if (Util.getPlatform() == Util.OS.OSX)
+            if (Util.getOperatingSystem() == Util.OperatingSystem.OSX)
             {
                 this.scrollByStep(scroll * BBSSettings.scrollingSensitivity.get());
             }
@@ -572,29 +540,19 @@ public class Scroll
      */
     public void drag(int x, int y)
     {
-        if (this.dragging && !Window.isMouseButtonPressed(GLFW.GLFW_MOUSE_BUTTON_LEFT))
-        {
-            this.dragging = false;
-        }
+        float smoothing = BBSSettings.getScrollSmoothingIntensity();
 
-        if (BBSSettings.scrollingSmoothness.get() || this.contentFitAnimating)
+        if (smoothing > 0F && (this.smoothScrolling == null || this.smoothScrolling.getAsBoolean()))
         {
-            float delta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
+            /* TODO(26.3): float delta = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
 
             /* The higher the FPS, the smaller the lerp factor is,
              * the lower the FPS, the bigger the factor is */
-            this.scroll = Lerps.lerp(this.scroll, this.targetScroll, Math.min(1F, delta / 2.5F));
-
-            if (this.contentFitAnimating && Math.abs(this.scroll - this.targetScroll) < 0.5D)
-            {
-                this.scroll = this.targetScroll;
-                this.contentFitAnimating = false;
-            }
+            /* TODO(26.3): this.scroll = Lerps.lerp(this.scroll, this.targetScroll, Math.min(1F, delta / (2.5F * smoothing))); */
         }
         else
         {
             this.scroll = this.targetScroll;
-            this.contentFitAnimating = false;
         }
 
         if (this.dragging)
@@ -624,9 +582,8 @@ public class Scroll
         if (this.scrollbar)
         {
             Area scrollbar = this.getScrollbarArea();
-            int color = BBSSettings.scrollbarShadow.get();
 
-            bar(batcher, scrollbar.x, scrollbar.y, scrollbar.ex(), scrollbar.ey(), color);
+            bar(batcher, scrollbar.x, scrollbar.y, scrollbar.ex(), scrollbar.ey(), this.dragging ? HANDLE_ACTIVE_COLOR : HANDLE_COLOR);
         }
         else if (this.direction == ScrollDirection.VERTICAL)
         {

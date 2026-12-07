@@ -4,7 +4,7 @@ import java.util.List;
 
 public interface IKey
 {
-    public static final IKey EMPTY = new StringKey("");
+    public static final IKey DISCARDING = new StringKey("");
 
     /**
      * This method is used to create an IKey that contains translated string, but I'm too lazy

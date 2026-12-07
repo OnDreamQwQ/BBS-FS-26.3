@@ -1,79 +1,207 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes;
+import net.minecraft.world.entity.Display;
 
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.film.replays.tracks.TrackDescriptor;
+import mchorse.bbs_mod.film.replays.tracks.TrackKind;
 import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.IPosedForm;
+import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
+import mchorse.bbs_mod.settings.values.ui.ValueTrackStyles;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
+import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.interps.Interpolation;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import mchorse.bbs_mod.utils.keyframes.KeyframeSegment;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 public class UIKeyframeSheet
 {
+    /** What the name column draws, and the colour of the row's keyframes and its left edge. */
+    public IKey title;
+    public int color;
+
     /* Meta data */
     public final String id;
-    public IKey title;
-    public final int color;
-    public boolean separator;
 
+    /** Display-only grouping: never a channel, selection, or entry in the track filters. */
+    public record Section(String id, IKey title, Icon icon, int color) {}
+
+    public Section section;
     private Icon icon;
+
+    /**
+     * The title and colour the track was built with. {@link #title} and {@link #color} carry what is
+     * actually drawn, which is these unless the user overrode them — see {@link #applyStyle()}.
+     */
+    public final IKey defaultTitle;
+    public final int defaultColor;
+
+    /**
+     * Single home of the track identity rule: what a track is called in the global filters and in the
+     * user's colour/name overrides. Bone tracks go by their {@code path/bone} title, everything else by
+     * the last segment of its channel id, so the same kind of track shares one key across forms and films.
+     *
+     * Derived from the defaults, never from the overridden title — otherwise renaming a bone track would
+     * move its own key out from under it.
+     */
+    private final String filterKey;
 
     public final KeyframeChannel channel;
     public final KeyframeSelection selection;
     public final BaseValueBasic property;
-    public Object defaultInsertValue;
+    public final boolean isBoneTrack;
 
-    /** Optional numeric bounds for double/float/int keyframe values (inclusive). */
-    public Double minValue;
-    public Double maxValue;
+    /** Set for sheets that have no backing form property (e.g. the IK controls track), so the editor can find the owning form. */
+    public Form form;
 
-    public boolean groupHeader;
-    public boolean groupExpanded = true;
-    public boolean expanded = false;
-    public int level = 0;
-    public String groupKey;
-    public Runnable toggleGroup;
-    public Runnable toggleExpanded;
+    /**
+     * Initial value for a brand-new keyframe on a property-less track (IK / physics controls). Stands in for
+     * the missing {@code property.get()} seed the pose track uses, so a fresh keyframe holds a fully populated
+     * container instead of an empty one — without it an empty keyframe displays the form's config values yet
+     * interpolates toward the hardcoded defaults, so two "identical" keyframes silently drift apart.
+     */
+    public Supplier<Object> seed;
 
-    /** Optional boolean sub-track rendered inside the same timeline row (e.g. repeat center). */
-    public UIKeyframeSheet companion;
+    /** The track this row draws, when it came from the catalog; null for the replay's own curated channels. */
+    public final TrackDescriptor descriptor;
 
-    public UIKeyframeSheet(int color, boolean separator, KeyframeChannel channel, BaseValueBasic property)
+    /**
+     * The row this one folds under, and the rows that fold under it. A bone hangs off its parent bone,
+     * a material's properties off that material — so folding an arm folds the whole arm, and folding
+     * a material takes its sliders with it.
+     */
+    public UIKeyframeSheet parent;
+    public final List<UIKeyframeSheet> children = new ArrayList<>();
+
+    public UIKeyframeSheet(TrackDescriptor track)
     {
-        this(channel.getId(), IKey.constant(property != null ? FormUtils.getForm(property).getTrackName(channel.getId()) : channel.getId()), color, separator, channel, property);
+        this(track.key(), track.title(), track.color(), track.channel(), track.property(), track.kind() == TrackKind.BONE, track);
+
+        this.icon(track.icon());
+        this.form(track.owner());
+
+        if (track.seed() != null)
+        {
+            this.seed(track.seed());
+        }
     }
 
-    public UIKeyframeSheet(String id, IKey title, int color, boolean separator, KeyframeChannel channel, BaseValueBasic property)
+    public UIKeyframeSheet(int color, KeyframeChannel channel, BaseValueBasic property)
     {
-        this.id = id;
+        this(channel.getId(), IKey.constant(property != null ? FormUtils.getForm(property).getTrackName(channel.getId()) : channel.getId()), color, channel, property, false);
+    }
+
+    public UIKeyframeSheet(String id, IKey title, int color, KeyframeChannel channel, BaseValueBasic property)
+    {
+        this(id, title, color, channel, property, false);
+    }
+
+    public UIKeyframeSheet(String id, IKey title, int color, KeyframeChannel channel, BaseValueBasic property, boolean isBoneTrack)
+    {
+        this(id, title, color, channel, property, isBoneTrack, null);
+    }
+
+    public UIKeyframeSheet(String id, IKey title, int color, KeyframeChannel channel, BaseValueBasic property, boolean isBoneTrack, TrackDescriptor descriptor)
+    {
         this.title = title;
         this.color = color;
-        this.separator = separator;
+        this.descriptor = descriptor;
+
+        this.id = id;
 
         this.channel = channel;
         this.selection = new KeyframeSelection(channel);
         this.property = property;
+        this.isBoneTrack = isBoneTrack;
 
-        this.groupHeader = false;
-        this.groupExpanded = true;
-        this.groupKey = null;
-        this.toggleGroup = null;
+        this.defaultTitle = title;
+        this.defaultColor = color;
+        this.filterKey = descriptor != null ? descriptor.filterKey() : (isBoneTrack ? title.get() : StringUtils.fileName(id));
+
+        this.applyStyle();
     }
 
-    public static UIKeyframeSheet groupHeader(String id, IKey title, int color, String groupKey, boolean expanded, Runnable toggleGroup)
+    /**
+     * The model form whose pose this track drives, or {@code null} when it isn't a pose track at
+     * all. Whose pose it is comes from the track, not from whoever owns the timeline: a body part
+     * carries its own model, animations and bones, and it answers for {@code "<path>/pose"} the
+     * same way the root answers for {@code "pose"}. Overlays are not it — they layer over a pose
+     * rather than being one.
+     */
+    public ModelForm getPoseForm()
     {
-        UIKeyframeSheet sheet = new UIKeyframeSheet(id, title, color, false, new KeyframeChannel<>(id, KeyframeFactories.DOUBLE), null);
+        return this.getPosedForm() instanceof ModelForm modelForm ? modelForm : null;
+    }
 
-        sheet.groupHeader = true;
-        sheet.groupExpanded = expanded;
-        sheet.groupKey = groupKey;
-        sheet.toggleGroup = toggleGroup;
+    /**
+     * The same track, without narrowing to a model form — a mob form poses a skeleton too, and
+     * everything that works on a pose track rather than on a MODEL asks for this one.
+     */
+    public IPosedForm getPosedForm()
+    {
+        boolean isPose = this.channel.getFactory() == KeyframeFactories.POSE
+            && (this.id.equals("pose") || this.id.endsWith(FormUtils.PATH_SEPARATOR + "pose"))
+            && !this.id.contains("pose_overlay");
 
-        return sheet;
+        if (!isPose || this.property == null)
+        {
+            return null;
+        }
+
+        return FormUtils.getForm(this.property) instanceof IPosedForm posedForm ? posedForm : null;
+    }
+
+    /** The key this track is identified by in the global filters and in the user's name/colour overrides. */
+    public String getFilterKey()
+    {
+        return this.filterKey;
+    }
+
+    /**
+     * Pull the user's global name and colour for this kind of track over the built-in ones. Called when the
+     * sheet is built and again whenever the overrides change, so an edit lands without rebuilding the timeline.
+     */
+    public void applyStyle()
+    {
+        ValueTrackStyles styles = BBSSettings.trackStyles;
+        String name = styles == null ? "" : styles.name(this.filterKey, "");
+
+        this.title = name.isEmpty() ? this.defaultTitle : IKey.constant(name);
+        this.color = styles == null ? this.defaultColor : styles.color(this.filterKey, this.defaultColor);
+    }
+
+    /** Hang this row under another one. */
+    public void setParent(UIKeyframeSheet parent)
+    {
+        this.parent = parent;
+
+        if (parent != null)
+        {
+            parent.children.add(this);
+        }
+    }
+
+    /** How many rows up the tree this one sits, which is what the name column indents by. */
+    public int getDepth()
+    {
+        int depth = 0;
+
+        for (UIKeyframeSheet sheet = this.parent; sheet != null; sheet = sheet.parent)
+        {
+            depth += 1;
+        }
+
+        return depth;
     }
 
     public UIKeyframeSheet icon(Icon icon)
@@ -83,10 +211,16 @@ public class UIKeyframeSheet
         return this;
     }
 
-    public UIKeyframeSheet limit(Double min, Double max)
+    public UIKeyframeSheet form(Form form)
     {
-        this.minValue = min;
-        this.maxValue = max;
+        this.form = form;
+
+        return this;
+    }
+
+    public UIKeyframeSheet seed(Supplier<Object> seed)
+    {
+        this.seed = seed;
 
         return this;
     }
@@ -96,41 +230,71 @@ public class UIKeyframeSheet
         return this.icon;
     }
 
-    public Object clampValue(Object value)
+    /**
+     * The keyframe of this track at the given tick, created if the track has none there.
+     *
+     * <p>A created keyframe starts from what the track already reads at that tick &mdash; the
+     * interpolated value between its neighbours, or, on an empty track, the property's current
+     * value (or the track's {@link #seed}) &mdash; so bringing a keyframe into being never moves
+     * anything by itself. When it lands between two keyframes it also inherits the left one's
+     * interpolation, the way a hand-placed keyframe does.
+     */
+    public <T> Keyframe<T> ensureKeyframe(float tick)
     {
-        if (!(value instanceof Number) || (this.minValue == null && this.maxValue == null))
+        tick = this.channel.getSourceTick(tick);
+        /* Bringing a keyframe into being changes the track itself, not a value inside it: seal the
+         * channel's before-state so undo takes the keyframe away again instead of only putting back
+         * whatever the edit wrote into it.
+         *
+         * This is also auto-keyframing's only way into a track, so it is where the history is told
+         * that a recording is running (FLAG_BATCH) — without it a take over a playing film would
+         * seal an entry per tick and bury everything else in the history. Raised before the lookup,
+         * because a second take recorded over the first one writes into keyframes that are already
+         * there and would otherwise flood the history exactly the same way. */
+        this.channel.preNotify(IValueListener.FLAG_UNMERGEABLE | IValueListener.FLAG_BATCH);
+
+        for (Keyframe<T> keyframe : (List<Keyframe<T>>) this.channel.getKeyframes())
         {
-            return value;
+            if (keyframe.getTick() == tick)
+            {
+                return keyframe;
+            }
         }
 
-        double v = ((Number) value).doubleValue();
+        KeyframeSegment<T> segment = this.channel.find(tick);
+        Keyframe<T> template = null;
+        T value;
 
-        if (this.minValue != null)
+        if (segment != null)
         {
-            v = Math.max(this.minValue, v);
+            value = segment.createInterpolated();
+            template = segment.a;
+        }
+        else if (this.property != null)
+        {
+            value = (T) this.channel.getFactory().copy(this.property.get());
+        }
+        else if (this.seed != null)
+        {
+            value = (T) this.seed.get();
+        }
+        else
+        {
+            value = (T) this.channel.getFactory().createEmpty();
         }
 
-        if (this.maxValue != null)
+        int index = this.channel.insert(tick, value);
+        Keyframe<T> keyframe = (Keyframe<T>) this.channel.get(index);
+
+        /* The selection is stored by index, so it has to be walked past the new keyframe. */
+        this.selection.shiftAfterInsert(index);
+
+        if (template != null && template != keyframe)
         {
-            v = Math.min(this.maxValue, v);
+            keyframe.copyOverExtra(template);
         }
 
-        if (value instanceof Double)
-        {
-            return v;
-        }
-
-        if (value instanceof Float)
-        {
-            return (float) v;
-        }
-
-        if (value instanceof Integer)
-        {
-            return (int) Math.round(v);
-        }
-
-        return v;
+        return keyframe;
     }
 
     public List<Integer> sort()
@@ -155,54 +319,78 @@ public class UIKeyframeSheet
     {
         for (Keyframe keyframe : this.selection.getSelected())
         {
-            keyframe.setTick(keyframe.getTick() + diff, dirty);
+            keyframe.setTick(this.channel.constrainKeyframeTick(keyframe, keyframe.getTick() + diff), dirty);
         }
     }
 
     public void setDuration(float duration)
     {
-        this.setDuration(duration, true);
-    }
-
-    public void setDuration(float duration, boolean dirty)
-    {
         for (Keyframe keyframe : this.selection.getSelected())
         {
-            keyframe.setDuration(duration, dirty);
+            keyframe.setDuration(duration);
         }
     }
 
     public void setValue(Object value, Object selectedValue, boolean dirty)
     {
-        Number valueNumber = value instanceof Number ? (Number) value : 0D;
-
         for (Keyframe keyframe : this.selection.getSelected())
         {
-            if (selectedValue instanceof Double)
-            {
-                keyframe.setValue(this.clampValue((double) keyframe.getValue() + valueNumber.doubleValue() - (double) selectedValue), dirty);
-            }
-            else if (selectedValue instanceof Float)
-            {
-                keyframe.setValue(this.clampValue((float) keyframe.getValue() + valueNumber.floatValue() - (float) selectedValue), dirty);
-            }
-            else if (selectedValue instanceof Integer)
-            {
-                keyframe.setValue(this.clampValue((int) keyframe.getValue() + valueNumber.intValue() - (int) selectedValue), dirty);
-            }
-            else
-            {
-                keyframe.setValue(this.channel.getFactory().copy(this.clampValue(value)), dirty);
-            }
+            this.setValueOn(keyframe, value, selectedValue, dirty);
+        }
+    }
+
+    /**
+     * Put a value edit on one keyframe of this track. A number moves by the same delta the edited
+     * keyframe moved by, so several selected keyframes keep their spread; anything else is copied
+     * over wholesale.
+     */
+    public void setValueOn(Keyframe keyframe, Object value, Object selectedValue, boolean dirty)
+    {
+        Number valueNumber = value instanceof Number ? (Number) value : 0D;
+
+        if (selectedValue instanceof Double)
+        {
+            keyframe.setValue((double) keyframe.getValue() + valueNumber.doubleValue() - (double) selectedValue, dirty);
+        }
+        else if (selectedValue instanceof Float)
+        {
+            keyframe.setValue((float) keyframe.getValue() + valueNumber.floatValue() - (float) selectedValue, dirty);
+        }
+        else if (selectedValue instanceof Integer)
+        {
+            keyframe.setValue((int) keyframe.getValue() + valueNumber.intValue() - (int) selectedValue, dirty);
+        }
+        else if (selectedValue instanceof Long)
+        {
+            keyframe.setValue((long) keyframe.getValue() + valueNumber.longValue() - (long) selectedValue, dirty);
+        }
+        else
+        {
+            keyframe.setValue(this.channel.getFactory().copy(value), dirty);
         }
     }
 
     public void setInterpolation(Interpolation interpolation)
     {
-        for (Keyframe keyframe : this.selection.getSelected())
+        List<Keyframe> selected = this.selection.getSelected();
+
+        if (selected.isEmpty())
+        {
+            return;
+        }
+
+        /* The keyframe's interpolation isn't wired into the value tree, so copying it
+         * directly never reaches the undo handler. Notify through the channel (whose
+         * data captures each keyframe's interpolation) so the change is recorded, and
+         * mark it unmergeable — a picked interpolation is a discrete edit. */
+        this.channel.preNotify(IValueListener.FLAG_UNMERGEABLE);
+
+        for (Keyframe keyframe : selected)
         {
             keyframe.getInterpolation().copy(interpolation);
         }
+
+        this.channel.postNotify(IValueListener.FLAG_UNMERGEABLE);
     }
 
     public void remove(Keyframe keyframe)

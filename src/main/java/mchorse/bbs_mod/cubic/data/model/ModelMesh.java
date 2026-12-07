@@ -4,11 +4,10 @@ import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
-
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class ModelMesh implements IMapSerializable
@@ -16,7 +15,7 @@ public class ModelMesh implements IMapSerializable
     public Vector3f origin = new Vector3f();
     public Vector3f rotate = new Vector3f();
     public ModelData baseData = new ModelData();
-    public Map<String, ModelData> data = new HashMap<>();
+    public Map<String, ModelData> data = new WeakHashMap<>();
 
     /**
      * Name of the material this mesh belongs to (OBJ material name, BOBJ mesh name).
@@ -99,22 +98,5 @@ public class ModelMesh implements IMapSerializable
         {
             data.putString("material", this.material);
         }
-    }
-
-    public ModelMesh copy()
-    {
-        ModelMesh mesh = new ModelMesh();
-
-        mesh.origin.set(this.origin);
-        mesh.rotate.set(this.rotate);
-        mesh.baseData = this.baseData.copy();
-        mesh.material = this.material;
-
-        for (Map.Entry<String, ModelData> entry : this.data.entrySet())
-        {
-            mesh.data.put(entry.getKey(), entry.getValue().copy());
-        }
-
-        return mesh;
     }
 }

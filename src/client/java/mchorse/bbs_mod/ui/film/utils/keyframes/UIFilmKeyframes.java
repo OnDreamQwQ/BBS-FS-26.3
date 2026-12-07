@@ -1,13 +1,16 @@
 package mchorse.bbs_mod.ui.film.utils.keyframes;
 
+import mchorse.bbs_mod.api.client.events.TimelineEvents;
+
+import mchorse.bbs_mod.ui.framework.elements.utils.UITimelineCanvas;
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
-import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.markers.FilmMarkers;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
-import mchorse.bbs_mod.ui.film.UIClips;
+import mchorse.bbs_mod.ui.film.markers.UIMarkersController;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIVisibleRenderKeyframeUtils;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 
 import java.util.function.Consumer;
@@ -17,6 +20,12 @@ public class UIFilmKeyframes extends UIKeyframes
     public IUIClipsDelegate editor;
     public boolean absolute;
 
+    /**
+     * Every film keyframe timeline knows both the film and its own clip offset, so wiring the
+     * markers here covers the replay dope sheet and every nested clip keyframe editor at once.
+     */
+    private final UIMarkersController markers = new UIMarkersController(this::getFilmMarkers);
+
     public UIFilmKeyframes(IUIClipsDelegate delegate, Consumer<Keyframe> callback)
     {
         super(callback);
@@ -24,16 +33,18 @@ public class UIFilmKeyframes extends UIKeyframes
         this.editor = delegate;
     }
 
+    private FilmMarkers getFilmMarkers()
+    {
+        Film film = this.editor == null ? null : this.editor.getFilm();
+
+        return film == null ? null : film.markers;
+    }
+
     public UIFilmKeyframes absolute()
     {
         this.absolute = true;
 
         return this;
-    }
-
-    public boolean isReplayWorldEditor()
-    {
-        return this.absolute;
     }
 
     public long getClipOffset()
@@ -51,19 +62,42 @@ public class UIFilmKeyframes extends UIKeyframes
         return this.editor.getClip().tick.get();
     }
 
-    public int getOffset()
+    public float getOffset()
     {
         if (this.editor == null)
         {
             return 0;
         }
 
-        return (int) (this.editor.getCursor() - this.getClipOffset());
+        UIContext context = this.getContext();
+
+        return this.editor.getKeyframeCursor(context == null ? 0F : context.getTransition()) - this.getClipOffset();
     }
 
     @Override
-    protected float getPlayheadTick()
+    public float getTick()
     {
+        return this.getOffset();
+    }
+
+    @Override
+    public float getPlayheadTick(UIContext context)
+    {
+        return this.editor == null ? 0F : this.editor.getTimelineCursor(context.getTransition()) - this.getClipOffset();
+    }
+
+    /**
+     * The playhead in this timeline's own tick space &mdash; {@link #getOffset()} rather than the
+     * raw cursor, so a keyframe clip keys where its cursor is drawn instead of at the film's tick.
+     */
+    @Override
+    public Float getAutoKeyframeTick()
+    {
+        if (!BBSSettings.autoKeyframe.get() || this.editor == null)
+        {
+            return null;
+        }
+
         return this.getOffset();
     }
 
@@ -76,8 +110,14 @@ public class UIFilmKeyframes extends UIKeyframes
 
         if (keyframe != null)
         {
-            this.editor.setCursor((int) keyframe.getTick());
+            this.editor.setCursor(keyframe.getTick() + this.getClipOffset());
         }
+    }
+
+    @Override
+    protected boolean hasCursor()
+    {
+        return this.editor != null;
     }
 
     @Override
@@ -87,38 +127,33 @@ public class UIFilmKeyframes extends UIKeyframes
         {
             long offset = this.getClipOffset();
 
-            this.editor.setCursor(Math.max(0, (int) (Math.round(this.fromGraphX(context.mouseX)) + offset)));
+            this.editor.stopPlaybackOnScrub();
+            this.editor.setCursor(Math.max(0F, this.fromGraphCursor(context.mouseX) + offset));
         }
     }
 
     @Override
-    public void toolbarInsertIndividual(UIKeyframeSheet sheet, float tick)
+    protected void renderOverlay(UIContext context)
     {
-        super.toolbarInsertIndividual(sheet, tick);
-
-        if (sheet != null && FormUtils.isVisiblePropertyPath(sheet.id))
+        if (this.editor != null)
         {
-            UIVisibleRenderKeyframeUtils.syncRenderOnVisibleInsert(sheet.channel, tick);
-        }
-    }
+            float cursor = this.getPlayheadTick(context);
+            int cx = this.toGraphX(cursor);
+            String label = TimeUtils.formatCursorTime(cursor) + "/" + TimeUtils.formatTime(this.getDuration());
 
-    @Override
-    protected void renderBackground(UIContext context)
-    {
-        super.renderBackground(context);
+            this.markers.render(context, this.graphArea, this.getXAxis(), (int) this.getClipOffset());
+
+            context.batcher.clip(this.graphArea, context);
+            UITimelineCanvas.renderCursor(context, label, this.area, cx - 1);
+            context.batcher.unclip(context);
+        }
+
+        super.renderOverlay(context);
 
         if (this.editor != null)
         {
-            int cx = this.toGraphX(this.getOffset());
-
-            if (cx < this.area.x + this.getSidebarWidth())
-            {
-                return;
-            }
-
-            String label = TimeUtils.formatTime(this.getOffset()) + "/" + TimeUtils.formatTime(this.getDuration());
-
-            UIClips.renderCursor(context, label, this.area, cx - 1);
+            TimelineEvents.OVERLAY.invoker().render(this.editor.getFilm(), context, this.graphArea,
+                tick -> this.toGraphX((float) (tick - this.getClipOffset())));
         }
     }
 }

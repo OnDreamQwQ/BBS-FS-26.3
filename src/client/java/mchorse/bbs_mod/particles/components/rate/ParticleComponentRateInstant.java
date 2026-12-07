@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.particles.components.rate;
 
+
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.Constant;
@@ -56,7 +57,7 @@ public class ParticleComponentRateInstant extends ParticleComponentRate implemen
         {
             emitter.setEmitterVariables(0);
 
-            int particles = Math.max(0, Math.round((float) this.particles.get() * Math.max(0F, emitter.spawnRateScale)));
+            int particles = (int) this.particles.get();
 
             for (int i = 0, c = particles; i < c; i ++)
             {

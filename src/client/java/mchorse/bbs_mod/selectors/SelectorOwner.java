@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.selectors;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
@@ -6,13 +7,12 @@ import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.ProblemReporter;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.Level;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -42,7 +42,7 @@ public class SelectorOwner
 
     public void update()
     {
-        Level world = this.entity.getWorld();
+        Level world = this.entity.level();
 
         if (!world.isClientSide())
         {
@@ -67,11 +67,10 @@ public class SelectorOwner
             this.nbtCheck = 10;
 
             Set<String> keys = createWhitelist();
-            try
+            CompoundTag compound = this.saveData();
+
+            if (compound != null)
             {
-                TagValueOutput view = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, this.mcEntity.level().registryAccess());
-                this.mcEntity.saveWithoutId(view);
-                CompoundTag compound = view.buildResult();
                 CompoundTag newCompound = new CompoundTag();
 
                 for (String key : keys)
@@ -91,10 +90,6 @@ public class SelectorOwner
 
                 this.lastNbt = newCompound;
             }
-            catch (Exception e)
-            {
-                /* Ignore vanilla client entity NBT serialization bugs (e.g. Leashable NullPointerException) */
-            }
         }
 
         if (this.check < selectors.getLastUpdate())
@@ -105,7 +100,7 @@ public class SelectorOwner
 
             if (selectorFor != null)
             {
-                this.form = FormUtils.copy(selectorFor.form);
+                /* TODO(26.3): this.form = FormUtils.copy(selectorFor.form); */
 
                 if (this.form != null)
                 {
@@ -119,6 +114,22 @@ public class SelectorOwner
         }
 
         this.nbtCheck -= 1;
+    }
+
+    private CompoundTag saveData()
+    {
+        try
+        {
+            TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING);
+
+            /* TODO(26.3): this.mcEntity.saveData(view); */
+
+            return view.getNbt();
+        }
+        catch (Exception e)
+        {
+            return null;
+        }
     }
 
     private Set<String> createWhitelist()

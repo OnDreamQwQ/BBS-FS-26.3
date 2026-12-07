@@ -1,8 +1,7 @@
 {
-    "oversized_in_gui": true,
     "model": {
         "type": "minecraft:special",
-        "base": "bbs:item/form",
+        "base": "bbs:item/gun",
         "model": {
             "type": "bbs:gun"
         }

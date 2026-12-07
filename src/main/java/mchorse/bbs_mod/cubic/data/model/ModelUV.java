@@ -1,9 +1,9 @@
 package mchorse.bbs_mod.cubic.data.model;
+import net.minecraft.world.level.block.Mirror;
 
 import mchorse.bbs_mod.data.IDataSerializable;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.utils.Quad;
-
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -33,6 +33,30 @@ public class ModelUV implements IDataSerializable<ListType>
         this.size.y = y2 - y1;
     }
 
+    /**
+     * Mirror the side across itself: the two X corners swap places, which the format says with a
+     * NEGATIVE width — that is how a cubic model has always stored a mirrored face, and why the
+     * editor shows a face as its two corners rather than as a corner and a size.
+     */
+    public void flipX()
+    {
+        this.origin.x += this.size.x;
+        this.size.x = -this.size.x;
+    }
+
+    /** The same the other way about. */
+    public void flipY()
+    {
+        this.origin.y += this.size.y;
+        this.size.y = -this.size.y;
+    }
+
+    /** Turn the side a quarter turn on the sheet, the way its fifth number says it. */
+    public void rotate90()
+    {
+        this.rotation = (this.rotation + 90F) % 360F;
+    }
+
     public float sx()
     {
         return this.origin.x;
@@ -51,15 +75,6 @@ public class ModelUV implements IDataSerializable<ListType>
     public float ey()
     {
         return this.origin.y + this.size.y;
-    }
-
-    public ModelUV copy()
-    {
-        ModelUV uv = new ModelUV();
-        uv.origin.set(this.origin);
-        uv.size.set(this.size);
-        uv.rotation = this.rotation;
-        return uv;
     }
 
     public Quad createQuad()

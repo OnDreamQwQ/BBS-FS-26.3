@@ -4,7 +4,6 @@ import mchorse.bbs_mod.utils.IOUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
-
 import org.lwjgl.stb.STBImage;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -196,6 +195,11 @@ public class Pixels
 
     public void draw(Pixels pixels, int x, int y)
     {
+        this.draw(pixels, x, y, 1.0F);
+    }
+
+    public void draw(Pixels pixels, int x, int y, float opacity)
+    {
         Color color = new Color();
 
         for (int i = Math.max(x, 0), ic = Math.min(x + pixels.width, this.width); i < ic; i++)
@@ -207,11 +211,16 @@ public class Pixels
 
                 Color target = pixels.getColor(px, py);
                 Color source = this.getColor(i, j);
+                
+                float targetAlpha = target.a * opacity;
 
-                color.a = 1 - (1 - target.a) * (1 - source.a);
-                color.r = target.r * target.a / color.a + source.r * source.a * (1 - target.a) / color.a;
-                color.g = target.g * target.a / color.a + source.g * source.a * (1 - target.a) / color.a;
-                color.b = target.b * target.a / color.a + source.b * source.a * (1 - target.a) / color.a;
+                color.a = 1 - (1 - targetAlpha) * (1 - source.a);
+                if (color.a > 0F)
+                {
+                    color.r = target.r * targetAlpha / color.a + source.r * source.a * (1 - targetAlpha) / color.a;
+                    color.g = target.g * targetAlpha / color.a + source.g * source.a * (1 - targetAlpha) / color.a;
+                    color.b = target.b * targetAlpha / color.a + source.b * source.a * (1 - targetAlpha) / color.a;
+                }
 
                 this.setColor(i, j, color);
             }
@@ -219,6 +228,11 @@ public class Pixels
     }
 
     public void draw(Pixels pixels, int x, int y, int w, int h)
+    {
+        this.draw(pixels, x, y, w, h, 1.0F);
+    }
+
+    public void draw(Pixels pixels, int x, int y, int w, int h, float opacity)
     {
         Color color = new Color();
 
@@ -233,11 +247,16 @@ public class Pixels
 
                 Color target = pixels.getColor(px, py);
                 Color source = this.getColor(i, j);
+                
+                float targetAlpha = target.a * opacity;
 
-                color.a = 1 - (1 - target.a) * (1 - source.a);
-                color.r = target.r * target.a / color.a + source.r * source.a * (1 - target.a) / color.a;
-                color.g = target.g * target.a / color.a + source.g * source.a * (1 - target.a) / color.a;
-                color.b = target.b * target.a / color.a + source.b * source.a * (1 - target.a) / color.a;
+                color.a = 1 - (1 - targetAlpha) * (1 - source.a);
+                if (color.a > 0F)
+                {
+                    color.r = target.r * targetAlpha / color.a + source.r * source.a * (1 - targetAlpha) / color.a;
+                    color.g = target.g * targetAlpha / color.a + source.g * source.a * (1 - targetAlpha) / color.a;
+                    color.b = target.b * targetAlpha / color.a + source.b * source.a * (1 - targetAlpha) / color.a;
+                }
 
                 this.setColor(i, j, color);
             }
@@ -310,9 +329,23 @@ public class Pixels
         return colors;
     }
 
+    /**
+     * A copy of the given rectangle, four channels per pixel. Whole rows (a frame cut from a
+     * strip, the picture entire) are copied byte for byte: no pixel is walked, and none passes
+     * through a float and back.
+     */
     public Pixels createCopy(int x, int y, int w, int h)
     {
         Pixels pixels = fromSize(w, h);
+
+        if (x == 0 && w == this.width && this.bits == 4 && y >= 0 && y + h <= this.height)
+        {
+            long row = (long) w * 4;
+
+            MemoryUtil.memCopy(MemoryUtil.memAddress(this.buffer, 0) + y * row, MemoryUtil.memAddress(pixels.buffer, 0), h * row);
+
+            return pixels;
+        }
 
         for (int i = 0; i < w; i++)
         {
@@ -320,7 +353,10 @@ public class Pixels
             {
                 Color color = this.getColor(x + i, y + j);
 
-                pixels.setColor(i, j, color);
+                if (color != null)
+                {
+                    pixels.setColor(i, j, color);
+                }
             }
         }
 

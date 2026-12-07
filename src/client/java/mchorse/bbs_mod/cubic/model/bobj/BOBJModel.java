@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.cubic.model.bobj;
 
+import mchorse.bbs_mod.cubic.RigBone;
 import mchorse.bbs_mod.bobj.BOBJArmature;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import mchorse.bbs_mod.bobj.BOBJLoader;
@@ -7,14 +8,14 @@ import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.MolangHelper;
 import mchorse.bbs_mod.cubic.data.animation.Animation;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
-import mchorse.bbs_mod.cubic.render.vao.BOBJGPUSkinVAO;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelSimpleVAO;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.forms.utils.PaintSettings;
+import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.PoseTransform;
 import mchorse.bbs_mod.utils.pose.Transform;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.client.model.Model;
 public class BOBJModel implements IModel
 {
     private BOBJArmature armature;
@@ -32,6 +34,8 @@ public class BOBJModel implements IModel
     /* One VAO per mesh; each mesh's name is its material for per-mesh texture selection. */
     private List<BOBJModelVAO> vaos = new ArrayList<>();
     private boolean simple;
+
+    /** Bone indices with at least one weighted vertex; lazily filled by {@link #boneDeformsMesh}. */
     private Set<Integer> deformingBones;
 
     public BOBJModel(BOBJArmature armature, List<BOBJLoader.CompiledData> meshes, boolean simple)
@@ -41,9 +45,15 @@ public class BOBJModel implements IModel
         this.simple = simple;
     }
 
+    public BOBJArmature getArmature()
+    {
+        return this.armature;
+    }
+
     /**
-     * Whether any mesh vertex is weighted to this bone. Bare reach-marker bones
-     * return false so IK stretch ends on the last deforming bone.
+     * Whether any mesh vertex is weighted to this bone. A bone with no skin is a bare reach marker
+     * (an end bone), so IK stretch ends the chain at the last deforming bone instead — the marker
+     * would otherwise pull the visible mesh short of the controller. Scans the weights once and caches.
      */
     public boolean boneDeformsMesh(int boneIndex)
     {
@@ -53,17 +63,14 @@ public class BOBJModel implements IModel
 
             for (BOBJLoader.CompiledData mesh : this.meshes)
             {
-                if (mesh != null && mesh.boneIndexData != null && mesh.weightData != null)
-                {
-                    int[] indices = mesh.boneIndexData;
-                    float[] weights = mesh.weightData;
+                int[] indices = mesh.boneIndexData;
+                float[] weights = mesh.weightData;
 
-                    for (int i = 0; i < indices.length; i++)
+                for (int i = 0; i < indices.length; i++)
+                {
+                    if (indices[i] >= 0 && weights[i] > 0F)
                     {
-                        if (indices[i] >= 0 && weights[i] > 0F)
-                        {
-                            this.deformingBones.add(indices[i]);
-                        }
+                        this.deformingBones.add(indices[i]);
                     }
                 }
             }
@@ -72,19 +79,9 @@ public class BOBJModel implements IModel
         return this.deformingBones.contains(boneIndex);
     }
 
-    public BOBJArmature getArmature()
-    {
-        return this.armature;
-    }
-
     public List<BOBJModelVAO> getVaos()
     {
         return this.vaos;
-    }
-
-    public List<BOBJLoader.CompiledData> getMeshes()
-    {
-        return this.meshes;
     }
 
     public void delete()
@@ -103,9 +100,7 @@ public class BOBJModel implements IModel
 
         for (BOBJLoader.CompiledData mesh : this.meshes)
         {
-            this.vaos.add(this.simple
-                ? new BOBJModelSimpleVAO(mesh, this.armature)
-                : new BOBJGPUSkinVAO(mesh, this.armature));
+            this.vaos.add(this.simple ? new BOBJModelSimpleVAO(mesh) : new BOBJModelVAO(mesh));
         }
 
         this.armature.setupMatrices();
@@ -118,11 +113,10 @@ public class BOBJModel implements IModel
 
         for (String key : this.getAllGroupKeys())
         {
-            PoseTransform poseTransform = pose.get(key);
+            PoseTransform poseTransform = pose.getOrCreate(key);
             BOBJBone group = this.armature.bones.get(key);
 
-            /* Export the pose layer only — animator state stays on bone.transform. */
-            poseTransform.copy(group.poseTransform);
+            poseTransform.copy(group.transform);
         }
 
         return pose;
@@ -134,6 +128,24 @@ public class BOBJModel implements IModel
         for (BOBJBone orderedBone : this.armature.orderedBones)
         {
             orderedBone.reset();
+        }
+    }
+
+    @Override
+    public void snapshotChannels()
+    {
+        for (BOBJBone orderedBone : this.armature.orderedBones)
+        {
+            orderedBone.snapshotChannels();
+        }
+    }
+
+    @Override
+    public void restoreChannels()
+    {
+        for (BOBJBone orderedBone : this.armature.orderedBones)
+        {
+            orderedBone.restoreChannels();
         }
     }
 
@@ -155,40 +167,42 @@ public class BOBJModel implements IModel
                 continue;
             }
 
-            /* Fix blends the animator layer toward rest (same as cubic Model / collision BOBJ).
-             * Pose T/R/S/P still apply on poseTransform below. */
             if (transform.fix > 0F)
             {
                 bone.transform.lerp(Transform.DEFAULT, transform.fix);
+
+                /* fix blends toward rest, so a composed orientation from earlier layers no longer applies —
+                 * drop it and let composeOrient below re-seed from the fix-lerped euler. */
+                bone.orient = null;
             }
 
-            bone.lighting = transform.lighting;
-            bone.noshadingOpacity = transform.noshadingOpacity;
-            bone.color.copy(transform.color);
-            bone.paintColor.copy(transform.paintColor);
-            bone.glowingColor.copy(transform.glowingColor);
-            bone.glowIntensity = transform.glowIntensity;
-            bone.glowRadius = transform.glowRadius;
-            bone.shaderShadow = PaintSettings.resolveAutoShaderShadowForPoseAlpha(transform.paintColor.a);
-            bone.texture = transform.texture;
-            bone.textureBlend = transform.textureBlend;
-            /* Pose T/R/S/P go on poseTransform so pivot only surrounds pose R/S (not bind/anim). */
-            bone.poseTransform.translate.add(transform.translate);
-            bone.poseTransform.scale.add(transform.scale).sub(1, 1, 1);
-            bone.poseTransform.rotate.add(transform.rotate);
-            bone.poseTransform.rotate2.add(transform.rotate2);
-            bone.poseTransform.pivot.add(transform.pivot);
-        }
-    }
+            // TODO: bone.lighting = transform.lighting;
+            bone.visible &= transform.visible;
+            // TODO: bone.color.copy(transform.color);
+            bone.transform.translate.add(transform.translate);
+            bone.transform.scale.add(transform.scale).sub(1, 1, 1);
 
-    @Override
-    public IModel copy()
-    {
-        BOBJModel model = new BOBJModel(this.armature.copy(), this.meshes, this.simple);
-        
-        model.setup();
-        
-        return model;
+            if (transform.rotationMode == Transform.RotationMode.QUATERNION)
+            {
+                /* Quaternion pose: seed orient from the euler so far, compose the
+                 * pose quaternion straight in (gimbal-free), keep the euler readback
+                 * for gizmo/IK. Mirrors Model.applyPose. */
+                if (bone.orient == null)
+                {
+                    bone.orient = Matrices.toLocalRotationZYXRadians(bone.transform.rotate);
+                }
+
+                bone.orient.mul(transform.createRotation());
+                bone.transform.rotate.add(Matrices.toEulerZYXRadians(transform.quat, new Vector3f()));
+            }
+            else
+            {
+                bone.transform.rotate.add(transform.rotate);
+
+                /* Compose the pose rotation into the orientation quaternion (radians). */
+                bone.composeOrient(Matrices.toQuaternionZYXRadians(transform.rotate.x, transform.rotate.y, transform.rotate.z));
+            }
+        }
     }
 
     @Override
@@ -246,6 +260,25 @@ public class BOBJModel implements IModel
         return Collections.emptyList();
     }
 
+    /** BOBJ armatures are authored facing the other way. */
+    @Override
+    public boolean isFacingFlipped()
+    {
+        return true;
+    }
+
+    @Override
+    public Collection<? extends RigBone> getRigBones()
+    {
+        return this.getArmature().orderedBones;
+    }
+
+    @Override
+    public RigBone getBone(String name)
+    {
+        return this.getArmature().bones.get(name);
+    }
+
     @Override
     public Collection<BOBJBone> getAllBOBJBones()
     {
@@ -285,55 +318,26 @@ public class BOBJModel implements IModel
     }
 
     @Override
-    public String getParentGroupKey(String key)
-    {
-        BOBJBone bone = this.armature.bones.get(key);
-
-        if (bone == null || bone.parentBone == null)
-        {
-            return null;
-        }
-
-        return bone.parentBone.name;
-    }
-
-    @Override
     public Collection<String> getRootGroupKeys()
     {
-        List<String> roots = new ArrayList<>();
-
-        for (BOBJBone bone : this.armature.orderedBones)
-        {
-            if (bone.parentBone == null)
-            {
-                roots.add(bone.name);
-            }
-        }
-
-        return roots;
+        return this.armature.orderedBones.stream()
+            .filter((b) -> b.parent.isEmpty())
+            .map((b) -> b.name)
+            .toList();
     }
 
     @Override
     public Collection<String> getDirectChildrenKeys(String key)
     {
-        BOBJBone parent = this.armature.bones.get(key);
+        return this.getAdjacentGroups(key);
+    }
 
-        if (parent == null)
-        {
-            return Collections.emptyList();
-        }
+    @Override
+    public String getParentGroupKey(String key)
+    {
+        BOBJBone bone = this.armature.bones.get(key);
 
-        List<String> children = new ArrayList<>();
-
-        for (BOBJBone bone : this.armature.orderedBones)
-        {
-            if (bone.parentBone == parent)
-            {
-                children.add(bone.name);
-            }
-        }
-
-        return children;
+        return bone == null ? "" : bone.parent;
     }
 
     @Override

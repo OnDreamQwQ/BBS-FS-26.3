@@ -3,13 +3,11 @@ package mchorse.bbs_mod.ui.morphing.camera;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.controller.ICameraController;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.joml.Matrices;
-
+import mchorse.bbs_mod.utils.interps.Lerps;
+import mchorse.bbs_mod.utils.MathUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -30,19 +28,19 @@ public class ImmersiveMorphingCameraController implements ICameraController
         UIModelRenderer renderer = this.modelRenderer.get();
         LocalPlayer player = Minecraft.getInstance().player;
 
-        float bodyYaw = MathUtils.toRad(Lerps.lerp(player.yBodyRotO, player.yBodyRot, transition));
+        /* TODO(26.3): float yBodyRot = MathUtils.toRad(Lerps.lerp(player.lastBodyYaw, player.yBodyRot, transition)); */
 
-        camera.position.set(player.xo, player.yo, player.zo);
-        camera.position.lerp(new Vector3d(player.getX(), player.getY(), player.getZ()), transition);
-        camera.rotation.set(0, bodyYaw, 0);
+        /* TODO(26.3): camera.position.set(player.lastX, player.lastY, player.lastZ); */
+        camera.position.lerp(new Vector3d(player.position().x, player.position().y, player.position().z), transition);
+        camera.rotation.set(0, yBodyRot, 0);
 
         if (renderer == null)
         {
-            Vector3f rotation = Matrices.rotation(0F, -bodyYaw);
+            /* TODO(26.3): Vector3f rotation = Matrices.rotation(0F, -yBodyRot); */
 
             rotation.mul(2F);
             camera.position.add(rotation.x, rotation.y + 1F, rotation.z);
-            camera.setFov(Minecraft.getInstance().options.fov().get());
+            /* TODO(26.3): camera.setFov(Minecraft.getInstance().options.getFov().getValue()); */
         }
         else
         {
@@ -50,7 +48,7 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
             Camera rendererCamera = renderer.camera;
 
-            Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -bodyYaw);
+            Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot);
 
             camera.position.add(rotate);
             camera.rotation.add(rendererCamera.rotation);

@@ -1,5 +1,11 @@
 package mchorse.bbs_mod.film;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import java.util.HashMap;
 
+import java.util.IdentityHashMap;
+import org.slf4j.LoggerFactory;
+
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.audio.AudioRenderer;
@@ -8,43 +14,63 @@ import mchorse.bbs_mod.camera.controller.ICameraController;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.camera.controller.RunnerCameraController;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
-import mchorse.bbs_mod.client.ItemUseRenderState;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.ui.ContentType;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
-import mchorse.bbs_mod.ui.utils.Gizmo;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.CollectionUtils;
+import mchorse.bbs_mod.utils.PlayerUtils;
 import mchorse.bbs_mod.utils.clips.Clip;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
-
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
-
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-
-import org.lwjgl.opengl.GL11;
+import org.joml.Vector3d;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.WeakHashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class Films
 {
+    /**
+     * The shortest countdown a take that teleports the player onto the replay's mark
+     * may have, in ticks. The teleport is a round trip through the server, and the
+     * recorder must not sample the player before it lands.
+     */
+    private static final int TELEPORT_GRACE = 6;
+
     private List<BaseFilmController> controllers = new ArrayList<BaseFilmController>();
     private Recorder recorder;
-    private final RecorderMobCapture editorMobCapture = new RecorderMobCapture();
-    private final RecorderProjectileCapture editorProjectileCapture = new RecorderProjectileCapture();
 
     public Map<String, Map<String, Integer>> actors = new HashMap<>();
+
+    /**
+     * Actor entities a film drew a body for this frame, and the same for the frame before it.
+     *
+     * <p>An actor's body belongs to whoever draws it: a replay flagged as an actor is drawn by the
+     * film, from its keyframes, and {@code ActorEntityRenderer} has to stay out of the way or the
+     * body would be drawn twice. But a player watching without the film running locally has no one
+     * to draw it for them, so the entity must still draw itself &mdash; hence «drawn by someone
+     * else», not «never draw».
+     *
+     * <p>Two frames because the world draws its entities before the film gets its hands on the
+     * frame ({@code LevelRenderEvents.AFTER_ENTITIES}), so the only honest answer available to the
+     * entity renderer is what happened last frame. Ownership is kept here rather than in a field on
+     * the renderer for the reason {@code 60139132d} found the hard way: a renderer is one object
+     * serving every actor at once.
+     */
+    private Set<Integer> drawnActors = new HashSet<>();
+    private Set<Integer> drawingActors = new HashSet<>();
 
     /* Static helpers */
 
@@ -142,9 +168,16 @@ public class Films
         return null;
     }
 
+    /**
+     * Every film playing right now, in the order they were started.
+     *
+     * <p>The list itself stays BBS's: a controller is added and removed by the machinery
+     * that owns it. Reading it used to need an accessor mixin, and an access widener could
+     * not help — Loom applies one to Minecraft only, never to another mod.</p>
+     */
     public List<BaseFilmController> getControllers()
     {
-        return this.controllers;
+        return Collections.unmodifiableList(this.controllers);
     }
 
     public Recorder getRecorder()
@@ -152,86 +185,41 @@ public class Films
         return this.recorder;
     }
 
-    public RecorderMobCapture getEditorMobCapture()
-    {
-        return this.editorMobCapture;
-    }
-
-    public RecorderProjectileCapture getEditorProjectileCapture()
-    {
-        return this.editorProjectileCapture;
-    }
-
-    public FirstPersonBobbingSample getFirstPersonBobbingSample(float tickDelta)
-    {
-        LocalPlayer player = Minecraft.getInstance().player;
-
-        if (player == null)
-        {
-            return null;
-        }
-
-        for (BaseFilmController controller : this.controllers)
-        {
-            if (controller == null || controller.film == null)
-            {
-                continue;
-            }
-
-            Map<String, Integer> actors = this.actors.get(controller.film.getId());
-
-            if (actors == null || actors.isEmpty())
-            {
-                continue;
-            }
-
-            for (Replay replay : controller.film.replays.getList())
-            {
-                if (replay == null || !replay.enabled.get() || !replay.fp.get())
-                {
-                    continue;
-                }
-
-                Integer actorId = actors.get(replay.getId());
-
-                if (actorId == null || actorId != player.getId())
-                {
-                    continue;
-                }
-
-                float tick = replay.getTick(controller.getTick()) + tickDelta;
-                float vX = replay.keyframes.vX.interpolate(tick).floatValue();
-                float vZ = replay.keyframes.vZ.interpolate(tick).floatValue();
-                boolean grounded = replay.keyframes.grounded.interpolate(tick) > 0D;
-
-                return new FirstPersonBobbingSample(vX, vZ, grounded, controller.paused);
-            }
-        }
-
-        return null;
-    }
-
     public void startRecording(Film film, int replayId, int tick)
     {
-        /* Safety: never leave integrated-server ticks blocked after recording starts. */
-        RecordingPauseHelper.reset();
+        this.startRecording(film, replayId, tick, false);
+    }
 
+    /**
+     * @param onMark whether the player should be put where the replay stands at
+     *               {@code tick} first, if {@link BBSSettings#recordingTeleport} allows
+     *               it. Only the film editor's "outside" button asks for this: recording
+     *               straight from the world (the record key) is meant to start where the
+     *               player is standing, the way it always has
+     */
+    public void startRecording(Film film, int replayId, int tick, boolean onMark)
+    {
         Morph morph = Morph.getMorph(Minecraft.getInstance().player);
+        Replay replay = CollectionUtils.getSafe(film.replays.getList(), replayId);
 
         this.recorder = new Recorder(film, morph == null ? null : morph.getForm(), replayId, tick);
 
-        MobCaptureRecordingSetup setup = MobCaptureRecordingSetup.pending;
+        /* Stand on the mark. Recording started from the editor used to begin wherever
+         * the player happened to be, so every take over an existing replay began with a
+         * manual teleport (the film editor's teleport key) to the spot the replay itself
+         * holds at that tick - now the take just begins there. Sent first, because the
+         * teleport goes through the server and takes a couple of ticks to land */
+        Vector3d mark = onMark && replay != null && BBSSettings.recordingTeleport.get()
+            ? PlayerUtils.teleportToReplay(replay, tick)
+            : null;
 
-        if (setup != null)
+        if (mark != null)
         {
-            this.recorder.getMobCapture().applyRecordingSetup(setup);
-
-            if (setup.shouldCapture())
-            {
-                this.recorder.getMobCapture().bulkCapture(film, tick, setup, null);
-            }
-
-            MobCaptureRecordingSetup.pending = null;
+            /* Both clocks get the same countdown, so the server's action recorder
+             * keeps starting alongside this one - the grace window is only there to
+             * give the teleport its round trip even when the countdown is set to 0 */
+            this.recorder.countdown = Math.max(this.recorder.countdown, TELEPORT_GRACE);
+            this.recorder.awaitMark(mark);
         }
 
         if (ClientNetwork.isIsBBSModOnServer())
@@ -239,19 +227,14 @@ public class Films
             ClientNetwork.sendActionRecording(film.getId(), replayId, this.recorder.getTick(), this.recorder.countdown, true);
         }
 
-        Replay replay = CollectionUtils.getSafe(film.replays.getList(), replayId);
-
         if (replay != null)
         {
-            MobCemPoseCapture.syncReplay(replay);
             ClientNetwork.sendPlayerForm(replay.form.get());
         }
     }
 
     public Recorder stopRecording()
     {
-        RecordingPauseHelper.reset();
-
         Recorder recorder = this.recorder;
 
         this.recorder = null;
@@ -263,8 +246,13 @@ public class Films
                 channel.simplify();
             }
 
-            recorder.getMobCapture().simplify(recorder.film);
-            recorder.getProjectileCapture().simplify(recorder.film);
+            for (Recorder.RecordedMob mob : recorder.mobs)
+            {
+                for (KeyframeChannel<?> channel : mob.keyframes.getChannels())
+                {
+                    channel.simplify();
+                }
+            }
 
             if (ClientNetwork.isIsBBSModOnServer())
             {
@@ -272,8 +260,6 @@ public class Films
             }
 
             recorder.shutdown();
-            recorder.getMobCapture().clear();
-            recorder.getProjectileCapture().clear();
         }
 
         return recorder;
@@ -282,6 +268,36 @@ public class Films
     public void add(BaseFilmController controller)
     {
         this.controllers.add(controller);
+    }
+
+    /**
+     * Leave the film standing in the world at {@code tick}, as the film editor was showing it &mdash;
+     * see {@link FrozenFilmController}, including what {@code animated} means there. Any frame frozen
+     * earlier for the same film is replaced.
+     */
+    public void freeze(Film film, int tick, boolean animated)
+    {
+        this.unfreeze(film.getId());
+        this.controllers.add(new FrozenFilmController(film, tick, animated));
+    }
+
+    /**
+     * Take down the film's frozen frame, leaving a film that is actually playing alone &mdash; both
+     * live under the same id here, and only the frozen one is the editor's leftover.
+     */
+    public void unfreeze(String filmId)
+    {
+        this.controllers.removeIf((controller) ->
+        {
+            boolean frozen = controller instanceof FrozenFilmController && controller.film.getId().equals(filmId);
+
+            if (frozen)
+            {
+                controller.shutdown();
+            }
+
+            return frozen;
+        });
     }
 
     public boolean has(String filmId)
@@ -301,6 +317,10 @@ public class Films
     {
         Iterator<BaseFilmController> it = this.controllers.iterator();
 
+        /* The film is going away, so its cast is too: entity ids left behind here outlive the
+         * entities and get handed to whatever the server spawns next under the same number. */
+        this.actors.remove(id);
+
         while (it.hasNext())
         {
             BaseFilmController next = it.next();
@@ -309,7 +329,6 @@ public class Films
             {
                 next.shutdown();
                 it.remove();
-                ItemUseRenderState.releaseLocalPlayerUse();
 
                 return next.film;
             }
@@ -318,13 +337,43 @@ public class Films
         return null;
     }
 
-    public void updateActors(String filmId, Map<String, Integer> actors)
+    public void updateActors(String filmId, Map<String, Integer> actors, boolean merge)
     {
-        this.actors.put(filmId, actors);
+        if (merge)
+        {
+            this.actors.computeIfAbsent(filmId, (key) -> new WeakHashMap<>()).putAll(actors);
+        }
+        else
+        {
+            this.actors.put(filmId, new WeakHashMap<>(actors));
+        }
+    }
+
+    public Map<String, Integer> getActors(String filmId)
+    {
+        return this.actors.get(filmId);
+    }
+
+    /** A film says here that this actor's body is its business to draw for the current frame. */
+    public void markActorDrawn(int entityId)
+    {
+        this.drawingActors.add(entityId);
+    }
+
+    /** Whether a film drew this actor's body last frame - see {@link #drawnActors}. */
+    public boolean isActorDrawn(int entityId)
+    {
+        return this.drawnActors.contains(entityId);
     }
 
     public void startRenderFrame(float transition)
     {
+        Set<Integer> drawn = this.drawnActors;
+
+        this.drawnActors = this.drawingActors;
+        this.drawingActors = drawn;
+        this.drawingActors.clear();
+
         if (this.recorder != null)
         {
             this.recorder.startRenderFrame(transition);
@@ -345,7 +394,6 @@ public class Films
             if (film.hasFinished())
             {
                 film.shutdown();
-                ItemUseRenderState.releaseLocalPlayerUse();
             }
 
             return film.hasFinished();
@@ -359,27 +407,15 @@ public class Films
 
     public void updateEndWorld()
     {
-        boolean wasDriving = ItemUseRenderState.isDrivingLocalPlayerUse();
-
-        ItemUseRenderState.beginEndWorldUpdate();
-
         for (BaseFilmController controller : this.controllers)
         {
             controller.updateEndWorld();
-        }
-
-        if (wasDriving && !ItemUseRenderState.isDrivingLocalPlayerUse())
-        {
-            ItemUseRenderState.releaseLocalPlayerUse();
         }
     }
 
     public void render(LevelRenderContext context)
     {
-        Gizmo.INSTANCE.clearVisual();
-
-        GlStateManager._enableDepthTest();
-
+        /* TODO(1.21.11 render): depth-test state now lives in the RenderPipeline/RenderType; removed RenderSystem.enableDepthTest() */
         for (BaseFilmController controller : this.controllers)
         {
             controller.render(context);
@@ -389,10 +425,6 @@ public class Films
         {
             this.recorder.render(context);
         }
-
-        /* Leave world depth usable for later translucent / particle passes. */
-        GlStateManager._enableDepthTest();
-        GlStateManager._depthFunc(GL11.GL_LEQUAL);
     }
 
     public void renderHud(Batcher2D batcher2D, float tickDelta)
@@ -412,47 +444,60 @@ public class Films
             batcher2D.icon(Icons.SPHERE, Colors.RED | Colors.A100, x, y);
             batcher2D.textShadow(label, x + 18, y + 4);
 
-            /* Render audio waveform */
-            List<AudioClip> audioClips = new ArrayList<>();
-
-            for (Clip clip : recorder.film.camera.get())
+            /* Render audio waveform (uses preview visibility setting) */
+            if (BBSSettings.audioWaveformVisibleInPreview.get())
             {
-                if (clip instanceof AudioClip)
+                List<AudioClip> audioClips = new ArrayList<>();
+
+                for (Clip clip : recorder.film.camera.get())
                 {
-                    audioClips.add((AudioClip) clip);
+                    if (clip instanceof AudioClip)
+                    {
+                        audioClips.add((AudioClip) clip);
+                    }
+                }
+
+                /* TODO(26.3): int sw = Minecraft.getInstance().getWindow().getScaledWidth(); */
+                /* TODO(26.3): int sh = Minecraft.getInstance().getWindow().getScaledHeight(); */
+                /* TODO(26.3): w = (int) (sw * BBSSettings.audioWaveformWidth.get()); */
+                /* TODO(26.3): x = sw / 2 - w / 2; */
+                /* TODO(26.3): y = sh / 2 + 100; */
+
+                int barH = BBSSettings.audioWaveformHeight.get();
+                float playTick = recorder.getTick() + tickDelta;
+
+                if (BBSSettings.audioWaveformPreviewCombined.get())
+                {
+                    /* TODO(26.3): AudioRenderer.renderPreviewCombined(batcher2D, audioClips, playTick, x, y, w, barH, sw, sh); */
+                }
+                else
+                {
+                    /* TODO(26.3): AudioRenderer.renderAll(batcher2D, audioClips, playTick, x, y, w, barH, sw, sh); */
                 }
             }
-
-            int sw = Minecraft.getInstance().getWindow().getGuiScaledWidth();
-            int sh = Minecraft.getInstance().getWindow().getGuiScaledHeight();
-            w = (int) (sw * BBSSettings.audioWaveformWidth.get());
-            x = sw / 2 - w / 2;
-            y = sh / 2 + 100;
-
-            AudioRenderer.renderAll(batcher2D, audioClips, recorder.getTick() + tickDelta, x, y, w, BBSSettings.audioWaveformHeight.get(), sw, sh);
         }
     }
 
     public void reset()
     {
-        controllers.clear();
+        /* Detach first: shutdown listeners may query or remove controllers. */
+        Set<BaseFilmController> closing = Collections.newSetFromMap(new IdentityHashMap<>());
+        closing.addAll(this.controllers);
+        if (this.recorder != null) closing.add(this.recorder);
+        this.controllers.clear();
+        this.actors.clear();
+        this.recorder = null;
 
-        recorder = null;
-    }
-
-    public static class FirstPersonBobbingSample
-    {
-        public final float vX;
-        public final float vZ;
-        public final boolean grounded;
-        public final boolean paused;
-
-        public FirstPersonBobbingSample(float vX, float vZ, boolean grounded, boolean paused)
+        for (BaseFilmController controller : closing)
         {
-            this.vX = vX;
-            this.vZ = vZ;
-            this.grounded = grounded;
-            this.paused = paused;
+            try
+            {
+                controller.shutdown();
+            }
+            catch (RuntimeException exception)
+            {
+                LoggerFactory.getLogger(Films.class).error("Failed to close film controller", exception);
+            }
         }
     }
 }

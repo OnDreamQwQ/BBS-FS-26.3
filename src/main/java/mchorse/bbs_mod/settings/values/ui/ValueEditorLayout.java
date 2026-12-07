@@ -1,246 +1,169 @@
 package mchorse.bbs_mod.settings.values.ui;
+import mchorse.bbs_mod.settings.Settings;
 
 import mchorse.bbs_mod.data.types.BaseType;
+import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.utils.MathUtils;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.WeakHashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 
+/**
+ * Dockable layout trees, keyed by layout id, plus a few editor sizes that predate them.
+ *
+ * <p>Ids are opaque to this class: an editor decides what it stores and under which name, so adding
+ * one is a call site rather than another field with its own pair of accessors here. Whether two
+ * editors share a tree or keep their own is likewise the editor's policy &mdash; this only records
+ * which ids were marked as having their own, via {@link #setBound}.
+ */
 public class ValueEditorLayout extends BaseValue
 {
-    /* private boolean horizontal;
-    private boolean layoutLocked;
-    private boolean mainOnTop;
-    private boolean mainOnLeft; */
-    public static final int LAYOUT_HORIZONTAL_BOTTOM = 0;
-    public static final int LAYOUT_HORIZONTAL_TOP = 1;
-    public static final int LAYOUT_VERTICAL_LEFT = 2;
-    public static final int LAYOUT_VERTICAL_RIGHT = 3;
-    public static final int LAYOUT_VERTICAL_MIDDLE = 4;
+    /** Bumped when the stored shape changes; older data is migrated on read. */
+    private static final int VERSION = 1;
 
-    private int layout = LAYOUT_HORIZONTAL_BOTTOM;
-    private boolean layoutLocked;
-    private float mainSizeH = 0.66F;
-    private float mainSizeV = 0.66F;
-    private float editorSizeH = 0.5F;
-    private float editorSizeV = 0.5F;
-    private EditorLayoutNode particleLayoutRoot = EditorLayoutNode.defaultParticleLayout();
-    private final List<EditorLayoutNode.SplitterNode> particleSplitters = new ArrayList<>();
+    /** Layout ids the film editor stores under. */
+    public static final String FILM = "film";
+    public static final String FILM_CAMERA = "film.camera";
+    public static final String FILM_REPLAY = "film.replay";
+    public static final String PARTICLE = "particle";
+
+    private final Map<String, EditorLayoutNode> layouts = new LinkedHashMap<>();
+    private final Set<String> bound = new HashSet<>();
+    /** Panels the user hid, per layout id; hidden ids are not re-added by the dock's ensure pass. */
+    private final Map<String, Set<String>> hiddenByLayout = new LinkedHashMap<>();
+    /** Docks left in layout-editing mode, so unlock survives a restart. */
+    private final Set<String> unlockedDocks = new HashSet<>();
+
     private float stateEditorSizeH = 0.7F;
     private float stateEditorSizeV = 0.25F;
-    private boolean middleLayoutInverted;
-    private boolean verticalLayoutInverted;
-    private boolean horizontalLayoutInverted;
-    private EditorLayoutNode filmLayoutRoot = EditorLayoutNode.defaultFilmLayout();
-    private final List<EditorLayoutNode.SplitterNode> filmSplitters = new ArrayList<>();
-    /* private float newFilmSidebarSize = 0.25F;
-    private float newFilmMainSizeH = 0.5F;
-    private int filmLayoutMode; */
+    private int keyframeLabelWidth = 120;
+
+    /**
+     * Sidebar splitter positions keyed by splitter id (see {@code UISplitter}). The unit is the
+     * splitter's own &mdash; a fraction of its parent or pixels &mdash; so this stores floats and
+     * leaves the meaning, and the clamping, to the owner.
+     */
+    private final Map<String, Float> splitSizes = new LinkedHashMap<>();
 
     public ValueEditorLayout(String id)
     {
         super(id);
-        this.rebuildFilmSplitters();
-        this.rebuildParticleSplitters();
     }
 
-    public EditorLayoutNode getFilmLayoutRoot()
+    /* Layout trees */
+
+    public EditorLayoutNode getLayout(String id, Supplier<EditorLayoutNode> defaultSupplier)
     {
-        return this.filmLayoutRoot;
+        EditorLayoutNode root = this.layouts.get(id);
+
+        return root == null ? defaultSupplier.get() : root;
     }
 
-    public void setFilmLayoutRoot(EditorLayoutNode root)
+    public void setLayout(String id, EditorLayoutNode root)
     {
         BaseValue.edit(this, (v) ->
         {
-            this.filmLayoutRoot = root == null ? EditorLayoutNode.defaultFilmLayout() : root;
-            this.rebuildFilmSplitters();
+            if (root == null)
+            {
+                this.layouts.remove(id);
+            }
+            else
+            {
+                this.layouts.put(id, root);
+            }
         });
     }
 
-    public List<EditorLayoutNode.SplitterNode> getFilmSplitters()
+    /** Whether this id keeps a layout of its own instead of sharing another one. */
+    public boolean isBound(String id)
     {
-        return this.filmSplitters;
+        return this.bound.contains(id);
     }
 
-    public void syncFilmSplittersFromRoot(EditorLayoutNode root)
+    /**
+     * Marks an id as keeping its own layout, seeding it from {@code seed} so binding starts from
+     * what was on screen. Unbinding discards the copy.
+     */
+    public void setBound(String id, boolean isBound, EditorLayoutNode seed)
     {
-        this.filmSplitters.clear();
-
-        if (root != null)
+        BaseValue.edit(this, (v) ->
         {
-            EditorLayoutNode.collectSplitters(root, this.filmSplitters);
-
-            List<EditorLayoutNode.SplitterHandleInfo> handles = new ArrayList<>();
-            EditorLayoutNode.computeSplitterHandles(root, 0F, 0F, 1F, 1F, handles);
-
-            if (this.filmSplitters.size() > handles.size())
+            if (isBound)
             {
-                this.filmSplitters.subList(handles.size(), this.filmSplitters.size()).clear();
+                this.bound.add(id);
+
+                if (!this.layouts.containsKey(id) && seed != null)
+                {
+                    this.layouts.put(id, seed);
+                }
             }
-        }
+            else
+            {
+                this.bound.remove(id);
+                this.layouts.remove(id);
+            }
+        });
     }
 
-    public void setFilmSplitterRatio(int index, float ratio)
+    public Set<String> getHiddenPanels(String id)
     {
-        if (index < 0 || index >= this.filmSplitters.size())
+        Set<String> hidden = this.hiddenByLayout.get(id);
+
+        return hidden == null ? new HashSet<>() : new HashSet<>(hidden);
+    }
+
+    public void setHiddenPanels(String id, Set<String> hidden)
+    {
+        BaseValue.edit(this, (v) ->
         {
-            return;
-        }
-
-        BaseValue.edit(this, (v) -> this.filmSplitters.get(index).setRatio(ratio));
+            if (hidden == null || hidden.isEmpty())
+            {
+                this.hiddenByLayout.remove(id);
+            }
+            else
+            {
+                this.hiddenByLayout.put(id, new HashSet<>(hidden));
+            }
+        });
     }
 
-    public void setHorizontal(boolean horizontal)
+    public boolean isDockUnlocked(String dockId)
     {
-        /* BaseValue.edit(this, (v) -> this.horizontal = horizontal); */
+        return this.unlockedDocks.contains(dockId);
     }
 
-    public void setLayout(int layout)
+    public void setDockUnlocked(String dockId, boolean unlocked)
     {
-        BaseValue.edit(this, (v) -> this.layout = clampLayout(layout));
+        BaseValue.edit(this, (v) ->
+        {
+            if (unlocked)
+            {
+                this.unlockedDocks.add(dockId);
+            }
+            else
+            {
+                this.unlockedDocks.remove(dockId);
+            }
+        });
     }
 
-    public int getLayout()
+    /* Editor sizes that are not layout trees, kept here because they ship in the same settings key */
+
+    public void setStateEditorSizeH(float stateEditorSizeH)
     {
-        return this.layout;
+        BaseValue.edit(this, (v) -> this.stateEditorSizeH = stateEditorSizeH);
     }
 
-    public void setLayoutLocked(boolean locked)
+    public void setStateEditorSizeV(float stateEditorSizeV)
     {
-        BaseValue.edit(this, (v) -> this.layoutLocked = locked);
+        BaseValue.edit(this, (v) -> this.stateEditorSizeV = stateEditorSizeV);
     }
-
-    public boolean isLayoutLocked()
-    {
-        return this.layoutLocked;
-    }
-
-    /* public void setLayoutLocked(boolean layoutLocked)
-    {
-        BaseValue.edit(this, (v) -> this.layoutLocked = layoutLocked);
-    } */
-
-    /* public void setMainOnTop(boolean mainOnTop)
-    {
-        BaseValue.edit(this, (v) -> this.mainOnTop = mainOnTop);
-    } */
-
-    /* public void setMainOnLeft(boolean mainOnLeft)
-    {
-        BaseValue.edit(this, (v) -> this.mainOnLeft = mainOnLeft);
-    } */
-
-    public void setMainSizeH(float mainSizeH)
-    {
-        BaseValue.edit(this, (v) -> this.mainSizeH = mainSizeH);
-    }
-
-    public void setMainSizeV(float mainSizeV)
-    {
-        BaseValue.edit(this, (v) -> this.mainSizeV = mainSizeV);
-    }
-
-    public void setEditorSizeH(float editorSizeH)
-    {
-        BaseValue.edit(this, (v) -> this.editorSizeH = editorSizeH);
-    }
-
-    public void setEditorSizeV(float editorSizeV)
-    {
-        BaseValue.edit(this, (v) -> this.editorSizeV = editorSizeV);
-    }
-
-    /* public void setNewFilmSidebarSize(float sidebarSize)
-    {
-        BaseValue.edit(this, (v) -> this.newFilmSidebarSize = sidebarSize);
-    }
-
-    public void setNewFilmMainSizeH(float mainSizeH)
-    {
-        BaseValue.edit(this, (v) -> this.newFilmMainSizeH = mainSizeH);
-    }
-
-    public void setFilmLayoutMode(int filmLayoutMode)
-    {
-        BaseValue.edit(this, (v) -> this.filmLayoutMode = filmLayoutMode);
-    } */
-
-    public void setStateEditorSizeH(float editorSizeH)
-    {
-        BaseValue.edit(this, (v) -> this.stateEditorSizeH = editorSizeH);
-    }
-
-    public void setStateEditorSizeV(float editorSizeV)
-    {
-        BaseValue.edit(this, (v) -> this.stateEditorSizeV = editorSizeV);
-    }
-
-    public boolean isHorizontal()
-    {
-        return this.layout == LAYOUT_HORIZONTAL_BOTTOM || this.layout == LAYOUT_HORIZONTAL_TOP;
-        //return this.horizontal;
-    }
-
-    /* public boolean isLayoutLocked()
-    {
-        return this.layoutLocked;
-    } */
-
-    public boolean isMainOnTop()
-    {
-        return this.layout == LAYOUT_HORIZONTAL_TOP;
-        //return this.mainOnTop;
-    }
-
-    public boolean isMainOnLeft()
-    {
-        return this.layout == LAYOUT_VERTICAL_LEFT || this.layout == LAYOUT_VERTICAL_MIDDLE;
-        //return this.mainOnLeft;
-    }
-
-    public boolean isMiddleLayout()
-    {
-        return this.layout == LAYOUT_VERTICAL_MIDDLE;
-        
-    }
-
-    public float getMainSizeH()
-    {
-        return this.mainSizeH;
-    }
-
-    public float getMainSizeV()
-    {
-        return this.mainSizeV;
-    }
-
-    public float getEditorSizeH()
-    {
-        return this.editorSizeH;
-    }
-
-    public float getEditorSizeV()
-    {
-        return this.editorSizeV;
-    }
-
-    /* public float getNewFilmSidebarSize()
-    {
-        return MathUtils.clamp(this.newFilmSidebarSize, 0.1F, 0.6F);
-    }
-
-    public float getNewFilmMainSizeH()
-    {
-        return MathUtils.clamp(this.newFilmMainSizeH, 0.15F, 0.7F);
-    }
-
-    public int getFilmLayoutMode()
-    {
-        return MathUtils.clamp(this.filmLayoutMode, 0, 2);
-    } */
 
     public float getStateEditorSizeH()
     {
@@ -252,213 +175,103 @@ public class ValueEditorLayout extends BaseValue
         return MathUtils.clamp(this.stateEditorSizeV, 0.1F, 0.9F);
     }
 
-    public void setMiddleLayoutInverted(boolean middleLayoutInverted)
+    public int getKeyframeLabelWidth()
     {
-        BaseValue.edit(this, (v) -> this.middleLayoutInverted = middleLayoutInverted);
+        return MathUtils.clamp(this.keyframeLabelWidth, 40, 400);
     }
 
-    public boolean isMiddleLayoutInverted()
+    public void setKeyframeLabelWidth(int keyframeLabelWidth)
     {
-        return this.middleLayoutInverted;
+        BaseValue.edit(this, (v) -> this.keyframeLabelWidth = MathUtils.clamp(keyframeLabelWidth, 40, 400));
     }
 
-    public void setVerticalLayoutInverted(boolean verticalLayoutInverted)
+    /* Splitter sizes */
+
+    public float getSplitSize(String key, float defaultValue)
     {
-        BaseValue.edit(this, (v) -> this.verticalLayoutInverted = verticalLayoutInverted);
+        Float size = this.splitSizes.get(key);
+
+        return size == null ? defaultValue : size;
     }
 
-    public boolean isVerticalLayoutInverted()
+    public void setSplitSize(String key, float value)
     {
-        return this.verticalLayoutInverted;
+        BaseValue.edit(this, (v) -> this.splitSizes.put(key, value));
     }
 
-    public EditorLayoutNode buildFilmLayoutFromLegacyState()
-    {
-        float mainH = this.clampRatio(this.mainSizeH);
-        float mainV = this.clampRatio(this.mainSizeV);
-        float editorH = this.clampRatio(this.editorSizeH);
-        float editorV = this.clampRatio(this.editorSizeV);
-        EditorLayoutNode panelMain = this.panel("main");
-        EditorLayoutNode panelPreview = this.panel("preview");
-        EditorLayoutNode panelEdit = this.panel("editArea");
-
-        switch (this.layout)
-        {
-            case LAYOUT_HORIZONTAL_TOP:
-                return this.layoutHorizontalTop(mainH, editorH, panelMain, panelPreview, panelEdit);
-
-            case LAYOUT_HORIZONTAL_BOTTOM:
-                return this.layoutHorizontalBottom(mainH, editorH, panelMain, panelPreview, panelEdit);
-
-            case LAYOUT_VERTICAL_LEFT:
-                return this.layoutVerticalLeft(mainV, editorV, panelMain, panelPreview, panelEdit);
-
-            case LAYOUT_VERTICAL_RIGHT:
-                return this.layoutVerticalRight(mainV, editorV, panelMain, panelPreview, panelEdit);
-
-            case LAYOUT_VERTICAL_MIDDLE:
-                return this.layoutVerticalMiddle(mainV, editorH, panelMain, panelPreview, panelEdit);
-
-            default:
-                return this.layoutHorizontalBottom(mainH, editorH, panelMain, panelPreview, panelEdit);
-        }
-    }
-
-    private float clampRatio(float value)
-    {
-        return MathUtils.clamp(value, 0.05F, 0.95F);
-    }
-
-    private EditorLayoutNode panel(String id)
-    {
-        return new EditorLayoutNode.PanelNode(id);
-    }
-
-    private EditorLayoutNode split(boolean horizontal, float ratio, EditorLayoutNode first, EditorLayoutNode second)
-    {
-        return new EditorLayoutNode.SplitterNode(horizontal, this.clampRatio(ratio), first, second);
-    }
-
-    private EditorLayoutNode layoutHorizontalTop(float mainH, float editorH, EditorLayoutNode panelMain, EditorLayoutNode panelPreview, EditorLayoutNode panelEdit)
-    {
-        EditorLayoutNode lowerBand = this.split(false, 1F - editorH, panelPreview, panelEdit);
-        return this.split(true, mainH, panelMain, lowerBand);
-    }
-
-    private EditorLayoutNode layoutHorizontalBottom(float mainH, float editorH, EditorLayoutNode panelMain, EditorLayoutNode panelPreview, EditorLayoutNode panelEdit)
-    {
-        EditorLayoutNode leftPanel = this.verticalLayoutInverted ? panelEdit : panelPreview;
-        EditorLayoutNode rightPanel = this.verticalLayoutInverted ? panelPreview : panelEdit;
-        EditorLayoutNode upperBand = this.split(false, 1F - editorH, leftPanel, rightPanel);
-
-        return this.split(true, 1F - mainH, upperBand, panelMain);
-    }
-
-    private EditorLayoutNode layoutVerticalLeft(float mainV, float editorV, EditorLayoutNode panelMain, EditorLayoutNode panelPreview, EditorLayoutNode panelEdit)
-    {
-        EditorLayoutNode rightColumn = this.split(true, editorV, panelPreview, panelEdit);
-
-        if (this.verticalLayoutInverted)
-        {
-            return this.split(false, 1F - mainV, rightColumn, panelMain);
-        }
-
-        return this.split(false, mainV, panelMain, rightColumn);
-    }
-
-    private EditorLayoutNode layoutVerticalRight(float mainV, float editorV, EditorLayoutNode panelMain, EditorLayoutNode panelPreview, EditorLayoutNode panelEdit)
-    {
-        EditorLayoutNode rightColumn = this.split(true, editorV, panelMain, panelEdit);
-        float previewWidth = 1F - mainV;
-
-        if (this.verticalLayoutInverted)
-        {
-            return this.split(false, previewWidth, rightColumn, panelPreview);
-        }
-
-        return this.split(false, previewWidth, panelPreview, rightColumn);
-    }
-
-    private EditorLayoutNode layoutVerticalMiddle(float mainV, float editorH, EditorLayoutNode panelMain, EditorLayoutNode panelPreview, EditorLayoutNode panelEdit)
-    {
-        float topWidth = mainV;
-        float rightTopWidth = editorH;
-
-        if (topWidth + rightTopWidth > 0.95F)
-        {
-            rightTopWidth = 0.95F - topWidth;
-            if (rightTopWidth < 0.05F)
-            {
-                rightTopWidth = 0.05F;
-                topWidth = 0.95F - rightTopWidth;
-            }
-        }
-
-        float rightColumnWidth = Math.max(0.05F, 1F - topWidth);
-        float rightRatio = this.clampRatio(rightTopWidth / rightColumnWidth);
-        EditorLayoutNode trailing = this.middleLayoutInverted
-            ? this.split(false, rightRatio, panelMain, panelPreview)
-            : this.split(false, rightRatio, panelMain, panelEdit);
-
-        if (this.middleLayoutInverted)
-        {
-            return this.split(false, topWidth, panelEdit, trailing);
-        }
-
-        return this.split(false, topWidth, panelPreview, trailing);
-    }
-
-    public void setHorizontalLayoutInverted(boolean horizontalLayoutInverted)
-    {
-        BaseValue.edit(this, (v) -> this.horizontalLayoutInverted = horizontalLayoutInverted);
-    }
-
-    public boolean isHorizontalLayoutInverted()
-    {
-        return this.horizontalLayoutInverted;
-    }
-
-    /* Particle editor layout (separate tree from the film editors). */
-
-    public EditorLayoutNode getParticleLayoutRoot()
-    {
-        return this.particleLayoutRoot;
-    }
-
-    public void setParticleLayoutRoot(EditorLayoutNode root)
-    {
-        BaseValue.edit(this, (v) ->
-        {
-            this.particleLayoutRoot = root == null ? EditorLayoutNode.defaultParticleLayout() : root;
-            this.rebuildParticleSplitters();
-        });
-    }
-
-    public List<EditorLayoutNode.SplitterNode> getParticleSplitters()
-    {
-        return this.particleSplitters;
-    }
-
-    public List<EditorLayoutNode.SplitterNode> getParticleSplittersForWrite()
-    {
-        return this.particleSplitters;
-    }
-
-    public void setParticleSplitterRatio(int index, float ratio)
-    {
-        if (index < 0 || index >= this.particleSplitters.size())
-        {
-            return;
-        }
-        int i = index;
-        BaseValue.edit(this, (v) -> this.particleSplitters.get(i).setRatio(MathUtils.clamp(ratio, 0.05F, 0.95F)));
-    }
+    /* Serialization */
 
     @Override
     public BaseType toData()
     {
         MapType data = new MapType();
+        MapType layouts = new MapType();
+        ListType bound = new ListType();
 
-        // data.putBool("horizontal", this.horizontal);
-        data.putInt("layout", this.layout);
-        data.putBool("horizontal", this.isHorizontal());
-        data.putBool("layout_locked", this.layoutLocked);
-        /* data.putBool("main_on_top", this.mainOnTop);
-        data.putBool("main_on_left", this.mainOnLeft); */
-        data.putFloat("main_size_h", this.mainSizeH);
-        data.putFloat("main_size_v", this.mainSizeV);
-        data.putFloat("editor_size_h", this.editorSizeH);
-        data.putFloat("editor_size_v", this.editorSizeV);
+        for (Map.Entry<String, EditorLayoutNode> entry : this.layouts.entrySet())
+        {
+            layouts.put(entry.getKey(), entry.getValue().toData());
+        }
+
+        for (String id : this.bound)
+        {
+            bound.addString(id);
+        }
+
+        data.putInt("version", VERSION);
+        data.put("layouts", layouts);
+
+        if (!bound.isEmpty())
+        {
+            data.put("bound", bound);
+        }
+
+        MapType hidden = new MapType();
+
+        for (Map.Entry<String, Set<String>> entry : this.hiddenByLayout.entrySet())
+        {
+            ListType ids = new ListType();
+
+            for (String id : entry.getValue())
+            {
+                ids.addString(id);
+            }
+
+            hidden.put(entry.getKey(), ids);
+        }
+
+        if (!hidden.isEmpty())
+        {
+            data.put("hidden", hidden);
+        }
+
+        ListType unlocked = new ListType();
+
+        for (String id : this.unlockedDocks)
+        {
+            unlocked.addString(id);
+        }
+
+        if (!unlocked.isEmpty())
+        {
+            data.put("unlocked_docks", unlocked);
+        }
+
         data.putFloat("state_editor_size_h", this.stateEditorSizeH);
         data.putFloat("state_editor_size_v", this.stateEditorSizeV);
-        data.putBool("middle_layout_inverted", this.middleLayoutInverted);
-        data.putBool("vertical_layout_inverted", this.verticalLayoutInverted);
-        data.putBool("horizontal_layout_inverted", this.horizontalLayoutInverted);
-        data.put("film_layout", this.filmLayoutRoot.toData());
-        data.put("particle_layout", this.particleLayoutRoot.toData());
-        /* data.putFloat("new_film_sidebar_size", this.newFilmSidebarSize);
-        data.putFloat("new_film_main_size_h", this.newFilmMainSizeH);
-        data.putInt("film_layout_mode", this.filmLayoutMode); */
+        data.putInt("keyframe_label_width", this.keyframeLabelWidth);
+
+        MapType splits = new MapType();
+
+        for (Map.Entry<String, Float> entry : this.splitSizes.entrySet())
+        {
+            splits.putFloat(entry.getKey(), entry.getValue());
+        }
+
+        if (!splits.isEmpty())
+        {
+            data.put("splits", splits);
+        }
 
         return data;
     }
@@ -466,89 +279,158 @@ public class ValueEditorLayout extends BaseValue
     @Override
     public void fromData(BaseType data)
     {
-        if (data.isMap())
+        this.layouts.clear();
+        this.bound.clear();
+        this.hiddenByLayout.clear();
+        this.unlockedDocks.clear();
+        this.splitSizes.clear();
+
+        if (!data.isMap())
         {
-            MapType map = data.asMap();
+            return;
+        }
 
-            if (map.has("layout"))
-            {
-                this.layout = clampLayout(map.getInt("layout"));
-            }
-            else
-            {
-                this.layout = map.getBool("horizontal") ? LAYOUT_HORIZONTAL_BOTTOM : LAYOUT_VERTICAL_LEFT;
-            }
-            this.layoutLocked = map.getBool("layout_locked", false);
+        MapType map = data.asMap();
 
-            /* this.horizontal = map.getBool("horizontal");
-            this.layoutLocked = map.getBool("layout_locked");
-            this.mainOnTop = map.getBool("main_on_top");
-            this.mainOnLeft = map.getBool("main_on_left"); */
-            this.mainSizeH = map.getFloat("main_size_h", 0.66F);
-            this.mainSizeV = map.getFloat("main_size_v", 0.66F);
-            this.editorSizeH = map.getFloat("editor_size_h", 0.5F);
-            this.editorSizeV = map.getFloat("editor_size_v", 0.5F);
-            this.stateEditorSizeH = map.getFloat("state_editor_size_h", 0.7F);
-            this.stateEditorSizeV = map.getFloat("state_editor_size_v", 0.25F);
-            this.middleLayoutInverted = map.getBool("middle_layout_inverted", false);
-            this.verticalLayoutInverted = map.getBool("vertical_layout_inverted", false);
-            this.horizontalLayoutInverted = map.getBool("horizontal_layout_inverted", false);
+        if (map.has("layouts"))
+        {
+            MapType layouts = map.getMap("layouts");
 
-            if (map.has("film_layout"))
+            for (String id : layouts.keys())
             {
-                this.filmLayoutRoot = EditorLayoutNode.fromData(map.get("film_layout"));
-            }
-            else
-            {
-                this.filmLayoutRoot = this.buildFilmLayoutFromLegacyState();
-            }
-            this.rebuildFilmSplitters();
+                EditorLayoutNode root = EditorLayoutNode.fromData(layouts.get(id));
 
-            if (map.has("particle_layout"))
-            {
-                this.particleLayoutRoot = EditorLayoutNode.fromData(map.get("particle_layout"));
+                if (root != null)
+                {
+                    this.layouts.put(id, root);
+                }
             }
-            else
+
+            for (BaseType id : map.getList("bound"))
             {
-                this.particleLayoutRoot = EditorLayoutNode.defaultParticleLayout();
+                if (id != null && id.isString())
+                {
+                    this.bound.add(id.asString());
+                }
             }
-            this.rebuildParticleSplitters();
-            /* this.newFilmSidebarSize = map.getFloat("new_film_sidebar_size", 0.25F);
-            this.newFilmMainSizeH = map.getFloat("new_film_main_size_h", 0.5F);
-            this.filmLayoutMode = map.getInt("film_layout_mode", 0); */
+        }
+        else
+        {
+            this.readLegacyLayouts(map);
+        }
+
+        MapType hiddenMap = map.getMap("hidden");
+
+        for (String id : hiddenMap.keys())
+        {
+            Set<String> ids = new HashSet<>();
+
+            for (BaseType panelId : hiddenMap.getList(id))
+            {
+                if (panelId != null && panelId.isString())
+                {
+                    ids.add(panelId.asString());
+                }
+            }
+
+            if (!ids.isEmpty())
+            {
+                this.hiddenByLayout.put(id, ids);
+            }
+        }
+
+        for (BaseType id : map.getList("unlocked_docks"))
+        {
+            if (id != null && id.isString())
+            {
+                this.unlockedDocks.add(id.asString());
+            }
+        }
+
+        this.stateEditorSizeH = map.getFloat("state_editor_size_h", 0.7F);
+        this.stateEditorSizeV = map.getFloat("state_editor_size_v", 0.25F);
+        this.keyframeLabelWidth = map.getInt("keyframe_label_width", 120);
+
+        MapType splits = map.getMap("splits");
+
+        for (String key : splits.keys())
+        {
+            BaseType size = splits.get(key);
+
+            if (BaseType.isNumeric(size))
+            {
+                this.splitSizes.put(key, size.asNumeric().floatValue());
+            }
         }
     }
 
-    private void rebuildFilmSplitters()
+    /** Reads the pre-{@link #VERSION} shape: one field per editor, plus the ratios that came before. */
+    private void readLegacyLayouts(MapType map)
     {
-        if (this.filmLayoutRoot == null)
+        EditorLayoutNode particle = EditorLayoutNode.fromData(map.get("particle_layout"));
+
+        if (particle != null)
         {
-            this.filmLayoutRoot = EditorLayoutNode.defaultFilmLayout();
+            this.layouts.put(PARTICLE, particle);
         }
 
-        this.filmSplitters.clear();
-        EditorLayoutNode.collectSplitters(this.filmLayoutRoot, this.filmSplitters);
+        EditorLayoutNode film = EditorLayoutNode.fromData(map.get("film_layout"));
+
+        if (film == null && (map.has("main_size_v") || map.has("editor_size_v")))
+        {
+            film = migrateLegacyFilmRatios(map.getFloat("main_size_v", 0.66F), map.getFloat("editor_size_v", 0.5F));
+        }
+
+        if (film != null)
+        {
+            this.layouts.put(FILM, film);
+        }
+
+        MapType editorLayouts = map.getMap("film_editor_layouts");
+        MapType bindings = map.getMap("film_editor_layout_bindings");
+
+        this.readLegacyFilmEditor(editorLayouts, bindings, "camera", FILM_CAMERA);
+        this.readLegacyFilmEditor(editorLayouts, bindings, "replay", FILM_REPLAY);
     }
 
-    private int clampLayout(int layout)
+    private void readLegacyFilmEditor(MapType layouts, MapType bindings, String legacyId, String id)
     {
-        //if (layout < LAYOUT_HORIZONTAL_BOTTOM || layout > LAYOUT_VERTICAL_RIGHT)
-        if (layout < LAYOUT_HORIZONTAL_BOTTOM || layout > LAYOUT_VERTICAL_MIDDLE)
+        EditorLayoutNode root = EditorLayoutNode.fromData(layouts.get(legacyId));
+
+        if (root != null)
         {
-            return LAYOUT_HORIZONTAL_BOTTOM;
+            this.layouts.put(id, root);
         }
 
-        return layout;
+        if (bindings.getBool(legacyId))
+        {
+            this.bound.add(id);
+        }
     }
 
-    private void rebuildParticleSplitters()
+    /**
+     * Settings saved before the layout tree existed only knew two ratios: the main vertical split
+     * and the one below it. Rebuild the default tree with those two applied.
+     */
+    private static EditorLayoutNode migrateLegacyFilmRatios(float mainRatio, float smallRatio)
     {
-        if (this.particleLayoutRoot == null)
+        EditorLayoutNode root = EditorLayoutNode.defaultFilmLayout();
+
+        if (!(root instanceof EditorLayoutNode.SplitterNode))
         {
-            this.particleLayoutRoot = EditorLayoutNode.defaultParticleLayout();
+            return root;
         }
 
-        this.particleSplitters.clear();
-        EditorLayoutNode.collectSplitters(this.particleLayoutRoot, this.particleSplitters);
+        EditorLayoutNode.SplitterNode splitter = (EditorLayoutNode.SplitterNode) root;
+        Map<EditorLayoutNode.SplitterNode, Float> ratios = new WeakHashMap<>();
+
+        ratios.put(splitter, mainRatio);
+
+        if (splitter.getSecond() instanceof EditorLayoutNode.SplitterNode)
+        {
+            ratios.put((EditorLayoutNode.SplitterNode) splitter.getSecond(), smallRatio);
+        }
+
+        return EditorLayoutNode.copyWithSplitterRatios(root, ratios);
     }
 }

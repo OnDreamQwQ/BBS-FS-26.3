@@ -1,33 +1,28 @@
 package mchorse.bbs_mod.film.replays;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
-import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.MapType;
+import mchorse.bbs_mod.data.types.ListType;
+import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.entities.MCEntity;
-import mchorse.bbs_mod.forms.entities.StubEntity;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.utils.ShadowSettings;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.interps.IInterp;
 import mchorse.bbs_mod.utils.interps.Interpolations;
-import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.KeyframeSegment;
-import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
 import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
-
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
-
+import net.minecraft.world.InteractionHand;
 import org.joml.Vector2d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 public class ReplayKeyframes extends ValueGroup
 {
@@ -40,15 +35,53 @@ public class ReplayKeyframes extends ValueGroup
     public static final String GROUP_EXTRA2 = "extra2";
 
     /**
-     * Viewport overlay has no dedicated pose/action buttons — vanilla pose flags and
-     * action doubles are only captured when recording <b>all groups</b> ({@code null}/empty).
+     * Vanilla's per-tick gravity step (0.08 damped by 0.98). A grounded entity in
+     * vanilla spends every tick trying to fall by this much and colliding with the
+     * floor, which is what makes {@link net.minecraft.entity.Entity#move} flag it as
+     * on the ground. Keyframe playback teleports instead of walking, so the vertical
+     * delta is zero and vanilla concludes the entity is sliding through the air -
+     * killing step sounds, step game events and landing effects. Applying a frame
+     * with a grounded flag subtracts this from the movement delta as a probe; the
+     * exact frame position is snapped back right after, so it costs nothing
+     * positionally and doesn't inflate the step cadence (move zeroes the vertical
+     * component before accumulating the stride distance, unless the block is
+     * climbable).
      */
-    public static boolean wantsVanillaPoseActions(List<String> groups)
+    public static final double GRAVITY_PROBE = 0.0784D;
+
+    /**
+     * Hotbar slots the replay records, one channel each. The item in the entity's main hand
+     * isn't stored anywhere: it's the slot {@link #selectedSlot} points at, which is what
+     * keeps a hotbar cell from having two owners.
+     */
+    public static final int HOTBAR_SIZE = 9;
+
+    /** Channel id of the hotbar slot at given index. */
+    public static String hotbarChannelId(int slot)
     {
-        return groups == null || groups.isEmpty();
+        return "item_slot_" + slot;
     }
 
-    public static final List<String> CURATED_CHANNELS = Arrays.asList("x", "y", "z", "pitch", "yaw", "headYaw", "bodyYaw", "sneaking", "riding", "sprinting", "swimming", "flying", "fall_flying", "crawling", "climbing", "blocking", "sleeping", "riptide", "item_main_hand", "item_off_hand", "item_head", "item_chest", "item_legs", "item_feet", "selected_slot", "stick_lx", "stick_ly", "stick_rx", "stick_ry", "trigger_l", "trigger_r", "extra1_x", "extra1_y", "extra2_x", "extra2_y", "grounded", "damage", "invulnerable", "death_time", "using_item", "item_use_time", "fire", "particles", "active_hand", "vX", "vY", "vZ", "shadow_size", "shadow_opacity");
+    public static final List<String> CURATED_CHANNELS = buildCuratedChannels();
+
+    /**
+     * The states sit together in one run rather than scattered through the list, so the timeline
+     * groups them the way {@link EntityState} does - and so adding a state doesn't mean
+     * remembering to name it here as well.
+     */
+    private static List<String> buildCuratedChannels()
+    {
+        List<String> channels = new ArrayList<>(Arrays.asList("x", "y", "z", "pitch", "yaw", "headYaw", "yBodyRot"));
+
+        for (EntityState state : EntityState.values())
+        {
+            channels.add(state.id);
+        }
+
+        channels.addAll(Arrays.asList("item_slot_0", "item_slot_1", "item_slot_2", "item_slot_3", "item_slot_4", "item_slot_5", "item_slot_6", "item_slot_7", "item_slot_8", "item_off_hand", "item_head", "item_chest", "item_legs", "item_feet", "selected_slot", "stick_lx", "stick_ly", "stick_rx", "stick_ry", "trigger_l", "trigger_r", "extra1_x", "extra1_y", "extra2_x", "extra2_y", "damage", "vX", "vY", "vZ"));
+
+        return channels;
+    }
 
     public final KeyframeChannel<Double> x = new KeyframeChannel<>("x", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> y = new KeyframeChannel<>("y", KeyframeFactories.DOUBLE);
@@ -61,28 +94,28 @@ public class ReplayKeyframes extends ValueGroup
     public final KeyframeChannel<Double> yaw = new KeyframeChannel<>("yaw", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> pitch = new KeyframeChannel<>("pitch", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> headYaw = new KeyframeChannel<>("headYaw", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> bodyYaw = new KeyframeChannel<>("bodyYaw", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> yBodyRot = new KeyframeChannel<>("yBodyRot", KeyframeFactories.DOUBLE);
 
-    public final KeyframeChannel<Double> sneaking = new KeyframeChannel<>("sneaking", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> sprinting = new KeyframeChannel<>("sprinting", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> swimming = new KeyframeChannel<>("swimming", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> flying = new KeyframeChannel<>("flying", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> fallFlying = new KeyframeChannel<>("fall_flying", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> crawling = new KeyframeChannel<>("crawling", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> climbing = new KeyframeChannel<>("climbing", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> blocking = new KeyframeChannel<>("blocking", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> sleeping = new KeyframeChannel<>("sleeping", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> riptide = new KeyframeChannel<>("riptide", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> grounded = new KeyframeChannel<>("grounded", KeyframeFactories.DOUBLE);
+    /**
+     * One channel per {@link EntityState}, keyed by the state and named after it. The fields
+     * below are the same channels under the names the rest of the mod already asks for.
+     */
+    public final Map<EntityState, KeyframeChannel<Double>> states = new EnumMap<>(EntityState.class);
+
+    public final KeyframeChannel<Double> sneaking = this.state(EntityState.SNEAKING);
+    public final KeyframeChannel<Double> sprinting = this.state(EntityState.SPRINTING);
+    public final KeyframeChannel<Double> grounded = this.state(EntityState.GROUNDED);
     public final KeyframeChannel<Double> fall = new KeyframeChannel<>("fall", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> damage = new KeyframeChannel<>("damage", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Boolean> invulnerable = new KeyframeChannel<>("invulnerable", KeyframeFactories.BOOLEAN);
-    public final KeyframeChannel<Double> deathTime = new KeyframeChannel<>("death_time", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> usingItem = new KeyframeChannel<>("using_item", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> itemUseTime = new KeyframeChannel<>("item_use_time", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> fire = new KeyframeChannel<>("fire", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> particles = new KeyframeChannel<>("particles", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<Double> activeHand = new KeyframeChannel<>("active_hand", KeyframeFactories.DOUBLE);
+
+    /**
+     * Two states vanilla counts up a tick at a time rather than switching: how far the body has
+     * leant into a swim, and how long a glide or a riptide has been going (which ramps the
+     * elytra's dive). A timeline is random access - scrub into the middle of a swim and there
+     * were no ticks to count - so they are written down like everything else instead of derived.
+     */
+    public final KeyframeChannel<Double> leaning = new KeyframeChannel<>("leaning", KeyframeFactories.DOUBLE);
+    public final KeyframeChannel<Double> roll = new KeyframeChannel<>("roll", KeyframeFactories.DOUBLE);
 
     public final KeyframeChannel<Double> stickLeftX = new KeyframeChannel<>("stick_lx", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> stickLeftY = new KeyframeChannel<>("stick_ly", KeyframeFactories.DOUBLE);
@@ -96,18 +129,15 @@ public class ReplayKeyframes extends ValueGroup
     public final KeyframeChannel<Double> extra1Y = new KeyframeChannel<>("extra1_y", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> extra2X = new KeyframeChannel<>("extra2_x", KeyframeFactories.DOUBLE);
     public final KeyframeChannel<Double> extra2Y = new KeyframeChannel<>("extra2_y", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<ShadowSettings> shadowSize = new KeyframeChannel<>("shadow_size", KeyframeFactories.SHADOW_SETTINGS);
-    public final KeyframeChannel<Double> shadowOpacity = new KeyframeChannel<>("shadow_opacity", KeyframeFactories.DOUBLE);
 
-    public final KeyframeChannel<ItemStack> mainHand = new KeyframeChannel<>("item_main_hand", KeyframeFactories.ITEM_STACK);
+    public final List<KeyframeChannel<ItemStack>> hotbar = new ArrayList<>();
+
     public final KeyframeChannel<ItemStack> offHand = new KeyframeChannel<>("item_off_hand", KeyframeFactories.ITEM_STACK);
     public final KeyframeChannel<ItemStack> armorHead = new KeyframeChannel<>("item_head", KeyframeFactories.ITEM_STACK);
     public final KeyframeChannel<ItemStack> armorChest = new KeyframeChannel<>("item_chest", KeyframeFactories.ITEM_STACK);
     public final KeyframeChannel<ItemStack> armorLegs = new KeyframeChannel<>("item_legs", KeyframeFactories.ITEM_STACK);
     public final KeyframeChannel<ItemStack> armorFeet = new KeyframeChannel<>("item_feet", KeyframeFactories.ITEM_STACK);
     public final KeyframeChannel<Integer> selectedSlot = new KeyframeChannel<>("selected_slot", KeyframeFactories.INTEGER);
-    public final KeyframeChannel<Double> riding = new KeyframeChannel<>("riding", KeyframeFactories.DOUBLE);
-    public final KeyframeChannel<MountLink> ridden = new KeyframeChannel<>("ridden", KeyframeFactories.MOUNT_LINK);
 
     public ReplayKeyframes(String id)
     {
@@ -122,27 +152,17 @@ public class ReplayKeyframes extends ValueGroup
         this.add(this.yaw);
         this.add(this.pitch);
         this.add(this.headYaw);
-        this.add(this.bodyYaw);
-        this.add(this.sneaking);
-        this.add(this.sprinting);
-        this.add(this.swimming);
-        this.add(this.flying);
-        this.add(this.fallFlying);
-        this.add(this.crawling);
-        this.add(this.climbing);
-        this.add(this.blocking);
-        this.add(this.sleeping);
-        this.add(this.riptide);
-        this.add(this.grounded);
+        this.add(this.yBodyRot);
+
+        for (EntityState state : EntityState.values())
+        {
+            this.add(this.state(state));
+        }
+
         this.add(this.fall);
         this.add(this.damage);
-        this.add(this.invulnerable);
-        this.add(this.deathTime);
-        this.add(this.usingItem);
-        this.add(this.itemUseTime);
-        this.add(this.fire);
-        this.add(this.particles);
-        this.add(this.activeHand);
+        this.add(this.leaning);
+        this.add(this.roll);
         this.add(this.stickLeftX);
         this.add(this.stickLeftY);
         this.add(this.stickRightX);
@@ -153,268 +173,27 @@ public class ReplayKeyframes extends ValueGroup
         this.add(this.extra1Y);
         this.add(this.extra2X);
         this.add(this.extra2Y);
-        this.add(this.shadowSize);
-        this.add(this.shadowOpacity);
 
-        this.add(this.mainHand);
+        for (int i = 0; i < HOTBAR_SIZE; i++)
+        {
+            KeyframeChannel<ItemStack> slot = new KeyframeChannel<>(hotbarChannelId(i), KeyframeFactories.ITEM_STACK);
+
+            this.hotbar.add(slot);
+            this.add(slot);
+        }
+
         this.add(this.offHand);
         this.add(this.armorHead);
         this.add(this.armorChest);
         this.add(this.armorLegs);
         this.add(this.armorFeet);
         this.add(this.selectedSlot);
-        this.add(this.riding);
-        this.add(this.ridden);
     }
 
-    @Override
-    public void fromData(BaseType data)
+    /** The channel a state is recorded into, created on first ask. */
+    public KeyframeChannel<Double> state(EntityState state)
     {
-        super.fromData(data);
-        this.migrateFireChannel();
-        this.migrateLegacyFireTicks(data);
-        this.migrateParticlesChannel();
-        migrateLegacyRidingChannel(this.riding);
-        this.migrateLegacyDoubleShadowSize(data);
-        this.migrateCompoundShadowChannel(data);
-    }
-
-    /**
-     * Promotes pre-compound {@code shadow_size} double keyframes (and optional
-     * {@code shadow_size_z}) into {@link ShadowSettings} width/offset data.
-     */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private void migrateLegacyDoubleShadowSize(BaseType data)
-    {
-        IKeyframeFactory<?> factory = this.shadowSize.getFactory();
-
-        if (factory != KeyframeFactories.DOUBLE
-            && factory != KeyframeFactories.FLOAT
-            && factory != KeyframeFactories.INTEGER)
-        {
-            return;
-        }
-
-        KeyframeChannel legacySize = (KeyframeChannel) (Object) this.shadowSize;
-        KeyframeChannel<Double> sizeZ = new KeyframeChannel<>("shadow_size_z", KeyframeFactories.DOUBLE);
-
-        if (data instanceof MapType map && map.has("shadow_size_z"))
-        {
-            sizeZ.fromData(map.get("shadow_size_z"));
-        }
-
-        List<Float> ticks = new ArrayList<>();
-        List<ShadowSettings> values = new ArrayList<>();
-
-        for (Object object : legacySize.getKeyframes())
-        {
-            Keyframe keyframe = (Keyframe) object;
-            Object raw = keyframe.getValue();
-            float size = raw instanceof Number ? ((Number) raw).floatValue() : 0.5F;
-            float tick = keyframe.getTick();
-            ShadowSettings settings = new ShadowSettings();
-
-            settings.widthX = Math.max(0F, size);
-            settings.widthZ = sizeZ.isEmpty()
-                ? settings.widthX
-                : Math.max(0F, sizeZ.interpolate(tick).floatValue());
-
-            ticks.add(tick);
-            values.add(settings);
-        }
-
-        this.shadowSize.removeAll();
-        this.shadowSize.setFactory(KeyframeFactories.SHADOW_SETTINGS);
-
-        for (int i = 0; i < ticks.size(); i++)
-        {
-            this.shadowSize.insert(ticks.get(i), values.get(i));
-        }
-    }
-
-    /**
-     * Splits the compound {@code shadow} ({@link ShadowSettings}) channel back into
-     * {@code shadow_size} (width + offset) and {@code shadow_opacity} when loading films
-     * saved after the unified shadow track was introduced.
-     */
-    private void migrateCompoundShadowChannel(BaseType data)
-    {
-        if (!(data instanceof MapType map) || !map.has("shadow"))
-        {
-            return;
-        }
-
-        boolean sizeEmpty = this.shadowSize.isEmpty();
-        boolean opacityEmpty = this.shadowOpacity.isEmpty();
-
-        if (!sizeEmpty && !opacityEmpty)
-        {
-            return;
-        }
-
-        KeyframeChannel<ShadowSettings> compound = new KeyframeChannel<>("shadow", KeyframeFactories.SHADOW_SETTINGS);
-
-        compound.fromData(map.get("shadow"));
-
-        if (compound.isEmpty())
-        {
-            return;
-        }
-
-        for (Keyframe<ShadowSettings> keyframe : compound.getKeyframes())
-        {
-            ShadowSettings settings = keyframe.getValue();
-
-            if (settings == null)
-            {
-                settings = new ShadowSettings();
-            }
-
-            float tick = keyframe.getTick();
-
-            if (sizeEmpty)
-            {
-                ShadowSettings size = new ShadowSettings();
-
-                size.widthX = Math.max(0F, settings.widthX);
-                size.widthZ = Math.max(0F, settings.widthZ);
-                size.offsetX = settings.offsetX;
-                size.offsetY = settings.offsetY;
-                size.offsetZ = settings.offsetZ;
-                size.opacity = 1F;
-
-                this.shadowSize.insert(tick, size);
-            }
-
-            if (opacityEmpty)
-            {
-                this.shadowOpacity.insert(tick, (double) Math.max(0F, Math.min(1F, settings.opacity)));
-            }
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private void migrateFireChannel()
-    {
-        if (!ReplayKeyframes.isLegacyBooleanFactory(this.fire))
-        {
-            return;
-        }
-
-        KeyframeChannel<Boolean> legacy = (KeyframeChannel<Boolean>) (Object) this.fire;
-        List<Float> ticks = new ArrayList<>();
-        List<Double> values = new ArrayList<>();
-
-        for (Keyframe<?> keyframe : legacy.getKeyframes())
-        {
-            Object value = keyframe.getValue();
-
-            ticks.add(keyframe.getTick());
-            values.add(Boolean.TRUE.equals(value) ? 1D : 0D);
-        }
-
-        this.fire.removeAll();
-        this.fire.setFactory(KeyframeFactories.DOUBLE);
-
-        for (int i = 0; i < ticks.size(); i++)
-        {
-            this.fire.insert(ticks.get(i), values.get(i));
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private void migrateParticlesChannel()
-    {
-        if (!ReplayKeyframes.isLegacyBooleanFactory(this.particles))
-        {
-            return;
-        }
-
-        KeyframeChannel<Boolean> legacy = (KeyframeChannel<Boolean>) (Object) this.particles;
-        List<Float> ticks = new ArrayList<>();
-        List<Double> values = new ArrayList<>();
-
-        for (Keyframe<?> keyframe : legacy.getKeyframes())
-        {
-            Object value = keyframe.getValue();
-
-            ticks.add(keyframe.getTick());
-            values.add(Boolean.TRUE.equals(value) ? 1D : 0D);
-        }
-
-        this.particles.removeAll();
-        this.particles.setFactory(KeyframeFactories.DOUBLE);
-
-        for (int i = 0; i < ticks.size(); i++)
-        {
-            this.particles.insert(ticks.get(i), values.get(i));
-        }
-    }
-
-    private void migrateLegacyFireTicks(BaseType data)
-    {
-        if (!(data instanceof MapType map) || !map.has("fire_ticks"))
-        {
-            return;
-        }
-
-        if (!this.fire.isEmpty())
-        {
-            return;
-        }
-
-        KeyframeChannel<Double> legacy = new KeyframeChannel<>("fire_ticks", KeyframeFactories.DOUBLE);
-
-        legacy.fromData(map.get("fire_ticks"));
-
-        for (Keyframe<Double> keyframe : legacy.getKeyframes())
-        {
-            Double value = keyframe.getValue();
-            double enabled = value != null && value > 0D ? 1D : 0D;
-
-            this.fire.insert(keyframe.getTick(), enabled);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void migrateLegacyRidingChannel(KeyframeChannel<Double> channel)
-    {
-        if (!ReplayKeyframes.isLegacyMountLinkFactory(channel))
-        {
-            return;
-        }
-
-        List<Float> ticks = new ArrayList<>();
-        List<Double> values = new ArrayList<>();
-
-        for (Keyframe<?> keyframe : channel.getKeyframes())
-        {
-            Object value = keyframe.getValue();
-
-            if (value instanceof MountLink link)
-            {
-                ticks.add(keyframe.getTick());
-                values.add(link.active ? 1D : 0D);
-            }
-        }
-
-        channel.removeAll();
-        channel.setFactory(KeyframeFactories.DOUBLE);
-
-        for (int i = 0; i < ticks.size(); i++)
-        {
-            channel.insert(ticks.get(i), values.get(i));
-        }
-    }
-
-    private static boolean isLegacyBooleanFactory(KeyframeChannel<?> channel)
-    {
-        return channel.getFactory() == KeyframeFactories.BOOLEAN;
-    }
-
-    private static boolean isLegacyMountLinkFactory(KeyframeChannel<?> channel)
-    {
-        return channel.getFactory() == KeyframeFactories.MOUNT_LINK;
+        return this.states.computeIfAbsent(state, (s) -> new KeyframeChannel<>(s.id, KeyframeFactories.DOUBLE));
     }
 
     public List<KeyframeChannel<?>> getChannels()
@@ -432,6 +211,147 @@ public class ReplayKeyframes extends ValueGroup
         return channels;
     }
 
+    /** Equipment the replay dresses an entity in, beside the hotbar. */
+    public static final EquipmentSlot[] DRESS_SLOTS = {EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
+    public KeyframeChannel<ItemStack> getEquipmentChannel(EquipmentSlot slot)
+    {
+        switch (slot)
+        {
+            case OFFHAND: return this.offHand;
+            case HEAD: return this.armorHead;
+            case CHEST: return this.armorChest;
+            case LEGS: return this.armorLegs;
+            case FEET: return this.armorFeet;
+        }
+
+        return null;
+    }
+
+    /**
+     * Dress the entity for given tick: nine hotbar cells, the armour and the off hand.
+     *
+     * A channel with no keys says nothing, so its cell is left alone rather than emptied. That
+     * matters for films migrated from the old format, where only the cells the hand passed
+     * through were ever written down: the rest stay open, and whatever the world puts there
+     * during playback - an item picked up off the ground, say - stays visible, the way those
+     * films used to show it.
+     *
+     * The main hand is only handed over to those who keep it in a slot of its own - an actor,
+     * a mob, a preview stub. Where it's a view of the hotbar it has already been laid out, and
+     * writing it again would put the frame's item into whatever cell is selected at that
+     * instant - which, mid-switch, is still the previous one.
+     */
+    public void applyEquipment(float tick, IEntity entity)
+    {
+        for (int i = 0; i < HOTBAR_SIZE; i++)
+        {
+            KeyframeChannel<ItemStack> slot = this.hotbar.get(i);
+
+            if (!slot.isEmpty())
+            {
+                entity.setHotbarStack(i, slot.interpolate(tick, ItemStack.EMPTY));
+            }
+        }
+
+        if (!entity.isMainHandInHotbar())
+        {
+            entity.setEquipmentStack(EquipmentSlot.MAINHAND, this.getMainHandStack(tick));
+        }
+
+        for (EquipmentSlot slot : DRESS_SLOTS)
+        {
+            KeyframeChannel<ItemStack> channel = this.getEquipmentChannel(slot);
+
+            if (!channel.isEmpty())
+            {
+                entity.setEquipmentStack(slot, channel.interpolate(tick, ItemStack.EMPTY));
+            }
+        }
+    }
+
+    /** Whether the replay has anything to say about given hotbar cell. */
+    public boolean drivesHotbarSlot(int slot)
+    {
+        return !this.hotbar.get(slot).isEmpty();
+    }
+
+    /**
+     * The frame's dress packed for the wire: nine hotbar cells, then {@link #DRESS_SLOTS}.
+     * Used to hand a film's outfit to a player who isn't playing the film.
+     */
+    public ListType packEquipment(float tick)
+    {
+        ListType list = new ListType();
+
+        for (int i = 0; i < HOTBAR_SIZE; i++)
+        {
+            list.add(KeyframeFactories.ITEM_STACK.toData(this.hotbar.get(i).interpolate(tick, ItemStack.EMPTY)));
+        }
+
+        for (EquipmentSlot slot : DRESS_SLOTS)
+        {
+            list.add(KeyframeFactories.ITEM_STACK.toData(this.getEquipmentChannel(slot).interpolate(tick, ItemStack.EMPTY)));
+        }
+
+        return list;
+    }
+
+    public static void applyPackedEquipment(IEntity entity, ListType list)
+    {
+        for (int i = 0; i < HOTBAR_SIZE && i < list.size(); i++)
+        {
+            entity.setHotbarStack(i, KeyframeFactories.ITEM_STACK.fromData(list.get(i)));
+        }
+
+        for (int i = 0; i < DRESS_SLOTS.length; i++)
+        {
+            int index = HOTBAR_SIZE + i;
+
+            if (index < list.size())
+            {
+                entity.setEquipmentStack(DRESS_SLOTS[i], KeyframeFactories.ITEM_STACK.fromData(list.get(index)));
+            }
+        }
+    }
+
+    /**
+     * Hotbar slot the entity holds at given tick, clamped into the hotbar - the channel is
+     * free-form once a user edits it.
+     */
+    public int getSelectedSlot(float tick)
+    {
+        return MathUtils.clamp(this.selectedSlot.interpolate(tick), 0, HOTBAR_SIZE - 1);
+    }
+
+    /**
+     * What's in the main hand at given tick. Derived, not stored: the hand is whichever hotbar
+     * slot is selected.
+     */
+    public ItemStack getMainHandStack(float tick)
+    {
+        return this.hotbar.get(this.getSelectedSlot(tick)).interpolate(tick, ItemStack.EMPTY);
+    }
+
+    /**
+     * Recording writes an item key every tick, but a hotbar barely ever changes - so nearly
+     * all of those keys repeat the one before them, and item interpolation is stepped, which
+     * makes them free to drop. Called once a recording is done, this leaves one key per actual
+     * change and nothing else.
+     */
+    public void compressItemChannels()
+    {
+        for (KeyframeChannel<ItemStack> slot : this.hotbar)
+        {
+            slot.dropRepeats();
+        }
+
+        for (EquipmentSlot slot : DRESS_SLOTS)
+        {
+            this.getEquipmentChannel(slot).dropRepeats();
+        }
+    }
+
     public void shift(float tick)
     {
         for (KeyframeChannel<?> channel : this.getChannels())
@@ -445,50 +365,18 @@ public class ReplayKeyframes extends ValueGroup
 
     public void copyOver(ReplayKeyframes keyframes, int tick)
     {
-        float clearFrom = Float.NaN;
-
-        for (KeyframeChannel<?> source : keyframes.getChannels())
-        {
-            if (!source.isEmpty())
-            {
-                float start = tick + source.getKeyframes().get(0).getTick();
-
-                clearFrom = Float.isNaN(clearFrom) ? start : Math.min(clearFrom, start);
-            }
-        }
-
         for (KeyframeChannel<?> channel : this.getChannels())
         {
             BaseValue keyframe = keyframes.get(channel.getId());
 
-            if (!(keyframe instanceof KeyframeChannel<?> keyframeChannel))
-            {
-                continue;
-            }
-
-            if (keyframeChannel.isEmpty())
-            {
-                /* Empty source used to no-op in KeyframeChannel.copyOver, which left
-                 * legacy pose/action keys on outside re-records. Clear from the take
-                 * start inferred from sibling channels that did record. */
-                if (!Float.isNaN(clearFrom))
-                {
-                    channel.removeFrom(clearFrom);
-                }
-            }
-            else
+            if (keyframe instanceof KeyframeChannel<?> keyframeChannel)
             {
                 channel.copyOver(keyframeChannel, tick);
             }
         }
     }
 
-    /**
-     * Remove keyframes at {@code tick} and later from channels that
-     * {@link #record} will write, so viewport capture does not lerp into
-     * leftover future poses (especially "All groups").
-     */
-    public void clearFrom(float tick, List<String> groups)
+    public void record(int tick, IEntity entity, List<String> groups)
     {
         boolean empty = groups == null || groups.isEmpty();
         boolean position = empty || groups.contains(GROUP_POSITION);
@@ -499,629 +387,91 @@ public class ReplayKeyframes extends ValueGroup
         boolean extra1 = empty || groups.contains(GROUP_EXTRA1);
         boolean extra2 = empty || groups.contains(GROUP_EXTRA2);
 
+        /* Position and rotation */
         if (position)
         {
-            this.x.removeFrom(tick);
-            this.y.removeFrom(tick);
-            this.z.removeFrom(tick);
-            this.vX.removeFrom(tick);
-            this.vY.removeFrom(tick);
-            this.vZ.removeFrom(tick);
-            this.fall.removeFrom(tick);
+            this.x.insert(tick, entity.getX());
+            this.y.insert(tick, entity.getY());
+            this.z.insert(tick, entity.getZ());
+
+            this.vX.insert(tick, entity.getVelocity().x);
+            this.vY.insert(tick, entity.getVelocity().y);
+            this.vZ.insert(tick, entity.getVelocity().z);
+
+            this.fall.insert(tick, (double) entity.getFallDistance());
         }
 
-        /* Pose/action flags + mount links: only when recording all groups (same gate as record()). */
-        if (wantsVanillaPoseActions(groups))
+        for (EntityState state : EntityState.values())
         {
-            this.sneaking.removeFrom(tick);
-            this.sprinting.removeFrom(tick);
-            this.swimming.removeFrom(tick);
-            this.flying.removeFrom(tick);
-            this.fallFlying.removeFrom(tick);
-            this.crawling.removeFrom(tick);
-            this.climbing.removeFrom(tick);
-            this.blocking.removeFrom(tick);
-            this.sleeping.removeFrom(tick);
-            this.riptide.removeFrom(tick);
-            this.grounded.removeFrom(tick);
-            this.damage.removeFrom(tick);
-            this.deathTime.removeFrom(tick);
-            this.usingItem.removeFrom(tick);
-            this.itemUseTime.removeFrom(tick);
-            this.fire.removeFrom(tick);
-            this.particles.removeFrom(tick);
-            this.activeHand.removeFrom(tick);
-            this.riding.removeFrom(tick);
-            this.ridden.removeFrom(tick);
+            this.state(state).insert(tick, state.get(entity) ? 1D : 0D);
         }
+
+        this.damage.insert(tick, (double) entity.getHurtTimer());
+        this.leaning.insert(tick, (double) entity.getLeaningPitch(1F));
+        this.roll.insert(tick, (double) entity.getRoll());
 
         if (rotation)
         {
-            this.yaw.removeFrom(tick);
-            this.pitch.removeFrom(tick);
-            this.headYaw.removeFrom(tick);
-            this.bodyYaw.removeFrom(tick);
-        }
-
-        if (leftStick)
-        {
-            this.stickLeftX.removeFrom(tick);
-            this.stickLeftY.removeFrom(tick);
-        }
-
-        if (rightStick)
-        {
-            this.stickRightX.removeFrom(tick);
-            this.stickRightY.removeFrom(tick);
-        }
-
-        if (triggers)
-        {
-            this.triggerLeft.removeFrom(tick);
-            this.triggerRight.removeFrom(tick);
-        }
-
-        if (extra1)
-        {
-            this.extra1X.removeFrom(tick);
-            this.extra1Y.removeFrom(tick);
-        }
-
-        if (extra2)
-        {
-            this.extra2X.removeFrom(tick);
-            this.extra2Y.removeFrom(tick);
-        }
-
-        if (empty)
-        {
-            this.mainHand.removeFrom(tick);
-            this.offHand.removeFrom(tick);
-            this.armorHead.removeFrom(tick);
-            this.armorChest.removeFrom(tick);
-            this.armorLegs.removeFrom(tick);
-            this.armorFeet.removeFrom(tick);
-            this.selectedSlot.removeFrom(tick);
-        }
-    }
-
-    /**
-     * Resume-capture bridge: freeze the pose already present on the timeline at
-     * {@code tick}, then clear from {@code tick} so the new take does not lerp into
-     * deleted future keys. Empty channels are left alone — never seed defaults (0° =
-     * south) or from-scratch recordings would face south until the first real insert.
-     * Vanilla pose/action zeros follow {@link #restoreVanillaPoseAction} so legacy
-     * tick-0 placeholders are not rewritten on every re-record.
-     */
-    public void bridgeRecordingFrom(float tick, List<String> groups)
-    {
-        this.bridgeRecordingFrom(tick, groups, null);
-    }
-
-    /**
-     * Same as {@link #bridgeRecordingFrom(float, List)}. Position channels are only
-     * cleared (not restored at {@code tick}) — a freeze-at-{@code tick} for XYZ caused
-     * long lerps when the first live {@code record()} replaced that same tick. The
-     * hard cut is sealed after capture via {@link #sealPositionRecordingCut}.
-     */
-    public void bridgeRecordingFrom(float tick, List<String> groups, IEntity live)
-    {
-        /* {@code live} kept for call-site compatibility; position cut is sealed on stop. */
-        boolean empty = groups == null || groups.isEmpty();
-        boolean rotation = empty || groups.contains(GROUP_ROTATION);
-        boolean leftStick = empty || groups.contains(GROUP_LEFT_STICK);
-        boolean rightStick = empty || groups.contains(GROUP_RIGHT_STICK);
-        boolean triggers = empty || groups.contains(GROUP_TRIGGERS);
-        boolean extra1 = empty || groups.contains(GROUP_EXTRA1);
-        boolean extra2 = empty || groups.contains(GROUP_EXTRA2);
-
-        boolean poseActions = wantsVanillaPoseActions(groups);
-        Double sneaking = poseActions ? this.snapshotDouble(this.sneaking, tick) : null;
-        Double sprinting = poseActions ? this.snapshotDouble(this.sprinting, tick) : null;
-        Double swimming = poseActions ? this.snapshotDouble(this.swimming, tick) : null;
-        Double flying = poseActions ? this.snapshotDouble(this.flying, tick) : null;
-        Double fallFlying = poseActions ? this.snapshotDouble(this.fallFlying, tick) : null;
-        Double crawling = poseActions ? this.snapshotDouble(this.crawling, tick) : null;
-        Double climbing = poseActions ? this.snapshotDouble(this.climbing, tick) : null;
-        Double blocking = poseActions ? this.snapshotDouble(this.blocking, tick) : null;
-        Double sleeping = poseActions ? this.snapshotDouble(this.sleeping, tick) : null;
-        Double riptide = poseActions ? this.snapshotDouble(this.riptide, tick) : null;
-        Double grounded = poseActions ? this.snapshotDouble(this.grounded, tick) : null;
-        Double damage = poseActions ? this.snapshotDouble(this.damage, tick) : null;
-        Double deathTime = poseActions ? this.snapshotDouble(this.deathTime, tick) : null;
-        Double usingItem = poseActions ? this.snapshotDouble(this.usingItem, tick) : null;
-        Double itemUseTime = poseActions ? this.snapshotDouble(this.itemUseTime, tick) : null;
-        Double fire = poseActions ? this.snapshotDouble(this.fire, tick) : null;
-        Double particles = poseActions ? this.snapshotDouble(this.particles, tick) : null;
-        Double activeHand = poseActions ? this.snapshotDouble(this.activeHand, tick) : null;
-
-        Double yaw = rotation ? this.snapshotDouble(this.yaw, tick) : null;
-        Double pitch = rotation ? this.snapshotDouble(this.pitch, tick) : null;
-        Double headYaw = rotation ? this.snapshotDouble(this.headYaw, tick) : null;
-        Double bodyYaw = rotation ? this.snapshotDouble(this.bodyYaw, tick) : null;
-
-        Double stickLeftX = leftStick ? this.snapshotDouble(this.stickLeftX, tick) : null;
-        Double stickLeftY = leftStick ? this.snapshotDouble(this.stickLeftY, tick) : null;
-        Double stickRightX = rightStick ? this.snapshotDouble(this.stickRightX, tick) : null;
-        Double stickRightY = rightStick ? this.snapshotDouble(this.stickRightY, tick) : null;
-        Double triggerLeft = triggers ? this.snapshotDouble(this.triggerLeft, tick) : null;
-        Double triggerRight = triggers ? this.snapshotDouble(this.triggerRight, tick) : null;
-        Double extra1X = extra1 ? this.snapshotDouble(this.extra1X, tick) : null;
-        Double extra1Y = extra1 ? this.snapshotDouble(this.extra1Y, tick) : null;
-        Double extra2X = extra2 ? this.snapshotDouble(this.extra2X, tick) : null;
-        Double extra2Y = extra2 ? this.snapshotDouble(this.extra2Y, tick) : null;
-
-        ItemStack mainHand = empty ? this.snapshotItem(this.mainHand, tick) : null;
-        ItemStack offHand = empty ? this.snapshotItem(this.offHand, tick) : null;
-        ItemStack armorHead = empty ? this.snapshotItem(this.armorHead, tick) : null;
-        ItemStack armorChest = empty ? this.snapshotItem(this.armorChest, tick) : null;
-        ItemStack armorLegs = empty ? this.snapshotItem(this.armorLegs, tick) : null;
-        ItemStack armorFeet = empty ? this.snapshotItem(this.armorFeet, tick) : null;
-        Integer selectedSlot = empty ? this.snapshotInteger(this.selectedSlot, tick) : null;
-
-        this.clearFrom(tick, groups);
-
-        /* Position: cleared only — do not restore at tick (see sealPositionRecordingCut). */
-
-        if (poseActions)
-        {
-            /* Idle-zero bridge policy: do not re-plant legacy tick-0 zeros when the cut
-             * does not need to break a prior hold. Live recording still seeds 0 via
-             * insertIfChanged so states do not extrapolate backwards before the first
-             * non-zero key (elytra / damage / sneak, etc.). */
-            this.restoreVanillaPoseAction(this.sneaking, tick, sneaking);
-            this.restoreVanillaPoseAction(this.sprinting, tick, sprinting);
-            this.restoreVanillaPoseAction(this.swimming, tick, swimming);
-            this.restoreVanillaPoseAction(this.flying, tick, flying);
-            this.restoreVanillaPoseAction(this.fallFlying, tick, fallFlying);
-            this.restoreVanillaPoseAction(this.crawling, tick, crawling);
-            this.restoreVanillaPoseAction(this.climbing, tick, climbing);
-            this.restoreVanillaPoseAction(this.blocking, tick, blocking);
-            this.restoreVanillaPoseAction(this.sleeping, tick, sleeping);
-            this.restoreVanillaPoseAction(this.riptide, tick, riptide);
-            this.restoreVanillaPoseAction(this.grounded, tick, grounded);
-            this.restoreVanillaPoseAction(this.damage, tick, damage);
-            this.restoreVanillaPoseAction(this.deathTime, tick, deathTime);
-            this.restoreVanillaPoseAction(this.usingItem, tick, usingItem);
-            this.restoreVanillaPoseAction(this.itemUseTime, tick, itemUseTime);
-            this.restoreVanillaPoseAction(this.fire, tick, fire);
-            this.restoreVanillaPoseAction(this.particles, tick, particles);
-            this.restoreVanillaPoseAction(this.activeHand, tick, activeHand);
-            /* riding/ridden: cleared in clearFrom but not restored — live recordMountKeyframes
-             * rewrites from entity state so a non-sitting re-take does not keep old sitting keys. */
-        }
-
-        this.restoreDouble(this.yaw, tick, yaw);
-        this.restoreDouble(this.pitch, tick, pitch);
-        this.restoreDouble(this.headYaw, tick, headYaw);
-        this.restoreDouble(this.bodyYaw, tick, bodyYaw);
-
-        /* Sticks/triggers/extras often carry legacy sole-0@0 keys on old films — same
-         * idle-zero policy as pose/action so re-record does not rewrite them. */
-        this.restoreVanillaPoseAction(this.stickLeftX, tick, stickLeftX);
-        this.restoreVanillaPoseAction(this.stickLeftY, tick, stickLeftY);
-        this.restoreVanillaPoseAction(this.stickRightX, tick, stickRightX);
-        this.restoreVanillaPoseAction(this.stickRightY, tick, stickRightY);
-        this.restoreVanillaPoseAction(this.triggerLeft, tick, triggerLeft);
-        this.restoreVanillaPoseAction(this.triggerRight, tick, triggerRight);
-        this.restoreVanillaPoseAction(this.extra1X, tick, extra1X);
-        this.restoreVanillaPoseAction(this.extra1Y, tick, extra1Y);
-        this.restoreVanillaPoseAction(this.extra2X, tick, extra2X);
-        this.restoreVanillaPoseAction(this.extra2Y, tick, extra2Y);
-
-        if (mainHand != null)
-        {
-            this.mainHand.insert(tick, mainHand);
-        }
-
-        if (offHand != null)
-        {
-            this.offHand.insert(tick, offHand);
-        }
-
-        if (armorHead != null)
-        {
-            this.armorHead.insert(tick, armorHead);
-        }
-
-        if (armorChest != null)
-        {
-            this.armorChest.insert(tick, armorChest);
-        }
-
-        if (armorLegs != null)
-        {
-            this.armorLegs.insert(tick, armorLegs);
-        }
-
-        if (armorFeet != null)
-        {
-            this.armorFeet.insert(tick, armorFeet);
-        }
-
-        if (selectedSlot != null)
-        {
-            this.selectedSlot.insert(tick, selectedSlot);
-        }
-    }
-
-    /**
-     * After a viewport re-record, insert position hold keys one tick before the first
-     * new-take keyframe when that keyframe differs from the pre-record timeline. Runs
-     * after {@link KeyframeChannel#simplify()} so the hold is not stripped as redundant.
-     */
-    public void sealPositionRecordingCut(float fromTick, BaseType beforeRecording, List<String> groups)
-    {
-        boolean empty = groups == null || groups.isEmpty();
-
-        if (!empty && !groups.contains(GROUP_POSITION))
-        {
-            return;
-        }
-
-        if (beforeRecording == null || fromTick < 1F)
-        {
-            return;
-        }
-
-        ReplayKeyframes before = new ReplayKeyframes("recording_cut_before");
-
-        before.fromData(beforeRecording);
-
-        this.sealPositionChannelCut(this.x, before.x, fromTick);
-        this.sealPositionChannelCut(this.y, before.y, fromTick);
-        this.sealPositionChannelCut(this.z, before.z, fromTick);
-        this.sealPositionChannelCut(this.vX, before.vX, fromTick);
-        this.sealPositionChannelCut(this.vY, before.vY, fromTick);
-        this.sealPositionChannelCut(this.vZ, before.vZ, fromTick);
-        this.sealPositionChannelCut(this.fall, before.fall, fromTick);
-    }
-
-    private void sealPositionChannelCut(KeyframeChannel<Double> channel, KeyframeChannel<Double> before, float fromTick)
-    {
-        if (channel.isEmpty() || before.isEmpty())
-        {
-            return;
-        }
-
-        Keyframe<Double> firstNew = null;
-
-        for (Keyframe<Double> keyframe : channel.getKeyframes())
-        {
-            if (keyframe.getTick() >= fromTick)
-            {
-                firstNew = keyframe;
-
-                break;
-            }
-        }
-
-        if (firstNew == null)
-        {
-            return;
-        }
-
-        float holdTick = firstNew.getTick() - 1F;
-
-        if (holdTick < 0F)
-        {
-            return;
-        }
-
-        Double oldValue = before.interpolate(holdTick);
-
-        if (oldValue == null)
-        {
-            return;
-        }
-
-        if (channel.getFactory().compare(oldValue, firstNew.getValue()))
-        {
-            return;
-        }
-
-        channel.insert(holdTick, channel.getFactory().copy(oldValue));
-    }
-
-    private Double snapshotDouble(KeyframeChannel<Double> channel, float tick)
-    {
-        if (channel.isEmpty())
-        {
-            return null;
-        }
-
-        Double value = channel.interpolate(tick);
-
-        return value == null ? null : channel.getFactory().copy(value);
-    }
-
-    private ItemStack snapshotItem(KeyframeChannel<ItemStack> channel, float tick)
-    {
-        if (channel.isEmpty())
-        {
-            return null;
-        }
-
-        ItemStack value = channel.interpolate(tick);
-
-        return value == null ? null : channel.getFactory().copy(value);
-    }
-
-    private Integer snapshotInteger(KeyframeChannel<Integer> channel, float tick)
-    {
-        if (channel.isEmpty())
-        {
-            return null;
-        }
-
-        Integer value = channel.interpolate(tick);
-
-        return value == null ? null : channel.getFactory().copy(value);
-    }
-
-    private void restoreDouble(KeyframeChannel<Double> channel, float tick, Double value)
-    {
-        if (value != null)
-        {
-            channel.insert(tick, value);
-        }
-    }
-
-    /**
-     * Bridge-restore for idle-prone doubles (pose/action flags, sticks, triggers,
-     * extras) after {@link #clearFrom}. Non-zero values always restore. Zero
-     * restores only when a prior keyframe holds a different value that must be
-     * cut at {@code tick} — otherwise legacy films with a sole {@code 0} at tick
-     * 0 would keep re-seeding those tracks on every re-record.
-     * <p>
-     * Live {@link #record} still seeds idle {@code 0} via {@code insertIfChanged}
-     * so empty channels get an initial key and do not extrapolate a later non-zero
-     * state backwards (elytra / damage / sneak, etc.).
-     */
-    private void restoreVanillaPoseAction(KeyframeChannel<Double> channel, float tick, Double value)
-    {
-        if (value == null)
-        {
-            return;
-        }
-
-        if (value == 0D)
-        {
-            Keyframe<Double> previous = this.findLastKeyframeBefore(channel, tick);
-
-            if (previous == null)
-            {
-                return;
-            }
-
-            Double previousValue = previous.getValue();
-
-            if (previousValue != null && previousValue == 0D)
-            {
-                return;
-            }
-        }
-
-        channel.insert(tick, value);
-    }
-
-    private Keyframe<Double> findLastKeyframeBefore(KeyframeChannel<Double> channel, float tick)
-    {
-        Keyframe<Double> previous = null;
-
-        for (Keyframe<Double> frame : channel.getKeyframes())
-        {
-            if (frame.getTick() >= tick)
-            {
-                break;
-            }
-
-            previous = frame;
-        }
-
-        return previous;
-    }
-
-    private void insertVanillaFlag(KeyframeChannel<Double> channel, float tick, boolean active)
-    {
-        this.insertVanillaDouble(channel, tick, active ? 1D : 0D);
-    }
-
-    private void insertVanillaDouble(KeyframeChannel<Double> channel, float tick, double value)
-    {
-        channel.insertIfChanged(tick, value);
-    }
-
-    public void record(float tick, IEntity entity, List<String> groups)
-    {
-        boolean empty = groups == null || groups.isEmpty();
-        boolean position = empty || groups.contains(GROUP_POSITION);
-        boolean rotation = empty || groups.contains(GROUP_ROTATION);
-        boolean leftStick = empty || groups.contains(GROUP_LEFT_STICK);
-        boolean rightStick = empty || groups.contains(GROUP_RIGHT_STICK);
-        boolean triggers = empty || groups.contains(GROUP_TRIGGERS);
-        boolean extra1 = empty || groups.contains(GROUP_EXTRA1);
-        boolean extra2 = empty || groups.contains(GROUP_EXTRA2);
-
-        /* Position and rotation — insert only when values change (with hold
-         * keyframes for linear interp), matching post-simplify density. */
-        if (position)
-        {
-            this.x.insertIfChanged(tick, entity.getX());
-            this.y.insertIfChanged(tick, entity.getY());
-            this.z.insertIfChanged(tick, entity.getZ());
-
-            this.vX.insertIfChanged(tick, entity.getVelocity().x);
-            this.vY.insertIfChanged(tick, entity.getVelocity().y);
-            this.vZ.insertIfChanged(tick, entity.getVelocity().z);
-
-            this.fall.insertIfChanged(tick, (double) entity.getFallDistance());
-        }
-
-        if (wantsVanillaPoseActions(groups))
-        {
-            this.insertVanillaFlag(this.sneaking, tick, entity.isSneaking());
-            this.insertVanillaFlag(this.sprinting, tick, entity.isSprinting());
-            this.insertVanillaFlag(this.swimming, tick, entity.isSwimming());
-            this.insertVanillaFlag(this.flying, tick, entity.isFlying());
-            this.insertVanillaFlag(this.fallFlying, tick, entity.isFallFlying());
-            this.insertVanillaFlag(this.crawling, tick, entity.isCrawling());
-            this.insertVanillaFlag(this.climbing, tick, entity.isClimbing());
-            this.insertVanillaFlag(this.blocking, tick, entity.isBlocking());
-            this.insertVanillaFlag(this.sleeping, tick, entity.isSleeping());
-            this.insertVanillaFlag(this.riptide, tick, entity.isUsingRiptide());
-            this.insertVanillaFlag(this.grounded, tick, entity.isOnGround());
-            this.insertVanillaDouble(this.damage, tick, (double) entity.getHurtTimer());
-            this.insertVanillaDouble(this.deathTime, tick, (double) entity.getDeathTime());
-            this.insertVanillaFlag(this.usingItem, tick, entity.isUsingItem());
-            this.insertVanillaDouble(this.itemUseTime, tick, (double) this.getItemUseElapsed(entity));
-            this.insertVanillaFlag(this.fire, tick, entity.getFireTicks() > 0);
-            this.insertVanillaFlag(this.particles, tick, entity.isParticlesEnabled());
-            this.insertVanillaFlag(this.activeHand, tick, entity.getActiveHand() == InteractionHand.OFF_HAND);
-        }
-
-        if (rotation)
-        {
-            this.yaw.insertIfChanged(tick, (double) entity.getYaw());
-            this.pitch.insertIfChanged(tick, (double) entity.getPitch());
-            this.headYaw.insertIfChanged(tick, (double) entity.getHeadYaw());
-            this.bodyYaw.insertIfChanged(tick, (double) entity.getBodyYaw());
+            this.yaw.insert(tick, (double) entity.getYRot());
+            this.pitch.insert(tick, (double) entity.getXRot());
+            this.headYaw.insert(tick, (double) entity.getHeadYaw());
+            this.yBodyRot.insert(tick, (double) entity.getBodyYaw());
         }
 
         float[] sticks = entity.getExtraVariables();
 
         if (leftStick)
         {
-            this.stickLeftX.insertIfChanged(tick, (double) sticks[0]);
-            this.stickLeftY.insertIfChanged(tick, (double) sticks[1]);
+            this.stickLeftX.insert(tick, (double) sticks[0]);
+            this.stickLeftY.insert(tick, (double) sticks[1]);
         }
 
         if (rightStick)
         {
-            this.stickRightX.insertIfChanged(tick, (double) sticks[2]);
-            this.stickRightY.insertIfChanged(tick, (double) sticks[3]);
+            this.stickRightX.insert(tick, (double) sticks[2]);
+            this.stickRightY.insert(tick, (double) sticks[3]);
         }
 
         if (triggers)
         {
-            this.triggerLeft.insertIfChanged(tick, (double) sticks[4]);
-            this.triggerRight.insertIfChanged(tick, (double) sticks[5]);
+            this.triggerLeft.insert(tick, (double) sticks[4]);
+            this.triggerRight.insert(tick, (double) sticks[5]);
         }
 
         if (extra1)
         {
-            this.extra1X.insertIfChanged(tick, (double) sticks[6]);
-            this.extra1Y.insertIfChanged(tick, (double) sticks[7]);
+            this.extra1X.insert(tick, (double) sticks[6]);
+            this.extra1Y.insert(tick, (double) sticks[7]);
         }
 
         if (extra2)
         {
-            this.extra2X.insertIfChanged(tick, (double) sticks[8]);
-            this.extra2Y.insertIfChanged(tick, (double) sticks[9]);
+            this.extra2X.insert(tick, (double) sticks[8]);
+            this.extra2Y.insert(tick, (double) sticks[9]);
         }
 
         if (empty)
         {
-            this.mainHand.insertIfChanged(tick, entity.getEquipmentStack(EquipmentSlot.MAINHAND).copy());
-            this.offHand.insertIfChanged(tick, entity.getEquipmentStack(EquipmentSlot.OFFHAND).copy());
-            this.armorHead.insertIfChanged(tick, entity.getEquipmentStack(EquipmentSlot.HEAD).copy());
-            this.armorChest.insertIfChanged(tick, entity.getEquipmentStack(EquipmentSlot.CHEST).copy());
-            this.armorLegs.insertIfChanged(tick, entity.getEquipmentStack(EquipmentSlot.LEGS).copy());
-            this.armorFeet.insertIfChanged(tick, entity.getEquipmentStack(EquipmentSlot.FEET).copy());
-            this.selectedSlot.insertIfChanged(tick, entity.getSelectedSlot());
-        }
-    }
+            for (int i = 0; i < HOTBAR_SIZE; i++)
+            {
+                this.hotbar.get(i).insert(tick, entity.getHotbarStack(i).copy());
+            }
 
-    /**
-     * Insert keyframes at {@code tick} using values interpolated from the
-     * existing animation at that tick (for cursor placement).
-     */
-    public void insertInterpolated(float tick, List<String> groups)
-    {
-        boolean empty = groups == null || groups.isEmpty();
-        boolean position = empty || groups.contains(GROUP_POSITION);
-        boolean rotation = empty || groups.contains(GROUP_ROTATION);
-        boolean leftStick = empty || groups.contains(GROUP_LEFT_STICK);
-        boolean rightStick = empty || groups.contains(GROUP_RIGHT_STICK);
-        boolean triggers = empty || groups.contains(GROUP_TRIGGERS);
-        boolean extra1 = empty || groups.contains(GROUP_EXTRA1);
-        boolean extra2 = empty || groups.contains(GROUP_EXTRA2);
-
-        if (position)
-        {
-            this.x.insertInterpolated(tick);
-            this.y.insertInterpolated(tick);
-            this.z.insertInterpolated(tick);
-            this.vX.insertInterpolated(tick);
-            this.vY.insertInterpolated(tick);
-            this.vZ.insertInterpolated(tick);
-            this.fall.insertInterpolated(tick);
-        }
-
-        this.sneaking.insertInterpolated(tick);
-        this.sprinting.insertInterpolated(tick);
-        this.swimming.insertInterpolated(tick);
-        this.flying.insertInterpolated(tick);
-        this.fallFlying.insertInterpolated(tick);
-        this.crawling.insertInterpolated(tick);
-        this.climbing.insertInterpolated(tick);
-        this.blocking.insertInterpolated(tick);
-        this.sleeping.insertInterpolated(tick);
-        this.riptide.insertInterpolated(tick);
-        this.grounded.insertInterpolated(tick);
-        this.damage.insertInterpolated(tick);
-
-        if (rotation)
-        {
-            this.yaw.insertInterpolated(tick);
-            this.pitch.insertInterpolated(tick);
-            this.headYaw.insertInterpolated(tick);
-            this.bodyYaw.insertInterpolated(tick);
-        }
-
-        if (leftStick)
-        {
-            this.stickLeftX.insertInterpolated(tick);
-            this.stickLeftY.insertInterpolated(tick);
-        }
-
-        if (rightStick)
-        {
-            this.stickRightX.insertInterpolated(tick);
-            this.stickRightY.insertInterpolated(tick);
-        }
-
-        if (triggers)
-        {
-            this.triggerLeft.insertInterpolated(tick);
-            this.triggerRight.insertInterpolated(tick);
-        }
-
-        if (extra1)
-        {
-            this.extra1X.insertInterpolated(tick);
-            this.extra1Y.insertInterpolated(tick);
-        }
-
-        if (extra2)
-        {
-            this.extra2X.insertInterpolated(tick);
-            this.extra2Y.insertInterpolated(tick);
-        }
-
-        if (empty)
-        {
-            this.mainHand.insertInterpolated(tick);
-            this.offHand.insertInterpolated(tick);
-            this.armorHead.insertInterpolated(tick);
-            this.armorChest.insertInterpolated(tick);
-            this.armorLegs.insertInterpolated(tick);
-            this.armorFeet.insertInterpolated(tick);
-            this.selectedSlot.insertInterpolated(tick);
+            this.offHand.insert(tick, entity.getEquipmentStack(EquipmentSlot.OFFHAND).copy());
+            this.armorHead.insert(tick, entity.getEquipmentStack(EquipmentSlot.HEAD).copy());
+            this.armorChest.insert(tick, entity.getEquipmentStack(EquipmentSlot.CHEST).copy());
+            this.armorLegs.insert(tick, entity.getEquipmentStack(EquipmentSlot.LEGS).copy());
+            this.armorFeet.insert(tick, entity.getEquipmentStack(EquipmentSlot.FEET).copy());
+            this.selectedSlot.insert(tick, entity.getSelectedSlot());
         }
     }
 
     public void apply(int tick, IEntity entity)
+    {
+        this.apply(tick, entity, null);
+    }
+
+    public void apply(float tick, IEntity entity)
     {
         this.apply(tick, entity, null);
     }
@@ -1131,6 +481,11 @@ public class ReplayKeyframes extends ValueGroup
      */
     public void apply(int tick, IEntity entity, List<String> groups)
     {
+        this.apply((float) tick, entity, groups);
+    }
+
+    public void apply(float tick, IEntity entity, List<String> groups)
+    {
         boolean empty = groups == null || groups.isEmpty();
         boolean position = empty || !groups.contains(GROUP_POSITION);
         boolean rotation = empty || !groups.contains(GROUP_ROTATION);
@@ -1139,11 +494,8 @@ public class ReplayKeyframes extends ValueGroup
         boolean triggers = empty || !groups.contains(GROUP_TRIGGERS);
         boolean extra1 = empty || !groups.contains(GROUP_EXTRA1);
         boolean extra2 = empty || !groups.contains(GROUP_EXTRA2);
-        MountLink riding = this.getRidingAt(tick);
-        boolean mounted = entity.getMountTarget() != null;
-        boolean sitting = riding.active && !mounted;
 
-        if (position && !mounted)
+        if (position)
         {
             entity.setVelocity(this.vX.interpolate(tick).floatValue(), this.vY.interpolate(tick).floatValue(), this.vZ.interpolate(tick).floatValue());
             entity.setFallDistance(this.fall.interpolate(tick).floatValue());
@@ -1160,13 +512,8 @@ public class ReplayKeyframes extends ValueGroup
             entity.setPrevY(yy.y);
             entity.setPrevZ(zz.y);
         }
-        else if (mounted)
-        {
-            entity.setVelocity(0F, 0F, 0F);
-            entity.setFallDistance(0F);
-        }
 
-        if (rotation && !mounted)
+        if (rotation)
         {
             KeyframeSegment<Double> yaw = this.yaw.findSegment(tick);
             Vector2d yyaw = this.getPrev(yaw, this.yaw.interpolate(tick - 1), tick);
@@ -1174,47 +521,29 @@ public class ReplayKeyframes extends ValueGroup
             Vector2d ppitch = this.getPrev(pitch, this.pitch.interpolate(tick - 1), tick);
             KeyframeSegment<Double> headYaw = this.headYaw.findSegment(tick);
             Vector2d hheadYaw = this.getPrev(headYaw, this.headYaw.interpolate(tick - 1), tick);
-            KeyframeSegment<Double> bodyYaw = this.bodyYaw.findSegment(tick);
-            Vector2d bbodyYaw = this.getPrev(bodyYaw, this.bodyYaw.interpolate(tick - 1), tick);
+            KeyframeSegment<Double> yBodyRot = this.yBodyRot.findSegment(tick);
+            Vector2d bbodyYaw = this.getPrev(yBodyRot, this.yBodyRot.interpolate(tick - 1), tick);
 
-            /* Unwrap prev toward current so render lerp takes the short arc (±180). */
-            double yawNow = yyaw.x;
-            double headNow = hheadYaw.x;
-            double bodyNow = bbodyYaw.x;
+            entity.setYRot((float) yyaw.x);
+            entity.setXRot((float) ppitch.x);
+            entity.setHeadYaw((float) hheadYaw.x);
+            entity.setBodyYaw((float) bbodyYaw.x);
 
-            entity.setYaw((float) yawNow);
-            entity.setPitch((float) ppitch.x);
-            entity.setHeadYaw((float) headNow);
-            entity.setBodyYaw((float) bodyNow);
-
-            entity.setPrevYaw((float) Lerps.normalizeYaw(yawNow, yyaw.y));
+            entity.setPrevYaw((float) yyaw.y);
             entity.setPrevPitch((float) ppitch.y);
-            entity.setPrevHeadYaw((float) Lerps.normalizeYaw(headNow, hheadYaw.y));
-            entity.setPrevBodyYaw((float) Lerps.normalizeYaw(bodyNow, bbodyYaw.y));
+            entity.setPrevHeadYaw((float) hheadYaw.y);
+            entity.setPrevBodyYaw((float) bbodyYaw.y);
         }
 
         /* Motion and fall distance */
-        entity.setSneaking(mounted || sitting ? false : this.sneaking.interpolate(tick) != 0D);
-        entity.setSprinting(mounted || sitting ? false : this.sprinting.interpolate(tick) != 0D);
-        entity.setSwimming(mounted || sitting ? false : this.swimming.interpolate(tick) != 0D);
-        entity.setFlying(mounted || sitting ? false : this.flying.interpolate(tick) != 0D);
-        entity.setFallFlying(mounted || sitting ? false : this.fallFlying.interpolate(tick) != 0D);
-        entity.setCrawling(mounted || sitting ? false : this.crawling.interpolate(tick) != 0D);
-        entity.setClimbing(mounted || sitting ? false : this.climbing.interpolate(tick) != 0D);
-        entity.setBlocking(mounted || sitting ? false : this.blocking.interpolate(tick) != 0D);
-        entity.setSleeping(mounted || sitting ? false : this.sleeping.interpolate(tick) != 0D);
-        entity.setRiptide(mounted || sitting ? false : this.riptide.interpolate(tick) != 0D);
-        entity.setOnGround(this.grounded.interpolate(tick) != 0D);
-        entity.setHurtTimer(this.damage.interpolate(tick).intValue());
-        entity.setDeathTime(this.deathTime.interpolate(tick).intValue());
-        int itemUseElapsed = this.getItemUseElapsedAt(tick);
-        boolean usingItem = this.isUsingItemAt(tick);
+        for (EntityState state : EntityState.values())
+        {
+            state.set(entity, EntityState.isOn(this.state(state).interpolate(tick)));
+        }
 
-        entity.setUsingItem(usingItem);
-        entity.setItemUseTimeLeft(itemUseElapsed);
-        entity.setFireTicks(this.getFireTicksAt(tick));
-        entity.setParticlesEnabled(this.getParticlesAt(tick));
-        entity.setActiveHand(this.activeHand.interpolate(tick) > 0D ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        entity.setHurtTimer(this.damage.interpolate(tick).intValue());
+        entity.setLeaningPitch(this.leaning.interpolate(tick).floatValue());
+        entity.setRoll(this.roll.interpolate(tick).intValue());
 
         float[] sticks = entity.getExtraVariables();
 
@@ -1248,18 +577,13 @@ public class ReplayKeyframes extends ValueGroup
             sticks[9] = this.extra2Y.interpolate(tick).floatValue();
         }
 
-        entity.setEquipmentStack(EquipmentSlot.MAINHAND, this.mainHand.interpolate(tick, ItemStack.EMPTY));
-        entity.setEquipmentStack(EquipmentSlot.OFFHAND, this.offHand.interpolate(tick, ItemStack.EMPTY));
-        entity.setEquipmentStack(EquipmentSlot.HEAD, this.armorHead.interpolate(tick, ItemStack.EMPTY));
-        entity.setEquipmentStack(EquipmentSlot.CHEST, this.armorChest.interpolate(tick, ItemStack.EMPTY));
-        entity.setEquipmentStack(EquipmentSlot.LEGS, this.armorLegs.interpolate(tick, ItemStack.EMPTY));
-        entity.setEquipmentStack(EquipmentSlot.FEET, this.armorFeet.interpolate(tick, ItemStack.EMPTY));
+        this.applyEquipment(tick, entity);
     }
 
     /**
      * Force teleportation for the previous keyframe being constant
      */
-    private Vector2d getPrev(KeyframeSegment<Double> frame, double prev, int tick)
+    private Vector2d getPrev(KeyframeSegment<Double> frame, double prev, float tick)
     {
         if (frame == null)
         {
@@ -1280,7 +604,7 @@ public class ReplayKeyframes extends ValueGroup
             return new Vector2d(prev, prev);
         }
 
-        if (frame.preA != frame.a && frame.a.getTick() == tick && (frame.preA.getInterpolation().getInterp() == Interpolations.CONST || frame.preA.getInterpolation().getInterp() == Interpolations.STEP))
+        if (frame.preA != frame.a && frame.a.getTick() == tick - frame.timeOffset && (frame.preA.getInterpolation().getInterp() == Interpolations.CONST || frame.preA.getInterpolation().getInterp() == Interpolations.STEP))
         {
             if (interpolated != null)
             {
@@ -1291,210 +615,5 @@ public class ReplayKeyframes extends ValueGroup
         }
 
         return new Vector2d(interpolated == null ? prev : interpolated, prev);
-    }
-
-    public int getFireTicksAt(float tick)
-    {
-        if (this.fire.isEmpty() || this.fire.interpolate(tick) <= 0D)
-        {
-            return 0;
-        }
-
-        return Math.max(1, ((int) tick % 20) + 1);
-    }
-
-    public boolean getParticlesAt(float tick)
-    {
-        if (this.particles.isEmpty())
-        {
-            return true;
-        }
-
-        return this.particles.interpolate(tick) > 0D;
-    }
-
-    /**
-     * {@code using_item} wins when that track exists so leftover {@code item_use_time}
-     * after a finished eat cannot keep the use pose running for the rest of the film.
-     */
-    public boolean isUsingItemAt(float tick)
-    {
-        if (!this.usingItem.isEmpty())
-        {
-            return this.usingItem.interpolate(tick) > 0D;
-        }
-
-        return !this.itemUseTime.isEmpty() && this.itemUseTime.interpolate(tick) > 0D;
-    }
-
-    public int getItemUseElapsedAt(float tick)
-    {
-        if (!this.isUsingItemAt(tick) || this.itemUseTime.isEmpty())
-        {
-            return 0;
-        }
-
-        return Math.max(0, this.itemUseTime.interpolate(tick).intValue());
-    }
-
-    /**
-     * Actor-only nested toggle under Damage: when true, the physical actor
-     * ignores live damage while still applying keyframed hurt flash.
-     * <p>
-     * Empty track falls back to {@link Form#filmInvulnerable}.
-     */
-    public boolean isInvulnerableAt(float tick)
-    {
-        return this.isInvulnerableAt(tick, null);
-    }
-
-    public boolean isInvulnerableAt(float tick, Form form)
-    {
-        if (this.invulnerable.isEmpty())
-        {
-            return form != null && form.filmInvulnerable.get();
-        }
-
-        Boolean value = this.invulnerable.interpolate(tick);
-
-        return value != null && value;
-    }
-
-    public MountLink getRidingAt(float tick)
-    {
-        boolean active = this.riding.interpolate(tick) != 0D;
-
-        return new MountLink(active, MountLink.NO_REPLAY);
-    }
-
-    public static MountLink resolveRiding(Replay riderReplay, List<Replay> replays, int riderIndex, float tick)
-    {
-        if (riderReplay == null)
-        {
-            return new MountLink();
-        }
-
-        boolean active = riderReplay.keyframes.riding.interpolate(tick) != 0D;
-
-        if (!active)
-        {
-            return new MountLink();
-        }
-
-        int mountIndex = ReplayKeyframes.resolveMountReplay(replays, riderIndex, tick);
-
-        return new MountLink(true, mountIndex >= 0 ? mountIndex : MountLink.NO_REPLAY);
-    }
-
-    public static int resolveMountReplay(List<Replay> replays, int riderIndex, float tick)
-    {
-        if (replays == null)
-        {
-            return -1;
-        }
-
-        for (int i = 0; i < replays.size(); i++)
-        {
-            Replay mountReplay = replays.get(i);
-
-            if (mountReplay == null)
-            {
-                continue;
-            }
-
-            MountLink ridden = mountReplay.keyframes.getRiddenAt(tick);
-
-            if (ridden.active && ridden.replay == riderIndex)
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    public MountLink getRiddenAt(float tick)
-    {
-        return ReplayKeyframes.getMountLinkAt(this.ridden, tick);
-    }
-
-    /**
-     * On all-groups re-record of rider {@code riderIndex}, drop only {@code ridden}
-     * keys from {@code tick} that link to that rider — leave other mounts' links alone.
-     */
-    public void removeRiddenLinksFrom(float tick, int riderIndex)
-    {
-        if (riderIndex < 0)
-        {
-            return;
-        }
-
-        this.ridden.removeFrom(tick, (link) -> link.active && link.replay == riderIndex);
-    }
-
-    /**
-     * Timeline stores elapsed item use ticks (0 = just started, higher = further along, e.g. bow draw).
-     */
-    private int getItemUseElapsed(IEntity entity)
-    {
-        if (!entity.isUsingItem())
-        {
-            return 0;
-        }
-
-        if (entity instanceof StubEntity)
-        {
-            return entity.getItemUseTimeLeft();
-        }
-
-        InteractionHand hand = entity.getActiveHand();
-        EquipmentSlot slot = hand == InteractionHand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
-        ItemStack stack = entity.getEquipmentStack(slot);
-
-        if (stack.isEmpty())
-        {
-            return 0;
-        }
-
-        int left = entity.getItemUseTimeLeft();
-        int max = 20;
-
-        if (entity instanceof MCEntity mcEntity && mcEntity.getMcEntity() instanceof LivingEntity living)
-        {
-            max = stack.getUseDuration(living);
-        }
-
-        if (max <= 0)
-        {
-            return left;
-        }
-
-        return Math.max(0, max - left);
-    }
-
-    /**
-     * Mount links are inactive before the first keyframe. A single-keyframe channel
-     * would otherwise apply that keyframe at every tick (including tick 0).
-     */
-    private static MountLink getMountLinkAt(KeyframeChannel<MountLink> channel, float tick)
-    {
-        if (channel.isEmpty())
-        {
-            return new MountLink();
-        }
-
-        Keyframe<MountLink> first = channel.get(0);
-
-        if (first == null || tick < first.getTick())
-        {
-            return new MountLink();
-        }
-
-        if (channel.getKeyframes().size() == 1)
-        {
-            return first.getValue().copy();
-        }
-
-        return channel.interpolate(tick);
     }
 }

@@ -1,40 +1,70 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs;
+import net.minecraft.util.filefix.operations.Move;
 
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.forms.forms.utils.LightingSettings;
+import mchorse.bbs_mod.settings.values.IValueListener;
 import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
-import mchorse.bbs_mod.ui.film.replays.UIReplaysEditorUtils;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIVisibleRenderKeyframeUtils;
 import mchorse.bbs_mod.ui.utils.Area;
+import mchorse.bbs_mod.ui.utils.renderers.TimelineRulerRenderer;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.interps.Interpolation;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.KeyframeSegment;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
-import mchorse.bbs_mod.utils.keyframes.factories.KeyframeFactories;
 
 import java.util.List;
 
 public interface IUIKeyframeGraph
 {
-    public static final int TOP_MARGIN = 15;
-    public static final int SIDEBAR_WIDTH = 140;
-
-    public default UIKeyframes getHostKeyframes()
-    {
-        return null;
-    }
-
-    public default int getSidebarWidth()
-    {
-        return SIDEBAR_WIDTH;
-    }
+    /** The first track starts right under the ruler - no gap left where a divider used to sit. */
+    public static final int TOP_MARGIN = TimelineRulerRenderer.RULER_BLOCK_HEIGHT;
 
     public void resetView();
+
+    public default void updateZoom()
+    {}
+
+    public default void stopZoom()
+    {}
+
+    /** The timeline this graph draws, so a graph can ask the editor about the playhead. */
+    public UIKeyframes getKeyframes();
+
+    /**
+     * The tick auto-keyframing writes at, or {@code null} when edits land on the keyframes they
+     * were made on. See {@link UIKeyframes#getAutoKeyframeTick()}.
+     */
+    public default Float getAutoKeyframeTick()
+    {
+        UIKeyframes keyframes = this.getKeyframes();
+
+        return keyframes == null ? null : keyframes.getAutoKeyframeTick();
+    }
+
+    /**
+     * The keyframe an edit made on {@code keyframe} should actually land on: itself normally, or
+     * the keyframe of its own track at the playhead when auto-keyframing &mdash; brought into
+     * being from the track's interpolated value if there is none there yet.
+     */
+    public default <T> Keyframe<T> getEditTarget(Keyframe<T> keyframe)
+    {
+        Float tick = this.getAutoKeyframeTick();
+        UIKeyframeSheet sheet = tick == null ? null : this.getSheet(keyframe);
+
+        if (sheet == null)
+        {
+            return keyframe;
+        }
+
+        Keyframe<T> target = sheet.ensureKeyframe(tick);
+
+        return target == null ? keyframe : target;
+    }
 
     public UIKeyframeSheet getLastSheet();
 
@@ -128,7 +158,18 @@ public interface IUIKeyframeGraph
 
     public UIKeyframeSheet getSheet(int mouseY);
 
+    /** The first row that is a track, for operations that must land somewhere when the cursor is over nothing. */
+    public default UIKeyframeSheet getFirstTrackSheet()
+    {
+        List<UIKeyframeSheet> sheets = this.getSheets();
+
+        return sheets.isEmpty() ? null : sheets.get(0);
+    }
+
     public boolean addKeyframe(int mouseX, int mouseY);
+
+    /** Create at exact time without converting the playhead through a screen pixel. */
+    public boolean addKeyframeAt(float tick, int mouseY);
 
     public default Keyframe addKeyframe(UIKeyframeSheet sheet, float tick, Object value)
     {
@@ -138,65 +179,17 @@ public interface IUIKeyframeGraph
 
         if (value == null)
         {
-            if ("shadow_size".equals(sheet.id))
-            {
-                value = sheet.channel.getFactory().createEmpty();
-            }
-            else if ("lens_radius".equals(sheet.id))
-            {
-                value = sheet.defaultInsertValue != null
-                    ? sheet.channel.getFactory().copy(sheet.defaultInsertValue)
-                    : sheet.channel.getFactory().createEmpty();
-            }
-            else if ("shadow_opacity".equals(sheet.id))
-            {
-                value = 1D;
-            }
-            else if (sheet.channel.getFactory() == KeyframeFactories.LIGHTING_SETTINGS)
-            {
-                if (segment != null)
-                {
-                    value = segment.createInterpolated();
-                    extra = segment.a;
-                }
-                else if (property != null && property.get() instanceof Number number)
-                {
-                    value = LightingSettings.fromBrightness(number.floatValue());
-                }
-                else if (sheet.defaultInsertValue instanceof LightingSettings settings)
-                {
-                    value = sheet.channel.getFactory().copy(settings);
-                }
-                else
-                {
-                    value = sheet.channel.getFactory().createEmpty();
-                }
-            }
-            else if (sheet.channel.getFactory() == KeyframeFactories.FRAMEBUFFER_RESOLUTION
-                || sheet.channel.getFactory() == KeyframeFactories.FRAMEBUFFER_VIEW_EXTENT)
-            {
-                if (segment != null)
-                {
-                    value = segment.createInterpolated();
-                    extra = segment.a;
-                }
-                else if (sheet.defaultInsertValue != null)
-                {
-                    value = sheet.channel.getFactory().copy(sheet.defaultInsertValue);
-                }
-                else
-                {
-                    value = sheet.channel.getFactory().createEmpty();
-                }
-            }
-            else if (segment != null)
+            if (segment != null)
             {
                 value = segment.createInterpolated();
                 extra = segment.a;
             }
-            else if (sheet.defaultInsertValue != null)
+            else if (sheet.seed != null)
             {
-                value = sheet.channel.getFactory().copy(sheet.defaultInsertValue);
+                /* Before the property: a sheet with both uses the seed to IMPROVE on the raw
+                 * property value (the color overlay seeds at full strength so a fresh keyframe
+                 * is visible; the property's default is fully transparent). */
+                value = sheet.seed.get();
             }
             else if (property != null)
             {
@@ -208,7 +201,9 @@ public interface IUIKeyframeGraph
             }
         }
 
-        value = sheet.clampValue(value);
+        /* Adding a keyframe is a discrete edit: seal the undo so several keyframes made
+         * in a row (within the merge window) each undo separately, not all at once. */
+        sheet.channel.preNotify(IValueListener.FLAG_UNMERGEABLE);
 
         int index = sheet.channel.insert(tick, value);
         Keyframe keyframe = sheet.channel.get(index);
@@ -225,30 +220,46 @@ public interface IUIKeyframeGraph
         return keyframe;
     }
 
+    /**
+     * Same as {@link #addKeyframe(UIKeyframeSheet, float, Object)}, but for keyframes the user
+     * creates by hand (clicking/keybinding in the editor). Inheritance from a neighbour is kept
+     * exactly as before; only the "empty spot" case - where the keyframe would otherwise default
+     * to linear - is stamped with the configured default interpolation
+     * ({@link BBSSettings#getDefaultKeyframeInterpolation()}). Automated inserts (recording, pose
+     * capture, animation baking) call the plain {@link #addKeyframe} so they are never affected.
+     */
+    public default Keyframe addKeyframeManually(UIKeyframeSheet sheet, float tick, Object value)
+    {
+        /* addKeyframe inherits (copyOverExtra) only when no explicit value is given and the
+         * channel already has keyframes; in every other case the new keyframe is left at linear. */
+        boolean inherits = value == null && !sheet.channel.isEmpty();
+        Keyframe keyframe = this.addKeyframe(sheet, tick, value);
+
+        if (keyframe != null && !inherits)
+        {
+            keyframe.getInterpolation().setInterp(BBSSettings.getDefaultKeyframeInterpolation());
+        }
+
+        return keyframe;
+    }
+
     public default void removeKeyframe(Keyframe keyframe)
     {
         UIKeyframeSheet sheet = this.getSheet(keyframe);
 
-        UIReplaysEditorUtils.removeCompanionPaintForColorKeyframe(this.getHostKeyframes(), keyframe);
-        UIVisibleRenderKeyframeUtils.removeRenderForVisibleKeyframe(this.getHostKeyframes(), keyframe);
-
         sheet.remove(keyframe);
-        UIVisibleRenderKeyframeUtils.pruneRenderAfterVisibleEdit(this.getHostKeyframes());
+        sheet.channel.preNotify(IValueListener.FLAG_UNMERGEABLE);
         this.clearSelection();
         this.pickKeyframe(null);
     }
 
     public default void removeSelected()
     {
-        UIReplaysEditorUtils.removeCompanionPaintForSelectedColor(this.getHostKeyframes());
-        UIVisibleRenderKeyframeUtils.removeRenderForSelectedVisible(this.getHostKeyframes());
-
         for (UIKeyframeSheet sheet : this.getSheets())
         {
             sheet.selection.removeSelected();
         }
 
-        UIVisibleRenderKeyframeUtils.pruneRenderAfterVisibleEdit(this.getHostKeyframes());
         this.pickKeyframe(null);
     }
 
@@ -262,13 +273,17 @@ public interface IUIKeyframeGraph
     public default void onCallback(Keyframe keyframe)
     {}
 
-    public void pickKeyframe(Keyframe keyframe);
+    public default void pickKeyframe(Keyframe keyframe)
+    {
+        this.getKeyframes().pickKeyframe(keyframe);
+    }
 
     public void selectKeyframe(Keyframe keyframe);
 
     public default void setTick(float tick, boolean dirty)
     {
         Keyframe selected = this.getSelected();
+
         if (selected == null)
         {
             return;
@@ -276,8 +291,15 @@ public interface IUIKeyframeGraph
 
         float diff = tick - selected.getTick();
 
-        UIReplaysEditorUtils.moveCompanionPaintForSelectedColor(this.getHostKeyframes(), diff);
+        for (UIKeyframeSheet sheet : this.getSheets())
+        {
+            sheet.setTickBy(diff, dirty);
+        }
+    }
 
+    /** Move all selected keyframes on all sheets by the given tick delta. */
+    public default void moveSelectedBy(float diff, boolean dirty)
+    {
         for (UIKeyframeSheet sheet : this.getSheets())
         {
             sheet.setTickBy(diff, dirty);
@@ -286,15 +308,22 @@ public interface IUIKeyframeGraph
 
     public default void setDuration(float duration)
     {
-        this.setDuration(duration, true);
+        for (UIKeyframeSheet sheet : this.getSheets())
+        {
+            sheet.setDuration(duration);
+        }
     }
 
-    public default void setDuration(float duration, boolean dirty)
+    public default void setMotionShift(float shift, boolean dirty)
     {
         for (UIKeyframeSheet sheet : this.getSheets())
         {
-            sheet.setDuration(duration, dirty);
+            for (Keyframe keyframe : sheet.selection.getSelected())
+            {
+                if (keyframe.supportsMotionShift()) keyframe.setMotionShift(shift, dirty);
+            }
         }
+        this.getKeyframes().triggerChange();
     }
 
     public default void setInterpolation(Interpolation interpolation)
@@ -305,22 +334,73 @@ public interface IUIKeyframeGraph
         }
     }
 
+    /**
+     * Both this and {@link #setTick(float, boolean)} are driven by the keyframe properties panel,
+     * which outlives the selection it was built for: an undo or a removed keyframe can empty the
+     * selection without rebuilding the panel. Without a selected keyframe there is nothing to edit
+     * relative to, so the edit is dropped rather than applied blindly to the whole channel.
+     */
     public default void setValue(Object value, boolean unmergeable)
     {
+        this.setValue(value, unmergeable, false);
+    }
+
+    /**
+     * @param fromEditor the edit came from the keyframe's editor panel rather than from dragging
+     *                   the keyframe itself, so auto-keyframing may move it onto the playhead.
+     *                   Dragging a keyframe in the graph is direct manipulation of that keyframe
+     *                   and must always land on it, wherever the playhead stands.
+     */
+    public default void setValue(Object value, boolean unmergeable, boolean fromEditor)
+    {
         Keyframe selected = this.getSelected();
+
         if (selected == null)
         {
             return;
         }
 
         IKeyframeFactory factory = selected.getFactory();
-        Object keyframe = factory.copy(selected.getValue());
+
+        this.applyValue(factory, value, selected, unmergeable, fromEditor);
+    }
+
+    /**
+     * Fan a value edit out over every track taking part in it: the selected keyframes normally, or
+     * the keyframe at the playhead of every track with a selection when auto-keyframing an edit
+     * made in the editor panel.
+     *
+     * @param primary the keyframe the edit was made on, whose value before the edit the numeric
+     *                delta of the other keyframes is measured against
+     */
+    public default void applyValue(IKeyframeFactory factory, Object value, Keyframe primary, boolean unmergeable, boolean fromEditor)
+    {
+        Float tick = fromEditor ? this.getAutoKeyframeTick() : null;
+
+        /* The value the edit is measured against is the one on the keyframe it actually lands on,
+         * which auto-keyframing moves to the playhead. Reading it off the selected keyframe would
+         * measure the delta against a keyframe at another tick and land the change twice. */
+        Object before = factory.copy((tick == null ? primary : this.getEditTarget(primary)).getValue());
 
         for (UIKeyframeSheet sheet : this.getSheets())
         {
-            if (sheet.channel.getFactory() == factory)
+            if (sheet.channel.getFactory() != factory)
             {
-                sheet.setValue(value, keyframe, unmergeable);
+                continue;
+            }
+
+            if (tick == null)
+            {
+                sheet.setValue(value, before, unmergeable);
+            }
+            else if (!sheet.selection.getSelected().isEmpty())
+            {
+                Keyframe target = sheet.ensureKeyframe(tick);
+
+                if (target != null)
+                {
+                    sheet.setValueOn(target, value, before, unmergeable);
+                }
             }
         }
     }
@@ -344,6 +424,9 @@ public interface IUIKeyframeGraph
     public void render(UIContext context);
 
     public void postRender(UIContext context);
+
+    public default void renderTopmostKeyframes(UIContext context)
+    {}
 
     /* State recovery */
 

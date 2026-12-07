@@ -9,27 +9,28 @@ import mchorse.bbs_mod.data.types.FloatType;
 import mchorse.bbs_mod.data.types.IntArrayType;
 import mchorse.bbs_mod.data.types.IntType;
 import mchorse.bbs_mod.data.types.ListType;
+import mchorse.bbs_mod.data.types.LongArrayType;
 import mchorse.bbs_mod.data.types.LongType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.data.types.ShortArrayType;
 import mchorse.bbs_mod.data.types.ShortType;
 import mchorse.bbs_mod.data.types.StringType;
-
-import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.FloatTag;
-import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.nbt.ShortTag;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
-
 import org.joml.Matrix3f;
+import org.joml.Quaternionf;
 import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -44,15 +45,15 @@ import java.util.List;
 
 public class DataStorageUtils
 {
-    private static final byte[] EMPTY = new byte[0];
+    private static final byte[] DISCARDING = new byte[0];
 
-    /* PacketByteBuf */
+    /* FriendlyByteBuf */
 
     public static byte[] writeToBytes(BaseType type)
     {
         if (type == null)
         {
-            return EMPTY;
+            return DISCARDING;
         }
 
         try
@@ -68,7 +69,7 @@ public class DataStorageUtils
             e.printStackTrace();
         }
 
-        return EMPTY;
+        return DISCARDING;
     }
 
     public static BaseType readFromBytes(byte[] bytes)
@@ -128,11 +129,6 @@ public class DataStorageUtils
 
     public static Tag toNbt(BaseType type)
     {
-        if (type == null)
-        {
-            return null;
-        }
-
         if (type instanceof ByteType byteType)
         {
             return ByteTag.valueOf(byteType.value);
@@ -169,9 +165,21 @@ public class DataStorageUtils
         {
             return new IntArrayTag(intArrayType.value);
         }
+        else if (type instanceof LongArrayType longArrayType)
+        {
+            return new LongArrayTag(longArrayType.value);
+        }
         else if (type instanceof ShortArrayType shortArrayType)
         {
-            return new ListTag(); // Minecraft doesn't have NbtShortArray, it usually uses NbtList or NbtIntArray
+            /* NBT has no short array, so widen to an int array (lossless). */
+            int[] ints = new int[shortArrayType.value.length];
+
+            for (int i = 0; i < ints.length; i++)
+            {
+                ints[i] = shortArrayType.value[i];
+            }
+
+            return new IntArrayTag(ints);
         }
         else if (type instanceof ListType listType)
         {
@@ -179,11 +187,11 @@ public class DataStorageUtils
 
             for (BaseType baseType : listType)
             {
-                Tag element = toNbt(baseType);
+                Tag converted = toNbt(baseType);
 
-                if (element != null)
+                if (converted != null)
                 {
-                    list.add(element);
+                    list.add(converted);
                 }
             }
 
@@ -195,11 +203,11 @@ public class DataStorageUtils
 
             for (String key : mapType.keys())
             {
-                Tag element = toNbt(mapType.get(key));
+                Tag converted = toNbt(mapType.get(key));
 
-                if (element != null)
+                if (converted != null)
                 {
-                    compound.put(key, element);
+                    compound.put(key, converted);
                 }
             }
 
@@ -247,13 +255,22 @@ public class DataStorageUtils
         {
             return new IntArrayType(nbtIntArray.getAsIntArray());
         }
+        else if (element instanceof LongArrayTag nbtLongArray)
+        {
+            return new IntArrayType(new int[0]);
+        }
         else if (element instanceof ListTag nbtList)
         {
             ListType list = new ListType();
 
             for (Tag nbtElement : nbtList)
             {
-                list.add(fromNbt(nbtElement));
+                BaseType converted = fromNbt(nbtElement);
+
+                if (converted != null)
+                {
+                    list.add(converted);
+                }
             }
 
             return list;
@@ -264,7 +281,12 @@ public class DataStorageUtils
 
             for (String key : nbtCompound.keySet())
             {
-                map.put(key, fromNbt(nbtCompound.get(key)));
+                BaseType converted = fromNbt(nbtCompound.get(key));
+
+                if (converted != null)
+                {
+                    map.put(key, converted);
+                }
             }
 
             return map;
@@ -275,12 +297,7 @@ public class DataStorageUtils
 
     public static void writeToNbtCompound(CompoundTag compound, String key, BaseType data)
     {
-        Tag nbt = toNbt(data);
-
-        if (nbt != null)
-        {
-            compound.put(key, nbt);
-        }
+        compound.put(key, DataStorageUtils.toNbt(data));
     }
 
     public static BaseType readFromNbtCompound(CompoundTag compound, String key)
@@ -345,6 +362,35 @@ public class DataStorageUtils
         if (element != null && element.size() >= 3)
         {
             return new Vector3f(element.getFloat(0), element.getFloat(1), element.getFloat(2));
+        }
+
+        return defaultValue;
+    }
+
+    /* Quaternionf (stored x, y, z, w) */
+
+    public static ListType quaternionfToData(Quaternionf quaternion)
+    {
+        ListType list = new ListType();
+
+        list.addFloat(quaternion.x);
+        list.addFloat(quaternion.y);
+        list.addFloat(quaternion.z);
+        list.addFloat(quaternion.w);
+
+        return list;
+    }
+
+    public static Quaternionf quaternionfFromData(ListType element)
+    {
+        return quaternionfFromData(element, new Quaternionf());
+    }
+
+    public static Quaternionf quaternionfFromData(ListType element, Quaternionf defaultValue)
+    {
+        if (element != null && element.size() >= 4)
+        {
+            return new Quaternionf(element.getFloat(0), element.getFloat(1), element.getFloat(2), element.getFloat(3));
         }
 
         return defaultValue;

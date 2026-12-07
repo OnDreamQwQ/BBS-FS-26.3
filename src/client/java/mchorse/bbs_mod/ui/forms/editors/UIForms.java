@@ -1,44 +1,41 @@
 package mchorse.bbs_mod.ui.forms.editors;
 
-import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.BodyPart;
-import mchorse.bbs_mod.forms.forms.BodyPartManager;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.input.list.UIList;
 import mchorse.bbs_mod.utils.StringUtils;
-
-import net.minecraft.client.Minecraft;
-
-import com.mojang.blaze3d.platform.Lighting;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+/**
+ * The form being edited and its body parts, as a tree of rows. A part can be carried to a new
+ * place among its own siblings - the caret says where it would land. It stays with its parent:
+ * a part is addressed by the path of the parts it hangs under, and the tracks of a film hold
+ * those paths, so re-hanging one somewhere else is not a drag away.
+ */
 public class UIForms extends UIList<UIForms.FormEntry>
 {
-    private Form rootForm;
-    private Runnable reorderCallback;
+    /** How far a row is pushed right per level of the tree. */
+    public static final int INDENT = 10;
+
+    /** Where a carried part was let go: the part and its new place among its siblings. */
+    public BiConsumer<BodyPart, Integer> onReorder;
 
     public UIForms(Consumer<List<FormEntry>> callback)
     {
         super(callback);
 
-        this.multi();
         this.sorting();
         this.scroll.cancelScrolling();
-    }
-
-    public UIForms setReorderCallback(Runnable reorderCallback)
-    {
-        this.reorderCallback = reorderCallback;
-
-        return this;
     }
 
     public void setCurrentForm(Form form)
@@ -63,285 +60,67 @@ public class UIForms extends UIList<UIForms.FormEntry>
 
     public void setForm(Form form)
     {
-        this.rootForm = form;
         this.clear();
 
-        this.add(new FormEntry(form, null, 0));
-
-        for (BodyPart part : form.parts.getAllTyped())
+        this.add(new FormEntry(form, null, 0, 0, true));
+        if (form != null)
         {
-            this.setupRecursively(form, part, 1);
+            this.setupRecursively(form, 1, 0);
         }
     }
 
-    private void setupRecursively(Form parent, BodyPart part, int depth)
+    /** Restore a stable selection after a refresh; a removed part returns to the root. */
+    public String setCurrentPath(String path)
     {
-        this.add(new FormEntry(parent, part, depth));
-
-        if (part.getForm() == null)
+        if (this.list.isEmpty())
         {
-            return;
+            return "";
         }
 
-        for (BodyPart childPart : part.getForm().parts.getAllTyped())
+        FormEntry selected = this.list.get(0);
+
+        for (FormEntry entry : this.list)
         {
-            this.setupRecursively(part.getForm(), childPart, depth + 1);
-        }
-    }
-
-    @Override
-    protected void handleSwap(int from, int to)
-    {
-        if (from < 0 || to < 0 || from >= this.list.size() || to >= this.list.size())
-        {
-            return;
-        }
-
-        if (this.current.size() > 1 && this.current.contains(from))
-        {
-            this.handleMultiSwap(from, to);
-
-            return;
-        }
-
-        FormEntry fromEntry = this.list.get(from);
-        FormEntry toEntry = this.list.get(to);
-
-        if (fromEntry.part == null || toEntry.part == null || fromEntry.depth != toEntry.depth)
-        {
-            return;
-        }
-
-        BodyPartManager manager = fromEntry.part.getManager();
-
-        if (manager != toEntry.part.getManager())
-        {
-            return;
-        }
-
-        List<BodyPart> siblings = manager.getAllTyped();
-        int indexFrom = siblings.indexOf(fromEntry.part);
-        int indexTo = siblings.indexOf(toEntry.part);
-
-        if (indexFrom < 0 || indexTo < 0 || indexFrom == indexTo)
-        {
-            return;
-        }
-
-        BodyPart moved = fromEntry.part;
-
-        manager.moveBodyPart(moved, indexTo);
-
-        if (this.rootForm != null)
-        {
-            this.setForm(this.rootForm);
-        }
-
-        for (int i = 0; i < this.list.size(); i++)
-        {
-            if (this.list.get(i).part == moved)
+            if (entry.getPath().equals(path))
             {
-                this.setIndex(i);
-
+                selected = entry;
                 break;
             }
         }
 
-        if (this.reorderCallback != null)
-        {
-            this.reorderCallback.run();
-        }
+        this.setCurrent(selected);
+        this.scroll.scrollIntoView(this.getIndex() * this.scroll.scrollItemSize);
+
+        return selected.getPath();
     }
 
-    private void handleMultiSwap(int from, int to)
+    private void setupRecursively(Form parent, int depth, int lines)
     {
-        FormEntry toEntry = this.list.get(to);
+        List<BodyPart> parts = parent.parts.getAllTyped();
 
-        if (toEntry.part == null)
+        for (int i = 0; i < parts.size(); i++)
         {
-            return;
-        }
+            BodyPart part = parts.get(i);
+            boolean last = i == parts.size() - 1;
 
-        BodyPartManager manager = toEntry.part.getManager();
-        List<Integer> indices = new ArrayList<>(this.current);
-        Collections.sort(indices);
+            this.add(new FormEntry(parent, part, depth, lines, last));
 
-        List<BodyPart> moving = new ArrayList<>();
-
-        for (int idx : indices)
-        {
-            if (idx < 0 || idx >= this.list.size())
+            if (part.getForm() != null)
             {
-                continue;
-            }
-
-            FormEntry entry = this.list.get(idx);
-
-            if (entry.part != null && entry.part.getManager() == manager)
-            {
-                moving.add(entry.part);
+                this.setupRecursively(part.getForm(), depth + 1, childGuideLines(lines, depth, last));
             }
         }
-
-        if (moving.isEmpty())
-        {
-            return;
-        }
-
-        int targetIndex = manager.getAllTyped().indexOf(toEntry.part);
-
-        if (targetIndex < 0)
-        {
-            return;
-        }
-
-        for (BodyPart part : moving)
-        {
-            int currentIndex = manager.getAllTyped().indexOf(part);
-
-            if (currentIndex < 0)
-            {
-                continue;
-            }
-
-            if (currentIndex < targetIndex)
-            {
-                targetIndex--;
-            }
-        }
-
-        for (BodyPart part : moving)
-        {
-            manager.moveBodyPart(part, targetIndex);
-            targetIndex++;
-        }
-
-        if (this.rootForm != null)
-        {
-            this.setForm(this.rootForm);
-        }
-
-        for (int i = 0; i < this.list.size(); i++)
-        {
-            if (moving.contains(this.list.get(i).part))
-            {
-                this.current.clear();
-
-                for (int j = 0; j < this.list.size(); j++)
-                {
-                    if (moving.contains(this.list.get(j).part))
-                    {
-                        this.addIndex(j);
-                    }
-                }
-
-                break;
-            }
-        }
-
-        if (this.reorderCallback != null)
-        {
-            this.reorderCallback.run();
-        }
-    }
-
-    private boolean canDragSelection()
-    {
-        if (this.current.isEmpty())
-        {
-            return false;
-        }
-
-        for (int idx : this.current)
-        {
-            if (idx < 0 || idx >= this.list.size() || this.list.get(idx).part == null)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    @Override
-    public boolean subMouseClicked(UIContext context)
-    {
-        if (this.scroll.mouseClicked(context))
-        {
-            return true;
-        }
-
-        if (this.area.isInside(context) && context.mouseButton == 0)
-        {
-            int index = this.scroll.getIndex(context.mouseX, context.mouseY);
-            boolean filtering = this.isFiltering();
-
-            if (filtering)
-            {
-                index = this.exists(this.filtered, index) ? this.filtered.get(index).b : -1;
-            }
-
-            if (this.exists(index))
-            {
-                if (this.multi && Window.isShiftPressed() && this.isSelected())
-                {
-                    int first = this.current.get(0);
-                    int min = Math.min(first, index);
-                    int max = Math.max(first, index);
-
-                    this.current.clear();
-
-                    for (int i = min; i <= max; i++)
-                    {
-                        FormEntry entry = this.list.get(i);
-
-                        if (entry.part != null)
-                        {
-                            this.addIndex(i);
-                        }
-                    }
-
-                    if (this.current.isEmpty())
-                    {
-                        this.setIndex(index);
-                    }
-                }
-                else if (this.multi && Window.isCtrlPressed())
-                {
-                    this.toggleIndex(index);
-                }
-                else
-                {
-                    this.setIndex(index);
-                }
-
-                if (!filtering && this.sorting && this.canDragSelection())
-                {
-                    this.beginDrag(index, context.mouseX, context.mouseY);
-                }
-
-                List<FormEntry> current = this.getCurrent();
-
-                if (this.callback != null)
-                {
-                    this.callback.accept(current);
-
-                    return true;
-                }
-            }
-        }
-
-        return super.subMouseClicked(context);
     }
 
     @Override
     protected void renderElementPart(UIContext context, FormEntry element, int i, int x, int y, boolean hover, boolean selected)
     {
+        this.renderTreeGuides(context, x, y, element.depth, element.lines, element.last, x + this.rowContentX(element));
         super.renderElementPart(context, element, i, x, y, hover, selected);
 
         Form form = element.getForm();
 
-        if (form != null)
+        if (form != null && BBSSettings.listModelPreview.get())
         {
             x += this.area.w - 40;
 
@@ -349,18 +128,138 @@ public class UIForms extends UIList<UIForms.FormEntry>
 
             y -= 10;
 
-            Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
             FormUtilsClient.renderUI(form, context, x, y, x + 40, y + 40);
-            Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
 
             context.batcher.unclip(context);
         }
     }
 
     @Override
+    protected int indent(FormEntry element)
+    {
+        return element.depth * INDENT;
+    }
+
+    @Override
+    protected int indentStep()
+    {
+        return INDENT;
+    }
+
+    @Override
     protected String elementToString(UIContext context, int i, FormEntry element)
     {
-        return StringUtils.repeat("  ", element.depth * 2) + element.toString();
+        return element.toString();
+    }
+
+    /* Dragging a body part among its siblings */
+
+    /** The form itself is the root of the tree: it has nowhere to go. */
+    @Override
+    protected List<FormEntry> dragPayload(FormEntry item)
+    {
+        /* One part at a time: a body part's slot is worked out from its own siblings, so a group
+         * dragged at once would need a slot each, and parts of different parents have none in common. */
+        return this.onReorder == null || item.part == null || super.dragPayload(item) == null ? null : Collections.singletonList(item);
+    }
+
+    /**
+     * The slots a carried part may land in: before each of its siblings, and after the last of
+     * them. A sibling's own children sit between those slots, so the raw slot under the cursor
+     * is pulled to the nearest one - the caret then always stands where the part can actually
+     * go, instead of somewhere inside a subtree it would silently skip out of.
+     */
+    private List<Integer> siblingSlots(Form parent)
+    {
+        List<Integer> slots = new ArrayList<>();
+        int last = -1;
+        int depth = 0;
+
+        for (int i = 0; i < this.list.size(); i++)
+        {
+            FormEntry entry = this.list.get(i);
+
+            if (entry.part != null && entry.form == parent)
+            {
+                slots.add(i);
+
+                last = i;
+                depth = entry.depth;
+            }
+        }
+
+        if (slots.isEmpty())
+        {
+            return slots;
+        }
+
+        /* The slot after the last sibling sits past its children, not between them */
+        int end = last + 1;
+
+        while (end < this.list.size() && this.list.get(end).depth > depth)
+        {
+            end++;
+        }
+
+        slots.add(end);
+
+        return slots;
+    }
+
+    private FormEntry draggedEntry()
+    {
+        List<FormEntry> items = this.drag.getItems();
+
+        return items.isEmpty() ? null : items.get(0);
+    }
+
+    @Override
+    protected void reportDropTarget(int x, int y)
+    {
+        FormEntry dragged = this.draggedEntry();
+
+        if (dragged == null || dragged.part == null)
+        {
+            return;
+        }
+
+        List<Integer> slots = this.siblingSlots(dragged.form);
+
+        if (slots.isEmpty())
+        {
+            return;
+        }
+
+        int raw = this.insertionAt(x, y);
+        int nearest = slots.get(0);
+
+        for (int slot : slots)
+        {
+            if (Math.abs(slot - raw) < Math.abs(nearest - raw))
+            {
+                nearest = slot;
+            }
+        }
+
+        this.drag.setTarget(this, nearest);
+    }
+
+    @Override
+    protected void reorder(List<FormEntry> items, int insertion)
+    {
+        FormEntry dragged = items.isEmpty() ? null : items.get(0);
+
+        if (dragged == null || dragged.part == null || this.onReorder == null)
+        {
+            return;
+        }
+
+        int index = this.siblingSlots(dragged.form).indexOf(insertion);
+
+        if (index != -1)
+        {
+            this.onReorder.accept(dragged.part, index);
+        }
     }
 
     public static class FormEntry
@@ -368,17 +267,26 @@ public class UIForms extends UIList<UIForms.FormEntry>
         public Form form;
         public BodyPart part;
         public int depth;
+        public final int lines;
+        public final boolean last;
 
-        public FormEntry(Form form, BodyPart part, int depth)
+        public FormEntry(Form form, BodyPart part, int depth, int lines, boolean last)
         {
             this.form = form;
             this.part = part;
             this.depth = depth;
+            this.lines = lines;
+            this.last = last;
         }
 
         public Form getForm()
         {
             return this.part == null ? this.form : this.part.getForm();
+        }
+
+        public String getPath()
+        {
+            return this.part == null ? "" : StringUtils.combinePaths(FormUtils.getPath(this.form), this.part.getId());
         }
 
         @Override
@@ -406,14 +314,14 @@ public class UIForms extends UIList<UIForms.FormEntry>
         {
             if (this.part == null)
             {
-                return this.form.getFormIdOrName();
+                return this.form == null ? "-" : this.form.getDisplayName();
             }
             else if (this.part.getForm() == null)
             {
                 return "-";
             }
 
-            return this.part.getForm().getFormIdOrName();
+            return this.part.getForm().getDisplayName();
         }
     }
 }

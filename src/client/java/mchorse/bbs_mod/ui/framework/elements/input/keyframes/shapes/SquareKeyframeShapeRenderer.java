@@ -5,10 +5,8 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-
-import org.joml.Matrix3x2fc;
-
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix3x2fc;
 
 public class SquareKeyframeShapeRenderer implements IKeyframeShapeRenderer
 {

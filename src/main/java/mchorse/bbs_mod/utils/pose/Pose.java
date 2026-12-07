@@ -5,7 +5,7 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.utils.Pair;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +18,7 @@ public class Pose implements IMapSerializable
     private static Set<String> keys = new HashSet<>();
     private static List<Pair<Pattern, String>> patterns = new ArrayList<>();
 
-    public final Map<String, PoseTransform> transforms = new HashMap<>();
+    public final Map<String, PoseTransform> transforms = new WeakHashMap<>();
 
     static
     {
@@ -105,12 +105,8 @@ public class Pose implements IMapSerializable
             this.transforms.put(pair.a, r);
             this.transforms.put(pair.b, l);
 
-            r.translate.mul(-1F, 1F, 1F);
-            r.rotate.mul(1F, -1F, -1F);
-            r.rotate2.mul(1F, -1F, -1F);
-            l.translate.mul(-1F, 1F, 1F);
-            l.rotate.mul(1F, -1F, -1F);
-            l.rotate2.mul(1F, -1F, -1F);
+            r.mirrorX();
+            l.mirrorX();
 
             bones.remove(pair.a);
             bones.remove(pair.b);
@@ -118,22 +114,50 @@ public class Pose implements IMapSerializable
 
         for (String bone : bones)
         {
-            PoseTransform poseTransform = this.transforms.get(bone);
-
-            poseTransform.translate.mul(-1F, 1F, 1F);
-            poseTransform.rotate.mul(1F, -1F, -1F);
-            poseTransform.rotate2.mul(1F, -1F, -1F);
+            this.transforms.get(bone).mirrorX();
         }
     }
 
-    public PoseTransform getOrCreate(String name)
+    /**
+     * The mirror (opposite-side) counterpart of a bone name via the same
+     * left/right patterns used for flipping, or the same name when it has no
+     * side (a centre/unpaired bone).
+     */
+    public static String getMirrorName(String name)
     {
-        PoseTransform t = this.transforms.get(name);
-        if (t == null) { t = new PoseTransform(); this.transforms.put(name, t); }
-        return t;
+        if (name == null)
+        {
+            return null;
+        }
+
+        for (Pair<Pattern, String> pair : patterns)
+        {
+            Matcher matcher = pair.a.matcher(name);
+
+            if (matcher.matches())
+            {
+                return matcher.replaceAll(pair.b);
+            }
+        }
+
+        return name;
     }
 
+    /**
+     * The bone's transform, or {@code null} when this pose says nothing about it.
+     *
+     * <p>Reading does NOT insert: a pose holds exactly the bones somebody posed, and
+     * "this pose is silent about that bone" is a real answer that callers act on —
+     * interpolation substitutes the rest transform, a bone track adds onto it. Reading
+     * used to create, so every reader quietly grew the pose it was only looking at.
+     */
     public PoseTransform get(String name)
+    {
+        return this.transforms.get(name);
+    }
+
+    /** The bone's transform, inserting a rest one when the pose has none — for writers. */
+    public PoseTransform getOrCreate(String name)
     {
         PoseTransform transform = this.transforms.get(name);
 

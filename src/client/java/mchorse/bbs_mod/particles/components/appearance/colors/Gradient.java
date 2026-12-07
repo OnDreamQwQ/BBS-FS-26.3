@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.particles.components.appearance.colors;
 
+
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.data.types.MapType;

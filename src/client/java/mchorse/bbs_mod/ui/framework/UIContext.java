@@ -1,16 +1,17 @@
 package mchorse.bbs_mod.ui.framework;
 
+import mchorse.bbs_mod.utils.BBSKeys;
+import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.components.Tooltip;
+
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.ui.film.toolbar.TimelineInteractionHints;
-import mchorse.bbs_mod.ui.forms.UIFormPalette;
 import mchorse.bbs_mod.ui.framework.elements.IFocusedUIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.context.UIContextMenu;
 import mchorse.bbs_mod.ui.framework.elements.input.UIKeybinds;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlay;
-import mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.IViewportStack;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIViewportStack;
@@ -25,10 +26,10 @@ import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public class UIContext implements IViewportStack
@@ -44,35 +45,10 @@ public class UIContext implements IViewportStack
     public IFocusedUIElement activeElement;
     public UIContextMenu contextMenu;
 
-    /**
-     * Optional text card deferred to {@link #postRender()} so it draws above the
-     * full UI tree (e.g. timeline toolbar section tooltips).
-     */
-    private String foregroundTextCard;
-    private int foregroundTextCardX;
-    private int foregroundTextCardY;
-    private int foregroundTextCardColor;
-    private int foregroundTextCardBackground;
+    /** The menus {@link #contextMenu} was opened over, innermost last — see {@link #backContextMenu()}. */
+    private final List<UIContextMenu> menuStack = new ArrayList<>();
 
-    /**
-     * Optional interaction hint card deferred to {@link #postRender()} (same
-     * styling as timeline interaction hints, including primary glow and border).
-     */
-    private TimelineInteractionHints.HintCard foregroundInteractionHint;
-
-    /**
-     * Screen-space rectangles of open {@link ToolbarMenu}
-     * popups, populated each frame before the main UI tree renders.
-     */
-    private final List<Area> timelineToolbarMenuAreas = new ArrayList<>();
-
-    /**
-     * When {@code true}, timeline elements must ignore pointer input for this
-     * frame (e.g. after a toolbar menu item consumed a click).
-     */
-    private boolean timelineToolbarConsumePointer;
-
-    /* Mouse states */
+    /* MouseHandler states */
     public int mouseX;
     public int mouseY;
     public int mouseButton;
@@ -81,7 +57,7 @@ public class UIContext implements IViewportStack
     public long lastScroll;
     private boolean lastScrollUpdate;
 
-    /* Keyboard states */
+    /* KeyboardHandler states */
     private int keyCode;
     private int scanCode;
     private KeyAction keyAction = KeyAction.RELEASED;
@@ -91,9 +67,17 @@ public class UIContext implements IViewportStack
     /* Render states */
     private float transition;
     private long tick;
-    private int cursorShape = GLFW.GLFW_ARROW_CURSOR;
+    private int cursorShape = BBSKeys.GLFW_ARROW_CURSOR;
 
     public UIViewportStack viewportStack = new UIViewportStack();
+
+    /**
+     * Elements whose layout went stale since the last frame (children added/removed, visibility
+     * flipped). They get resized once, before the next render, instead of every mutation
+     * paying for its own resize() pass.
+     */
+    private final Set<UIElement> pendingLayout = new LinkedHashSet<>();
+    private boolean flushingLayout;
 
     public UIContext(UIBaseMenu menu)
     {
@@ -165,10 +149,63 @@ public class UIContext implements IViewportStack
     {
         this.viewportStack.reset();
         this.resetTooltip();
-        this.foregroundTextCard = null;
-        this.foregroundInteractionHint = null;
-        this.timelineToolbarMenuAreas.clear();
-        this.timelineToolbarConsumePointer = false;
+        this.resetCursor();
+    }
+
+    public void invalidateLayout(UIElement element)
+    {
+        this.pendingLayout.add(element);
+    }
+
+    /**
+     * Resize everything queued by {@link #invalidateLayout(UIElement)}. Called once per frame
+     * before rendering. An element whose ancestor is also queued is covered by that ancestor's
+     * pass; anything invalidated while flushing lands in the fresh set and waits for the next
+     * frame, so a resize() that invalidates can't spin this loop.
+     */
+    public void flushLayout()
+    {
+        if (this.pendingLayout.isEmpty() || this.flushingLayout)
+        {
+            return;
+        }
+
+        Set<UIElement> pending = new LinkedHashSet<>(this.pendingLayout);
+
+        this.pendingLayout.clear();
+        this.flushingLayout = true;
+
+        try
+        {
+            this.pushViewport(this.menu.viewport);
+
+            for (UIElement element : pending)
+            {
+                if (element.getRoot() != null && !this.hasPendingAncestor(element, pending))
+                {
+                    element.resize();
+                }
+            }
+
+            this.popViewport();
+        }
+        finally
+        {
+            this.flushingLayout = false;
+        }
+    }
+
+    private boolean hasPendingAncestor(UIElement element, Set<UIElement> pending)
+    {
+        for (UIElement parent = element.getParent(); parent != null; parent = parent.getParent())
+        {
+            if (pending.contains(parent))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void resetTooltip()
@@ -179,144 +216,6 @@ public class UIContext implements IViewportStack
         {
             this.unfocus();
         }
-    }
-
-    /**
-     * Queue a {@link Batcher2D#textCard} to be drawn during {@link #postRender()},
-     * after the main UI tree. Coordinates must be in screen/menu space.
-     */
-    public void drawForegroundTextCard(String text, int screenX, int screenY, int color, int background)
-    {
-        if (text == null || text.isEmpty())
-        {
-            return;
-        }
-
-        this.foregroundTextCard = text;
-        this.foregroundTextCardX = screenX;
-        this.foregroundTextCardY = screenY;
-        this.foregroundTextCardColor = color;
-        this.foregroundTextCardBackground = background;
-    }
-
-    /**
-     * Queue an interaction hint card to be drawn during {@link #postRender()},
-     * after the main UI tree. Coordinates must be in screen/menu space.
-     */
-    public void drawForegroundInteractionHint(TimelineInteractionHints.HintCard hint)
-    {
-        if (hint == null || hint.lines.isEmpty())
-        {
-            return;
-        }
-
-        this.foregroundInteractionHint = hint;
-    }
-
-    public void registerTimelineToolbarMenuArea(Area area)
-    {
-        this.timelineToolbarMenuAreas.add(area);
-    }
-
-    public boolean isPointerOverTimelineToolbarMenu(int x, int y)
-    {
-        for (Area area : this.timelineToolbarMenuAreas)
-        {
-            if (area.isInside(x, y))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @return {@code true} when at least one timeline toolbar popup is open this frame
-     */
-    public boolean hasOpenTimelineToolbarMenus()
-    {
-        return !this.timelineToolbarMenuAreas.isEmpty();
-    }
-
-    /**
-     * @return {@code true} when interaction hint cards may use the post-render
-     * foreground layer (above viewport chrome). When {@code false}, hints must
-     * be drawn during normal panel rendering so toolbar menus, context menus, and
-     * modal overlay panels (e.g. settings) stay on top.
-     */
-    public boolean shouldDeferInteractionHintToForeground()
-    {
-        return !this.hasOpenTimelineToolbarMenus() && !this.hasContextMenu()
-            && !this.hasOverlayPanel() && !this.hasFormPaletteOpen();
-    }
-
-    /**
-     * @return {@code true} when a modal {@link UIOverlayPanel} (e.g. settings) is open
-     */
-    public boolean hasOverlayPanel()
-    {
-        return UIOverlay.has(this);
-    }
-
-    /**
-     * @return {@code true} when a fullscreen {@link UIFormPalette} (form picker /
-     * preview editor) is open under the menu root
-     */
-    public boolean hasFormPaletteOpen()
-    {
-        return !this.menu.getRoot().getChildren(UIFormPalette.class).isEmpty();
-    }
-
-    /**
-     * @return {@code true} when the given screen point lies over a visible overlay panel
-     */
-    public boolean isPointerOverOverlayPanel(int x, int y)
-    {
-        for (UIOverlayPanel panel : this.menu.getRoot().getChildren(UIOverlayPanel.class))
-        {
-            if (panel.canBeSeen() && panel.area.isInside(x, y))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @return {@code true} when the given screen point lies over a visible form palette
-     */
-    public boolean isPointerOverFormPalette(int x, int y)
-    {
-        for (UIFormPalette palette : this.menu.getRoot().getChildren(UIFormPalette.class))
-        {
-            if (palette.canBeSeen() && palette.area.isInside(x, y))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Modal layers that should suppress timeline toolbar hover cards (overlay
-     * panels and fullscreen form palettes / preview editors).
-     */
-    public boolean isPointerOverBlockingOverlay(int x, int y)
-    {
-        return this.isPointerOverOverlayPanel(x, y) || this.isPointerOverFormPalette(x, y);
-    }
-
-    public void setTimelineToolbarConsumePointer(boolean consume)
-    {
-        this.timelineToolbarConsumePointer = consume;
-    }
-
-    public boolean isTimelineToolbarConsumePointer()
-    {
-        return this.timelineToolbarConsumePointer;
     }
 
     public void markUpdateScroll()
@@ -385,11 +284,6 @@ public class UIContext implements IViewportStack
         return this.keyCode == keyCode && this.keyAction == KeyAction.RELEASED;
     }
 
-    public boolean isRepeated(int keyCode)
-    {
-        return this.keyCode == keyCode && this.keyAction == KeyAction.REPEAT;
-    }
-
     public boolean isHeld(int keyCode)
     {
         return this.keyCode == keyCode && this.keyAction != KeyAction.RELEASED;
@@ -456,45 +350,8 @@ public class UIContext implements IViewportStack
     {
         this.updateScroll();
 
-        this.batcher.flush();
-
-        this.batcher.getContext().pose().pushMatrix();
-        this.batcher.getContext().pose().translate(0F, 0F);
-
         this.tooltip.render(this);
         this.notifications.render(this);
-        this.renderForegroundTextCard();
-        this.renderForegroundInteractionHint();
-
-        this.batcher.getContext().pose().popMatrix();
-    }
-
-    private void renderForegroundInteractionHint()
-    {
-        if (this.foregroundInteractionHint == null || !this.shouldDeferInteractionHintToForeground())
-        {
-            this.foregroundInteractionHint = null;
-
-            return;
-        }
-
-        TimelineInteractionHints.drawHintCard(this.batcher, this.foregroundInteractionHint);
-        this.foregroundInteractionHint = null;
-    }
-
-    private void renderForegroundTextCard()
-    {
-        if (this.foregroundTextCard == null
-            || this.isPointerOverBlockingOverlay(this.mouseX, this.mouseY))
-        {
-            this.foregroundTextCard = null;
-
-            return;
-        }
-
-        this.batcher.textCard(this.foregroundTextCard, this.foregroundTextCardX, this.foregroundTextCardY,
-            this.foregroundTextCardColor, this.foregroundTextCardBackground);
-        this.foregroundTextCard = null;
     }
 
     public void requestCursor(int shape)
@@ -504,7 +361,7 @@ public class UIContext implements IViewportStack
 
     public void resetCursor()
     {
-        this.cursorShape = GLFW.GLFW_ARROW_CURSOR;
+        this.cursorShape = BBSKeys.GLFW_ARROW_CURSOR;
     }
 
     public void applyCursor()
@@ -648,6 +505,11 @@ public class UIContext implements IViewportStack
         this.replaceContextMenu(manager.create());
     }
 
+    /**
+     * Open a menu in place of the one currently shown. The old one is parked rather than thrown
+     * away — invisible, and so out of the way of the mouse and the keyboard too — so that a step
+     * back can bring it up again exactly as it was, at the position it was opened at.
+     */
     public void replaceContextMenu(UIContextMenu menu)
     {
         if (menu == null)
@@ -655,9 +517,10 @@ public class UIContext implements IViewportStack
             return;
         }
 
-        if (this.contextMenu != null)
+        if (this.hasContextMenu())
         {
-            this.contextMenu.removeFromParent();
+            this.menuStack.add(this.contextMenu);
+            this.contextMenu.setVisible(false);
         }
 
         menu.setMouse(this);
@@ -665,6 +528,67 @@ public class UIContext implements IViewportStack
 
         this.contextMenu = menu;
         this.menu.overlay.add(menu);
+    }
+
+    /** Whether the menu on screen was opened over another one, which a step back would return to. */
+    public boolean canGoBack()
+    {
+        return !this.menuStack.isEmpty();
+    }
+
+    /** Drop the menu on screen and bring back the one it was opened over. */
+    public void backContextMenu()
+    {
+        if (this.menuStack.isEmpty())
+        {
+            return;
+        }
+
+        UIContextMenu current = this.contextMenu;
+        UIContextMenu previous = this.menuStack.remove(this.menuStack.size() - 1);
+
+        /* Point at the previous one first: the removal below must not read as the whole chain
+         * being dismissed, which is what takes the parked menus down with it. */
+        this.contextMenu = previous;
+        previous.setVisible(true);
+
+        if (current != null)
+        {
+            current.removeFromParent();
+        }
+    }
+
+    /**
+     * A menu left the screen. Unless a step back has already moved on from it, everything it was
+     * opened over goes with it — parked menus have no way of their own to be closed.
+     */
+    public void dismissContextMenu(UIContextMenu removed)
+    {
+        if (removed != this.contextMenu)
+        {
+            /* A parked menu taken down on its own is no longer somewhere to return to, and
+             * neither is anything opened over it. */
+            int index = this.menuStack.indexOf(removed);
+
+            if (index >= 0)
+            {
+                this.menuStack.subList(index, this.menuStack.size()).clear();
+            }
+
+            return;
+        }
+
+        /* Off the list first: the removals below come back through here */
+        List<UIContextMenu> parked = new ArrayList<>(this.menuStack);
+
+        this.menuStack.clear();
+        this.contextMenu = null;
+
+        for (UIContextMenu menu : parked)
+        {
+            menu.setVisible(true);
+            menu.removeFromParent();
+        }
     }
 
     public void closeContextMenu()
@@ -736,7 +660,7 @@ public class UIContext implements IViewportStack
     public void shiftX(int x)
     {
         this.mouseX += x;
-        this.render.batcher.getContext().pose().translate((float) -x, 0.0F);
+        this.render.batcher.getContext().getMatrices().translate(-x, 0);
         this.viewportStack.shiftX(x);
     }
 
@@ -744,7 +668,7 @@ public class UIContext implements IViewportStack
     public void shiftY(int y)
     {
         this.mouseY += y;
-        this.render.batcher.getContext().pose().translate(0.0F, (float) -y);
+        this.render.batcher.getContext().getMatrices().translate(0, -y);
         this.viewportStack.shiftY(y);
     }
 
@@ -768,7 +692,7 @@ public class UIContext implements IViewportStack
 
     public void resetMatrix()
     {
-        this.render.batcher.getContext().pose().identity();
+        this.render.batcher.getContext().getMatrices().identity();
     }
 
     public void update()

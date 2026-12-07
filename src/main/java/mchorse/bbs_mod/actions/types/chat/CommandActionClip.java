@@ -6,10 +6,8 @@ import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.utils.clips.Clip;
-
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.commands.CommandSourceStack;
 
 public class CommandActionClip extends ActionClip
 {
@@ -26,7 +24,7 @@ public class CommandActionClip extends ActionClip
         this.applyPositionRotation(player, replay, tick);
 
         String command = this.command.get();
-        ServerLevel world = player.level();
+        net.minecraft.server.level.ServerLevel world = player.level();
         CommandSourceStack source = actor == null
             ? player.createCommandSourceStack()
             : actor.createCommandSourceStackForNameResolution(world);

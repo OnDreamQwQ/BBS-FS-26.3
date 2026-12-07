@@ -1,0 +1,133 @@
+package mchorse.bbs_mod.forms.renderers.utils;
+import net.minecraft.core.BlockPos;
+
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.chunk.light.LightingProvider;
+
+import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.world.level.block.RenderShape;
+/**
+ * A world of exactly one block, sitting at {@link BlockPos#ZERO} with air all around it.
+ *
+ * <p>Fluids are the one thing vanilla never bakes into a block model: a water or lava state
+ * renders as {@link net.minecraft.world.level.block.RenderShape#INVISIBLE}, and its geometry gets
+ * generated per chunk section by {@link net.minecraft.client.renderer.block.FluidRenderer},
+ * which needs a world to ask about neighbours, light and the biome tint. A form has no world,
+ * so it hands the fluid renderer this one: air on every side (so every face draws), the
+ * form's own packed light, and the biome tint read from wherever the camera stands.</p>
+ *
+ * <p>The origin is not arbitrary — the fluid renderer emits vertices at
+ * {@code pos.getX() & 15}, chunk local coordinates, so only a position at a section corner
+ * puts the block into 0..1.</p>
+ */
+public class SingleBlockRenderView implements BlockAndTintGetter
+{
+    /** Water tint of the plains biome — the fallback when there is no world to sample. */
+    private static final int DEFAULT_TINT = 0x3F76E4;
+
+    private BlockState state = Blocks.AIR.defaultBlockState();
+    private FluidState fluidState = Fluids.DISCARDING.getDefaultState();
+    private int light;
+
+    public SingleBlockRenderView set(BlockState state, int light)
+    {
+        this.state = state;
+        this.fluidState = state.getFluidState();
+        this.light = light;
+
+        return this;
+    }
+
+    @Override
+    public BlockState getBlockState(BlockPos pos)
+    {
+        return pos.equals(BlockPos.ZERO) ? this.state : Blocks.AIR.defaultBlockState();
+    }
+
+    @Override
+    public FluidState getFluidState(BlockPos pos)
+    {
+        return pos.equals(BlockPos.ZERO) ? this.fluidState : Fluids.DISCARDING.getDefaultState();
+    }
+
+    @Override
+    public BlockEntity getBlockEntity(BlockPos pos)
+    {
+        return null;
+    }
+
+    
+    public float getBrightness(Direction direction, boolean shaded)
+    {
+        if (!shaded)
+        {
+            return 1F;
+        }
+
+        return switch (direction)
+        {
+            case DOWN -> 0.5F;
+            case NORTH, SOUTH -> 0.8F;
+            case WEST, EAST -> 0.6F;
+            default -> 1F;
+        };
+    }
+
+    
+    public LightingProvider getLightingProvider()
+    {
+        /* Never reached: both light lookups below are overridden, and they are the only
+         * things that would go through a lighting provider. */
+        return null;
+    }
+
+    
+    public int getLightLevel(LightLayer type, BlockPos pos)
+    {
+        return type == LightLayer.SKY ? (this.light >> 20) & 0xF : (this.light >> 4) & 0xF;
+    }
+
+    
+    public int getBaseLightLevel(BlockPos pos, int ambientDarkness)
+    {
+        return Math.max(this.getLightLevel(LightLayer.SKY, pos) - ambientDarkness, this.getLightLevel(LightLayer.BLOCK, pos));
+    }
+
+    
+    public int getColor(BlockPos pos, ColorResolver colorResolver)
+    {
+        ClientLevel world = Minecraft.getInstance().level;
+
+        if (world != null)
+        {
+            /* The form has no place in the world of its own — biome tint comes from where
+             * the camera is, so a water form matches the water it stands next to. */
+            return world.getColor(BlockPos.ofFloored(Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos()), colorResolver);
+        }
+
+        return DEFAULT_TINT;
+    }
+
+    @Override
+    public int getHeight()
+    {
+        return 384;
+    }
+
+    
+    public int getBottomY()
+    {
+        return -64;
+    }
+}

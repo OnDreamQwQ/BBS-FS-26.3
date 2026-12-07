@@ -1,7 +1,10 @@
 package mchorse.bbs_mod.ui.model_blocks;
+import net.minecraft.commands.Commands;
+import net.minecraft.world.entity.projectile.Projectile;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
+import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.OrbitDistanceCamera;
 import mchorse.bbs_mod.camera.controller.OrbitCameraController;
 import mchorse.bbs_mod.forms.FormUtils;
@@ -11,36 +14,36 @@ import mchorse.bbs_mod.items.GunProperties;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanels;
 import mchorse.bbs_mod.ui.dashboard.utils.UIOrbitCamera;
 import mchorse.bbs_mod.ui.forms.UIFormPalette;
 import mchorse.bbs_mod.ui.forms.UINestedEdit;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIRenderingContext;
+import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.context.UIInterpolationContextMenu;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
+import mchorse.bbs_mod.ui.framework.elements.input.UISliderTrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextbox;
+import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.UI;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.ui.utils.presets.UICopyPasteController;
-import mchorse.bbs_mod.ui.utils.presets.UIPresetContextMenu;
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.pose.Transform;
 import mchorse.bbs_mod.utils.presets.PresetManager;
-
-import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.CameraType;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -61,7 +64,7 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
     public UIIcon zoom;
     public UIIcon commands;
 
-    public Map<UIElement, UIIcon> sections = new HashMap<>();
+    public Map<UIElement, UIIcon> sections = new WeakHashMap<>();
     public UIElement currentSection;
     public UIElement sectionDefault;
     public UIElement sectionTp;
@@ -101,8 +104,16 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
         this.uiOrbitCamera.setControl(true);
         this.uiOrbitCamera.orbit = orbit;
         this.orbitCameraController = new OrbitCameraController(this.uiOrbitCamera.orbit);
-        this.orbitCameraController.camera.position.set(player.getX(), player.getY() + 1D, player.getZ());
-        this.orbitCameraController.camera.rotation.set(0, MathUtils.toRad(player.yBodyRot), 0);
+
+        Camera camera = new Camera();
+
+        camera.position.set(player.position().x, player.position().y + 1D, player.position().z);
+        camera.rotation.set(0, MathUtils.toRad(player.yBodyRot), 0);
+
+        /* setup() — not a raw position/rotation write: the orbit smoothly chases its target*
+         * fields, so a write that skips syncTarget() is dragged back to the zero target the
+         * next frame (the camera dives to world origin). */
+        orbit.setup(camera);
 
         if (this.gunProperties != null)
         {
@@ -115,16 +126,24 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
                     this.saveSection();
                     this.createUI();
                     this.main.resize();
-                });
+                })
+                .labels(UIKeys.GUN_CONTEXT_COPY, UIKeys.GUN_CONTEXT_PASTE);
 
-            this.main.context((menu) ->
-            {
-                menu.custom(new UIPresetContextMenu(this.copyPasteController)
-                    .labels(UIKeys.GUN_CONTEXT_COPY, UIKeys.GUN_CONTEXT_PASTE));
-            });
+            this.main.context((menu) -> this.copyPasteController.install(menu, this.context));
         }
 
         this.createUI();
+    }
+
+    /**
+     * Whether the menu currently open on screen is editing exactly this properties object. The item
+     * renderers use this to switch the GUI item cache key to a per-frame value: the 1.21.6+ GUI
+     * draws items into an atlas and only re-renders when the model key changes, so live transform
+     * edits would otherwise freeze in the hotbar until the menu is closed.
+     */
+    public static boolean isEditing(ModelProperties properties)
+    {
+        return UIScreen.getCurrentMenu() instanceof UIModelBlockEditorMenu menu && menu.properties == properties;
     }
 
     public GunProperties getGunProperties()
@@ -186,8 +205,8 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             this.sectionGun = UI.scrollView(5, 10,
                 launch, launchPower, launchAdditive,
-                UI.label(UIKeys.GUN_ITEM_SCATTER).background().marginTop(6), UI.row(scatterY, scatterX),
-                UI.label(UIKeys.GUN_ITEM_PROJECTILES).background().marginTop(6), projectiles
+                UI.label(UIKeys.GUN_ITEM_SCATTER).background().marginTop(UIConstants.SECTION_GAP), UI.row(scatterY, scatterX),
+                UI.label(UIKeys.GUN_ITEM_PROJECTILES).background().marginTop(UIConstants.SECTION_GAP), projectiles
             );
             this.sectionGun.relative(this.viewport).x(1F).w(200).h(1F).anchorX(1F);
             this.gun = new UIIcon(Icons.GEAR, (b) -> this.setSection(this.sectionGun));
@@ -228,14 +247,14 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             this.sectionProjectile = UI.scrollView(5, 10,
                 UI.label(UIKeys.GUN_PROJECTILE_FORM).background(), projectileForm,
-                UI.label(UIKeys.GUN_PROJECTILE_TRANSFORM).background().marginTop(6), projectileTransform,
-                useTarget.marginTop(6),
-                UI.label(UIKeys.GUN_PROJECTILE_LIFE_SPAN).background().marginTop(6), lifeSpan,
-                UI.label(UIKeys.GUN_PROJECTILE_SPEED).background().marginTop(6), speed,
+                UI.label(UIKeys.GUN_PROJECTILE_TRANSFORM).background().marginTop(UIConstants.SECTION_GAP), projectileTransform,
+                useTarget.marginTop(UIConstants.SECTION_GAP),
+                UI.label(UIKeys.GUN_PROJECTILE_LIFE_SPAN).background().marginTop(UIConstants.SECTION_GAP), lifeSpan,
+                UI.label(UIKeys.GUN_PROJECTILE_SPEED).background().marginTop(UIConstants.SECTION_GAP), speed,
                 UI.label(UIKeys.GUN_PROJECTILE_FRICTION).background(), friction,
                 UI.label(UIKeys.GUN_PROJECTILE_GRAVITY).background(), gravity,
-                UI.label(UIKeys.GUN_PROJECTILE_ROTATIONS).background().marginTop(6), UI.row(yaw, pitch),
-                UI.label(UIKeys.GUN_PROJECTILE_FADING).background().marginTop(6), UI.row(fadeIn, fadeOut)
+                UI.label(UIKeys.GUN_PROJECTILE_ROTATIONS).background().marginTop(UIConstants.SECTION_GAP), UI.row(yaw, pitch),
+                UI.label(UIKeys.GUN_PROJECTILE_FADING).background().marginTop(UIConstants.SECTION_GAP), UI.row(fadeIn, fadeOut)
             );
             this.sectionProjectile.relative(this.viewport).x(1F).w(200).h(1F).anchorX(1F);
             this.projectile = new UIIcon(Icons.BULLET, (b) -> this.setSection(this.sectionProjectile));
@@ -266,12 +285,12 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             this.sectionImpact = UI.scrollView(5, 10,
                 UI.label(UIKeys.GUN_IMPACT_FORM).background(), impactForm,
-                UI.label(UIKeys.GUN_IMPACT_BOUNCES).background().marginTop(6), bounceHits,
+                UI.label(UIKeys.GUN_IMPACT_BOUNCES).background().marginTop(UIConstants.SECTION_GAP), bounceHits,
                 UI.label(UIKeys.GUN_IMPACT_BOUNCE_DAMPING).background(), bounceDamping,
-                vanish.marginTop(6),
-                UI.label(UIKeys.GUN_IMPACT_DAMAGE).background().marginTop(6), damage,
-                UI.label(UIKeys.GUN_IMPACT_KNOCKBACK).background().marginTop(6), knockback,
-                UI.label(UIKeys.GUN_IMPACT_COLLISION).background().marginTop(6), UI.row(collideBlocks, collideEntities)
+                vanish.marginTop(UIConstants.SECTION_GAP),
+                UI.label(UIKeys.GUN_IMPACT_DAMAGE).background().marginTop(UIConstants.SECTION_GAP), damage,
+                UI.label(UIKeys.GUN_IMPACT_KNOCKBACK).background().marginTop(UIConstants.SECTION_GAP), knockback,
+                UI.label(UIKeys.GUN_IMPACT_COLLISION).background().marginTop(UIConstants.SECTION_GAP), UI.row(collideBlocks, collideEntities)
             );
             this.sectionImpact.relative(this.viewport).x(1F).w(200).h(1F).anchorX(1F);
             this.impact = new UIIcon(Icons.DOWNLOAD, (b) -> this.setSection(this.sectionImpact));
@@ -291,7 +310,7 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
                 this.context.replaceContextMenu(new UIInterpolationContextMenu(gun.fovInterp));
             });
             UITrackpad fovDuration = new UITrackpad((v) -> gun.fovDuration = v.intValue());
-            UITrackpad fovTarget = new UITrackpad((v) -> gun.fovTarget = v.floatValue());
+            UISliderTrackpad fovTarget = new UISliderTrackpad((v) -> gun.fovTarget = v.floatValue());
 
             zoomForm.setForm(gun.getZoomForm());
             zoomTransform.setTransform(gun.zoomTransform);
@@ -304,10 +323,10 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             this.sectionZoom = UI.scrollView(5, 10,
                 UI.label(UIKeys.GUN_ZOOM_FORM).background(), zoomForm, zoomTransform,
-                UI.label(UIKeys.GUN_ZOOM_ON).background().marginTop(6), cmdZoomOn,
+                UI.label(UIKeys.GUN_ZOOM_ON).background().marginTop(UIConstants.SECTION_GAP), cmdZoomOn,
                 UI.label(UIKeys.GUN_ZOOM_OFF).background(), cmdZoomOff,
-                UI.label(UIKeys.GUN_ZOOM_FOV_DURATION).background().marginTop(6), UI.row(fovDuration, fovInterp),
-                UI.label(UIKeys.GUN_ZOOM_FOV_TARGET).background().marginTop(6), fovTarget
+                UI.label(UIKeys.GUN_ZOOM_FOV_DURATION).background().marginTop(UIConstants.SECTION_GAP), UI.row(fovDuration, fovInterp),
+                UI.label(UIKeys.GUN_ZOOM_FOV_TARGET).background().marginTop(UIConstants.SECTION_GAP), fovTarget
             );
             this.sectionZoom.relative(this.viewport).x(1F).w(200).h(1F).anchorX(1F);
             this.zoom = new UIIcon(Icons.SEARCH, (b) -> this.setSection(this.sectionZoom));
@@ -382,7 +401,7 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             this.setSection(CollectionUtils.getKey(this.sections, children.get(newIndex)));
             UIUtils.playClick();
-        }).allowShift();
+        });
     }
 
     private UIElement createTransform(Transform transform, Supplier<Form> formSupplier, Consumer<Form> formConsumer)
@@ -434,12 +453,12 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
             if (element == this.sectionTp)
             {
-                Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.THIRD_PERSON_FRONT); */
                 BBSModClient.getCameraController().add(this.orbitCameraController);
             }
             else
             {
-                Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
+                /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
                 BBSModClient.getCameraController().remove(this.orbitCameraController);
             }
         }
@@ -464,7 +483,7 @@ public class UIModelBlockEditorMenu extends UIBaseMenu
 
         if (icon != null)
         {
-            UIDashboardPanels.renderHighlight(context.batcher, icon.area, Direction.TOP);
+            context.batcher.highlight(icon.area, Direction.TOP);
         }
     }
 }

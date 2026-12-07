@@ -1,19 +1,11 @@
 package mchorse.bbs_mod.forms.renderers;
 
-import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.Camera;
-import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.forms.utils.TextureBlend;
-import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
-
 import net.minecraft.client.Minecraft;
-
-import org.joml.Matrix4f;
-
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
@@ -31,34 +23,7 @@ public class FormRenderingContext
     public boolean ui;
     public int color;
     public boolean modelRenderer;
-    /**
-     * F7 / world-preview gizmos: orbit stack still has {@code camera.view}, but look-at
-     * content (Framebuffer camera-content, etc.) must match the live world ENTITY draw.
-     */
-    public boolean matchWorldLookAt;
-    public boolean relative;
-    public boolean isShadowPass;
-    public Matrix4f viewMatrix;
-    public boolean renderEquipment;
-
-    /** Overrides the form texture for this render pass only (e.g. illusion copies). */
-    public Link textureOverride;
-
-    /** Overrides texture crossfade for this render pass only. */
-    public TextureBlend textureBlendOverride;
-
-    /**
-     * Trail history slot. {@code 0} is the primary form; illusion copies use a
-     * unique positive id so each keeps an independent trail instead of sharing
-     * (and teleporting) the main ribbon.
-     */
-    public int trailInstance;
-
-    /**
-     * Depth while drawing a form as another form's body part. FramebufferForm uses this
-     * to switch to lit-postcard shading so diffuse follows the host bone (e.g. head pitch).
-     */
-    public int bodyPartNesting;
+    public long modelRendererTick;
 
     public FormRenderingContext()
     {}
@@ -68,23 +33,29 @@ public class FormRenderingContext
         this.type = type == null ? FormRenderType.ENTITY : type;
         this.entity = entity;
         this.stack = stack;
-        this.world = new PoseStack();
+
+        /* Reused, not reallocated: set() runs per replay per frame, and nothing retains the
+         * stack itself (readers snapshot matrices). The drain guards against a render that
+         * left it unbalanced. */
+        if (this.world == null)
+        {
+            this.world = new PoseStack();
+        }
+        else
+        {
+            while (!this.world.isEmpty())
+            {
+                this.world.popPose();
+            }
+
+            /* TODO(26.3): this.world.loadIdentity(); */
+        }
         this.light = light;
         this.overlay = overlay;
         this.transition = transition;
         this.stencilMap = null;
         this.ui = false;
         this.color = 0xffffffff;
-        this.modelRenderer = false;
-        this.matchWorldLookAt = false;
-        this.relative = false;
-        this.isShadowPass = false;
-        this.viewMatrix = null;
-        this.renderEquipment = true;
-        this.textureOverride = null;
-        this.textureBlendOverride = null;
-        this.trailInstance = 0;
-        this.bodyPartNesting = 0;
 
         if (entity != null && (this.type == FormRenderType.ENTITY || this.type == FormRenderType.MODEL_BLOCK))
         {
@@ -92,10 +63,10 @@ public class FormRenderingContext
             double y = Lerps.lerp(entity.getPrevY(), entity.getY(), transition);
             double z = Lerps.lerp(entity.getPrevZ(), entity.getZ(), transition);
 
-            float bodyYaw = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), transition);
+            float yBodyRot = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), transition);
 
             this.world.translate(x, y, z);
-            this.world.rotate(Axis.YP.rotationDegrees(-bodyYaw));
+            this.world.rotate(com.mojang.math.Axis.YP.rotationDegrees(-yBodyRot));
         }
 
         return this;
@@ -109,28 +80,12 @@ public class FormRenderingContext
         return this;
     }
 
-    public FormRenderingContext camera(net.minecraft.client.Camera camera)
+    public FormRenderingContext camera(net.minecraft.client.Camera /* NECESSARY */ camera)
     {
         this.camera.position.set(camera.position().x, camera.position().y, camera.position().z);
-
-        float rollDeg = 0F;
-        CameraController controller = BBSModClient.getCameraController();
-
-        if (controller.getCurrent() != null)
-        {
-            rollDeg = controller.getRoll();
-        }
-
-        this.camera.rotation.set(MathUtils.toRad(-camera.xRot()), MathUtils.toRad(camera.yRot()), MathUtils.toRad(rollDeg));
-        this.camera.view.identity().rotate(camera.rotation());
-
-        if (Math.abs(rollDeg) > 1.0E-4F)
-        {
-            /* Match GameRendererMixin.tiltViewWhenHurt: roll is applied as Z after yaw/pitch. */
-            this.camera.view.rotateZ(MathUtils.toRad(rollDeg));
-        }
-
-        this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.fov().get());
+        /* TODO(26.3): this.camera.rotation.set(MathUtils.toRad(-camera.getXRot()), MathUtils.toRad(camera.getYRot()), 0F); */
+        /* TODO(26.3): this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue()); */
+        /* TODO(26.3): this.camera.view.identity().rotate(camera.getRotation()); */
 
         return this;
     }
@@ -156,41 +111,20 @@ public class FormRenderingContext
         return this;
     }
 
-    public FormRenderingContext modelRenderer()
+    /**
+     * Mark this as a {@link mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer}
+     * viewport and hand it that viewport's clock.
+     *
+     * <p>The tick is here because form ticking in an editor is opt-in
+     * ({@link mchorse.bbs_mod.ui.forms.editors.utils.UIPickableFormRenderer#updatable()})
+     * and off in the plain form editor. Anything that has to keep moving in a
+     * preview regardless &mdash; particles, say &mdash; cannot wait to be
+     * ticked and has to run off this instead.
+     */
+    public FormRenderingContext modelRenderer(long tick)
     {
         this.modelRenderer = true;
-
-        return this;
-    }
-
-    public FormRenderingContext matchWorldLookAt()
-    {
-        this.matchWorldLookAt = true;
-
-        return this;
-    }
-
-    /**
-     * Orbit UI, form/model-block pickable preview, and inventory GUI items: draw soft live.
-     * World post-deferred / Iris soft queues are never flushed for those passes — translucent
-     * forms would vanish (inventory slots draw after the world flush).
-     */
-    public boolean isLocalPreview()
-    {
-        return this.ui
-            || this.modelRenderer
-            || this.type == FormRenderType.PREVIEW
-            || this.type == FormRenderType.ITEM_INVENTORY;
-    }
-
-    public boolean isBodyPart()
-    {
-        return this.bodyPartNesting > 0;
-    }
-
-    public FormRenderingContext equipment(boolean renderEquipment)
-    {
-        this.renderEquipment = renderEquipment;
+        this.modelRendererTick = tick;
 
         return this;
     }

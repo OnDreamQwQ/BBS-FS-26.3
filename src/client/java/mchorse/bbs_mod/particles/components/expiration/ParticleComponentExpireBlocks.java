@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.particles.components.expiration;
+import net.minecraft.core.BlockPos;
 
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -7,10 +8,8 @@ import mchorse.bbs_mod.math.molang.MolangParser;
 import mchorse.bbs_mod.particles.components.ParticleComponentBase;
 import mchorse.bbs_mod.particles.emitter.Particle;
 import mchorse.bbs_mod.particles.emitter.ParticleEmitter;
-
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
-
+import net.minecraft.world.entity.LivingEntity;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;

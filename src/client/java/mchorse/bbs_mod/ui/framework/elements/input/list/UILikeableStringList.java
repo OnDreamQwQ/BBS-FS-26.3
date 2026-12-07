@@ -4,6 +4,7 @@ import mchorse.bbs_mod.audio.SoundLikeManager;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
+import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 
@@ -16,8 +17,6 @@ import java.util.function.Consumer;
  */
 public class UILikeableStringList extends UIStringList
 {
-    private static final String PARENT_FOLDER_ENTRY = "<parent_folder>";
-
     private SoundLikeManager likeManager;
     private boolean showOnlyLiked = false;
     private UIIcon likeButton;
@@ -44,33 +43,9 @@ public class UILikeableStringList extends UIStringList
     
     private String getDisplayText(String element)
     {
-        if (element.equals(PARENT_FOLDER_ENTRY))
-        {
-            return "../";
-        }
-
-        if (this.isFolderEntry(element))
-        {
-            String path = element.substring(0, element.length() - 1);
-            int slash = path.lastIndexOf('/');
-            String name = slash >= 0 ? path.substring(slash + 1) : path;
-
-            return name;
-        }
-
         String display = this.likeManager.getDisplayName(element);
 
-        if (display == null)
-        {
-            display = element;
-        }
-
-        if (display.startsWith("assets:audio/"))
-        {
-            display = display.substring("assets:audio/".length());
-        }
-
-        return display;
+        return display != null ? display : element;
     }
     
     @Override
@@ -88,38 +63,27 @@ public class UILikeableStringList extends UIStringList
         }
 
         boolean isNoneOption = element.equals(UIKeys.GENERAL_NONE.get());
-        boolean isFolder = this.isFolderEntry(element);
         String displayText = this.getDisplayText(element);
-        int textY = y + (this.scroll.scrollItemSize - context.batcher.getFont().getHeight()) / 2;
         int textWidth = context.batcher.getFont().getWidth(displayText);
         int buttonSpace = 0;
-        int textX = x + 4;
 
-        boolean isActionable = !isNoneOption && !isFolder && !element.equals(PARENT_FOLDER_ENTRY);
-
-        if (isActionable)
+        if (!isNoneOption)
         {
             buttonSpace = this.showEditRemoveButtons
                 ? 60 /* edit + remove + like = 60px */
                 : 20; /* like button only = 20px */
         }
 
-        if (isFolder)
-        {
-            context.batcher.icon(Icons.FOLDER, textX - 2, y);
-            textX += 16;
-        }
-
-        int maxWidth = this.area.w - (textX - x) - 4 - buttonSpace;
+        int maxWidth = this.area.w - 8 - buttonSpace;
 
         if (textWidth > maxWidth)
         {
             displayText = context.batcher.getFont().limitToWidth(displayText, maxWidth);
         }
 
-        context.batcher.textShadow(displayText, textX, textY, hover ? Colors.HIGHLIGHT : Colors.WHITE);
+        context.batcher.textShadow(displayText, x + 4, y + (this.scroll.scrollItemSize - context.batcher.getFont().getHeight()) / 2, RowStyle.textColor(hover || selected));
 
-        if (!isActionable)
+        if (isNoneOption)
         {
             return;
         }
@@ -191,10 +155,8 @@ public class UILikeableStringList extends UIStringList
         int y = this.area.y + scrollIndex * this.scroll.scrollItemSize - (int) this.scroll.getScroll();
         int iconY = y + (this.scroll.scrollItemSize - 16) / 2;
         int likeIconX = this.area.x + this.area.w - 20;
-        boolean isActionable = !element.equals(UIKeys.GENERAL_NONE.get()) && !this.isFolderEntry(element) && !element.equals(PARENT_FOLDER_ENTRY);
 
         if (
-            isActionable &&
             context.mouseX >= likeIconX &&
             context.mouseX < likeIconX + 16 &&
             context.mouseY >= iconY &&
@@ -210,7 +172,7 @@ public class UILikeableStringList extends UIStringList
             return true;
         }
 
-        if (this.showEditRemoveButtons && isActionable)
+        if (this.showEditRemoveButtons)
         {
             int removeIconX = likeIconX - 20;
             if (context.mouseX >= removeIconX && context.mouseX < removeIconX + 16 &&
@@ -384,11 +346,6 @@ public class UILikeableStringList extends UIStringList
     public void setShowEditRemoveButtons(boolean show)
     {
         this.showEditRemoveButtons = show;
-    }
-
-    private boolean isFolderEntry(String element)
-    {
-        return element.startsWith("assets:") && element.endsWith("/");
     }
     
     @Override

@@ -1,145 +1,64 @@
 package mchorse.bbs_mod.camera.clips.misc;
 
-import mchorse.bbs_mod.camera.clips.CameraClip;
-import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.settings.values.core.ValueString;
+import mchorse.bbs_mod.camera.clips.IPlaceableClip;
+import mchorse.bbs_mod.camera.data.Placement;
+import mchorse.bbs_mod.settings.values.core.ValuePlacement;
+import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
-import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
-import mchorse.bbs_mod.utils.clips.ClipContext;
+import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.utils.pose.Transform;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Predicate;
-
-public class VideoClip extends CameraClip
+/**
+ * Plays back a video file: the picture goes on screen the way an image clip's does,
+ * while the audio track rides the inherited audio clip machinery (the {@link #audio}
+ * link points at the video file itself).
+ */
+public class VideoClip extends AudioClip implements IPlaceableClip
 {
-    public static final Predicate<Clip> NO_VIDEO = (clip) -> !(clip instanceof VideoClip);
+    public ValuePlacement placement = new ValuePlacement("placement", new Placement());
+    public ValueInt color = new ValueInt("color", Colors.WHITE);
+    public ValueBoolean loop = new ValueBoolean("loop", false);
+    public ValueBoolean fullscreen = new ValueBoolean("fullscreen", false);
+    public ValueBoolean smooth = new ValueBoolean("smooth", true);
+    public ValueTransform transform = new ValueTransform("transform", new Transform());
 
-    public ValueString video = new ValueString("video", "");
-    public ValueInt offset = new ValueInt("offset", 0, Integer.MIN_VALUE, Integer.MAX_VALUE);
-    /* Volumen del clip: 0–100 */
-    public ValueInt volume = new ValueInt("volume", 50, 0, 100);
-    public ValueInt x = new ValueInt("x", 0);
-    public ValueInt y = new ValueInt("y", 0);
-    public ValueInt width = new ValueInt("width", 100);
-    public ValueInt height = new ValueInt("height", 100);
-    /* Recorte por lados en porcentaje (0-100): izquierda, arriba, derecha, abajo. */
-    public ValueInt cropX = new ValueInt("cropX", 0, 0, 100);
-    public ValueInt cropY = new ValueInt("cropY", 0, 0, 100);
-    public ValueInt cropWidth = new ValueInt("cropWidth", 0, 0, 100);
-    public ValueInt cropHeight = new ValueInt("cropHeight", 0, 0, 100);
-    /* Opacidad interna en 0-1 para el render, UI en porcentaje 0-100. */
-    public ValueFloat opacity = new ValueFloat("opacity", 1.0F, 0.0F, 1.0F);
-    /* Por defecto el loop queda desactivado. */
-    public ValueBoolean loops = new ValueBoolean("loops", false);
-    public ValueBoolean global = new ValueBoolean("global", false);
+    protected VideoOverlay overlay = new VideoOverlay();
 
-    private final VideoOverlay overlay = new VideoOverlay();
+    public VideoOverlay getOverlay()
+    {
+        return this.overlay;
+    }
+
+    @Override
+    public ValuePlacement getPlacement()
+    {
+        /* Nothing to move while it covers the frame. */
+        return this.fullscreen.get() ? null : this.placement;
+    }
+
+    @Override
+    public OverlayBox getOverlayBox()
+    {
+        return this.overlay.box;
+    }
 
     public VideoClip()
     {
         super();
 
-        this.add(this.video);
-        this.add(this.offset);
-        this.add(this.volume);
-        this.add(this.x);
-        this.add(this.y);
-        this.add(this.width);
-        this.add(this.height);
-        this.add(this.cropX);
-        this.add(this.cropY);
-        this.add(this.cropWidth);
-        this.add(this.cropHeight);
-        this.add(this.opacity);
-        this.add(this.loops);
-        this.add(this.global);
-    }
-
-    public static List<VideoOverlay> getVideos(ClipContext context)
-    {
-        return context.clipData.get("videos", ArrayList::new);
-    }
-
-    @Override
-    public void shiftLeft(int tick, boolean direct)
-    {
-        super.shiftLeft(tick, direct);
-
-        int newOffset = this.offset.get() - Math.round(this.tick.get() - tick);
-
-        if (direct)
-        {
-            this.offset.setDirect(newOffset);
-        }
-        else
-        {
-            this.offset.set(newOffset);
-        }
-    }
-
-    @Override
-    public boolean isPositionClip()
-    {
-        return false;
-    }
-
-    @Override
-    protected void applyClip(ClipContext context, Position position)
-    {
-        /* Both global and non-global videos participate in ScreenEffectRenderer order.
-         * Global only skips viewport scissor so the quad can float outside the film area. */
-        String path = this.video.get();
-
-        if (path == null || path.isEmpty())
-        {
-            return;
-        }
-
-        float t = context.relativeTick + context.transition;
-        float factor = this.envelope.factorEnabled(this.duration.get(), t);
-        float alpha = factor * this.opacity.get();
-
-        if (alpha <= 0F)
-        {
-            return;
-        }
-
-        long videoTick = Math.round(t) + this.offset.get();
-
-        this.overlay.update(
-            path,
-            videoTick,
-            this.volume.get(),
-            this.x.get(),
-            this.y.get(),
-            this.width.get(),
-            this.height.get(),
-            this.cropX.get(),
-            this.cropY.get(),
-            this.cropWidth.get(),
-            this.cropHeight.get(),
-            alpha,
-            this.loops.get(),
-            this.global.get(),
-            context.applied
-        );
-        getVideos(context).add(this.overlay);
+        this.add(this.placement);
+        this.add(this.color);
+        this.add(this.loop);
+        this.add(this.fullscreen);
+        this.add(this.smooth);
+        this.add(this.transform);
     }
 
     @Override
     protected Clip create()
     {
         return new VideoClip();
-    }
-
-    @Override
-    protected void breakDownClip(Clip original, int offset)
-    {
-        super.breakDownClip(original, offset);
-
-        this.offset.set(this.offset.get() + offset);
     }
 }

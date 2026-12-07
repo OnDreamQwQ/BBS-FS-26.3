@@ -1,130 +1,109 @@
 package mchorse.bbs_mod.forms.renderers.utils;
+import net.minecraft.util.ARGB;
 
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Color;
-
-import org.joml.Matrix4fc;
-
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix4fc;
 
 public class RecolorVertexConsumer implements VertexConsumer
 {
-    public static Color newColor;
-    public static Color newPaintColor;
+    /**
+     * Apply a tint to one packed vertex color, for the writers that bypass this consumer's own
+     * {@link #color(int, int, int, int)} — Sodium's intrinsic ones — where the tint has to be
+     * folded into the packed int the writer is about to store. Returns it untouched with no tint.
+     *
+     * <p>That int is <b>ABGR</b>, not the ARGB every other packed color in BBS is: the attribute
+     * is four bytes in RGBA order, so reading them back as one little-endian int puts red in the
+     * lowest byte. Running it through {@code Color#set(int)} instead read the tint's red onto blue
+     * and back — which mirrors a tint across the hue wheel (yellow painting cyan, orange painting
+     * azure) while leaving green and magenta looking right.</p>
+     */
+    public static int tintPackedABGR(int color, Color tint)
+    {
+        if (tint == null)
+        {
+            return color;
+        }
+
+        int r = MathUtils.clamp((int) (tint.r * (color & 0xFF)), 0, 255);
+        int g = MathUtils.clamp((int) (tint.g * (color >> 8 & 0xFF)), 0, 255);
+        int b = MathUtils.clamp((int) (tint.b * (color >> 16 & 0xFF)), 0, 255);
+        int a = MathUtils.clamp((int) (tint.a * (color >> 24 & 0xFF)), 0, 255);
+
+        return (a << 24) | (b << 16) | (g << 8) | r;
+    }
 
     protected VertexConsumer consumer;
     protected Color color;
-    protected Color paintColor;
 
     public RecolorVertexConsumer(VertexConsumer consumer, Color color)
     {
-        this(consumer, color, null);
-    }
-
-    public RecolorVertexConsumer(VertexConsumer consumer, Color color, Color paintColor)
-    {
         this.consumer = consumer;
         this.color = color;
-        this.paintColor = paintColor;
     }
 
-    @Override
-    public VertexConsumer addVertex(float x, float y, float z)
+    
+    public VertexConsumer vertex(float x, float y, float z)
     {
-        return this.consumer.addVertex(x, y, z);
+        return this.mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(consumer, x, y, z);
     }
 
-    @Override
-    public VertexConsumer addVertex(Matrix4fc matrix, float x, float y, float z)
+    
+    public VertexConsumer vertex(Matrix4fc matrix, float x, float y, float z)
     {
         return this.consumer.addVertex(matrix, x, y, z);
     }
 
-    @Override
-    public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float normalX, float normalY, float normalZ)
-    {
-        int a = (color >> 24) & 0xFF;
-        int r = (color >> 16) & 0xFF;
-        int g = (color >> 8) & 0xFF;
-        int b = color & 0xFF;
-
-        r = MathUtils.clamp((int) (this.color.r * r), 0, 255);
-        g = MathUtils.clamp((int) (this.color.g * g), 0, 255);
-        b = MathUtils.clamp((int) (this.color.b * b), 0, 255);
-        a = MathUtils.clamp((int) (this.color.a * a), 0, 255);
-
-        if (this.paintColor != null)
-        {
-            int[] rgb = { r, g, b };
-
-            FormColorEffects.applyPaintBlendToBytes(rgb, this.paintColor);
-            r = MathUtils.clamp(rgb[0], 0, 255);
-            g = MathUtils.clamp(rgb[1], 0, 255);
-            b = MathUtils.clamp(rgb[2], 0, 255);
-        }
-
-        int recolored = (a << 24) | (r << 16) | (g << 8) | b;
-
-        this.consumer.addVertex(x, y, z, recolored, u, v, overlay, light, normalX, normalY, normalZ);
-    }
-
-    @Override
-    public VertexConsumer setColor(int red, int green, int blue, int alpha)
+    
+    public VertexConsumer color(int red, int green, int blue, int alpha)
     {
         red = MathUtils.clamp((int) (this.color.r * red), 0, 255);
         green = MathUtils.clamp((int) (this.color.g * green), 0, 255);
         blue = MathUtils.clamp((int) (this.color.b * blue), 0, 255);
         alpha = MathUtils.clamp((int) (this.color.a * alpha), 0, 255);
 
-        int[] rgb = { red, green, blue };
-
-        FormColorEffects.applyPaintBlendToBytes(rgb, this.paintColor);
-        red = MathUtils.clamp(rgb[0], 0, 255);
-        green = MathUtils.clamp(rgb[1], 0, 255);
-        blue = MathUtils.clamp(rgb[2], 0, 255);
-
         return this.consumer.setColor(red, green, blue, alpha);
     }
 
-    @Override
-    public VertexConsumer setUv(float u, float v)
+    
+    public VertexConsumer texture(float u, float v)
     {
         return this.consumer.setUv(u, v);
     }
 
-    @Override
-    public VertexConsumer setUv1(int u, int v)
+    
+    public VertexConsumer overlay(int u, int v)
     {
-        return this.consumer.setUv1(u, v);
+        return this.consumer.setOverlay(u, v);
     }
 
-    @Override
-    public VertexConsumer setUv2(int u, int v)
+    
+    public VertexConsumer light(int u, int v)
     {
-        return this.consumer.setUv2(u, v);
+        return this.consumer.setLight(u, v);
     }
 
-    @Override
-    public VertexConsumer setNormal(float x, float y, float z)
+    
+    public VertexConsumer normal(float x, float y, float z)
     {
-        return this.consumer.setNormal(x, y, z);
+        return this.consumer.normal(x, y, z);
     }
 
-    @Override
-    public VertexConsumer setColor(int argb)
+    
+    public VertexConsumer color(int argb)
     {
-        return this.consumer.setColor(argb);
+        int alpha = (argb >> 24) & 0xFF;
+        int red = (argb >> 16) & 0xFF;
+        int green = (argb >> 8) & 0xFF;
+        int blue = argb & 0xFF;
+
+        return this.color(red, green, blue, alpha);
     }
 
-    @Override
-    public VertexConsumer setLineWidth(float width)
+    
+    public VertexConsumer lineWidth(float width)
     {
-        return this.consumer.setLineWidth(width);
-    }
-
-    @Override
-    public VertexConsumer setUv3(float u, float v)
-    {
-        return this.consumer.setUv3(u, v);
+        return this.consumer.lineWidth(width);
     }
 }

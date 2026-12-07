@@ -1,78 +1,111 @@
 package mchorse.bbs_mod.ui.framework.elements.input.keyframes.graphs;
+import com.mojang.renderpearl.backend.opengl.Uniform;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.events.register.RegisterClipInteractionEvent;
-import mchorse.bbs_mod.events.register.RegisterFilmSyncEvent;
-import mchorse.bbs_mod.forms.FormUtils;
-import mchorse.bbs_mod.graphics.GuiQuadMesh;
 import mchorse.bbs_mod.graphics.window.Window;
-import mchorse.bbs_mod.ui.film.toolbar.TimelineToolbarPointerBlock;
-import mchorse.bbs_mod.ui.film.toolbar.UIInteractionModeOverlay;
-import mchorse.bbs_mod.ui.film.toolbar.UIKeyframeSelectNeighborInteraction;
+import mchorse.bbs_mod.l10n.keys.IKey;
+import mchorse.bbs_mod.graphics.GuiQuadMesh;
+import org.joml.Matrix3x2fc;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.elements.UISection;
+import mchorse.bbs_mod.ui.framework.elements.input.items.FoldState;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframeSheet;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.UIKeyframes;
-import mchorse.bbs_mod.ui.framework.elements.input.keyframes.factories.UIVisibleRenderKeyframeUtils;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.shapes.IKeyframeShapeRenderer;
 import mchorse.bbs_mod.ui.framework.elements.input.keyframes.shapes.KeyframeShapeRenderers;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
-import mchorse.bbs_mod.ui.framework.tooltips.LabelTooltip;
+import mchorse.bbs_mod.ui.framework.elements.utils.RowStyle;
 import mchorse.bbs_mod.ui.utils.Area;
-import mchorse.bbs_mod.ui.utils.Scale;
 import mchorse.bbs_mod.ui.utils.Scroll;
-import mchorse.bbs_mod.ui.utils.ScrollDirection;
-import mchorse.bbs_mod.ui.utils.TimelineRuler;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
+import mchorse.bbs_mod.ui.utils.renderers.TimelineRulerRenderer;
 import mchorse.bbs_mod.utils.CollectionUtils;
-import mchorse.bbs_mod.utils.Direction;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.Pair;
-import mchorse.bbs_mod.utils.StringUtils;
+import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.keyframes.Keyframe;
+import mchorse.bbs_mod.utils.keyframes.KeyframeSegment;
 import mchorse.bbs_mod.utils.keyframes.KeyframeShape;
-
-import org.joml.Matrix3x2fc;
-
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 
 import java.util.ArrayList;
+import java.util.WeakHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class UIKeyframeDopeSheet implements IUIKeyframeGraph
 {
-    private UIKeyframeSheet hoveredCompactSheet;
+    private static final int FOLD_BASE_INDENT = 4;
+    private static final int FOLD_DEPTH_STEP = 4;
+    private static final float TRACK_BAR_ALPHA = 0.3F;
 
-    private static final int LEVEL_INDENT = 8;
-    private static final int TRACK_LINE_HALF_HEIGHT = 1;
-    private static final int TRACKS_BOTTOM_MARGIN = 36;
-    private static final int RULER_HEIGHT = 16;
-    private static final double COMPANION_SPLIT_RATIO = 0.52D;
-    private static final double PRIMARY_LINE_RATIO = 0.30D;
-    private static final double COMPANION_LINE_RATIO = 0.72D;
+    /** Width of the fold arrow's slot in the name column, left of the icon. */
+    private static final int LABEL_ARROW_SIZE = 10;
+
+    /** Track-name column layout: left text indent, right padding, right-side icon slot, text/icon gap. */
+    private static final int LABEL_TEXT_LEFT = 5;
+    private static final int LABEL_RIGHT_PAD = 2;
+    private static final int LABEL_ICON_SIZE = 16;
+    private static final int LABEL_TEXT_ICON_GAP = 3;
+    private static final int LABEL_COMPACT_WIDTH = 60;
+
+    /** Horizontal cull slack: wider than any keyframe shape's radius, so edge keyframes draw whole. */
+    private static final int CULL_MARGIN = 20;
 
     private UIKeyframes keyframes;
 
+    /** Every row, parents before their children — the order the catalog handed them over in. */
     private List<UIKeyframeSheet> sheets = new ArrayList<>();
+    private Map<UIKeyframeSheet, Integer> sheetYCache = new WeakHashMap<>();
+
+    /** Which row each sheet is, counted down the visible list — what the striped background alternates on. */
+    private Map<UIKeyframeSheet, Integer> sheetRowCache = new WeakHashMap<>();
     private UIKeyframeSheet lastSheet;
+    private final Map<UIKeyframeSheet.Section, Integer> sectionYCache = new LinkedHashMap<>();
+
+    /**
+     * Which rows the user has unfolded, by address. Owned by whoever built this timeline (so it
+     * outlives a rebuild) and folded in place here — one state, not a copy on each side that has to
+     * be kept in step. Every row starts folded.
+     */
+    private FoldState<String> folds = new FoldState<>();
+
+    /** What to draw when there are no tracks at all - see {@link #setEmptyState(IKey, IKey)}. */
+    private IKey emptyLabel;
+    private IKey emptyHint;
 
     private Scroll dopeSheet;
-    private Scroll sidebarScrollbar;
     private double trackHeight;
-    private int topMargin = Math.max(TOP_MARGIN, RULER_HEIGHT);
-    private int sidebarScroll;
-    private int sidebarScrollMax;
-    private boolean sidebarDragging;
-    private float sidebarDragRatio;
-    private int sidebarWidth = SIDEBAR_WIDTH;
 
+    /* Keyframe shape geometry (POSITION_COLOR QUADS) is recorded into a {@link GuiQuadMesh} across many
+     * fillRect/renderShape calls and submitted as one deferred GUI element. The immediate RenderType.draw it
+     * used to do is overpainted by the two-phase GUI (1.21.6+) — see GuiQuadMesh / Batcher2D.drawQuadMesh. */
+
+    /** Begin recording a POSITION_COLOR QUADS mesh for keyframe shapes. */
+    static GuiQuadMesh beginShapes()
+    {
+        return new GuiQuadMesh();
+    }
+
+    /** Submit a recorded keyframe-shape mesh into the deferred GUI (no-op on an empty mesh). */
+    static void drawShapes(UIContext context, VertexConsumer builder)
+    {
+        if (builder instanceof GuiQuadMesh mesh)
+        {
+            context.batcher.drawQuadMesh(mesh);
+        }
+    }
     public static IKeyframeShapeRenderer renderShape(Keyframe frame, UIContext context, VertexConsumer builder, Matrix3x2fc matrix, int x, int y, int offset, int c)
     {
-        KeyframeShape keyframeShape = frame.getShape();
+        KeyframeShape keyframeShape = frame.getStyle().getShape();
         IKeyframeShapeRenderer shape = KeyframeShapeRenderers.SHAPES.get(keyframeShape);
 
         shape.renderKeyframe(context, builder, matrix, x, y, offset, c);
@@ -80,17 +113,42 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         return shape;
     }
 
+    /** What a keyframe is coloured by when nothing is happening to it: its own colour, or its track's. */
+    public static int keyframeColor(Keyframe frame, UIKeyframeSheet sheet)
+    {
+        Color color = frame.getStyle().getColor();
+
+        return color != null ? color.getRGBColor() | Colors.A100 : sheet.color;
+    }
+
+    /**
+     * A keyframe is drawn twice - a wide shape in its colour, then a narrower one on top - so what
+     * that second pass is painted with decides whether the keyframe reads as a solid blob or as a
+     * ring: repeating the colour fills it, black leaves a core. Selection outranks both, because
+     * seeing what is selected matters more than seeing how it is styled.
+     */
+    public static int keyframeCoreColor(Keyframe frame, UIKeyframeSheet sheet, boolean selected)
+    {
+        if (selected)
+        {
+            return Colors.ACTIVE | Colors.A100;
+        }
+
+        return (frame.getStyle().isFilled() ? keyframeColor(frame, sheet) : 0) | Colors.A100;
+    }
+
     public UIKeyframeDopeSheet(UIKeyframes keyframes)
     {
         this.keyframes = keyframes;
         this.dopeSheet = new Scroll(this.keyframes.area);
-        this.sidebarScrollbar = new Scroll(new Area(), 1, ScrollDirection.HORIZONTAL);
+        this.dopeSheet.smoothScrolling(() -> !BBSSettings.scrollingDisableSmoothnessInEditors.get());
+        this.dopeSheet.wheelScrollStep(() -> (int) this.trackHeight);
 
         this.setTrackHeight(16);
     }
 
     @Override
-    public UIKeyframes getHostKeyframes()
+    public UIKeyframes getKeyframes()
     {
         return this.keyframes;
     }
@@ -100,242 +158,115 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         return this.trackHeight;
     }
 
-    private float getProvisionalBlinkAlpha(float baseAlpha)
-    {
-        /* Smooth pulse with a high visible peak so provisional keyframes are easy to spot. */
-        float t = (System.currentTimeMillis() % 1200L) / 1200F;
-        float wave = 0.5F + 0.5F * (float) Math.sin(t * (float) (Math.PI * 2D));
-        float minAlpha = Math.max(baseAlpha * 0.8F, 0.25F);
-        float maxAlpha = 0.95F;
-
-        return MathUtils.clamp(minAlpha + (maxAlpha - minAlpha) * wave, 0F, 1F);
-    }
-
     public void setTrackHeight(double height)
     {
         this.trackHeight = MathUtils.clamp(height, 8D, 100D);
-        this.dopeSheet.scrollSpeed = (int) this.trackHeight * 2;
-        this.refreshScrollSize(true);
+        this.updateScrollSize();
     }
 
-    public void setTopMargin(int topMargin)
+    private void updateScrollSize()
     {
-        this.topMargin = Math.max(RULER_HEIGHT, topMargin);
-        this.refreshScrollSize(true);
-    }
+        this.sheetYCache.clear();
+        this.sheetRowCache.clear();
+        this.sectionYCache.clear();
 
-    private void refreshScrollSize(boolean animateFit)
-    {
-        this.dopeSheet.scrollSize = (int) this.trackHeight * this.sheets.size() + this.topMargin + TRACKS_BOTTOM_MARGIN;
-        this.dopeSheet.fitAfterContentResize(animateFit);
-    }
-
-    private int getRowIndex(UIKeyframeSheet sheet)
-    {
-        if (sheet == null)
-        {
-            return -1;
-        }
-
-        int index = this.sheets.indexOf(sheet);
-
-        if (index >= 0)
-        {
-            return index;
-        }
-
-        for (int i = 0; i < this.sheets.size(); i++)
-        {
-            UIKeyframeSheet primary = this.sheets.get(i);
-
-            if (primary.companion == sheet)
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private int getTrackLineY(UIKeyframeSheet sheet, int rowIndex)
-    {
-        int rowTop = this.getDopeSheetY(rowIndex);
-
-        if (sheet == null || rowIndex < 0)
-        {
-            return rowTop + (int) this.trackHeight / 2;
-        }
-
-        UIKeyframeSheet primary = CollectionUtils.getSafe(this.sheets, rowIndex);
-
-        if (primary != null && primary.companion == sheet)
-        {
-            return rowTop + (int) (this.trackHeight * COMPANION_LINE_RATIO);
-        }
-
-        if (primary != null && primary.companion != null && primary == sheet)
-        {
-            return rowTop + (int) (this.trackHeight * PRIMARY_LINE_RATIO);
-        }
-
-        return rowTop + (int) this.trackHeight / 2;
-    }
-
-    @Override
-    public UIKeyframeSheet getSheet(Keyframe keyframe)
-    {
-        if (keyframe == null)
-        {
-            return null;
-        }
-
-        Object channel = keyframe.getParent();
-        UIKeyframeSheet first = null;
-        UIKeyframeSheet selected = null;
+        int y = 0;
+        int row = 0;
 
         for (UIKeyframeSheet sheet : this.sheets)
         {
-            UIKeyframeSheet match = null;
-
-            if (sheet.channel == channel)
+            if (sheet.section != null && !this.sectionYCache.containsKey(sheet.section))
             {
-                match = sheet;
-            }
-            else if (sheet.companion != null && sheet.companion.channel == channel)
-            {
-                match = sheet.companion;
+                this.sectionYCache.put(sheet.section, y);
+                y += (int) this.trackHeight;
+                row += 1;
             }
 
-            if (match == null)
+            if (this.isVisible(sheet))
             {
-                continue;
-            }
+                this.sheetYCache.put(sheet, y);
+                this.sheetRowCache.put(sheet, row);
 
-            if (first == null)
-            {
-                first = match;
-            }
-
-            if (match.selection.has(keyframe))
-            {
-                selected = match;
-
-                /* Prefer nested Color grade row when both could match selection. */
-                if (StringUtils.fileName(match.id).equals("color_grade"))
-                {
-                    return match;
-                }
+                y += this.getTrackHeight(sheet);
+                row += 1;
             }
         }
 
-        if (selected != null)
-        {
-            return selected;
-        }
+        this.dopeSheet.scrollSize = y + TOP_MARGIN;
 
-        if (this.lastSheet != null && this.lastSheet.channel == channel)
-        {
-            return this.lastSheet;
-        }
-
-        return first;
+        /* The content just changed height, so where the view sits may no longer exist — folding the
+         * rows away while scrolled to the bottom used to leave the timeline parked below every
+         * row that was left. Every caller changes the height, so this belongs here and not in each
+         * of them. */
+        this.dopeSheet.clamp();
     }
 
-    public void rememberSheet(UIKeyframeSheet sheet)
+    /** All rows use the same configured track height. */
+    public int getTrackHeight(UIKeyframeSheet sheet)
     {
-        if (sheet != null)
-        {
-            this.lastSheet = sheet;
-        }
+        return (int) this.trackHeight;
     }
 
-    @Override
-    public UIKeyframeSheet getSheet(String id)
+    /** A row is drawn while every row it folds under is unfolded. */
+    private boolean isVisible(UIKeyframeSheet sheet)
     {
+        if (sheet.section != null && !this.folds.isExpanded(sheet.section.id()))
+        {
+            return false;
+        }
+
+        for (UIKeyframeSheet parent = sheet.parent; parent != null; parent = parent.parent)
+        {
+            if (!this.isUnfolded(parent))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Whether a row shows what folds under it. */
+    private boolean isUnfolded(UIKeyframeSheet sheet)
+    {
+        return this.folds.isExpanded(sheet.id);
+    }
+
+    private int getSheetIndent(UIKeyframeSheet sheet)
+    {
+        int depth = sheet.getDepth() + (sheet.section == null ? 0 : 1);
+
+        if (depth == 0)
+        {
+            return 0;
+        }
+
+        int labelWidth = Math.max(1, this.keyframes.getLabelWidth());
+        float scale = MathUtils.clamp(labelWidth / 120F, 0.75F, 1.5F);
+        int baseIndent = Math.max(1, Math.round(FOLD_BASE_INDENT * scale));
+        int depthStep = Math.max(1, Math.round(FOLD_DEPTH_STEP * scale));
+
+        return baseIndent + (depth - 1) * depthStep;
+    }
+
+    private boolean hasChildren(UIKeyframeSheet sheet)
+    {
+        return !sheet.children.isEmpty();
+    }
+
+    private List<UIKeyframeSheet> getInteractiveSheets()
+    {
+        List<UIKeyframeSheet> sheets = new ArrayList<>();
+
         for (UIKeyframeSheet sheet : this.sheets)
         {
-            if (sheet.id.equals(id))
+            if (this.isVisible(sheet))
             {
-                return sheet;
-            }
-
-            if (sheet.companion != null && sheet.companion.id.equals(id))
-            {
-                return sheet.companion;
+                sheets.add(sheet);
             }
         }
 
-        return null;
-    }
-
-    private String getSidebarTitle(String title, FontRenderer font, int availableWidth)
-    {
-        return title == null ? "" : title;
-    }
-
-    private int getSidebarIconWidth(UIKeyframeSheet sheet)
-    {
-        int iconWidth = 2 + sheet.level * LEVEL_INDENT;
-
-        if (sheet.groupHeader)
-        {
-            Icon arrow = this.getGroupArrow(sheet);
-            int base = this.isWorldOrModelGroup(sheet) || this.isFormGroup(sheet) ? 2 : 6;
-
-            return base + sheet.level * LEVEL_INDENT + arrow.w + 4;
-        }
-
-        Icon arrow = sheet.toggleExpanded != null ? (sheet.expanded ? Icons.UNCOLLAPSED : Icons.COLLAPSED) : null;
-        Icon icon = sheet.getIcon();
-
-        iconWidth = 4 + sheet.level * LEVEL_INDENT + (arrow != null ? arrow.w + 4 : 0) + (icon != null ? icon.w + 4 : 0);
-
-        return iconWidth;
-    }
-
-    private String getEffectiveSidebarTitle(UIKeyframeSheet sheet)
-    {
-        if (sheet == null)
-        {
-            return "";
-        }
-
-        if (sheet.groupHeader)
-        {
-            return sheet.title.get();
-        }
-
-        return sheet.title.get();
-    }
-
-    private boolean isWorldOrModelGroup(UIKeyframeSheet sheet)
-    {
-        return sheet.groupKey != null && (sheet.groupKey.endsWith("__world__") || sheet.groupKey.endsWith("__model__") || sheet.groupKey.endsWith("__vanilla_poses__") || sheet.groupKey.endsWith("__vanilla_actions__"));
-    }
-
-    private boolean isRootFormGroup(UIKeyframeSheet sheet)
-    {
-        return sheet.groupHeader && sheet.level == 0 && !this.isWorldOrModelGroup(sheet);
-    }
-
-    private boolean isFormGroup(UIKeyframeSheet sheet)
-    {
-        return sheet.groupHeader && !this.isWorldOrModelGroup(sheet);
-    }
-
-    private Icon getGroupArrow(UIKeyframeSheet sheet)
-    {
-        if (!sheet.groupHeader)
-        {
-            return null;
-        }
-
-        if (this.isWorldOrModelGroup(sheet) || this.isFormGroup(sheet))
-        {
-            return sheet.groupExpanded ? Icons.UNCOLLAPSED : Icons.COLLAPSED;
-        }
-
-        return sheet.groupExpanded ? Icons.ARROW_DOWN : Icons.ARROW_RIGHT;
+        return sheets;
     }
 
     /* Graphing */
@@ -345,61 +276,34 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         return this.dopeSheet;
     }
 
-    @Override
-    public int getSidebarWidth()
-    {
-        return this.sidebarWidth;
-    }
-
-    public void setSidebarWidth(int sidebarWidth)
-    {
-        int min = 24;
-        int max = this.keyframes.area.w > 0 ? Math.max(min, this.keyframes.area.w / 2) : Integer.MAX_VALUE;
-
-        this.sidebarWidth = Math.max(min, Math.min(max, sidebarWidth));
-    }
-
-    public boolean isCompactSidebar()
-    {
-        return this.sidebarWidth < 60;
-    }
-
     public int getDopeSheetY()
     {
-        return this.keyframes.area.y + this.topMargin - (int) this.dopeSheet.getScroll();
+        return this.keyframes.area.y + TOP_MARGIN - (int) this.dopeSheet.getScroll();
     }
 
     public int getDopeSheetY(int sheet)
     {
-        return this.getDopeSheetY() + sheet * (int) this.trackHeight;
+        return this.getDopeSheetY(this.sheets.get(sheet));
     }
 
     public int getDopeSheetY(UIKeyframeSheet sheet)
     {
-        return this.getDopeSheetY(this.getRowIndex(sheet));
+        Integer y = this.sheetYCache.get(sheet);
+
+        return this.getDopeSheetY() + (y == null ? 0 : y);
     }
-
-    public static final double DEFAULT_HIT_RADIUS_SQ = 25D;
-
-    /* Matches the enlarged ctrl-delete diamond (offset 4 -> 6px radius). */
-    public static final double REMOVE_HIT_RADIUS_SQ = 36D;
 
     /**
      * Whether given mouse coordinates are near the given point?
      */
     public static boolean isNear(double x, double y, int mouseX, int mouseY, boolean checkOnlyX)
     {
-        return isNear(x, y, mouseX, mouseY, checkOnlyX, DEFAULT_HIT_RADIUS_SQ);
-    }
-
-    public static boolean isNear(double x, double y, int mouseX, int mouseY, boolean checkOnlyX, double radiusSq)
-    {
         if (checkOnlyX)
         {
-            return Math.pow(mouseX - x, 2) < radiusSq;
+            return Math.pow(mouseX - x, 2) < 25D;
         }
 
-        return Math.pow(mouseX - x, 2) + Math.pow(mouseY - y, 2) < radiusSq;
+        return Math.pow(mouseX - x, 2) + Math.pow(mouseY - y, 2) < 25D;
     }
 
     /* Sheet management */
@@ -413,7 +317,14 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @Override
     public UIKeyframeSheet getLastSheet()
     {
-        return this.lastSheet == null ? CollectionUtils.getSafe(this.sheets, 0) : this.lastSheet;
+        List<UIKeyframeSheet> sheets = this.getInteractiveSheets();
+
+        if (this.lastSheet != null && sheets.contains(this.lastSheet))
+        {
+            return this.lastSheet;
+        }
+
+        return CollectionUtils.getSafe(sheets, 0);
     }
 
     @Override
@@ -422,29 +333,76 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         return this.sheets;
     }
 
+    /**
+     * Take the fold state the timeline's owner keeps. It is used in place, not copied, so folding a
+     * row here is remembered across rebuilds without anything reading the state back out afterwards
+     * — which is what the old save-and-restore dance existed for.
+     */
+    public void setExpanded(FoldState<String> folds)
+    {
+        this.folds = folds == null ? new FoldState<>() : folds;
+
+        this.updateScrollSize();
+    }
+
+    public boolean hasSections()
+    {
+        return !this.sectionYCache.isEmpty();
+    }
+
+    public boolean hasExpandedSections()
+    {
+        for (UIKeyframeSheet.Section section : this.sectionYCache.keySet())
+        {
+            if (this.folds.isExpanded(section.id()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public void setAllSectionsExpanded(boolean expanded)
+    {
+        for (UIKeyframeSheet.Section section : this.sectionYCache.keySet())
+        {
+            this.folds.set(section.id(), expanded);
+        }
+
+        if (!expanded)
+        {
+            for (UIKeyframeSheet sheet : this.sheets)
+            {
+                if (sheet.section != null)
+                {
+                    sheet.selection.clear();
+                }
+            }
+        }
+
+        this.updateScrollSize();
+        this.pickSelected();
+    }
+
     public void removeAllSheets()
     {
         this.sheets.clear();
+        this.updateScrollSize();
     }
 
     public void addSheet(UIKeyframeSheet sheet)
     {
         this.sheets.add(sheet);
+        this.updateScrollSize();
     }
-
-    /* Selection */
 
     @Override
     public void clearSelection()
     {
-        for (UIKeyframeSheet sheet : this.sheets)
+        for (UIKeyframeSheet sheet : this.getInteractiveSheets())
         {
             sheet.selection.clear();
-
-            if (sheet.companion != null)
-            {
-                sheet.companion.selection.clear();
-            }
         }
 
         this.pickKeyframe(null);
@@ -453,18 +411,67 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @Override
     public void selectAll()
     {
-        for (UIKeyframeSheet sheet : this.sheets)
+        for (UIKeyframeSheet sheet : this.getInteractiveSheets())
         {
             sheet.selection.all();
-
-            if (sheet.companion != null)
-            {
-                sheet.companion.selection.all();
-            }
         }
 
         this.pickSelected();
     }
+
+    @Override
+    public void selectAfter(float tick, int direction)
+    {
+        for (UIKeyframeSheet sheet : this.getInteractiveSheets())
+        {
+            sheet.selection.after(tick, direction);
+        }
+
+        this.pickSelected();
+    }
+
+    @Override
+    public Keyframe getSelected()
+    {
+        for (UIKeyframeSheet sheet : this.getInteractiveSheets())
+        {
+            Keyframe first = sheet.selection.getFirst();
+
+            if (first != null)
+            {
+                return first;
+            }
+        }
+
+        return null;
+    }
+
+    @Override
+    public UIKeyframeSheet getSheet(String id)
+    {
+        for (UIKeyframeSheet sheet : this.getInteractiveSheets())
+        {
+            if (sheet.id.equals(id))
+            {
+                return sheet;
+            }
+        }
+
+        return null;
+    }
+
+    @Override
+    public void removeSelected()
+    {
+        for (UIKeyframeSheet sheet : this.getInteractiveSheets())
+        {
+            sheet.selection.removeSelected();
+        }
+
+        this.pickKeyframe(null);
+    }
+
+    /* Selection */
 
     @Override
     public void selectByX(int mouseX)
@@ -472,40 +479,17 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         for (int i = 0; i < sheets.size(); i++)
         {
             UIKeyframeSheet sheet = sheets.get(i);
-
-            if (sheet.groupHeader)
-            {
-                continue;
-            }
-
             List keyframes = sheet.channel.getKeyframes();
 
             for (int j = 0; j < keyframes.size(); j++)
             {
                 Keyframe keyframe = (Keyframe) keyframes.get(j);
                 int x = this.keyframes.toGraphX(keyframe.getTick());
-                int y = this.getTrackLineY(sheet, i);
+                int y = this.getDopeSheetY(sheet) + this.getTrackHeight(sheet) / 2;
 
                 if (this.isNear(x, y, mouseX, 0, true))
                 {
                     sheet.selection.add(j);
-                }
-            }
-
-            if (sheet.companion != null)
-            {
-                List companionFrames = sheet.companion.channel.getKeyframes();
-
-                for (int j = 0; j < companionFrames.size(); j++)
-                {
-                    Keyframe keyframe = (Keyframe) companionFrames.get(j);
-                    int x = this.keyframes.toGraphX(keyframe.getTick());
-                    int y = this.getTrackLineY(sheet.companion, i);
-
-                    if (this.isNear(x, y, mouseX, 0, true))
-                    {
-                        sheet.companion.selection.add(j);
-                    }
                 }
             }
         }
@@ -516,7 +500,7 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @Override
     public void selectInArea(Area area)
     {
-        List<UIKeyframeSheet> sheets = this.getSheets();
+        List<UIKeyframeSheet> sheets = this.getInteractiveSheets();
 
         for (int i = 0; i < sheets.size(); i++)
         {
@@ -527,28 +511,11 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
             {
                 Keyframe keyframe = (Keyframe) keyframes.get(j);
                 int x = this.keyframes.toGraphX(keyframe.getTick());
-                int y = this.getTrackLineY(sheet, i);
+                int y = this.getDopeSheetY(sheet) + this.getTrackHeight(sheet) / 2;
 
                 if (area.isInside(x, y))
                 {
                     sheet.selection.add(j);
-                }
-            }
-
-            if (sheet.companion != null)
-            {
-                List companionFrames = sheet.companion.channel.getKeyframes();
-
-                for (int j = 0; j < companionFrames.size(); j++)
-                {
-                    Keyframe keyframe = (Keyframe) companionFrames.get(j);
-                    int x = this.keyframes.toGraphX(keyframe.getTick());
-                    int y = this.getTrackLineY(sheet.companion, i);
-
-                    if (area.isInside(x, y))
-                    {
-                        sheet.companion.selection.add(j);
-                    }
                 }
             }
         }
@@ -559,58 +526,38 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @Override
     public UIKeyframeSheet getSheet(int mouseY)
     {
-        if (mouseY < this.keyframes.area.y + RULER_HEIGHT)
+        int relY = mouseY - this.getDopeSheetY();
+
+        for (Map.Entry<UIKeyframeSheet, Integer> entry : this.sheetYCache.entrySet())
         {
-            return null;
-        }
+            int y = entry.getValue();
 
-        int dopeSheetY = this.getDopeSheetY();
-        int index = (mouseY - dopeSheetY) / (int) this.trackHeight;
-        UIKeyframeSheet primary = CollectionUtils.getSafe(this.sheets, index);
-
-        if (primary != null && primary.companion != null)
-        {
-            int rowTop = this.getDopeSheetY(index);
-
-            if (mouseY >= rowTop + (int) (this.trackHeight * COMPANION_SPLIT_RATIO))
+            if (relY >= y && relY < y + this.getTrackHeight(entry.getKey()))
             {
-                return primary.companion;
+                return entry.getKey();
             }
         }
 
-        return primary;
-    }
-
-    @Override
-    public Keyframe addKeyframe(UIKeyframeSheet sheet, float tick, Object value)
-    {
-        Keyframe keyframe = IUIKeyframeGraph.super.addKeyframe(sheet, tick, value);
-
-        if (keyframe != null && FormUtils.isVisiblePropertyPath(sheet.id))
-        {
-            UIVisibleRenderKeyframeUtils.syncRenderOnVisibleInsert(sheet.channel, tick);
-        }
-
-        return keyframe;
+        return null;
     }
 
     @Override
     public boolean addKeyframe(int mouseX, int mouseY)
     {
-        float tick = (float) this.keyframes.fromGraphX(mouseX);
+        return this.addKeyframeAt(this.keyframes.fromGraphCursor(mouseX), mouseY);
+    }
+
+    @Override
+    public boolean addKeyframeAt(float tick, int mouseY)
+    {
         UIKeyframeSheet sheet = this.getSheet(mouseY);
 
-        if (!Window.isShiftPressed())
+        if (sheet != null)
         {
-            tick = Math.round(tick);
+            this.addKeyframeManually(sheet, tick, null);
         }
 
-        if (sheet != null && !sheet.groupHeader)
-        {
-            this.addKeyframe(sheet, tick, null);
-        }
-
-        return sheet != null && !sheet.groupHeader;
+        return sheet != null;
     }
 
     @Override
@@ -618,22 +565,19 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     {
         UIKeyframeSheet sheet = this.getSheet(mouseY);
 
-        if (sheet == null || sheet.groupHeader)
+        if (sheet == null)
         {
             return null;
         }
 
         List keyframes = sheet.channel.getKeyframes();
-        int i = this.getRowIndex(sheet);
-        double radiusSq = Window.isCtrlPressed() ? REMOVE_HIT_RADIUS_SQ : DEFAULT_HIT_RADIUS_SQ;
-
         for (int j = 0; j < keyframes.size(); j++)
         {
             Keyframe keyframe = (Keyframe) keyframes.get(j);
             int x = this.keyframes.toGraphX(keyframe.getTick());
-            int y = this.getTrackLineY(sheet, i);
+            int y = this.getDopeSheetY(sheet) + this.getTrackHeight(sheet) / 2;
 
-            if (this.isNear(x, y, mouseX, mouseY, false, radiusSq))
+            if (this.isNear(x, y, mouseX, mouseY, false))
             {
                 return new Pair<>(keyframe, KeyframeType.REGULAR);
             }
@@ -654,12 +598,6 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     }
 
     @Override
-    public void pickKeyframe(Keyframe keyframe)
-    {
-        this.keyframes.pickKeyframe(keyframe);
-    }
-
-    @Override
     public void selectKeyframe(Keyframe keyframe)
     {
         this.clearSelection();
@@ -672,8 +610,8 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
             this.pickKeyframe(keyframe);
 
             double x = keyframe.getTick();
-            int rowIndex = this.getRowIndex(sheet);
-            int y = (int) (rowIndex * this.trackHeight) + this.topMargin;
+            Integer sheetY = this.sheetYCache.get(sheet);
+            int y = (sheetY == null ? 0 : sheetY) + TOP_MARGIN;
 
             this.keyframes.getXAxis().shiftIntoMiddle(x);
             this.dopeSheet.scrollTo((int) (y - (this.dopeSheet.area.h - this.trackHeight) / 2));
@@ -683,165 +621,170 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @Override
     public void resize()
     {
-        /* Update size only; overscroll fit/animation is handled by
-         * refreshScrollSize / renderGraph after content changes. */
-        this.dopeSheet.scrollSize = (int) this.trackHeight * this.sheets.size() + this.topMargin + TRACKS_BOTTOM_MARGIN;
+        this.dopeSheet.clamp();
     }
 
     /* Input handling */
 
-    /**
-     * Handles expand/collapse clicks on track group headers and nested limb rows
-     * in the sidebar without triggering dope-sheet keyframe input.
-     *
-     * @return {@code true} when a toggle was performed
-     */
-    public boolean tryHandleSidebarToggleClick(UIContext context)
+    @Override
+    public boolean mouseClicked(UIContext context)
     {
-        if (context.mouseButton != 0 || !this.keyframes.area.isInside(context))
+        if (this.dopeSheet.mouseClicked(context))
         {
-            return false;
-        }
-
-        UIKeyframeSheet sheet = this.getSheet(context.mouseY);
-
-        if (sheet == null)
-        {
-            return false;
-        }
-
-        FontRenderer font = context.batcher.getFont();
-        String title = this.getEffectiveSidebarTitle(sheet);
-        int availableWidth = Math.max(1, this.sidebarWidth - this.getSidebarIconWidth(sheet) - 6);
-        String displayTitle = this.getSidebarTitle(title, font, availableWidth);
-        Icon arrow = sheet.groupHeader
-            ? this.getGroupArrow(sheet)
-            : (sheet.toggleExpanded != null ? (sheet.expanded ? Icons.UNCOLLAPSED : Icons.COLLAPSED) : null);
-
-        int levelIndent = this.isCompactSidebar() ? 0 : LEVEL_INDENT;
-        int left = this.keyframes.area.x + sheet.level * levelIndent - (this.isCompactSidebar() ? 0 : this.sidebarScroll);
-
-        if (!this.isCompactSidebar() && sheet.groupHeader && !this.isWorldOrModelGroup(sheet) && !this.isFormGroup(sheet))
-        {
-            left += 4;
-        }
-
-        int iconWidth = 2 + (arrow != null ? arrow.w + 4 : 0);
-        int clickableWidth = this.isCompactSidebar()
-            ? this.sidebarWidth
-            : Math.min(this.sidebarWidth - sheet.level * LEVEL_INDENT, iconWidth + font.getWidth(displayTitle) + 6);
-
-        clickableWidth = Math.max(0, clickableWidth);
-
-        if (context.mouseX < left || context.mouseX > left + clickableWidth)
-        {
-            return false;
-        }
-
-        if (sheet.groupHeader && sheet.toggleGroup != null)
-        {
-            sheet.toggleGroup.run();
-
             return true;
         }
 
-        if (!sheet.groupHeader && sheet.toggleExpanded != null)
+        if (context.mouseButton == 0 && this.keyframes.area.isInside(context))
         {
-            sheet.toggleExpanded.run();
+            if (context.mouseX > this.keyframes.area.x + this.keyframes.getLabelWidth())
+            {
+                return false;
+            }
 
-            return true;
+            return this.clickSheets(context);
         }
 
         return false;
     }
 
-    @Override
-    public boolean mouseClicked(UIContext context)
+    private boolean clickSheets(UIContext context)
     {
-        if (this.handleSidebarScrollbarClick(context))
+        int labelWidth = this.keyframes.getLabelWidth();
+
+        for (Map.Entry<UIKeyframeSheet.Section, Integer> entry : this.sectionYCache.entrySet())
         {
-            return true;
+            int sectionY = this.getDopeSheetY() + entry.getValue();
+
+            if (context.mouseY >= sectionY && context.mouseY < sectionY + (int) this.trackHeight)
+            {
+                UIKeyframeSheet.Section section = entry.getKey();
+                boolean expanded = !this.folds.isExpanded(section.id());
+                this.folds.set(section.id(), expanded);
+
+                for (UIKeyframeSheet sheet : this.sheets)
+                {
+                    if (section.equals(sheet.section) && !expanded)
+                    {
+                        sheet.selection.clear();
+                    }
+                }
+
+                this.updateScrollSize();
+                this.pickSelected();
+                return true;
+            }
         }
 
-        if (this.tryHandleSidebarToggleClick(context))
+        for (UIKeyframeSheet sheet : this.sheets)
         {
-            return true;
+            if (!this.isVisible(sheet))
+            {
+                continue;
+            }
+
+            int height = this.getTrackHeight(sheet);
+            int y = this.getDopeSheetY(sheet);
+
+            if (context.mouseY >= y && context.mouseY < y + height)
+            {
+                if (this.hasChildren(sheet) && this.isFoldToggleHit(context, sheet, y, labelWidth))
+                {
+                    this.toggleFold(sheet, Window.isShiftPressed());
+
+                    return true;
+                }
+
+                this.addKeyframeManually(sheet, this.keyframes.getTick(), null);
+
+                return true;
+            }
         }
 
-        return this.dopeSheet.mouseClicked(context);
+        return false;
+    }
+
+    /**
+     * Fold or unfold a row. With shift the whole branch below it goes too — a skeleton is nested as
+     * deep as the model is, and opening a hand one joint at a time is not what anyone means by
+     * "show me the fingers".
+     */
+    private void toggleFold(UIKeyframeSheet sheet, boolean branch)
+    {
+        boolean unfold = !this.isUnfolded(sheet);
+
+        this.setFolded(sheet, unfold, branch);
+        this.updateScrollSize();
+    }
+
+    private void setFolded(UIKeyframeSheet sheet, boolean unfold, boolean branch)
+    {
+        this.folds.set(sheet.id, unfold);
+
+        if (!unfold)
+        {
+            /* Rows that just went out of sight must not keep keyframes selected — a selection nobody
+             * can see still answers to every edit. */
+            sheet.selection.clear();
+        }
+
+        if (!branch)
+        {
+            if (!unfold)
+            {
+                clearSelectionBelow(sheet);
+            }
+
+            return;
+        }
+
+        for (UIKeyframeSheet child : sheet.children)
+        {
+            this.setFolded(child, unfold, true);
+        }
+    }
+
+    private static void clearSelectionBelow(UIKeyframeSheet sheet)
+    {
+        for (UIKeyframeSheet child : sheet.children)
+        {
+            child.selection.clear();
+
+            clearSelectionBelow(child);
+        }
     }
 
     @Override
     public void mouseReleased(UIContext context)
     {
         this.dopeSheet.mouseReleased(context);
-        this.sidebarScrollbar.mouseReleased(context);
-        this.sidebarDragging = false;
     }
 
     @Override
     public void mouseScrolled(UIContext context)
     {
-        Area area = this.keyframes.area;
-        boolean inSidebar = area.isInside(context) && context.mouseX < area.x + this.sidebarWidth;
-
-        if (inSidebar)
-        {
-            this.updateSidebarScrollLimits(context);
-        }
-
-        /* When hovering tracker names, wheel input should drive sidebar's horizontal scroll.
-         * Priority:
-         * 1) Real horizontal wheel
-         * 2) Shift + vertical wheel
-         * 3) Vertical wheel fallback
-         */
-        if (inSidebar && (context.mouseWheelHorizontal != 0D || context.mouseWheel != 0D))
-        {
-            if (this.sidebarScrollMax <= 0)
-            {
-                return;
-            }
-
-            double wheel = context.mouseWheelHorizontal;
-
-            if (wheel == 0D)
-            {
-                wheel = context.mouseWheel;
-            }
-
-            float sensitivity = BBSSettings.scrollingSensitivityHorizontal.get();
-            int delta = (int) Math.round(25F * sensitivity * wheel);
-
-            if (delta == 0)
-            {
-                delta = wheel > 0 ? 1 : -1;
-            }
-
-            this.sidebarScrollbar.scrollBy(-delta);
-            this.sidebarScrollbar.updateTarget();
-            this.sidebarScroll = (int) Math.round(this.sidebarScrollbar.getScroll());
-
-            return;
-        }
-
         if (context.mouseWheelHorizontal != 0)
         {
-            double offsetX = (25F * BBSSettings.scrollingSensitivityHorizontal.get() * context.mouseWheelHorizontal) / this.keyframes.getXAxis().getZoom();
-
-            this.keyframes.getXAxis().setShift(this.keyframes.getXAxis().getShift() - offsetX);
+            this.keyframes.panTime(context.mouseWheelHorizontal);
         }
-        else if (Window.isShiftPressed())
+        else if (Window.isShiftPressed() && !Window.isCtrlPressed())
         {
             this.dopeSheet.mouseScroll(context);
         }
-        else if (Window.isAltPressed())
+        else if (Window.isAltPressed() && context.mouseWheel != 0D)
         {
-            this.setTrackHeight(this.trackHeight - context.mouseWheel);
+            if (this.getSelected() != null)
+            {
+                float delta = (float) (context.mouseWheel * 1F);
+                this.moveSelectedBy(delta, true);
+            }
+            else
+            {
+                this.setTrackHeight(this.trackHeight - context.mouseWheel);
+            }
         }
         else if (context.mouseWheel != 0D)
         {
-            this.keyframes.getXAxis().zoomAnchor(Scale.getAnchorX(context, this.keyframes.area), Math.copySign(this.keyframes.getXAxis().getZoomFactor(), context.mouseWheel));
+            this.keyframes.zoomTimeAt(context, context.mouseWheel);
         }
     }
 
@@ -850,21 +793,10 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     {
         this.dopeSheet.drag(context);
 
-        if (this.sidebarDragging)
-        {
-            this.scrollSidebarToMouse(context.mouseX);
-        }
-
-        this.sidebarScroll = (int) Math.round(this.sidebarScrollbar.getScroll());
-
         if (this.keyframes.isNavigating())
         {
-            int mouseX = context.mouseX;
-            int mouseY = context.mouseY;
-            double offset = (mouseX - lastX) / this.keyframes.getXAxis().getZoom();
-
-            this.keyframes.getXAxis().setShift(this.keyframes.getXAxis().getShift() - offset);
-            this.dopeSheet.scrollBy(-(mouseY - lastY));
+            this.keyframes.dragTimeBy(context.mouseX - lastX);
+            this.dopeSheet.scrollBy(-(context.mouseY - lastY));
         }
     }
 
@@ -874,7 +806,7 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
         float offset = (float) (this.keyframes.fromGraphX(originalX) - originalT);
         float tick = (float) this.keyframes.fromGraphX(context.mouseX) - offset;
 
-        if (!Window.isShiftPressed())
+        if (this.keyframes.isSnappingToTicks())
         {
             tick = Math.round(this.keyframes.fromGraphX(context.mouseX) - offset);
         }
@@ -889,15 +821,65 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     public void render(UIContext context)
     {
         this.renderGrid(context);
-        context.batcher.clip(this.keyframes.area.x, this.keyframes.area.y + RULER_HEIGHT, this.keyframes.area.w, this.keyframes.area.h - RULER_HEIGHT, context);
         this.renderGraph(context);
-        this.keyframes.renderKeyframeInsertPreviews(context);
-        this.keyframes.renderKeyframeDuplicatePreviews(context);
-        this.keyframes.renderKeyframePastePreviews(context);
-        this.keyframes.renderKeyframeSelectSamePreview(context);
-        this.keyframes.renderInteractionTickPulse(context);
-        this.renderPreviewKeyframes(context);
-        context.batcher.unclip(context);
+        this.renderTimelineGrid(context);
+        this.renderPreviewHints(context);
+        this.renderEmptyState(context);
+    }
+
+    /**
+     * Say why the sheet is blank. Only the owner knows that - an empty curve clip is empty because it
+     * has no channels, while the film timeline is empty because the track filter hid every last row.
+     */
+    public void setEmptyState(IKey label, IKey hint)
+    {
+        this.emptyLabel = label;
+        this.emptyHint = hint;
+    }
+
+    private void renderEmptyState(UIContext context)
+    {
+        if (this.emptyLabel == null || !this.sheets.isEmpty())
+        {
+            return;
+        }
+
+        Area area = this.keyframes.graphArea;
+        FontRenderer font = context.batcher.getFont();
+        int w = (int) (area.w / 1.5F);
+        int x = area.mx() - w / 2;
+        int y = area.my() - font.getHeight();
+
+        context.batcher.wallText(this.emptyLabel.get(), x, y, Colors.setA(Colors.WHITE, 0.5F), w, 12, 0.5F, 0F, true);
+
+        if (this.emptyHint != null)
+        {
+            context.batcher.wallText(this.emptyHint.get(), x, y + font.getHeight() + 6, Colors.setA(Colors.WHITE, 0.25F), w, 12, 0.5F, 0F, true);
+        }
+    }
+
+    /**
+     * Render the ruler's vertical lines over the tracks at full height (opt-in setting).
+     */
+    private void renderTimelineGrid(UIContext context)
+    {
+        if (!BBSSettings.editorTimelineGrid.get())
+        {
+            return;
+        }
+
+        Area area = this.keyframes.graphArea;
+        int ht = (int) this.keyframes.fromGraphX(area.x);
+
+        TimelineRulerRenderer.renderGrid(
+            context,
+            area,
+            TimelineRulerRenderer.getRulerBottom(area),
+            Math.max(ht, 0),
+            this.keyframes.getDuration(),
+            this.keyframes::toGraphX,
+            TimeUtils::formatTime
+        );
     }
 
     /**
@@ -905,49 +887,27 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
      */
     protected void renderGrid(UIContext context)
     {
-        /* Draw horizontal grid */
-        Area area = this.keyframes.area;
-        TimelineRuler.Step step = TimelineRuler.steps(this.keyframes.getXAxis());
-        int mult = step.minor;
-        int major = step.major;
-        int hx = this.keyframes.getDuration() / mult;
+        Area area = this.keyframes.graphArea;
         int ht = (int) this.keyframes.fromGraphX(area.x);
+        int duration = this.keyframes.getDuration();
 
-        for (int j = Math.max(ht / mult, 0); j <= hx; j++)
-        {
-            int x = this.keyframes.toGraphX(j * mult);
+        TimelineRulerRenderer.render(
+            context,
+            area,
+            Math.max(ht, 0),
+            duration,
+            this.keyframes::toGraphX,
+            TimeUtils::formatTime,
+            this.keyframes::renderRuler
+        );
 
-            if (x >= area.ex())
-            {
-                break;
-            }
-
-            if (x < area.x + this.sidebarWidth)
-            {
-                continue;
-            }
-
-            String label = TimeUtils.formatTime(j * mult);
-            boolean majorTick = (j * mult) % major == 0;
-            int tickBottom = area.y + RULER_HEIGHT;
-            int tickHeight = majorTick ? 8 : 4;
-
-            context.batcher.box(x, area.y, x + 1, area.ey(), majorTick ? 0x1cffffff : 0x0affffff);
-            context.batcher.box(x, tickBottom - tickHeight, x + 1, tickBottom, majorTick ? 0xddffffff : 0x77ffffff);
-
-            if (majorTick)
-            {
-                context.batcher.textShadow(label, x + 4, area.y + 2, Colors.WHITE);
-            }
-        }
     }
 
-    private void renderPreviewKeyframes(UIContext context)
+    private void renderPreviewHints(UIContext context)
     {
-        Area area = this.keyframes.area;
+        Area area = this.keyframes.graphArea;
 
-        /* Render where the keyframe will be duplicated or added */
-        if (!area.isInside(context) || TimelineToolbarPointerBlock.blocksPointer(context))
+        if (!area.isInside(context))
         {
             return;
         }
@@ -957,7 +917,7 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
             List<UIKeyframeSheet> sheets = new ArrayList<>();
             float currentTick = (float) this.keyframes.fromGraphX(context.mouseX);
 
-            for (UIKeyframeSheet sheet : this.getSheets())
+            for (UIKeyframeSheet sheet : this.getInteractiveSheets())
             {
                 if (sheet.selection.hasAny())
                 {
@@ -994,317 +954,89 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
                 }
             }
         }
-        else if (Window.isCtrlPressed() && !this.keyframes.isKeyframeInsertActive())
+        else if (Window.isCtrlPressed() && !this.keyframes.isDuplicatingAtPlayhead())
         {
             UIKeyframeSheet sheet = this.getSheet(context.mouseY);
 
             if (sheet != null)
             {
-                float tick = (float) this.keyframes.fromGraphX(context.mouseX);
-
-                if (!Window.isShiftPressed())
-                {
-                    tick = Math.round(tick);
-                }
+                float tick = this.keyframes.getCreationTick(context);
 
                 this.renderPreviewKeyframe(context, sheet, tick, Colors.WHITE);
             }
         }
-        else if (Window.isAltPressed() && !Window.isShiftPressed() && !this.keyframes.isKeyframeDuplicateActive()
-            && !this.keyframes.isKeyframePasteActive())
+        else if (Window.isAltPressed() && !Window.isShiftPressed())
         {
-            float anchor = (float) Math.round(this.keyframes.fromGraphX(context.mouseX));
+            List<UIKeyframeSheet> sheets = new ArrayList<>();
+            boolean atPlayhead = this.keyframes.isDuplicatingAtPlayhead();
+            float tick = this.keyframes.getDuplicationTick(context);
 
-            this.renderDuplicatePreviews(context, anchor, context.mouseY);
-        }
-    }
-
-    /**
-     * Yellow duplicate previews (Alt+hover and toolbar duplicate interaction).
-     */
-    public void renderDuplicatePreviews(UIContext context, float anchorTick, int targetMouseY)
-    {
-        List<UIKeyframeSheet> sheets = new ArrayList<>();
-
-        for (UIKeyframeSheet sheet : this.getSheets())
-        {
-            if (sheet.selection.hasAny())
+            for (UIKeyframeSheet sheet : atPlayhead ? this.getSheets() : this.getInteractiveSheets())
             {
-                sheets.add(sheet);
-            }
-        }
-
-        if (sheets.isEmpty())
-        {
-            return;
-        }
-
-        float anchor = anchorTick;
-
-        if (sheets.size() == 1)
-        {
-            UIKeyframeSheet current = sheets.get(0);
-            UIKeyframeSheet hovered = this.getSheet(targetMouseY);
-
-            if (hovered == null || current.channel.getFactory() != hovered.channel.getFactory())
-            {
-                return;
-            }
-
-            if (!this.isTrackRowVisible(hovered))
-            {
-                return;
-            }
-
-            List<Keyframe> selected = current.selection.getSelected();
-
-            for (int i = 0; i < selected.size(); i++)
-            {
-                Keyframe first = selected.get(0);
-                Keyframe keyframe = selected.get(i);
-
-                this.renderPreviewKeyframe(context, hovered, anchor + (keyframe.getTick() - first.getTick()), Colors.YELLOW);
-            }
-        }
-        else
-        {
-            float min = Float.MAX_VALUE;
-
-            for (UIKeyframeSheet sheet : sheets)
-            {
-                List<Keyframe> selected = sheet.selection.getSelected();
-
-                for (Keyframe keyframe : selected)
+                if (sheet.selection.hasAny())
                 {
-                    min = Math.min(min, keyframe.getTick());
+                    sheets.add(sheet);
                 }
             }
 
-            for (UIKeyframeSheet sheet : sheets)
+            if (sheets.size() == 1 && !atPlayhead)
             {
-                if (!this.isTrackRowVisible(sheet))
+                UIKeyframeSheet current = sheets.get(0);
+                UIKeyframeSheet hovered = this.getSheet(context.mouseY);
+
+                if (hovered == null || current.channel.getFactory() != hovered.channel.getFactory())
                 {
-                    continue;
+                    return;
                 }
 
-                List<Keyframe> selected = sheet.selection.getSelected();
+                List<Keyframe> selected = current.selection.getSelected();
 
                 for (int i = 0; i < selected.size(); i++)
                 {
+                    Keyframe first = selected.get(0);
                     Keyframe keyframe = selected.get(i);
 
-                    this.renderPreviewKeyframe(context, sheet, anchor + (keyframe.getTick() - min), Colors.YELLOW);
+                    this.renderPreviewKeyframe(context, hovered, tick + (keyframe.getTick() - first.getTick()), Colors.YELLOW);
                 }
             }
-        }
-    }
-
-    public boolean canDuplicatePreview(float anchorTick, int targetMouseY)
-    {
-        List<UIKeyframeSheet> sheets = new ArrayList<>();
-
-        for (UIKeyframeSheet sheet : this.getSheets())
-        {
-            if (sheet.selection.hasAny())
+            else
             {
-                sheets.add(sheet);
-            }
-        }
+                float min = Float.MAX_VALUE;
 
-        if (sheets.isEmpty())
-        {
-            return false;
-        }
-
-        if (sheets.size() == 1)
-        {
-            UIKeyframeSheet current = sheets.get(0);
-            UIKeyframeSheet hovered = this.getSheet(targetMouseY);
-
-            return hovered != null && current.channel.getFactory() == hovered.channel.getFactory();
-        }
-
-        return true;
-    }
-
-    /**
-     * Yellow paste previews (toolbar paste-at-cursor interaction).
-     */
-    public void renderPastePreviews(UIContext context, float anchorTick, int targetMouseY,
-        Map<String, UIKeyframes.PastedKeyframes> keyframes)
-    {
-        if (keyframes.isEmpty())
-        {
-            return;
-        }
-
-        float anchor = anchorTick;
-
-        if (keyframes.size() == 1)
-        {
-            UIKeyframes.PastedKeyframes pasted = keyframes.values().iterator().next();
-
-            if (pasted.keyframes.isEmpty())
-            {
-                return;
-            }
-
-            UIKeyframeSheet hovered = this.getSheet(targetMouseY);
-
-            if (hovered == null || hovered.channel.getFactory() != pasted.factory)
-            {
-                return;
-            }
-
-            if (!this.isTrackRowVisible(hovered))
-            {
-                return;
-            }
-
-            float first = pasted.keyframes.get(0).getTick();
-
-            for (Keyframe keyframe : pasted.keyframes)
-            {
-                this.renderPreviewKeyframe(context, hovered, anchor + (keyframe.getTick() - first), Colors.YELLOW);
-            }
-        }
-        else
-        {
-            float min = Float.MAX_VALUE;
-
-            for (Map.Entry<String, UIKeyframes.PastedKeyframes> entry : keyframes.entrySet())
-            {
-                if (entry.getValue().keyframes.isEmpty())
+                for (UIKeyframeSheet sheet : sheets)
                 {
-                    continue;
-                }
+                    List<Keyframe> selected = sheet.selection.getSelected();
 
-                entry.getValue().keyframes.sort((a, b) -> Float.compare(a.getTick(), b.getTick()));
-
-                min = Math.min(min, entry.getValue().keyframes.get(0).getTick());
-            }
-
-            for (Map.Entry<String, UIKeyframes.PastedKeyframes> entry : keyframes.entrySet())
-            {
-                if (entry.getValue().keyframes.isEmpty())
-                {
-                    continue;
-                }
-
-                float entryMin = entry.getValue().keyframes.get(0).getTick();
-
-                for (UIKeyframeSheet sheet : this.getSheets())
-                {
-                    if (!sheet.id.equals(entry.getKey()))
+                    for (Keyframe keyframe : selected)
                     {
-                        continue;
+                        min = Math.min(min, keyframe.getTick());
                     }
+                }
 
-                    if (!this.isTrackRowVisible(sheet))
+                for (UIKeyframeSheet sheet : sheets)
+                {
+                    if (!this.isVisible(sheet)) continue;
+                    List<Keyframe> selected = sheet.selection.getSelected();
+
+                    for (int i = 0; i < selected.size(); i++)
                     {
-                        continue;
-                    }
+                        Keyframe keyframe = selected.get(i);
 
-                    float d = min == Float.MAX_VALUE ? 0F : entryMin - min;
-
-                    for (Keyframe keyframe : entry.getValue().keyframes)
-                    {
-                        this.renderPreviewKeyframe(context, sheet, anchor + (keyframe.getTick() - entryMin) + d, Colors.YELLOW);
+                        this.renderPreviewKeyframe(context, sheet, tick + (keyframe.getTick() - min), Colors.YELLOW);
                     }
                 }
             }
         }
-    }
-
-    public boolean canPastePreview(float anchorTick, int targetMouseY,
-        Map<String, UIKeyframes.PastedKeyframes> keyframes)
-    {
-        if (keyframes.isEmpty())
-        {
-            return false;
-        }
-
-        if (keyframes.size() == 1)
-        {
-            UIKeyframes.PastedKeyframes pasted = keyframes.values().iterator().next();
-
-            if (pasted.keyframes.isEmpty())
-            {
-                return false;
-            }
-
-            UIKeyframeSheet hovered = this.getSheet(targetMouseY);
-
-            return hovered != null && hovered.channel.getFactory() == pasted.factory;
-        }
-
-        return true;
-    }
-
-    public boolean isTrackRowVisible(UIKeyframeSheet sheet)
-    {
-        int y = this.getDopeSheetY(sheet);
-        int top = this.keyframes.area.y + RULER_HEIGHT;
-        int bottom = this.keyframes.area.ey();
-
-        return y + (int) this.trackHeight > top && y < bottom;
-    }
-
-    public void renderPreviewKeyframeAt(UIContext context, UIKeyframeSheet sheet, float tick, int color)
-    {
-        this.renderPreviewKeyframe(context, sheet, tick, color);
     }
 
     private void renderPreviewKeyframe(UIContext context, UIKeyframeSheet sheet, double tick, int color)
     {
         int x = this.keyframes.toGraphX(tick);
-        int y = this.getTrackLineY(sheet, this.getRowIndex(sheet));
-        Area area = this.keyframes.area;
-        int minX = area.x + this.sidebarWidth;
+        int y = this.getDopeSheetY(sheet) + this.getTrackHeight(sheet) / 2;
+        float a = (float) Math.sin(context.getTickTransition() / 2D) * 0.1F + 0.5F;
+        int r = 4;
 
-        if (x < minX || x > area.ex() || y < area.y || y > area.ey())
-        {
-            return;
-        }
-
-        int c;
-
-        if (color == Colors.WHITE)
-        {
-            float baseOpacity = BBSSettings.keyframePreviewOpacity == null ? 0.75F : BBSSettings.keyframePreviewOpacity.get();
-            float a = (float) Math.sin(context.getTickTransition() / 2D) * 0.1F + baseOpacity;
-
-            c = BBSSettings.keyframePreviewHighlight(a);
-        }
-        else
-        {
-            float a = (float) Math.sin(context.getTickTransition() / 2D) * 0.15F + 0.85F;
-
-            c = Colors.setA(color, a);
-        }
-
-        KeyframeShape shape = KeyframeShape.SQUARE;
-
-        if (BBSSettings.defaultKeyframeShape != null)
-        {
-            int idx = BBSSettings.defaultKeyframeShape.get();
-            KeyframeShape[] values = KeyframeShape.values();
-
-            if (idx >= 0 && idx < values.length)
-            {
-                shape = values[idx];
-            }
-        }
-
-        Keyframe preview = new Keyframe("preview", sheet.channel.getFactory());
-
-        preview.setShape(shape);
-
-        Matrix3x2fc matrix = context.batcher.getContext().pose();
-        GuiQuadMesh builder = new GuiQuadMesh();
-
-        renderShape(preview, context, builder, matrix, x, y, 3, c);
-        context.batcher.drawQuadMesh(builder);
+        context.batcher.box(x - r, y - r, x + r, y + r, Colors.setA(color, a));
     }
 
     /**
@@ -1313,447 +1045,545 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     @SuppressWarnings({"rawtypes", "IntegerDivisionInFloatingPointContext"})
     protected void renderGraph(UIContext context)
     {
-        this.hoveredCompactSheet = null;
-
         if (this.sheets.isEmpty())
         {
             return;
         }
 
-        this.dopeSheet.scrollSize = (int) this.trackHeight * this.sheets.size() + this.topMargin + TRACKS_BOTTOM_MARGIN;
-        this.dopeSheet.fitAfterContentResize(true);
+        /* No recomputing row offsets per frame: every mutation that can change them
+         * (addSheet, removeAllSheets, setExpanded, fold toggles, setTrackHeight) already
+         * calls updateScrollSize() itself, and resize() re-clamps the scroll. */
 
-        Area area = this.keyframes.area;
-        this.updateSidebarScrollLimits(context);
-        Matrix3x2fc matrix = context.batcher.getContext().pose();
+        Area area = this.keyframes.graphArea;
+        int rulerBottom = TimelineRulerRenderer.getRulerBottom(area);
+        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        VertexConsumer builder = null;
 
-        int sidebarX = area.x - this.sidebarScroll;
+        context.batcher.clipBox(area.x, rulerBottom, area.ex(), area.ey(), context);
+        this.renderSheets(context, builder, matrix, area);
+        this.renderOutOfRangeShading(context, builder, matrix, area);
+        context.batcher.unclip(context);
+    }
 
-        for (int i = 0; i < this.sheets.size(); i++)
+    /**
+     * Paint over the tracks before the first tick and after the last one.
+     *
+     * <p>The rows run the full width of the view, so the field outside the film is what is left
+     * once they are covered back up — and it drops to the floor of the tonal ladder, below every
+     * surface a keyframe can sit on.</p>
+     */
+    private void renderOutOfRangeShading(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area)
+    {
+        int timelineBottom = TimelineRulerRenderer.getTimelineBottom(area);
+        int contentY = Math.min(area.ey(), timelineBottom);
+
+        if (contentY >= area.ey())
         {
-            int y = this.getDopeSheetY(i);
+            return;
+        }
 
-            if (y + this.trackHeight < area.y || y > area.ey())
+        int startX = this.keyframes.toGraphX(0);
+        if (startX > area.x)
+        {
+            int leftEx = Math.min(startX, area.ex());
+
+            context.batcher.box(area.x, contentY, leftEx, area.ey(), BBSSettings.sunkenSurface());
+        }
+
+        int endX = this.keyframes.toGraphX(this.keyframes.getDuration());
+        if (endX < area.ex())
+        {
+            int rightX = Math.max(endX, area.x);
+
+            context.batcher.box(rightX, contentY, area.ex(), area.ey(), BBSSettings.sunkenSurface());
+        }
+    }
+
+    private void renderLabels(UIContext context)
+    {
+        Area area = this.keyframes.area;
+        int w = this.keyframes.getLabelWidth();
+
+        context.batcher.clipBox(area.x, area.y, area.x + w, area.ey(), context);
+
+        for (Map.Entry<UIKeyframeSheet.Section, Integer> entry : this.sectionYCache.entrySet())
+        {
+            UIKeyframeSheet.Section section = entry.getKey();
+            int sy = this.getDopeSheetY() + entry.getValue();
+            int height = (int) this.trackHeight;
+
+            if (sy + height < area.y || sy > area.ey())
             {
                 continue;
             }
 
-            UIKeyframeSheet sheet = this.sheets.get(i);
-            List keyframes = sheet.channel.getKeyframes();
+            boolean hover = area.isInside(context) && context.mouseY >= sy && context.mouseY < sy + height;
+            RowStyle.row(context.batcher, area.x, sy, w, height, section.color(), true, hover, false);
+            Icon icon = section.icon();
+            boolean hasIcon = icon != null && height >= 12;
+            int iconX = area.x + w - LABEL_RIGHT_PAD - LABEL_ICON_SIZE;
+            this.renderFoldArrow(context, this.getArrowX(area.x, w, hasIcon) + LABEL_ARROW_SIZE / 2F,
+                sy + height / 2, this.folds.isExpanded(section.id()));
 
-            boolean hover = !TimelineToolbarPointerBlock.blocksPointer(context)
-                && area.isInside(context) && context.mouseY >= y && context.mouseY < y + this.trackHeight;
-            int my = sheet.companion != null
-                ? y + (int) (this.trackHeight * PRIMARY_LINE_RATIO)
-                : y + (int) this.trackHeight / 2;
-            int cc = Colors.setA(sheet.color, hover ? 0.8F : 0.35F);
-            int startX = area.x + this.sidebarWidth;
-            int endX = area.ex();
-
-            if (i % 2 != 0)
+            if (hasIcon)
             {
-                context.batcher.box(startX, y, endX, (float) (y + this.trackHeight), 0x26000000);
+                context.batcher.icon(icon, iconX, sy + (height - icon.h) / 2);
             }
 
-            context.batcher.box(startX, (float) (y + this.trackHeight) - 1, endX, (float) (y + this.trackHeight), 0x16000000);
-
-            if (sheet.companion != null)
-            {
-                int dividerY = y + (int) (this.trackHeight * COMPANION_SPLIT_RATIO);
-
-                context.batcher.box(startX, dividerY, endX, dividerY + 1, 0x44000000);
-            }
-
-            if (sheet.groupHeader)
+            if (w > LABEL_COMPACT_WIDTH)
             {
                 FontRenderer font = context.batcher.getFont();
-                String title = this.getEffectiveSidebarTitle(sheet);
-                int availableWidth = Math.max(1, this.sidebarWidth - this.getSidebarIconWidth(sheet) - 6);
-                String displayTitle = this.getSidebarTitle(title, font, availableWidth);
-
-                Icon arrow = this.getGroupArrow(sheet);
-                int iconX = this.isCompactSidebar()
-                    ? sidebarX + (this.sidebarWidth - arrow.w) / 2
-                    : sidebarX + (this.isWorldOrModelGroup(sheet) || this.isFormGroup(sheet) ? 2 : 6) + sheet.level * LEVEL_INDENT;
-
-                int iconY = my - arrow.h / 2;
-                int textX = iconX + arrow.w + 4;
-                int textY = my - font.getHeight() / 2;
-                int textW = font.getWidth(displayTitle);
-
-                if (this.isFormGroup(sheet))
-                {
-                    int primary = BBSSettings.primaryColor.get();
-                    int leftColor = Colors.setA(primary, 0.5F);
-                    int rightColor = Colors.setA(primary, 0F);
-
-                    context.batcher.box(area.x, y, area.x + 2, (float) (y + this.trackHeight), Colors.A100 | primary);
-                    context.batcher.gradientHBox(area.x, y, area.x + this.sidebarWidth, (float) (y + this.trackHeight), leftColor, rightColor);
-                }
-
-                context.batcher.clip(area.x, y, this.sidebarWidth, (int) this.trackHeight, context);
-                context.batcher.icon(arrow, iconX, iconY);
-                if (!this.isCompactSidebar())
-                {
-                    context.batcher.textShadow(displayTitle, textX, textY);
-                }
-                context.batcher.unclip(context);
-
-                if (hover && this.isCompactSidebar() && context.mouseX < area.x + this.sidebarWidth)
-                {
-                    this.hoveredCompactSheet = sheet;
-                }
-
-                continue;
-            }
-
-            if (this.keyframes.isTrackInteractionActive() && this.keyframes.isTrackInteractionEligible(sheet))
-            {
-                float alpha = hover
-                    ? UIInteractionModeOverlay.getHoveredTrackPulseAlpha()
-                    : UIInteractionModeOverlay.getEligibleTrackAlpha();
-                int pulseColor = Colors.setA(sheet.color, alpha);
-
-                context.batcher.box(startX, y, endX, (float) (y + this.trackHeight), pulseColor);
-            }
-            else if (this.keyframes.isSelectNeighborInteractionActive()
-                && sheet == this.keyframes.getSelectNeighborHoverSheet())
-            {
-                int pulseColor = Colors.setA(sheet.color, UIKeyframeSelectNeighborInteraction.getTrackPulseAlpha());
-
-                context.batcher.box(startX, y, endX, (float) (y + this.trackHeight), pulseColor);
-            }
-
-            /* Render track bars (horizontal lines) */
-            GuiQuadMesh builder = new GuiQuadMesh();
-
-            context.batcher.fillRect(builder, matrix, startX, my - TRACK_LINE_HALF_HEIGHT, endX - startX, TRACK_LINE_HALF_HEIGHT * 2, cc, cc, cc, cc);
-
-            if (sheet.separator)
-            {
-                int c = Colors.setA(sheet.color, 0F);
-                int sepStartX = area.x;
-
-                sepStartX += this.sidebarWidth;
-
-                /* Render separator */
-                context.batcher.fillRect(builder, matrix, sepStartX, y, endX - sepStartX, (int) this.trackHeight, c | Colors.A25, c | Colors.A25, c, c);
-            }
-
-            /* Render bars indicating same values */
-            for (int j = 1; j < keyframes.size(); j++)
-            {
-                Keyframe previous = (Keyframe) keyframes.get(j - 1);
-                Keyframe frame = (Keyframe) keyframes.get(j);
-                int c = Colors.YELLOW | Colors.A25;
-                int xx = this.keyframes.toGraphX(previous.getTick());
-                int xxx = this.keyframes.toGraphX(frame.getTick());
-
-                xx = Math.max(xx, area.x + this.sidebarWidth);
-                xxx = Math.max(xxx, area.x + this.sidebarWidth);
-
-                if (previous.getFactory().compare(previous.getValue(), frame.getValue()))
-                {
-                    if (xxx > xx)
-                    {
-                        context.batcher.fillRect(builder, matrix, xx, my - TRACK_LINE_HALF_HEIGHT, xxx - xx, TRACK_LINE_HALF_HEIGHT * 2, c, c, c, c);
-                    }
-                }
-
-                if (Math.abs(xxx - xx) < 5)
-                {
-                    if (xx >= area.x + this.sidebarWidth)
-                    {
-                        c = Colors.YELLOW | Colors.A50;
-
-                        context.batcher.fillRect(builder, matrix, xx - 2, my + 5, xxx - xx + 4, 2, c, c, c, c);
-                    }
-                }
-            }
-
-            /* Draw keyframe handles (outer) */
-            int forcedIndex = 0;
-
-            for (int j = 0; j < keyframes.size(); j++)
-            {
-                Keyframe frame = (Keyframe) keyframes.get(j);
-                float tick = frame.getTick();
-                int x1 = this.keyframes.toGraphX(tick);
-                int x2 = this.keyframes.toGraphX(tick + frame.getDuration());
-
-                /* Render custom duration markers */
-                if (x1 != x2)
-                {
-                    int rx1 = x1;
-                    int rx2 = x2;
-
-                    rx1 = Math.max(x1, area.x + this.sidebarWidth);
-                    rx2 = Math.max(x2, area.x + this.sidebarWidth);
-
-                    if (rx2 > rx1)
-                    {
-                        int y1 = my - 8 + (sheet.companion != null ? 0 : (forcedIndex % 2 == 1 ? -4 : 0));
-                        int color = sheet.selection.has(j) ? Colors.WHITE :  Colors.setA(Colors.mulRGB(sheet.color, 0.9F), 0.75F);
-
-                        if (rx1 == x1) context.batcher.fillRect(builder, matrix, rx1, y1 - 2, 1, 5, color, color, color, color);
-                        if (rx2 == x2) context.batcher.fillRect(builder, matrix, rx2, y1 - 2, 1, 5, color, color, color, color);
-                        context.batcher.fillRect(builder, matrix, rx1, y1, rx2 - rx1, 1, color, color, color, color);
-                    }
-
-                    forcedIndex += 1;
-                }
-
-                if (x1 < area.x + this.sidebarWidth)
-                {
-                    continue;
-                }
-
-                boolean isPointHover = this.isNear(
-                    this.keyframes.toGraphX(frame.getTick()),
-                    my,
-                    context.mouseX,
-                    context.mouseY,
-                    Window.isAltPressed() && Window.isShiftPressed(),
-                    Window.isCtrlPressed() ? REMOVE_HIT_RADIUS_SQ : DEFAULT_HIT_RADIUS_SQ
-                );
-                boolean toRemove = Window.isCtrlPressed() && isPointHover;
-
-                if (this.keyframes.isSelecting())
-                {
-                    isPointHover = isPointHover || this.keyframes.getGrabbingArea(context).isInside(x1, my);
-                }
-
-                boolean provisional = frame.getColor() != null && frame.getColor().a < 0.99F;
-                float blinkAlpha = provisional ? this.getProvisionalBlinkAlpha(frame.getColor().a) : 1F;
-                int kc = frame.getColor() != null
-                    ? (provisional ? Colors.setA(frame.getColor().getRGBColor(), blinkAlpha) : frame.getColor().getARGBColor())
-                    : (sheet.color | Colors.A100);
-                int c = sheet.selection.has(j) || isPointHover
-                    ? (provisional ? Colors.setA(Colors.WHITE, blinkAlpha) : Colors.WHITE)
-                    : kc;
-
-                if (toRemove)
-                {
-                    c = Colors.RED | Colors.A100;
-                }
-
-                int offset = toRemove ? 4 : 3;
-
-                renderShape(frame, context, builder, matrix, x1, my, offset, c);
-            }
-
-            /* Render keyframe handles (inner) */
-            for (int j = 0; j < keyframes.size(); j++)
-            {
-                Keyframe frame = (Keyframe) keyframes.get(j);
-                int mx = this.keyframes.toGraphX(frame.getTick());
-
-                if (mx < area.x + this.sidebarWidth)
-                {
-                    continue;
-                }
-
-                int c = sheet.selection.has(j) ? Colors.ACTIVE : 0;
-                int mc = c | Colors.A100;
-                IKeyframeShapeRenderer shapeResult = renderShape(frame, context, builder, matrix, mx, my, 2, mc);
-
-                shapeResult.renderKeyframeBackground(context, builder, matrix, mx, my, 2, mc);
-            }
-
-            context.batcher.drawQuadMesh(builder);
-
-            if (sheet.companion != null)
-            {
-                int companionLineY = y + (int) (this.trackHeight * COMPANION_LINE_RATIO);
-
-                this.renderCompanionChannel(context, matrix, area, startX, endX, companionLineY, sheet.companion, hover);
-            }
-
-            FontRenderer font = context.batcher.getFont();
-            String title = this.getEffectiveSidebarTitle(sheet);
-            int availableWidth = Math.max(1, this.sidebarWidth - this.getSidebarIconWidth(sheet) - 6);
-            String displayTitle = this.getSidebarTitle(title, font, availableWidth);
-
-            Icon icon = sheet.getIcon();
-            Icon arrow = sheet.toggleExpanded != null ? (sheet.expanded ? Icons.UNCOLLAPSED : Icons.COLLAPSED) : null;
-
-            int iconWidth = 2 + sheet.level * LEVEL_INDENT + (arrow != null ? arrow.w + 4 : 0);
-            if (icon != null) iconWidth += icon.w + 4;
-            int lw = font.getWidth(displayTitle);
-
-            int totalWidth = iconWidth + lw + 10;
-
-            int c1 = hover ? Colors.setA(sheet.color, 0.28F) : 0x00000000;
-            int c2 = hover ? Colors.setA(sheet.color, 0.08F) : 0x00000000;
-
-            context.batcher.box(area.x, y, area.x + 2, y + (int) this.trackHeight, sheet.color | Colors.A100);
-
-            context.batcher.gradientHBox(area.x, y, area.x + this.sidebarWidth, y + (int) this.trackHeight, c1, c2);
-
-            context.batcher.clip(area.x, y, this.sidebarWidth, (int) this.trackHeight, context);
-
-            int labelMy = sheet.companion != null ? y + (int) (this.trackHeight * PRIMARY_LINE_RATIO) : my;
-
-            if (this.isCompactSidebar())
-            {
-                Icon displayIcon = icon != null ? icon : arrow;
-
-                if (displayIcon != null)
-                {
-                    int iconX = sidebarX + (this.sidebarWidth - displayIcon.w) / 2;
-                    context.batcher.icon(displayIcon, iconX, labelMy - displayIcon.h / 2);
-                }
-            }
-            else
-            {
-                if (arrow != null)
-                {
-                    context.batcher.icon(arrow, sidebarX + 4 + sheet.level * LEVEL_INDENT, labelMy - arrow.h / 2);
-                }
-
-                int currentX = sidebarX + 4 + sheet.level * LEVEL_INDENT + (arrow != null ? arrow.w + 4 : 0);
-
-                if (icon != null)
-                {
-                    context.batcher.icon(icon, currentX, labelMy - icon.h / 2);
-                    currentX += icon.w + 4;
-                }
-
-                if (hover)
-                {
-                    context.batcher.textShadow(displayTitle, currentX, labelMy - font.getHeight() / 2);
-                }
-                else
-                {
-                    context.batcher.textShadow(displayTitle, currentX, labelMy - font.getHeight() / 2, Colors.WHITE & 0xeeffffff);
-                }
-
-                if (sheet.companion != null)
-                {
-                    int companionMy = y + (int) (this.trackHeight * COMPANION_LINE_RATIO);
-                    String centerTitle = this.getEffectiveSidebarTitle(sheet.companion);
-                    int centerAvailable = Math.max(1, this.sidebarWidth - (sheet.level + 1) * LEVEL_INDENT - 10);
-                    String centerDisplay = this.getSidebarTitle(centerTitle, font, centerAvailable);
-                    int centerX = sidebarX + 4 + (sheet.level + 1) * LEVEL_INDENT;
-
-                    context.batcher.textShadow(centerDisplay, centerX, companionMy - font.getHeight() / 2, Colors.setA(Colors.WHITE, hover ? 1F : 0.85F));
-                }
-            }
-
-            context.batcher.unclip(context);
-
-            if (hover && this.isCompactSidebar() && context.mouseX < area.x + this.sidebarWidth)
-            {
-                this.hoveredCompactSheet = sheet;
+                int right = (hasIcon ? iconX - LABEL_TEXT_ICON_GAP : area.x + w - LABEL_RIGHT_PAD) - LABEL_ARROW_SIZE;
+                String title = font.limitToWidth(section.title().get(), Math.max(0, right - area.x - LABEL_TEXT_LEFT));
+                context.batcher.textShadow(title, area.x + LABEL_TEXT_LEFT, sy + (height - font.getHeight()) / 2, Colors.WHITE);
             }
         }
 
-        RegisterClipInteractionEvent.postDopeSheetRender(context, area);
+        for (UIKeyframeSheet sheet : this.sheets)
+        {
+            if (!this.isVisible(sheet))
+            {
+                continue;
+            }
+
+            this.renderSheetLabel(context, area, sheet, this.getDopeSheetY(sheet), w);
+        }
+
+        context.batcher.unclip(context);
+    }
+
+    private void renderSheetLabel(UIContext context, Area area, UIKeyframeSheet sheet, int y, int w)
+    {
+        int height = this.getTrackHeight(sheet);
+
+        if (y + height < area.y || y > area.ey())
+        {
+            return;
+        }
+
+        /* Hover: whole row (label + track area) */
+        boolean hover = area.isInside(context) && context.mouseY >= y && context.mouseY < y + height;
+        int my = y + height / 2;
+        int lx = area.x;
+
+        RowStyle.row(context.batcher, lx, y, w, height, sheet.color, false, hover, false);
+
+        /* A row that has children keeps its own icon and gets a fold arrow next to it. */
+        Icon icon = sheet.getIcon();
+        boolean hasIcon = icon != null && height >= 12D;
+        boolean foldable = this.hasChildren(sheet);
+
+        int iconX = lx + w - LABEL_RIGHT_PAD - LABEL_ICON_SIZE;
+
+        if (foldable)
+        {
+            this.renderFoldArrow(context, this.getArrowX(lx, w, hasIcon) + LABEL_ARROW_SIZE / 2F, my, this.isUnfolded(sheet));
+        }
+
+        /* Hide every title together when the column is reduced to its icon controls. */
+        if (w > LABEL_COMPACT_WIDTH)
+        {
+            FontRenderer font = context.batcher.getFont();
+            int textColor = hover ? Colors.WHITE : Colors.setA(Colors.WHITE, 0.75F);
+            int textX = lx + LABEL_TEXT_LEFT + this.getSheetIndent(sheet);
+            int textRight = hasIcon ? iconX - LABEL_TEXT_ICON_GAP : lx + w - LABEL_RIGHT_PAD;
+
+            if (foldable)
+            {
+                textRight -= LABEL_ARROW_SIZE;
+            }
+
+            String title = font.limitToWidth(sheet.title.get(), Math.max(0, textRight - textX));
+
+            context.batcher.textShadow(title, textX, my - font.getHeight() / 2, textColor);
+        }
+
+        if (hasIcon)
+        {
+            context.batcher.icon(icon, iconX, my - icon.h / 2);
+        }
+    }
+
+    private void renderSheets(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area)
+    {
+        if (area.isInside(context))
+        {
+            for (Map.Entry<UIKeyframeSheet.Section, Integer> entry : this.sectionYCache.entrySet())
+            {
+                int y = this.getDopeSheetY() + entry.getValue();
+                int height = (int) this.trackHeight;
+
+                if (context.mouseY >= y && context.mouseY < y + height)
+                {
+                    context.batcher.box(area.x, y, area.ex(), y + height,
+                        Colors.setA(entry.getKey().color(), 0.12F));
+                    break;
+                }
+            }
+        }
+
+        for (UIKeyframeSheet sheet : this.sheets)
+        {
+            if (!this.isVisible(sheet))
+            {
+                continue;
+            }
+
+            this.renderSheet(context, builder, matrix, area, sheet, this.getDopeSheetY(sheet));
+        }
+    }
+
+    private void renderSheet(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area, UIKeyframeSheet sheet, int y)
+    {
+        if (!this.isVisible(sheet))
+        {
+            return;
+        }
+
+        int height = this.getTrackHeight(sheet);
+
+        if (y + height < area.y || y > area.ey())
+        {
+            return;
+        }
+
+        List keyframes = sheet.channel.getKeyframes();
+
+        boolean hover = area.isInside(context) && context.mouseY >= y && context.mouseY < y + height;
+        int my = y + height / 2;
+        int bh = Math.max(2, height);
+        int row = this.sheetRowCache.getOrDefault(sheet, 0);
+
+        int trackWidth = BBSSettings.editorTrackWidth.get();
+
+        int surface = row % 2 == 0 ? BBSSettings.deepSurface() : BBSSettings.baseSurface();
+
+        context.batcher.box(area.x, y, area.ex(), y + bh, surface);
+
+        if (hover)
+        {
+            context.batcher.box(area.x, y, area.ex(), y + bh, Colors.setA(sheet.color, 0.12F));
+        }
+
+        builder = beginShapes();
+
+        /* Keyframes sorted by tick map to ascending X, so everything left of the view is
+         * skipped and the first frame past the right edge ends the loop. The margin covers a
+         * shape's visual radius, so a keyframe half over the edge still draws whole. */
+        int cullMinX = area.x - CULL_MARGIN;
+        int cullMaxX = area.ex() + CULL_MARGIN;
+
+        /* Render bars indicating same values */
+        for (int j = 1; j < keyframes.size(); j++)
+        {
+            Keyframe previous = (Keyframe) keyframes.get(j - 1);
+            Keyframe frame = (Keyframe) keyframes.get(j);
+            int c = Colors.setA(sheet.color, TRACK_BAR_ALPHA);
+            int xx = this.keyframes.toGraphX(previous.getTick());
+            int xxx = this.keyframes.toGraphX(frame.getTick());
+
+            if (xxx < cullMinX)
+            {
+                continue;
+            }
+
+            if (xx > cullMaxX)
+            {
+                break;
+            }
+
+            if (previous.getFactory().compare(previous.getValue(), frame.getValue()))
+            {
+                int w = trackWidth + 2;
+
+                context.batcher.fillRect(builder, matrix, xx, my - w / 2, this.keyframes.toGraphX(frame.getTick()) - xx, w, c, c, c, c);
+            }
+
+            if (Math.abs(xxx - xx) < 5)
+            {
+                c = Colors.setA(sheet.color, 0.5F);
+
+                context.batcher.fillRect(builder, matrix, xx - 2, my + trackWidth / 2 + 4, xxx - xx + 4, 2, c, c, c, c);
+            }
+        }
+
+        this.renderMotionShiftBars(context, builder, matrix, area, sheet, my, trackWidth + 2);
+
+        /* Render custom duration markers. The keyframe shapes themselves belong to the topmost
+         * pass ({@link #renderSheetKeyframeShapes}), which draws over the out-of-range shading. */
+        int forcedIndex = 0;
+
+        for (int j = 0; j < keyframes.size(); j++)
+        {
+            Keyframe frame = (Keyframe) keyframes.get(j);
+            float tick = frame.getTick();
+            int x1 = this.keyframes.toGraphX(tick);
+            int x2 = this.keyframes.toGraphX(tick + frame.getDuration());
+
+            if (x1 > cullMaxX)
+            {
+                break;
+            }
+
+            if (x1 == x2)
+            {
+                continue;
+            }
+
+            /* Keep the duration markers' zigzag parity stable as offscreen ones scroll out. */
+            if (Math.max(x1, x2) >= cullMinX)
+            {
+                int y1 = my - 8 + (forcedIndex % 2 == 1 ? -4 : 0);
+                int color = sheet.selection.has(j) ? Colors.WHITE :  Colors.setA(Colors.mulRGB(sheet.color, 0.9F), 0.75F);
+
+                context.batcher.fillRect(builder, matrix, x1, y1 - 2, 1, 5, color, color, color, color);
+                context.batcher.fillRect(builder, matrix, x2, y1 - 2, 1, 5, color, color, color, color);
+                context.batcher.fillRect(builder, matrix, x1 + 1, y1, x2 - x1, 1, color, color, color, color);
+            }
+
+            forcedIndex += 1;
+        }
+
+        drawShapes(context, builder);
+    }
+
+    /** Uniform strip from the midpoint handle to the slow-side key; opacity follows shift intensity. */
+    private void renderMotionShiftBars(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area, UIKeyframeSheet sheet, int y, int width)
+    {
+        boolean shifted = false;
+        for (Object entry : sheet.channel.getKeyframes())
+        {
+            Keyframe<?> key = (Keyframe<?>) entry;
+            if (key.getMotionShift() != 0F && key.supportsMotionShift())
+            {
+                shifted = true;
+                break;
+            }
+        }
+        if (!shifted) return;
+
+        Keyframe<?> previousA = null, previousB = null;
+        boolean same = false;
+        /* Sample playback in screen space: finite loops use their source shift too, and work
+         * stays bounded by the visible width rather than the film's duration or zoom. */
+        for (int x = area.x; x < area.ex(); x += 2)
+        {
+            int end = Math.min(x + 2, area.ex());
+            float tick = (float) this.keyframes.fromGraphX((x + end) / 2);
+            KeyframeSegment<?> segment = sheet.channel.find(tick);
+            if (segment == null || segment.isSame() || segment.a.getMotionShift() == 0F || !segment.a.supportsMotionShift()) continue;
+            if (segment.a != previousA || segment.b != previousB)
+            {
+                previousA = segment.a;
+                previousB = segment.b;
+                same = segment.a.getFactory().compare(segment.a.getValue(), segment.b.getValue());
+            }
+            /* Equal values already have their hold strip; don't make it darker by drawing twice. */
+            if (same) continue;
+
+            float shift = segment.a.getMotionShift();
+            float start = segment.a.getTick() + segment.timeOffset;
+            float finish = segment.b.getTick() + segment.timeOffset;
+            float midpoint = start + segment.duration * (0.5F + shift);
+            int left = Math.max(x, this.keyframes.toGraphX(shift > 0F ? start : midpoint));
+            int right = Math.min(end, this.keyframes.toGraphX(shift > 0F ? Math.min(midpoint, finish) : finish));
+            if (right <= left) continue;
+            float alpha = TRACK_BAR_ALPHA * Math.min(1F, Math.abs(shift) / 0.49F);
+            if (alpha < 1F / 255F) continue;
+            int color = Colors.setA(sheet.color, alpha);
+            context.batcher.fillRect(builder, matrix, left, y - width / 2, right - left, width, color, color, color, color);
+        }
+    }
+
+    private void renderSheetKeyframeShapes(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area, UIKeyframeSheet sheet, int y)
+    {
+        if (!this.isVisible(sheet))
+        {
+            return;
+        }
+
+        int height = this.getTrackHeight(sheet);
+
+        if (y + height < area.y || y > area.ey())
+        {
+            return;
+        }
+
+        List keyframes = sheet.channel.getKeyframes();
+        int my = y + height / 2;
+        int forcedIndex = 0;
+        int cullMinX = area.x - CULL_MARGIN;
+        int cullMaxX = area.ex() + CULL_MARGIN;
+
+        for (int j = 0; j < keyframes.size(); j++)
+        {
+            Keyframe frame = (Keyframe) keyframes.get(j);
+            float tick = frame.getTick();
+            int x1 = this.keyframes.toGraphX(tick);
+            int x2 = this.keyframes.toGraphX(tick + frame.getDuration());
+
+            if (x1 > cullMaxX)
+            {
+                break;
+            }
+
+            if (Math.max(x1, x2) < cullMinX)
+            {
+                continue;
+            }
+
+            if (x1 != x2)
+            {
+                forcedIndex += 1;
+            }
+
+            boolean isPointHover = this.isNear(x1, my, context.mouseX, context.mouseY, Window.isAltPressed() && Window.isShiftPressed());
+            boolean toRemove = this.keyframes.isRemovingKeyframe() && isPointHover;
+
+            if (this.keyframes.isSelecting())
+            {
+                isPointHover = isPointHover || this.keyframes.getGrabbingArea(context).isInside(x1, my);
+            }
+
+            int kc = keyframeColor(frame, sheet);
+            int c = (sheet.selection.has(j) || isPointHover ? Colors.WHITE : kc) | Colors.A100;
+
+            if (toRemove)
+            {
+                c = Colors.RED | Colors.A100;
+            }
+
+            int pointOffset = toRemove ? 4 : 3;
+
+            renderShape(frame, context, builder, matrix, x1, my, pointOffset, c);
+        }
+
+        for (int j = 0; j < keyframes.size(); j++)
+        {
+            Keyframe frame = (Keyframe) keyframes.get(j);
+            int mx = this.keyframes.toGraphX(frame.getTick());
+
+            if (mx < cullMinX)
+            {
+                continue;
+            }
+
+            if (mx > cullMaxX)
+            {
+                break;
+            }
+
+            int mc = keyframeCoreColor(frame, sheet, sheet.selection.has(j));
+            IKeyframeShapeRenderer shapeResult = renderShape(frame, context, builder, matrix, mx, my, 2, mc);
+
+            shapeResult.renderKeyframeBackground(context, builder, matrix, mx, my, 2, mc);
+        }
+    }
+
+    private void renderSheetsTopmostKeyframes(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area)
+    {
+        for (UIKeyframeSheet sheet : this.sheets)
+        {
+            if (!this.isVisible(sheet))
+            {
+                continue;
+            }
+
+            this.renderSheetKeyframeShapes(context, builder, matrix, area, sheet, this.getDopeSheetY(sheet));
+        }
+    }
+
+    private void renderSectionKeyframes(UIContext context, VertexConsumer builder, Matrix3x2fc matrix, Area area)
+    {
+        for (UIKeyframeSheet sheet : this.sheets)
+        {
+            Integer offset = this.sectionYCache.get(sheet.section);
+
+            if (offset == null)
+            {
+                continue;
+            }
+
+            int y = this.getDopeSheetY() + offset + (int) this.trackHeight / 2;
+
+            if (y + 3 < area.y || y - 3 > area.ey())
+            {
+                continue;
+            }
+
+            for (int i = 0; i < sheet.channel.getKeyframes().size(); i++)
+            {
+                Keyframe frame = (Keyframe) sheet.channel.getKeyframes().get(i);
+                int x = this.keyframes.toGraphX(frame.getTick());
+
+                if (x < area.x - CULL_MARGIN) continue;
+                if (x > area.ex() + CULL_MARGIN) break;
+
+                int color = sheet.section.color() | Colors.A100;
+                context.batcher.fillRect(builder, matrix, x - 3, y - 3, 6, 6, color, color, color, color);
+            }
+        }
+    }
+
+    @Override
+    public void renderTopmostKeyframes(UIContext context)
+    {
+        if (this.sheets.isEmpty())
+        {
+            return;
+        }
+
+        Area area = this.keyframes.graphArea;
+        int rulerBottom = TimelineRulerRenderer.getRulerBottom(area);
+        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+
+        context.batcher.clipBox(area.x, rulerBottom, area.ex(), area.ey(), context);
+        VertexConsumer builder = beginShapes();
+        this.renderSectionKeyframes(context, builder, matrix, area);
+        this.renderSheetsTopmostKeyframes(context, builder, matrix, area);
+        drawShapes(context, builder);
+        context.batcher.unclip(context);
+    }
+
+    /** Left edge of the fold arrow's slot: just left of the icon, or where the icon would have been. */
+    private int getArrowX(int labelX, int labelWidth, boolean hasIcon)
+    {
+        int iconX = labelX + labelWidth - LABEL_RIGHT_PAD - LABEL_ICON_SIZE;
+
+        return hasIcon ? iconX - LABEL_ARROW_SIZE : iconX + (LABEL_ICON_SIZE - LABEL_ARROW_SIZE) / 2;
+    }
+
+    /** {@link Icons#ARROW_SMALL}, turned down when the row is unfolded — the same arrow the collapsible sections use. */
+    private void renderFoldArrow(UIContext context, float cx, float cy, boolean unfolded)
+    {
+        UISection.renderArrow(context, cx, cy, unfolded);
+    }
+
+    /**
+     * Whether a click on this row lands on its fold toggle: the arrow, and the icon next to it. The
+     * two sit together at the right end of the name column and read as one control, so hitting either
+     * folds the row — the arrow alone is a 10px target, which is a lot to ask of a mouse.
+     */
+    private boolean isFoldToggleHit(UIContext context, UIKeyframeSheet sheet, int y, int labelWidth)
+    {
+        int height = this.getTrackHeight(sheet);
+        boolean hasIcon = sheet.getIcon() != null && height >= 12D;
+        int x = this.getArrowX(this.keyframes.area.x, labelWidth, hasIcon);
+        int right = this.keyframes.area.x + labelWidth - LABEL_RIGHT_PAD;
+
+        return context.mouseX >= x && context.mouseX < right
+            && context.mouseY >= y && context.mouseY < y + height;
     }
 
     @Override
     public void postRender(UIContext context)
     {
-        this.dopeSheet.drag(context);
+        if (!this.sheets.isEmpty())
+        {
+            this.renderLabels(context);
+        }
+
         this.dopeSheet.renderScrollbar(context.batcher);
-        this.renderSidebarScrollbar(context);
-
-        if (this.isCompactSidebar() && this.hoveredCompactSheet != null)
-        {
-            context.tooltip.area.set(context.mouseX + 8, context.mouseY - 8, 0, 0);
-            new LabelTooltip(this.hoveredCompactSheet.title, Direction.RIGHT).renderTooltip(context);
-        }
-    }
-
-    private void renderSidebarScrollbar(UIContext context)
-    {
-        if (this.isCompactSidebar())
-        {
-            return;
-        }
-
-        Area area = this.keyframes.area;
-        boolean inSidebar = area.isInside(context) && context.mouseX < area.x + this.sidebarWidth;
-
-        this.updateSidebarScrollLimits(context);
-        this.updateSidebarScrollbarArea(area);
-
-        if (!inSidebar)
-        {
-            return;
-        }
-
-        int barHeight = this.sidebarScrollbar.getScrollbarWidth();
-        int y = area.ey() - barHeight;
-        int trackX = area.x;
-        int trackW = this.sidebarWidth;
-        int scrollbarColor = Colors.setA(BBSSettings.scrollbarShadow.get(), 0.25F);
-
-        context.batcher.box(trackX, y, trackX + trackW, y + barHeight, Colors.A25);
-
-        if (this.sidebarScrollMax <= 0)
-        {
-            Scroll.bar(context.batcher, trackX, y, trackX + trackW, y + barHeight, scrollbarColor);
-            return;
-        }
-
-        Area knob = this.sidebarScrollbar.getScrollbarArea();
-        Scroll.bar(context.batcher, knob.x, knob.y, knob.ex(), knob.ey(), scrollbarColor);
-    }
-
-    private void updateSidebarScrollLimits(UIContext context)
-    {
-        if (this.isCompactSidebar())
-        {
-            this.sidebarScrollMax = 0;
-            this.sidebarScroll = 0;
-            this.sidebarScrollbar.scrollSize = this.sidebarWidth;
-            this.sidebarScrollbar.setScroll(0);
-            return;
-        }
-        FontRenderer font = context.batcher.getFont();
-        int maxWidth = this.sidebarWidth;
-
-        for (UIKeyframeSheet sheet : this.sheets)
-        {
-            String title = this.getEffectiveSidebarTitle(sheet);
-            int titleWidth = font.getWidth(title);
-
-            if (sheet.groupHeader)
-            {
-                Icon arrow = this.getGroupArrow(sheet);
-                int base = 6 + sheet.level * LEVEL_INDENT;
-
-                if (this.isWorldOrModelGroup(sheet) || this.isFormGroup(sheet))
-                {
-                    base = 2 + sheet.level * LEVEL_INDENT;
-                }
-
-                int width = base + arrow.w + 4 + titleWidth + 4;
-                maxWidth = Math.max(maxWidth, width);
-
-                continue;
-            }
-
-            Icon arrow = sheet.toggleExpanded != null ? (sheet.expanded ? Icons.UNCOLLAPSED : Icons.COLLAPSED) : null;
-            Icon icon = sheet.getIcon();
-            int iconWidth = 2 + sheet.level * LEVEL_INDENT + (arrow != null ? arrow.w + 4 : 0) + (icon != null ? icon.w + 4 : 0);
-            int totalWidth = iconWidth + titleWidth + 10;
-
-            maxWidth = Math.max(maxWidth, totalWidth);
-        }
-
-        this.sidebarScrollMax = Math.max(0, maxWidth - this.sidebarWidth);
-        this.sidebarScroll = Math.max(0, Math.min(this.sidebarScrollMax, this.sidebarScroll));
-        this.sidebarScrollbar.scrollSize = this.sidebarWidth + this.sidebarScrollMax;
-        this.sidebarScrollbar.setScroll(this.sidebarScroll);
-    }
-
-    private void updateSidebarScrollbarArea(Area area)
-    {
-        int barHeight = this.sidebarScrollbar.getScrollbarWidth();
-
-        this.sidebarScrollbar.area.set(area.x, area.ey() - barHeight, this.sidebarWidth, barHeight);
     }
 
     /* State recovery */
@@ -1770,133 +1600,5 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
     {
         this.setTrackHeight(extra.getDouble("track_height"));
         this.dopeSheet.setScroll(extra.getDouble("scroll"));
-    }
-
-    private void renderCompanionChannel(UIContext context, Matrix3x2fc matrix, Area area, int startX, int endX, int lineY, UIKeyframeSheet sheet, boolean rowHover)
-    {
-        List keyframes = sheet.channel.getKeyframes();
-        int cc = Colors.setA(sheet.color, rowHover ? 0.65F : 0.28F);
-        GuiQuadMesh builder = new GuiQuadMesh();
-
-        context.batcher.fillRect(builder, matrix, startX, lineY - TRACK_LINE_HALF_HEIGHT, endX - startX, TRACK_LINE_HALF_HEIGHT * 2, cc, cc, cc, cc);
-
-        for (int j = 1; j < keyframes.size(); j++)
-        {
-            Keyframe previous = (Keyframe) keyframes.get(j - 1);
-            Keyframe frame = (Keyframe) keyframes.get(j);
-            int c = Colors.YELLOW | Colors.A25;
-            int xx = Math.max(this.keyframes.toGraphX(previous.getTick()), area.x + this.sidebarWidth);
-            int xxx = Math.max(this.keyframes.toGraphX(frame.getTick()), area.x + this.sidebarWidth);
-
-            if (previous.getFactory().compare(previous.getValue(), frame.getValue()) && xxx > xx)
-            {
-                context.batcher.fillRect(builder, matrix, xx, lineY - TRACK_LINE_HALF_HEIGHT, xxx - xx, TRACK_LINE_HALF_HEIGHT * 2, c, c, c, c);
-            }
-        }
-
-        for (int j = 0; j < keyframes.size(); j++)
-        {
-            Keyframe frame = (Keyframe) keyframes.get(j);
-            int x1 = this.keyframes.toGraphX(frame.getTick());
-
-            if (x1 < area.x + this.sidebarWidth)
-            {
-                continue;
-            }
-
-            boolean isPointHover = this.isNear(
-                x1,
-                lineY,
-                context.mouseX,
-                context.mouseY,
-                Window.isAltPressed() && Window.isShiftPressed(),
-                Window.isCtrlPressed() ? REMOVE_HIT_RADIUS_SQ : DEFAULT_HIT_RADIUS_SQ
-            );
-            boolean provisional = frame.getColor() != null && frame.getColor().a < 0.99F;
-            float blinkAlpha = provisional ? this.getProvisionalBlinkAlpha(frame.getColor().a) : 1F;
-            int kc = frame.getColor() != null
-                ? (provisional ? Colors.setA(frame.getColor().getRGBColor(), blinkAlpha) : frame.getColor().getARGBColor())
-                : (sheet.color | Colors.A100);
-            int c = sheet.selection.has(j) || isPointHover
-                ? (provisional ? Colors.setA(Colors.WHITE, blinkAlpha) : Colors.WHITE)
-                : kc;
-
-            renderShape(frame, context, builder, matrix, x1, lineY, Window.isCtrlPressed() && isPointHover ? 4 : 3, c);
-        }
-
-        for (int j = 0; j < keyframes.size(); j++)
-        {
-            Keyframe frame = (Keyframe) keyframes.get(j);
-            int mx = this.keyframes.toGraphX(frame.getTick());
-
-            if (mx < area.x + this.sidebarWidth)
-            {
-                continue;
-            }
-
-            int c = sheet.selection.has(j) ? Colors.ACTIVE : 0;
-            int mc = c | Colors.A100;
-            IKeyframeShapeRenderer shapeResult = renderShape(frame, context, builder, matrix, mx, lineY, 2, mc);
-
-            shapeResult.renderKeyframeBackground(context, builder, matrix, mx, lineY, 2, mc);
-        }
-
-        context.batcher.drawQuadMesh(builder);
-
-        RegisterFilmSyncEvent.postRenderDopeSheet(context, this.keyframes.area);
-    }
-
-    private boolean handleSidebarScrollbarClick(UIContext context)
-    {
-        if (!this.keyframes.area.isInside(context) || this.sidebarScrollMax <= 0)
-        {
-            return false;
-        }
-
-        this.updateSidebarScrollLimits(context);
-        this.updateSidebarScrollbarArea(this.keyframes.area);
-
-        if (!this.sidebarScrollbar.area.isInside(context.mouseX, context.mouseY))
-        {
-            return false;
-        }
-
-        Area knob = this.sidebarScrollbar.getScrollbarArea();
-
-        if (knob.w <= 0)
-        {
-            return false;
-        }
-
-        if (knob.isInside(context.mouseX, context.mouseY))
-        {
-            this.sidebarDragRatio = (context.mouseX - knob.x) / (float) knob.w;
-            this.sidebarDragRatio = MathUtils.clamp(this.sidebarDragRatio, 0F, 1F);
-        }
-        else
-        {
-            this.sidebarDragRatio = 0.5F;
-            this.scrollSidebarToMouse(context.mouseX);
-        }
-
-        this.sidebarDragging = true;
-
-        return true;
-    }
-
-    private void scrollSidebarToMouse(int mouseX)
-    {
-        int trackX = this.sidebarScrollbar.area.x;
-        int trackW = this.sidebarScrollbar.area.w;
-        int knobW = Math.max(1, this.sidebarScrollbar.getScrollbar());
-        int maxOffset = Math.max(1, trackW - knobW);
-        int minMouse = trackX + Math.round(knobW * this.sidebarDragRatio);
-        int maxMouse = trackX + trackW - Math.round(knobW * (1F - this.sidebarDragRatio));
-        int clampedMouse = Math.max(minMouse, Math.min(maxMouse, mouseX));
-        float progress = (clampedMouse - (trackX + knobW * this.sidebarDragRatio)) / (float) maxOffset;
-
-        progress = MathUtils.clamp(progress, 0F, 1F);
-        this.sidebarScrollbar.setScroll(progress * this.sidebarScrollMax);
-        this.sidebarScroll = (int) Math.round(this.sidebarScrollbar.getScroll());
     }
 }

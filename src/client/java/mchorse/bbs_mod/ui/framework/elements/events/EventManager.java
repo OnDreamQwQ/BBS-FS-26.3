@@ -1,14 +1,14 @@
 package mchorse.bbs_mod.ui.framework.elements.events;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
 public class EventManager
 {
-    protected Map<Class, List<Consumer>> events = new HashMap<>();
+    protected Map<Class, List<Consumer>> events = new WeakHashMap<>();
 
     public <T extends UIEvent> void register(Class<T> event, Consumer<T> callback)
     {

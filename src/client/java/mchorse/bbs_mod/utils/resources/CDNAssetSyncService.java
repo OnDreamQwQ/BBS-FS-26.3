@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.utils.resources;
 
+
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.ListType;
@@ -30,7 +31,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -174,7 +175,7 @@ public class CDNAssetSyncService
 
     private Map<String, String> buildLocalSha1Map() throws IOException
     {
-        Map<String, String> result = new HashMap<>();
+        Map<String, String> result = new WeakHashMap<>();
 
         Files.walkFileTree(this.assets, new SimpleFileVisitor<>()
         {
@@ -226,7 +227,7 @@ public class CDNAssetSyncService
     public void pushChangedFiles(String uploadToken) throws IOException, InterruptedException
     {
         List<RemoteFile> remoteFiles = this.fetchRemoteFiles();
-        Map<String, String> remoteSha1 = new HashMap<>();
+        Map<String, String> remoteSha1 = new WeakHashMap<>();
 
         for (RemoteFile rf : remoteFiles)
         {

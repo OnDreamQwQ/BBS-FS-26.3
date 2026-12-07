@@ -13,7 +13,7 @@ import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -25,7 +25,7 @@ public class WatchDog implements Runnable
     private WatchDogProxy proxy = new WatchDogProxy();
 
     private WatchService service;
-    private Map<WatchKey, Path> keys = new HashMap<>();
+    private Map<WatchKey, Path> keys = new WeakHashMap<>();
     private Thread thread;
     private boolean stopThread;
 

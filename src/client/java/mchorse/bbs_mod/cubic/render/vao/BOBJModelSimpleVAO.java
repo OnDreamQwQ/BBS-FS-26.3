@@ -1,10 +1,9 @@
 package mchorse.bbs_mod.cubic.render.vao;
 
-import mchorse.bbs_mod.bobj.BOBJArmature;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import mchorse.bbs_mod.bobj.BOBJLoader;
 import mchorse.bbs_mod.utils.MathUtils;
-
+import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -18,9 +17,9 @@ public class BOBJModelSimpleVAO extends BOBJModelVAO
     public Joint legRight;
     public Joint body;
 
-    public BOBJModelSimpleVAO(BOBJLoader.CompiledData data, BOBJArmature armature)
+    public BOBJModelSimpleVAO(BOBJLoader.CompiledData data)
     {
-        super(data, armature);
+        super(data);
 
         this.armLeft = new Joint(this.armature.bones.get("left_arm"), this.armature.bones.get("low_left_arm"));
         this.armRight = new Joint(this.armature.bones.get("right_arm"), this.armature.bones.get("low_right_arm"));
@@ -30,7 +29,7 @@ public class BOBJModelSimpleVAO extends BOBJModelVAO
     }
 
     @Override
-    protected void processData(float[] newVertices, float[] newNormals)
+    protected void processData(float[] newVertices, float[] newNormals, Matrix4f[] matrices)
     {
         if (!this.armLeft.isFilled())
         {
@@ -101,11 +100,11 @@ public class BOBJModelSimpleVAO extends BOBJModelVAO
             }
         }
 
-        this.armRight.process(this.data, this.armature, newVertices, newNormals);
-        this.armLeft.process(this.data, this.armature, newVertices, newNormals);
-        this.legRight.process(this.data, this.armature, newVertices, newNormals);
-        this.legLeft.process(this.data, this.armature, newVertices, newNormals);
-        this.body.process(this.data, this.armature, newVertices, newNormals);
+        this.armRight.process(this.data, matrices, newVertices, newNormals);
+        this.armLeft.process(this.data, matrices, newVertices, newNormals);
+        this.legRight.process(this.data, matrices, newVertices, newNormals);
+        this.legLeft.process(this.data, matrices, newVertices, newNormals);
+        this.body.process(this.data, matrices, newVertices, newNormals);
     }
 
     public static class Joint
@@ -128,26 +127,19 @@ public class BOBJModelSimpleVAO extends BOBJModelVAO
             return !this.front.isEmpty();
         }
 
-        public void process(BOBJLoader.CompiledData data, BOBJArmature armature, float[] posData, float[] normalData)
+        public void process(BOBJLoader.CompiledData data, Matrix4f[] matrices, float[] posData, float[] normalData)
         {
             final float pi = (float) Math.PI;
 
-            /* Elbow/knee sharpening must follow pose as well as animator. After poseTransform
-             * was split out for BOBJ pivot support, pose limb rotations no longer lived on
-             * transform — reading only transform left the joint factor stuck and limbs
-             * flattened when bending via the pose editor. */
-            float rotation = this.joint.transform.rotate.x
-                + this.joint.transform.rotate2.x
-                + this.joint.poseTransform.rotate.x
-                + this.joint.poseTransform.rotate2.x;
+            float rotation = this.joint.transform.rotate.x;
             float frontFactor = MathUtils.clamp((rotation + pi / 2F) / pi, 0, 1);
             float backFactor = 1 - frontFactor;
 
-            this.processSide(data, armature, this.front, posData, normalData, frontFactor);
-            this.processSide(data, armature, this.back, posData, normalData, backFactor);
+            this.processSide(data, matrices, this.front, posData, normalData, frontFactor);
+            this.processSide(data, matrices, this.back, posData, normalData, backFactor);
         }
 
-        protected void processSide(BOBJLoader.CompiledData data, BOBJArmature armature, List<Integer> indices, float[] posData, float[] normalData, float factor)
+        protected void processSide(BOBJLoader.CompiledData data, Matrix4f[] matrices, List<Integer> indices, float[] posData, float[] normalData, float factor)
         {
             int prevIndex = 0;
 
@@ -158,7 +150,7 @@ public class BOBJModelSimpleVAO extends BOBJModelVAO
                 float z = data.posData[i * 3 + 2];
 
                 temporary.set(x, y, z, 1F);
-                armature.matrices[this.top.index].transform(temporary);
+                matrices[this.top.index].transform(temporary);
 
                 posData[i * 3] = temporary.x;
                 posData[i * 3 + 1] = temporary.y;

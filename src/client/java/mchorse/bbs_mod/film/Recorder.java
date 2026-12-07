@@ -1,55 +1,97 @@
 package mchorse.bbs_mod.film;
 
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.systems.RenderSystem;
+
+import com.mojang.logging.LogUtils;
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.camera.clips.CameraClipContext;
-import mchorse.bbs_mod.camera.clips.overwrite.DollyClip;
-import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
-import mchorse.bbs_mod.camera.clips.overwrite.KeyframeClip;
-import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.Tesselator;
-import mchorse.bbs_mod.film.replays.FormProperties;
-import mchorse.bbs_mod.film.replays.Inventory;
-import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
+import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.morphing.Morph;
 import mchorse.bbs_mod.network.ClientNetwork;
-import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.PlayerUtils;
-import mchorse.bbs_mod.utils.clips.Clip;
-import mchorse.bbs_mod.utils.clips.Clips;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
-
+import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.joml.Vectors;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-
-import org.joml.Quaternionf;
-import org.joml.Vector3d;
-import org.joml.Vector4f;
-
+import net.minecraft.client.renderer.RenderPipelines;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import mchorse.bbs_mod.client.renderer.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
+import org.joml.Vector4f;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class Recorder extends WorldFilmController
 {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     public ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
-    public FormProperties properties = new FormProperties("properties");
-    public Inventory inventory = new Inventory("inventory");
+
+    /**
+     * Mobs captured within {@link Film#mobRecordingRadius} when recording started.
+     * Their base attributes are recorded each tick and turned into replays on stop.
+     */
+    public final List<RecordedMob> mobs = new ArrayList<>();
+
     public float hp;
     public float hunger;
     public int xpLevel;
     public float xpProgress;
+
+    private static Matrix4f perspective = new Matrix4f();
+
+    /* BBS-owned 3D POSITION_COLOR triangles pipeline/layer for the camera-frustum preview.
+     * 1.21.5 removed RenderSystem.setShader(GameRenderer::getPositionColorProgram) +
+     * BufferRenderer.drawWithGlobalProgram(); finished BufferBuilders go through a RenderType. */
+    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.register(
+        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+            .withLocation(net.minecraft.world.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
+            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
+            .withBlend(BlendFunction.TRANSLUCENT)
+            .build()
+    );
+
+    private static RenderType cameraPreviewLayer;
+
+    private static RenderType getCameraPreviewLayer()
+    {
+        if (cameraPreviewLayer == null)
+        {
+            /* TODO(26.3): cameraPreviewLayer = RenderType.of(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build()); */
+        }
+
+        return cameraPreviewLayer;
+    }
 
     public Form lastForm;
     public Vector3d lastPosition;
@@ -58,391 +100,80 @@ public class Recorder extends WorldFilmController
     public int countdown;
     public final int initialTick;
 
-    private final RecorderMobCapture mobCapture = new RecorderMobCapture();
-    private final RecorderProjectileCapture projectileCapture = new RecorderProjectileCapture();
+    /**
+     * Where the take is meant to begin, when starting the recording put the player on
+     * the replay's own mark &mdash; see {@link #awaitMark(Vector3d)}. Dropped the moment
+     * the player is standing on it, and the take is free to begin.
+     */
+    private Vector3d mark;
+    private int markWait;
 
-    public RecorderMobCapture getMobCapture()
-    {
-        return this.mobCapture;
-    }
+    /** How close to the mark counts as standing on it, in blocks. */
+    private static final double MARK_REACHED = 1D;
 
-    public RecorderProjectileCapture getProjectileCapture()
-    {
-        return this.projectileCapture;
-    }
+    /** How many ticks the take may be held waiting for the teleport to land. */
+    private static final int MARK_TIMEOUT = 20;
 
     public static void renderCameraPreview(Position position, Camera camera, PoseStack stack)
-    {
-        renderCameraPreview(position, camera, stack, 1F, 1F, 1F, 0.85F, true);
-    }
-
-    public static void renderCameraPreview(Position position, Camera camera, PoseStack stack, float r, float g, float b, float a, boolean drawForward)
     {
         if (!BBSSettings.recordingOverlays.get())
         {
             return;
         }
 
+        Vector4f vector = Vectors.TEMP_4F;
+        Matrix4f matrix = Matrices.TEMP_4F;
         float x = (float) (position.point.x - camera.position().x);
         float y = (float) (position.point.y - camera.position().y);
         float z = (float) (position.point.z - camera.position().z);
         float fov = MathUtils.toRad(position.angle.fov);
         float aspect = BBSRendering.getVideoWidth() / (float) BBSRendering.getVideoHeight();
-        float distance = 5.5F;
         float thickness = 0.025F;
-        float halfHeight = (float) Math.tan(fov * 0.5F) * distance;
-        float halfWidth = halfHeight * aspect;
-        float yaw = MathUtils.toRad(position.angle.yaw + 180F);
-        float pitch = MathUtils.toRad(position.angle.pitch);
-        float fx = (float) (-Math.sin(yaw) * Math.cos(pitch));
-        float fy = (float) (-Math.sin(pitch));
-        float fz = (float) (Math.cos(yaw) * Math.cos(pitch));
-        float rx = (float) Math.cos(yaw);
-        float ry = 0F;
-        float rz = (float) Math.sin(yaw);
-        float rLen = (float) Math.sqrt(rx * rx + ry * ry + rz * rz);
 
-        if (rLen < 0.0001F)
-        {
-            rx = 1F;
-            ry = 0F;
-            rz = 0F;
-            rLen = 1F;
-        }
+        perspective.identity().perspective(fov, aspect, 0.001F, 100F).invert();
 
-        rx /= rLen;
-        ry /= rLen;
-        rz /= rLen;
+        matrix.identity()
+            .rotateY(MathUtils.toRad(position.angle.yaw + 180))
+            .rotateX(MathUtils.toRad(-position.angle.pitch));
 
-        float ux = fy * rz - fz * ry;
-        float uy = fz * rx - fx * rz;
-        float uz = fx * ry - fy * rx;
-        float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
-
-        if (uLen < 0.0001F)
-        {
-            ux = 0F;
-            uy = 1F;
-            uz = 0F;
-            uLen = 1F;
-        }
-
-        ux /= uLen;
-        uy /= uLen;
-        uz /= uLen;
-        float roll = MathUtils.toRad(position.angle.roll);
-        float cosRoll = (float) Math.cos(roll);
-        float sinRoll = (float) Math.sin(roll);
-        float rrx = rx * cosRoll + ux * sinRoll;
-        float rry = ry * cosRoll + uy * sinRoll;
-        float rrz = rz * cosRoll + uz * sinRoll;
-        float uux = ux * cosRoll - rx * sinRoll;
-        float uuy = uy * cosRoll - ry * sinRoll;
-        float uuz = uz * cosRoll - rz * sinRoll;
-
-        Vector4f topRight = frustumCorner(fx, fy, fz, rrx, rry, rrz, uux, uuy, uuz, distance, halfWidth, halfHeight);
-        Vector4f topLeft = frustumCorner(fx, fy, fz, rrx, rry, rrz, uux, uuy, uuz, distance, -halfWidth, halfHeight);
-        Vector4f bottomRight = frustumCorner(fx, fy, fz, rrx, rry, rrz, uux, uuy, uuz, distance, halfWidth, -halfHeight);
-        Vector4f bottomLeft = frustumCorner(fx, fy, fz, rrx, rry, rrz, uux, uuy, uuz, distance, -halfWidth, -halfHeight);
-        Vector4f forward = new Vector4f(fx * (distance + 100F), fy * (distance + 100F), fz * (distance + 100F), 1F);
 
         BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 
-        fillPreviewSegment(builder, stack, x, y, z, x + topRight.x, y + topRight.y, z + topRight.z, thickness, r, g, b, a);
-        fillPreviewSegment(builder, stack, x, y, z, x + topLeft.x, y + topLeft.y, z + topLeft.z, thickness, r, g, b, a);
-        fillPreviewSegment(builder, stack, x, y, z, x + bottomRight.x, y + bottomRight.y, z + bottomRight.z, thickness, r, g, b, a);
-        fillPreviewSegment(builder, stack, x, y, z, x + bottomLeft.x, y + bottomLeft.y, z + bottomLeft.z, thickness, r, g, b, a);
+        transformFrustum(vector, matrix, 1F, 1F);
+        Draw.fillBoxTo(builder, stack, x, y, z, x + vector.x, y + vector.y, z + vector.z, thickness, 1F, 1F, 1F, 1F);
 
-        fillPreviewSegment(builder, stack, x + topRight.x, y + topRight.y, z + topRight.z, x + topLeft.x, y + topLeft.y, z + topLeft.z, thickness, r, g, b, a * 0.8F);
-        fillPreviewSegment(builder, stack, x + topLeft.x, y + topLeft.y, z + topLeft.z, x + bottomLeft.x, y + bottomLeft.y, z + bottomLeft.z, thickness, r, g, b, a * 0.8F);
-        fillPreviewSegment(builder, stack, x + bottomLeft.x, y + bottomLeft.y, z + bottomLeft.z, x + bottomRight.x, y + bottomRight.y, z + bottomRight.z, thickness, r, g, b, a * 0.8F);
-        fillPreviewSegment(builder, stack, x + bottomRight.x, y + bottomRight.y, z + bottomRight.z, x + topRight.x, y + topRight.y, z + topRight.z, thickness, r, g, b, a * 0.8F);
+        transformFrustum(vector, matrix, -1F, 1F);
+        Draw.fillBoxTo(builder, stack, x, y, z, x + vector.x, y + vector.y, z + vector.z, thickness, 1F, 1F, 1F, 1F);
 
-        if (drawForward)
+        transformFrustum(vector, matrix, 1F, -1F);
+        Draw.fillBoxTo(builder, stack, x, y, z, x + vector.x, y + vector.y, z + vector.z, thickness, 1F, 1F, 1F, 1F);
+
+        transformFrustum(vector, matrix, -1F, -1F);
+        Draw.fillBoxTo(builder, stack, x, y, z, x + vector.x, y + vector.y, z + vector.z, thickness, 1F, 1F, 1F, 1F);
+
+        transformFrustum(vector, matrix, 0F, 0F);
+        Draw.fillBoxTo(builder, stack, x, y, z, x + vector.x, y + vector.y, z + vector.z, thickness, 0F, 0.5F, 1F, 1F);
+
+        MeshData built = builder.buildOrThrow();
+
+        if (built != null)
         {
-            fillPreviewSegment(builder, stack, x, y, z, x + forward.x, y + forward.y, z + forward.z, thickness * 1.35F, 0F, 0.5F, 1F, 1F);
+            /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the layer
+             * pipeline; previously this was RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram. */
+            /* TODO(26.3): getCameraPreviewLayer().draw(built); */
         }
 
-        Draw.flush(builder, Draw.getPositionColorLayer());
+        /* TODO(1.21.11 render): depth-test state now lives in the RenderPipeline/RenderLayer; removed RenderSystem.disableDepthTest() */
     }
 
-    public static boolean sampleCameraPosition(Clips clips, int tick, float transition, Position output)
+    private static void transformFrustum(Vector4f vector, Matrix4f matrix, float x, float y)
     {
-        if (clips == null)
-        {
-            return false;
-        }
-
-        CameraClipContext context = new CameraClipContext();
-        context.clips = clips;
-        context.clipData.clear();
-        context.setup(tick, transition);
-        output.point.set(0, 0, 0);
-        output.angle.set(0, 0, 0, 70);
-        boolean hasClip = false;
-
-        for (Clip clip : clips.getClips(tick))
-        {
-            context.apply(clip, output);
-            hasClip = true;
-        }
-
-        context.currentLayer = 0;
-
-        return hasClip;
-    }
-
-    public static void renderCameraPreviewTimeline(Clips clips, int tick, float transition, int duration, Position current, Camera camera, PoseStack stack)
-    {
-        Clip active = findActiveCameraClip(clips, tick);
-        int futureCount = Math.max(1, BBSSettings.recordingCameraPreviewFutureCount == null ? 3 : BBSSettings.recordingCameraPreviewFutureCount.get());
-        int[] nextTicks = findNextPreviewTicks(clips, active, tick, duration, futureCount);
-
-        renderCameraPreview(current, camera, stack, 1F, 1F, 1F, 0.9F, true);
-
-        for (int i = 0; i < nextTicks.length; i++)
-        {
-            Position nextPosition = new Position();
-
-            if (!sampleCameraPosition(clips, nextTicks[i], 0F, nextPosition))
-            {
-                continue;
-            }
-
-            float alpha = Math.max(0.28F, 0.78F - i * 0.2F);
-            float r = i == 0 ? 0.2F : 1F;
-            float g = i == 0 ? 1F : 0.6F;
-            float b = i == 0 ? 0.2F : 0.08F;
-            renderCameraPreview(nextPosition, camera, stack, r, g, b, alpha, false);
-        }
-    }
-
-    private static int[] findNextPreviewTicks(Clips clips, Clip active, int tick, int duration, int maxCount)
-    {
-        int[] output = new int[maxCount];
-        int count = 0;
-
-        if (active == null)
-        {
-            int durationCap = Math.max(0, duration - 1);
-            int searchStart = Math.max(0, tick + 1);
-
-            while (count < maxCount)
-            {
-                Clip next = findNextCameraClipAfter(clips, searchStart);
-
-                if (next == null)
-                {
-                    break;
-                }
-
-                int nextTick = Math.max(0, Math.min(next.tick.get(), durationCap));
-
-                if (nextTick != tick)
-                {
-                    output[count++] = nextTick;
-                }
-
-                searchStart = next.tick.get() + 1;
-            }
-
-            return trimTicks(output, count);
-        }
-
-        if (active instanceof KeyframeClip keyframeClip)
-        {
-            int relative = Math.max(0, tick - active.tick.get());
-
-            for (var channel : keyframeClip.channels)
-            {
-                for (Keyframe<Double> keyframe : channel.getKeyframes())
-                {
-                    int kfTick = Math.round(keyframe.getTick());
-
-                    if (kfTick > relative)
-                    {
-                        count = insertTick(output, count, active.tick.get() + kfTick, tick);
-
-                        if (count >= maxCount)
-                        {
-                            return trimTicks(output, count);
-                        }
-                    }
-                }
-            }
-        }
-        else if (active instanceof PathClip pathClip)
-        {
-            int points = pathClip.size();
-
-            if (points > 1)
-            {
-                int localTick = Math.max(0, tick - active.tick.get());
-                int durationTick = Math.max(1, active.duration.get());
-                float progress = MathUtils.clamp(localTick / (float) durationTick, 0F, 1F);
-                int currentPoint = Math.min(points - 1, (int) Math.floor(progress * (points - 1)));
-                int maxPoint = Math.min(points - 1, currentPoint + maxCount);
-
-                for (int nextPoint = currentPoint + 1; nextPoint <= maxPoint; nextPoint++)
-                {
-                    count = insertTick(output, count, active.tick.get() + pathClip.getTickForPoint(nextPoint), tick);
-                }
-            }
-        }
-        else
-        {
-            int durationCap = Math.max(0, duration - 1);
-            int searchStart = active.tick.get() + active.duration.get();
-
-            while (count < maxCount)
-            {
-                Clip next = findNextCameraClipAfter(clips, searchStart);
-
-                if (next == null)
-                {
-                    break;
-                }
-
-                int nextTick = Math.max(0, Math.min(next.tick.get(), durationCap));
-
-                if (nextTick != tick)
-                {
-                    output[count++] = nextTick;
-                }
-
-                searchStart = next.tick.get() + 1;
-            }
-        }
-
-        return trimTicks(output, count);
-    }
-
-    private static int insertTick(int[] output, int count, int tickToInsert, int currentTick)
-    {
-        if (tickToInsert == currentTick)
-        {
-            return count;
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            if (output[i] == tickToInsert)
-            {
-                return count;
-            }
-        }
-
-        if (count < output.length)
-        {
-            output[count] = tickToInsert;
-
-            for (int i = count; i > 0; i--)
-            {
-                if (output[i] < output[i - 1])
-                {
-                    int temp = output[i - 1];
-                    output[i - 1] = output[i];
-                    output[i] = temp;
-                }
-            }
-
-            return count + 1;
-        }
-
-        return count;
-    }
-
-    private static int[] trimTicks(int[] output, int count)
-    {
-        int[] result = new int[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            result[i] = output[i];
-        }
-
-        return result;
-    }
-
-    private static Clip findActiveCameraClip(Clips clips, int tick)
-    {
-        Clip active = null;
-
-        for (Clip clip : clips.getClips(tick))
-        {
-            if (!isCameraClip(clip))
-            {
-                continue;
-            }
-
-            if (active == null || clip.layer.get() >= active.layer.get())
-            {
-                active = clip;
-            }
-        }
-
-        return active;
-    }
-
-    private static Clip findNextCameraClipAfter(Clips clips, int tick)
-    {
-        Clip next = null;
-
-        for (Clip clip : clips.get())
-        {
-            if (!isCameraClip(clip))
-            {
-                continue;
-            }
-
-            int clipStart = clip.tick.get();
-
-            if (clipStart >= tick && (next == null || clipStart < next.tick.get()))
-            {
-                next = clip;
-            }
-        }
-
-        return next;
-    }
-
-    private static boolean isCameraClip(Clip clip)
-    {
-        return clip instanceof IdleClip || clip instanceof DollyClip || clip instanceof PathClip || clip instanceof KeyframeClip;
-    }
-
-    private static Vector4f frustumCorner(float fx, float fy, float fz, float rx, float ry, float rz, float ux, float uy, float uz, float distance, float side, float up)
-    {
-        return new Vector4f(
-            fx * distance + rx * side + ux * up,
-            fy * distance + ry * side + uy * up,
-            fz * distance + rz * side + uz * up,
-            1F
-        );
-    }
-
-    private static void fillPreviewSegment(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float thickness, float r, float g, float b, float a)
-    {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float dz = z2 - z1;
-        float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-        if (distance < 0.0001F)
-        {
-            return;
-        }
-
-        float nx = dx / distance;
-        float ny = dy / distance;
-        float nz = dz / distance;
-        Quaternionf rotation = new Quaternionf().rotationTo(0F, 0F, 1F, nx, ny, nz);
-
-        stack.pushPose();
-        stack.translate(x1, y1, z1);
-        stack.rotate(rotation);
-        Draw.fillBox(builder, stack, -thickness / 2F, -thickness / 2F, 0F, thickness / 2F, thickness / 2F, distance, r, g, b, a);
-        stack.popPose();
+        vector.set(x, y, 0F, 1F);
+        vector.mul(perspective);
+        vector.w = 1F;
+        vector.normalize().mul(100F);
+        vector.w = 1F;
+        vector.mul(matrix);
     }
 
     public Recorder(Film film, Form form, int replayId, int tick)
@@ -454,23 +185,46 @@ public class Recorder extends WorldFilmController
         this.tick = tick;
         this.countdown = TimeUtils.toTick(BBSSettings.recordingCountdown.get());
         this.initialTick = tick;
+    }
 
-        /* WorldFilmController creates stubs in super() before this tick is set.
-         * Rebuild once so other replays start recording from the same playhead. */
-        this.createEntities();
+    /**
+     * Hold the take until the teleport that puts the player on {@code mark} has landed. It
+     * goes through the server and comes back a couple of ticks later, while the countdown
+     * ticks down on its own clock - with a short (or zero) countdown the first recorded ticks
+     * would catch the player still at the old spot, and the take would open with a visible jump.
+     *
+     * <p>Only until it lands, once: where the player goes from there is their own business,
+     * and the take begins wherever they are when the countdown runs out.</p>
+     */
+    public void awaitMark(Vector3d mark)
+    {
+        this.mark = mark;
     }
 
     public boolean hasNotStarted()
     {
-        return this.countdown > 0;
+        return this.countdown > 0 || this.mark != null;
     }
 
     public void update()
     {
-        if (this.hasNotStarted())
+        /* Watched through the countdown too, not only after it: the teleport lands while the
+         * countdown is still running, and letting go of the mark right there is what lets the
+         * player walk off it before the take begins. Waiting for them to come back would hold
+         * this clock alone - the server's action recorder counts the same countdown and knows
+         * nothing else - and every action of the take would land that much further down the
+         * timeline than the pose recorded alongside it. */
+        this.landMark();
+
+        if (this.countdown > 0)
         {
             this.countdown -= 1;
 
+            return;
+        }
+
+        if (this.mark != null && !this.giveUpOnMark())
+        {
             return;
         }
 
@@ -479,39 +233,123 @@ public class Recorder extends WorldFilmController
         if (this.lastPosition == null)
         {
             this.lastPosition = new Vector3d(player.getX(), player.getY(), player.getZ());
-            this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getYHeadRot(), player.getVisualRotationYInDegrees());
-            this.inventory.fromPlayer(player);
+            /* TODO(26.3): this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getHeadYaw(), player.getBodyYaw()); */
 
             this.hp = player.getHealth();
-            this.hunger = player.getFoodData().getSaturationLevel();
+            /* TODO(26.3): this.hunger = player.getHungerManager().getFoodLevel(); */
             this.xpLevel = player.experienceLevel;
             this.xpProgress = player.experienceProgress;
+
+            this.captureMobs(player);
         }
 
         if (this.tick >= 0)
         {
             Morph morph = Morph.getMorph(player);
 
-            this.mobCapture.ensurePlayerVehicleCaptured(this);
             this.keyframes.record(this.tick, morph.entity, null);
-            Replay playerReplay = CollectionUtils.getSafe(this.film.replays.getList(), this.exception);
-
-            if (playerReplay != null)
-            {
-                MobCemPoseCapture.syncReplay(playerReplay);
-
-                if (MobCemPoseCapture.isActive(playerReplay))
-                {
-                    MobCemPoseCapture.recordPoseKeyframe(playerReplay, playerReplay.form.get(), morph.entity, this.tick, 0F);
-                }
-            }
-
-            RecorderMobCapture.recordMountKeyframes(this.film.replays.getList(), 0, this.keyframes, morph.entity, this.tick);
-            this.mobCapture.recordTick(this);
-            this.projectileCapture.recordTick(this, this.mobCapture);
+            this.recordMobs();
         }
 
         super.update();
+    }
+
+    /** Let go of the mark once the player is standing on it: the teleport has landed. */
+    private void landMark()
+    {
+        if (this.mark == null)
+        {
+            return;
+        }
+
+        if (this.distanceToMark() <= MARK_REACHED)
+        {
+            this.mark = null;
+        }
+    }
+
+    /**
+     * Whether to begin without the teleport ever having landed. Given up on after
+     * {@link #MARK_TIMEOUT} rather than awaited forever: a mark inside a wall or up in the
+     * air is one the player can never quite stand on, and a take that never starts is worse
+     * than one that starts slightly off.
+     */
+    private boolean giveUpOnMark()
+    {
+        this.markWait += 1;
+
+        if (this.markWait < MARK_TIMEOUT)
+        {
+            return false;
+        }
+
+        LOGGER.warn("[BBS film] Recording is starting {} blocks off the replay's mark - the teleport never landed.", String.format("%.2f", this.distanceToMark()));
+
+        this.mark = null;
+
+        return true;
+    }
+
+    private double distanceToMark()
+    {
+        LocalPlayer player = Minecraft.getInstance().player;
+
+        return player == null ? Double.MAX_VALUE : this.mark.distance(player.getX(), player.getY(), player.getZ());
+    }
+
+    /**
+     * Snapshot every living entity (except the recording player) within
+     * {@link Film#mobRecordingRadius} into {@link #mobs}. A radius of {@code 0} disables it.
+     */
+    private void captureMobs(LocalPlayer player)
+    {
+        float radius = this.film.mobRecordingRadius.get();
+
+        if (radius <= 0)
+        {
+            return;
+        }
+
+        AABB box = player.getBoundingBox().inflate(radius);
+        double radiusSq = radius * radius;
+
+        for (LivingEntity entity : player.level().getEntitiesByClass(LivingEntity.class, box, (e) -> e != player && e.isAlive() && e.squaredDistanceTo(player) <= radiusSq))
+        {
+            MobForm form = Morph.createMobForm(entity);
+
+            if (form != null)
+            {
+                this.mobs.add(new RecordedMob(form, entity));
+            }
+        }
+    }
+
+    private void recordMobs()
+    {
+        for (RecordedMob mob : this.mobs)
+        {
+            if (mob.entity.getMcEntity().isAlive())
+            {
+                mob.keyframes.record(this.tick, mob.entity, null);
+            }
+        }
+    }
+
+    /**
+     * A mob captured at recording start: its snapshotted {@link MobForm} plus the
+     * keyframes recorded each tick from the live entity it wraps.
+     */
+    public static class RecordedMob
+    {
+        public final MobForm form;
+        public final MCEntity entity;
+        public final ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+
+        public RecordedMob(MobForm form, Entity mcEntity)
+        {
+            this.form = form;
+            this.entity = new MCEntity(mcEntity);
+        }
     }
 
     public void render(LevelRenderContext context)

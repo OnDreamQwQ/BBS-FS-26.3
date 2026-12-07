@@ -12,6 +12,6 @@ import org.joml.Vector3f;
  */
 public interface AnchorResolver
 {
-    /** World position the anchor points at, or null when it points at nothing right now. */
+    /** Level position the anchor points at, or null when it points at nothing right now. */
     public Vector3f resolve(Anchor anchor, float transition);
 }

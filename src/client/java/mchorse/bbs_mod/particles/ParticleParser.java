@@ -1,4 +1,7 @@
 package mchorse.bbs_mod.particles;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -31,14 +34,14 @@ import mchorse.bbs_mod.particles.components.shape.ParticleComponentShapePoint;
 import mchorse.bbs_mod.particles.components.shape.ParticleComponentShapeSphere;
 import mchorse.bbs_mod.resources.Link;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class ParticleParser
 {
     public static final String PREFIX = "minecraft:";
 
-    public Map<String, Class<? extends ParticleComponentBase>> components = new HashMap<>();
+    public Map<String, Class<? extends ParticleComponentBase>> components = new WeakHashMap<>();
 
     public static boolean isEmpty(BaseType element)
     {

@@ -1,21 +1,25 @@
 package mchorse.bbs_mod.forms;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.resources.model.ModelBaker;
 
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.MultiBufferSource;
+import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import mchorse.bbs_mod.forms.forms.AnchorForm;
+import org.slf4j.Logger;
 import mchorse.bbs_mod.forms.forms.BillboardForm;
 import mchorse.bbs_mod.forms.forms.BlockForm;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
-import mchorse.bbs_mod.forms.forms.FluidForm;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.forms.LabelForm;
-import mchorse.bbs_mod.forms.forms.LightForm;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.forms.ParticleForm;
-import mchorse.bbs_mod.forms.forms.ShapeForm;
 import mchorse.bbs_mod.forms.forms.StructureForm;
 import mchorse.bbs_mod.forms.forms.TrailForm;
 import mchorse.bbs_mod.forms.forms.VanillaParticleForm;
@@ -24,72 +28,95 @@ import mchorse.bbs_mod.forms.renderers.AnchorFormRenderer;
 import mchorse.bbs_mod.forms.renderers.BillboardFormRenderer;
 import mchorse.bbs_mod.forms.renderers.BlockFormRenderer;
 import mchorse.bbs_mod.forms.renderers.ExtrudedFormRenderer;
-import mchorse.bbs_mod.forms.renderers.FluidFormRenderer;
-import mchorse.bbs_mod.forms.renderers.FormIllusionRenderer;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
+import mchorse.bbs_mod.api.client.events.FormRenderEvents;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.FramebufferFormRenderer;
 import mchorse.bbs_mod.forms.renderers.ItemFormRenderer;
 import mchorse.bbs_mod.forms.renderers.LabelFormRenderer;
-import mchorse.bbs_mod.forms.renderers.LightFormRenderer;
 import mchorse.bbs_mod.forms.renderers.MobFormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.ParticleFormRenderer;
-import mchorse.bbs_mod.forms.renderers.ShapeFormRenderer;
 import mchorse.bbs_mod.forms.renderers.StructureFormRenderer;
 import mchorse.bbs_mod.forms.renderers.TrailFormRenderer;
 import mchorse.bbs_mod.forms.renderers.VanillaParticleFormRenderer;
 import mchorse.bbs_mod.forms.renderers.VideoFormRenderer;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
-
-import net.minecraft.client.renderer.Sheets;
-import net.minecraft.client.renderer.entity.ThrownTridentRenderer;
-import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.resources.model.ModelBakery;
-import net.minecraft.util.Util;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.AbstractSkullBlock;
+import net.minecraft.client.renderer.Sheets;
 
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
-
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.WeakHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.SequencedMap;
+import java.util.Set;
 import java.util.Stack;
 
 public class FormUtilsClient
 {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     /**
-     * Bump when {@link #createIsolatedProvider()} layer order changes so cached
-     * Immediates are rebuilt (trim must draw before armor glint for EQUAL depth).
+     * Render failures already reported, keyed by form class, exception class and throw
+     * site. Rendering runs every frame, so an unguarded log buries the game in one
+     * repeating stack trace — which is why this used to be a silent catch, and why
+     * thousands of lines of IK, physics and material code could fail invisibly.
      */
-    private static final int PROVIDER_LAYER_LAYOUT = 2;
-    private static int activeProviderLayerLayout = -1;
+    private static final Set<String> reportedRenderFailures = new HashSet<>();
 
-    private static Map<Class, IFormRendererFactory> map = new HashMap<>();
+    private static Map<Class, IFormRendererFactory> map = new WeakHashMap<>();
     private static CustomVertexConsumerProvider customVertexConsumerProvider;
-    /** Isolated Immediate for MobForm morph draws (clothing / held items). */
-    private static CustomVertexConsumerProvider mobMorphVertexConsumerProvider;
     private static Stack<Form> currentForm = new Stack<>();
-    /** Guards against recursive illusion copies spawning more illusions. */
-    private static int illusionDepth;
-    private static final ThreadLocal<Boolean> UI_PREVIEW_ANIMATE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
-    static
+    private static CustomVertexConsumerProvider createProvider()
+    {
+        SequencedMap<RenderType, ByteBufferBuilder> layers = new Object2ObjectLinkedOpenHashMap<>();
+
+        /* TODO(26.3): assignAllocator(layers, Sheets.getEntitySolid()); */
+        /* TODO(26.3): assignAllocator(layers, Sheets.getEntityCutout()); */
+        /* TODO(26.3): assignAllocator(layers, Sheets.getBannerPatterns()); */
+        /* TODO(1.21.11 render): the terrain layers are no longer RenderType factories —
+         * RenderType.getSolid/getCutout/getCutoutMipped are gone and chunk terrain draws through
+         * the ChunkSectionLayer enum's RenderPipelines instead. Forms that render real blocks (the
+         * structure form) therefore fall through to the shared fallback buffer here, which flushes
+         * on every layer switch and can lose depth between opaque layers. Pre-assignment was an
+         * optimisation, so this only costs the pre-sizing until the terrain path is ported. */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getItemTranslucentCull()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getBlockTranslucentCull()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getShieldPatterns()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getBeds()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getShulkerBoxes()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getSign()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getHangingSign()); */
+        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getChest()); */
+        /* TODO(1.21.11 render): the glint layers (armor/item/entity/direct) and the water mask are no
+         * longer RenderLayer factories — 1.21.5+ draws glint as a post-process. Pre-assigning an
+         * allocator for them was only an optimisation, so dropping them costs nothing but the pre-sizing. */
+
+        for (RenderLayer layer : ModelBaker.BLOCK_DESTRUCTION_RENDER_LAYERS)
+        {
+            assignAllocator(layers, layer);
+        }
+
+        return new CustomVertexConsumerProvider(new ByteBufferBuilder(1536), layers);
+    }
+
+    /**
+     * Fills the registry. Called by BBS while it initialises, and followed by the event that
+     * lets addons add to it.
+     *
+     * <p>This used to be a static initialiser, which ran whenever something first touched the
+     * class — a moment nobody chose and an addon could not aim at.</p>
+     */
+    public static void setup()
     {
         register(BillboardForm.class, BillboardFormRenderer::new);
         register(VideoForm.class, VideoFormRenderer::new);
-        register(FluidForm.class, FluidFormRenderer::new);
         register(ExtrudedForm.class, ExtrudedFormRenderer::new);
         register(LabelForm.class, LabelFormRenderer::new);
         register(ModelForm.class, ModelFormRenderer::new);
@@ -102,212 +129,76 @@ public class FormUtilsClient
         register(TrailForm.class, TrailFormRenderer::new);
         register(FramebufferForm.class, FramebufferFormRenderer::new);
         register(StructureForm.class, StructureFormRenderer::new);
-        register(ShapeForm.class, ShapeFormRenderer::new);
-        register(LightForm.class, LightFormRenderer::new);
     }
 
     /**
-     * Isolated Immediate for form/item/armor/block draws — same idea as original BBS.
-     * <p>
-     * Must NOT wrap {@code getEntityVertexConsumers()}: {@code draw()} would flush
-     * pending vanilla entity layers (enchanted armor) while the form has the lightmap
-     * off. Writing builtin meshes (trident) into the world Immediate instead makes
-     * Iris draw a second, scaled copy. Pre-allocate entity/glint layers so
-     * {@code ModelPart} can switch solid→glint without flushing mid-mesh.
+     * Forms must render into buffers of their own rather than into Minecraft's shared entity
+     * consumers. Form renderers flush the provider themselves and install a {@link
+     * CustomVertexConsumerProvider#hijackVertexFormat(java.util.function.Consumer)} hook that
+     * overrides GL state (custom texture, picker shader, blending) per drawn layer. On the shared
+     * provider that hook also fires for whatever the world or the GUI had buffered but not yet
+     * drawn, so the state lands on somebody else's geometry — e.g. a mob form's custom texture
+     * ends up on an unrelated layer instead of the mob, since it only applies to the first drawn
+     * layer. Own buffers guarantee that everything drawn while the hook is installed belongs to
+     * the form being rendered.
      */
     public static CustomVertexConsumerProvider getProvider()
     {
-        FormUtilsClient.ensureProviderLayout();
-
+        /* Built on first use rather than while the mod initialises: it allocates the render
+         * layers' buffers, and doing that before the game is ready is the kind of thing that
+         * goes wrong in the game instead of in the build. */
         if (customVertexConsumerProvider == null)
         {
-            customVertexConsumerProvider = FormUtilsClient.createIsolatedProvider();
+            customVertexConsumerProvider = createProvider();
         }
 
         return customVertexConsumerProvider;
     }
 
     /**
-     * Isolated Immediate for MobForm morph geometry (villager clothing, piglin body,
-     * held items). Separate from {@link #getProvider()} so clothing flushes do not mix
-     * with form-item batches.
+     * Give a layer its own buffer, and its colour-overlay twin one right behind it: a form drawing
+     * with an overlay uses the twin instead (see {@link mchorse.bbs_mod.forms.renderers.utils.FormOverlay}),
+     * and a layer that is not in this map falls into the shared buffer, which {@code Immediate.draw()}
+     * flushes FIRST — which would put a structure's translucent blocks under its opaque ones.
      */
-    public static CustomVertexConsumerProvider getMobMorphProvider()
+    private static void assignAllocator(SequencedMap<RenderType, ByteBufferBuilder> layers, RenderType layer)
     {
-        FormUtilsClient.ensureProviderLayout();
-
-        if (mobMorphVertexConsumerProvider == null)
-        {
-            mobMorphVertexConsumerProvider = FormUtilsClient.createIsolatedProvider();
-        }
-
-        return mobMorphVertexConsumerProvider;
+        assign(layers, layer);
+        assign(layers, mchorse.bbs_mod.forms.renderers.utils.FormOverlay.withOverlay(layer));
     }
 
-    private static void ensureProviderLayout()
+    private static void assign(SequencedMap<RenderType, ByteBufferBuilder> layers, RenderType layer)
     {
-        if (activeProviderLayerLayout == PROVIDER_LAYER_LAYOUT)
-        {
-            return;
-        }
-
-        customVertexConsumerProvider = null;
-        mobMorphVertexConsumerProvider = null;
-        activeProviderLayerLayout = PROVIDER_LAYER_LAYOUT;
-    }
-
-    /**
-     * Original BBS layer map, plus the glint layers vanilla keeps on the entity
-     * Immediate and the trident solid layer (per-texture, not in the atlas map).
-     * <p>
-     * Armor trim atlas layers must come <b>before</b> {@link RenderType#getArmorEntityGlint()}:
-     * glint uses equal-depth and only appears where trim/armor already wrote depth.
-     */
-    private static CustomVertexConsumerProvider createIsolatedProvider()
-    {
-        SequencedMap<RenderType, ByteBufferBuilder> layers = Util.make(new Object2ObjectLinkedOpenHashMap<>(), map ->
-        {
-            map.put(Sheets.cutoutBlockItemSheet(), new ByteBufferBuilder(786432));
-            map.put(Sheets.cutoutItemSheet(), new ByteBufferBuilder(786432));
-            map.put(Sheets.translucentBlockItemSheet(), new ByteBufferBuilder(786432));
-            map.put(Sheets.translucentItemSheet(), new ByteBufferBuilder(786432));
-            FormUtilsClient.assignBuffer(map, RenderTypes.solidMovingBlock());
-            FormUtilsClient.assignBuffer(map, RenderTypes.cutoutMovingBlock());
-            FormUtilsClient.assignBuffer(map, RenderTypes.translucentMovingBlock());
-            FormUtilsClient.assignBuffer(map, RenderTypes.trimmedArmorGlint());
-            FormUtilsClient.assignBuffer(map, RenderTypes.patternedShieldGlint());
-            FormUtilsClient.assignBuffer(map, RenderTypes.itemCutoutGlint(ItemFeatureRenderer.ENCHANTED_GLINT_ITEM));
-            FormUtilsClient.assignBuffer(map, RenderTypes.itemTranslucentGlint(ItemFeatureRenderer.ENCHANTED_GLINT_ITEM));
-            FormUtilsClient.assignBuffer(map, RenderTypes.entitySolidGlint(ItemFeatureRenderer.ENCHANTED_GLINT_ITEM));
-            FormUtilsClient.assignBuffer(map, RenderTypes.waterMask());
-            FormUtilsClient.assignBuffer(map, RenderTypes.entitySolid(ThrownTridentRenderer.TRIDENT_LOCATION));
-        });
-
-        return new CustomVertexConsumerProvider(
-            MultiBufferSource.immediateWithBuffers(layers, new ByteBufferBuilder(512 * 1024))
-        );
-    }
-
-    private static void assignBuffer(SequencedMap<RenderType, ByteBufferBuilder> storage, RenderType layer)
-    {
-        storage.put(layer, new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE));
-    }
-
-    /**
-     * Trident/shield/skulls use {@code BuiltinModelItemRenderer} (entity ModelParts).
-     * Those meshes tessellate on the world entity Immediate — same path as a vanilla
-     * player. Do not {@code draw()} that Immediate from here (Iris would duplicate).
-     */
-    public static boolean usesBuiltinItemRenderer(ItemStack stack, ItemDisplayContext mode)
-    {
-        if (stack == null || stack.isEmpty())
-        {
-            return false;
-        }
-
-        return stack.is(Items.TRIDENT)
-            || stack.is(Items.SHIELD)
-            || stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractSkullBlock;
-    }
-
-    public static MultiBufferSource routeMobFormBuiltinItemConsumers(ItemStack stack, ItemDisplayContext mode, MultiBufferSource fallback)
-    {
-        if (fallback == null || !BBSRendering.isRenderingWorld() || BBSRendering.isIrisShadowPass())
-        {
-            return fallback;
-        }
-
-        if (!(getCurrentForm() instanceof MobForm))
-        {
-            return fallback;
-        }
-
-        if (!usesBuiltinItemRenderer(stack, mode))
-        {
-            return fallback;
-        }
-
-        return fallback;
-    }
-
-    public static boolean isCrumblingLayer(RenderType layer)
-    {
-        if (layer == null)
-        {
-            return false;
-        }
-
-        if (ModelBakery.DESTROY_TYPES.contains(layer))
-        {
-            return true;
-        }
-
-        String name = layer.toString();
-
-        if (name == null || name.isEmpty())
-        {
-            return false;
-        }
-
-        return name.toLowerCase().contains("crumbling");
-    }
-
-    public static boolean isMobFormEquipmentLayer(RenderType layer)
-    {
-        if (layer == null)
-        {
-            return false;
-        }
-
-        String name = layer.toString();
-
-        if (name == null || name.isEmpty())
-        {
-            return false;
-        }
-
-        String lower = name.toLowerCase();
-
-        return lower.contains("armor")
-            || lower.contains("glint")
-            || lower.contains("trident")
-            || lower.contains("shield");
-    }
-
-    public static boolean shouldFlushMobFormFeatureLayers()
-    {
-        return getCurrentForm() instanceof MobForm
-            && BBSRendering.isRenderingWorld()
-            && !BBSRendering.isIrisShadowPass();
-    }
-
-    /**
-     * Armor/clothing use per-texture layers that live in Immediate's fallback buffer.
-     * Flush after the feature so a later throw (trident) cannot skip {@code draw()}
-     * and drop the last armor piece.
-     */
-    public static void flushMobFormFeatureLayers(Object vertexConsumers)
-    {
-        if (!shouldFlushMobFormFeatureLayers() || vertexConsumers == null)
-        {
-            return;
-        }
-
-        BBSRendering.prepareVanillaEntityLighting();
-
-        if (vertexConsumers instanceof CustomVertexConsumerProvider custom)
-        {
-            custom.drawCurrentLayer();
-        }
-        else if (vertexConsumers instanceof MultiBufferSource.BufferSource immediate)
-        {
-            immediate.endLastBatch();
-        }
+        /* TODO(26.3): layers.put(layer, new ByteBufferBuilder(layer.getExpectedBufferSize())); */
     }
 
     public static <T extends Form> void register(Class<T> clazz, IFormRendererFactory<T> function)
     {
         map.put(clazz, function);
+    }
+
+    /**
+     * The renderer registered for a form's own class, or for the nearest class it extends.
+     *
+     * <p>Without the walk up, extending one of BBS's forms bought nothing: the subclass
+     * inherited the shape and the data and then drew as nothing at all, until it registered a
+     * renderer that was usually a copy of its parent's.</p>
+     */
+    private static IFormRendererFactory findFactory(Class clazz)
+    {
+        while (clazz != null && clazz != Object.class)
+        {
+            IFormRendererFactory factory = map.get(clazz);
+
+            if (factory != null)
+            {
+                return factory;
+            }
+
+            clazz = clazz.getSuperclass();
+        }
+
+        return null;
     }
 
     public static Form getCurrentForm()
@@ -327,7 +218,7 @@ public class FormUtilsClient
             return renderer;
         }
 
-        IFormRendererFactory factory = map.get(form.getClass());
+        IFormRendererFactory factory = findFactory(form.getClass());
 
         if (factory != null)
         {
@@ -341,114 +232,92 @@ public class FormUtilsClient
         return null;
     }
 
-    public static boolean isUIPreviewAnimate()
-    {
-        return Boolean.TRUE.equals(UI_PREVIEW_ANIMATE.get());
-    }
-
     public static void renderUI(Form form, UIContext context, int x1, int y1, int x2, int y2)
     {
-        /* List / morph thumbnails default to a frozen pose (no idle). Pass true to animate. */
-        renderUI(form, context, x1, y1, x2, y2, false);
-    }
+        BBSProfiler.count(BBSProfiler.Section.UI_PREVIEW_RENDERS);
+        BBSProfiler.begin(BBSProfiler.Timer.UI_PREVIEWS);
 
-    public static void renderUI(Form form, UIContext context, int x1, int y1, int x2, int y2, boolean animate)
-    {
         FormRenderer renderer = getRenderer(form);
 
         if (renderer != null)
         {
-            UI_PREVIEW_ANIMATE.set(animate);
-
-            try
-            {
-                context.batcher.flush();
-                renderer.renderUI(context, x1, y1, x2, y2);
-                context.batcher.flush();
-            }
-            finally
-            {
-                UI_PREVIEW_ANIMATE.set(Boolean.FALSE);
-                BBSRendering.restoreGuiRenderState();
-            }
+            renderer.renderUI(context, x1, y1, x2, y2);
         }
+
+        BBSProfiler.end(BBSProfiler.Timer.UI_PREVIEWS);
     }
 
-    /**
-     * Cached variant of {@link #renderUI} for list thumbnails and HUD overlays.
-     * Always renders a static pose into the cache (mouse orbit still updates via angle buckets).
-     */
-    public static void renderUICached(Form form, UIContext context, int x1, int y1, int x2, int y2)
+    /** The form's picture alone; see {@link FormRenderer#renderPreview}. */
+    public static void renderPreview(Form form, UIContext context, int x1, int y1, int x2, int y2)
     {
-        FormUIPreviewCache.render(form, context, x1, y1, x2, y2, true);
-    }
+        BBSProfiler.count(BBSProfiler.Section.UI_PREVIEW_RENDERS);
+        BBSProfiler.begin(BBSProfiler.Timer.UI_PREVIEWS);
 
-    /**
-     * Cached thumbnail at a fixed orbit angle — for category cards that must not
-     * refill on every mouse move.
-     */
-    public static void renderUICachedStatic(Form form, UIContext context, int x1, int y1, int x2, int y2)
-    {
-        FormUIPreviewCache.render(form, context, x1, y1, x2, y2, false);
-    }
-
-    public static boolean is3D(Form form)
-    {
         FormRenderer renderer = getRenderer(form);
 
-        return renderer != null && renderer.is3D();
+        if (renderer != null)
+        {
+            renderer.renderPreview(context, x1, y1, x2, y2);
+        }
+
+        BBSProfiler.end(BBSProfiler.Timer.UI_PREVIEWS);
     }
 
     public static void render(Form form, FormRenderingContext context)
     {
-        render(form, context, null);
-    }
+        /* A form set to render last skips its turn here and draws when the pass closes its
+         * scope — through this very method, so the events fire once, at the real draw. */
+        if (FormRenderLast.postpone(form, context))
+        {
+            return;
+        }
 
-    /**
-     * Renders a form and, at the outermost call, any configured illusions.
-     * {@code extras} carries film-only delay hooks (replay property ticks).
-     */
-    public static void render(Form form, FormRenderingContext context, FormIllusionRenderer.Extras extras)
-    {
         FormRenderer renderer = getRenderer(form);
 
         if (renderer != null)
         {
             currentForm.push(form);
 
+            FormRenderEvents.BEFORE.invoker().onFormRender(form, context);
+
             try
             {
-                if (context.isPicking())
-                {
-                    StencilFormFramebuffer.rebindActive();
-                }
-
                 renderer.render(context);
-
-                if (context.isPicking())
-                {
-                    StencilFormFramebuffer.rebindActive();
-                }
             }
             catch (Exception e)
-            {}
+            {
+                reportRenderFailure(form, e);
+            }
+
+            /* After the catch, so a listener that pushed something in BEFORE still gets to
+             * pop it when the form's own renderer threw. */
+            FormRenderEvents.AFTER.invoker().onFormRender(form, context);
 
             currentForm.pop();
-
-            if (illusionDepth == 0)
-            {
-                illusionDepth++;
-
-                try
-                {
-                    FormIllusionRenderer.render(form, context, extras);
-                }
-                finally
-                {
-                    illusionDepth--;
-                }
-            }
         }
+    }
+
+    /**
+     * Reports the first occurrence of each distinct render failure and drops the repeats.
+     * The frame is still let through: a form that throws must not take the rest of the
+     * scene with it, which is what the swallow was for.
+     */
+    private static void reportRenderFailure(Form form, Exception e)
+    {
+        StackTraceElement[] trace = e.getStackTrace();
+        String key = form.getClass().getName() + "|" + e.getClass().getName() + "|" + (trace.length == 0 ? "" : trace[0].toString());
+
+        if (reportedRenderFailures.add(key))
+        {
+            LOGGER.error("[BBS form] {} failed to render - further repeats of this failure are silenced.", form.getClass().getSimpleName(), e);
+        }
+    }
+
+    public static IBoneHierarchy getBoneHierarchy(Form form)
+    {
+        FormRenderer renderer = getRenderer(form);
+
+        return renderer == null ? null : renderer.getBoneHierarchy();
     }
 
     public static List<String> getBones(Form form)

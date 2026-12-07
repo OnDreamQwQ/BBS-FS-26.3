@@ -1,8 +1,11 @@
 package mchorse.bbs_mod.forms.renderers.utils;
+import net.minecraft.commands.execution.Frame;
 
+import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
+import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -37,7 +40,7 @@ public class RenderFrame
 
     public static boolean isEnabled()
     {
-        return true;
+        return BBSSettings.framePoseCache == null || BBSSettings.framePoseCache.get();
     }
 
     /** Frame boundary: everything cached belongs to the finished frame and is dropped. */
@@ -73,19 +76,23 @@ public class RenderFrame
 
         if (entry != null
             && entry.entity == entity
-            && Float.compare(entry.transition, transition) == 0)
+            && Float.compare(entry.transition, transition) == 0
+            && entry.poseVersion == form.getPoseVersion())
         {
+            BBSProfiler.count(BBSProfiler.Section.FRAME_CACHE_HIT);
 
             return entry.matrices;
         }
 
+        BBSProfiler.count(BBSProfiler.Section.FRAME_CACHE_MISS);
+
         MatrixCache matrices = FormUtilsClient.getRenderer(form).collectMatrices(entity, transition);
 
-        ENTRIES.put(form, new Entry(entity, transition, matrices));
+        ENTRIES.put(form, new Entry(entity, transition, form.getPoseVersion(), matrices));
 
         return matrices;
     }
 
-    private record Entry(IEntity entity, float transition, MatrixCache matrices)
+    private record Entry(IEntity entity, float transition, int poseVersion, MatrixCache matrices)
     {}
 }

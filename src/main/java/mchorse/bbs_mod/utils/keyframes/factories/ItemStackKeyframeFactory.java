@@ -1,88 +1,46 @@
 package mchorse.bbs_mod.utils.keyframes.factories;
+import net.minecraft.world.item.ItemStack;
+import mchorse.bbs_mod.BBSCommands;
 
-import mchorse.bbs_mod.BBSMod;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DataResult;
 import mchorse.bbs_mod.data.DataStorageUtils;
+import mchorse.bbs_mod.data.GameRegistries;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.utils.interps.IInterp;
-
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.RegistryOps;
-import net.minecraft.world.item.ItemStack;
-
-import com.mojang.datafixers.util.Pair;
-import com.mojang.serialization.DynamicOps;
 
 import java.util.Optional;
 
 public class ItemStackKeyframeFactory implements IKeyframeFactory<ItemStack>
 {
+    /* An encode that fails used to end here as a silent empty map — which is how an enchanted
+     * item could be recorded, written down as air and noticed by nobody. Say it out loud, but
+     * only once in a while: this runs per keyframe, and a recording writes one every tick. */
+    private static int errorLog;
+
     @Override
     public ItemStack fromData(BaseType data)
     {
-        return this.fromData(data, BBSMod.getRegistryManager());
-    }
+        DataResult<Pair<ItemStack, Tag>> decode = ItemStack.CODEC.decode(GameRegistries.nbtOps(), DataStorageUtils.toNbt(data));
+        Optional<Pair<ItemStack, Tag>> result = decode.result();
 
-    public ItemStack fromData(BaseType data, HolderLookup.Provider registries)
-    {
-        if (data == null)
-        {
-            return ItemStack.EMPTY;
-        }
-
-        Tag nbt = DataStorageUtils.toNbt(data);
-        HolderLookup.Provider lookup = registries != null ? registries : BBSMod.getRegistryManager();
-
-        if (lookup == null)
-        {
-            /* Without RegistryOps, enchanted components cannot be restored safely. */
-            return ItemStack.EMPTY;
-        }
-
-        DynamicOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, lookup);
-        Optional<ItemStack> decoded = ItemStack.CODEC.decode(ops, nbt).result().map(Pair::getFirst);
-
-        if (decoded.isPresent())
-        {
-            return decoded.get();
-        }
-
-        /* Legacy / partially corrupted entries still often decode via fromNbt. */
-        if (nbt instanceof CompoundTag compound)
-        {
-            return ItemStack.EMPTY;
-        }
-
-        return ItemStack.EMPTY;
+        return result.map(Pair::getFirst).orElse(ItemStack.EMPTY);
     }
 
     @Override
     public BaseType toData(ItemStack value)
     {
-        return this.toData(value, BBSMod.getRegistryManager());
-    }
+        DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(GameRegistries.nbtOps(), value);
+        Optional<Tag> result = encoded.result();
 
-    public BaseType toData(ItemStack value, HolderLookup.Provider registries)
-    {
-        if (value == null || value.isEmpty())
+        if (result.isEmpty() && !value.isEmpty() && errorLog++ % 200 == 0)
         {
-            return new MapType();
+            System.out.println("[BBS] couldn't write down item stack " + value + ": "
+                + encoded.error().map(DataResult.Error::message).orElse("unknown error"));
         }
-
-        HolderLookup.Provider lookup = registries != null ? registries : BBSMod.getRegistryManager();
-
-        if (lookup == null)
-        {
-            /* Never encode with plain NbtOps — it drops enchantment components on
-             * 1.20.5+ and corrupts actor equipment keyframes on sync/save/undo. */
-            return new MapType();
-        }
-
-        DynamicOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, lookup);
-        Optional<Tag> result = ItemStack.CODEC.encodeStart(ops, value).result();
 
         return result.map(DataStorageUtils::fromNbt).orElse(new MapType());
     }
@@ -105,6 +63,12 @@ public class ItemStackKeyframeFactory implements IKeyframeFactory<ItemStack>
     }
 
     @Override
+    public boolean isStepped()
+    {
+        return true;
+    }
+
+    @Override
     public ItemStack copy(ItemStack value)
     {
         return value.copy();
@@ -113,33 +77,6 @@ public class ItemStackKeyframeFactory implements IKeyframeFactory<ItemStack>
     @Override
     public ItemStack interpolate(ItemStack preA, ItemStack a, ItemStack b, ItemStack postB, IInterp interpolation, float x)
     {
-        if (a == null || b == null)
-        {
-            return a == null ? ItemStack.EMPTY : a;
-        }
-
-        if (a.isEmpty() || b.isEmpty())
-        {
-            return x < 1F ? a : b;
-        }
-
-        if (!ItemStack.isSameItemSameComponents(a, b))
-        {
-            return x < 1F ? a : b;
-        }
-
-        int aCount = a.getCount();
-        int bCount = b.getCount();
-        int count = (int) Math.round(interpolation.interpolate(aCount, bCount, x));
-
-        if (count < 0)
-        {
-            count = 0;
-        }
-
-        ItemStack copy = a.copy();
-        copy.setCount(count);
-
-        return copy;
+        return a;
     }
 }

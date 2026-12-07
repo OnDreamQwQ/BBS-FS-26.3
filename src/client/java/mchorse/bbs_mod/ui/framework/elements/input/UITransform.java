@@ -1,6 +1,10 @@
 package mchorse.bbs_mod.ui.framework.elements.input;
+import com.mojang.math.Transformation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.block.Rotation;
+import mchorse.bbs_mod.utils.BBSKeys;
+import net.minecraft.world.level.Level;
 
-import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.types.ListType;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -8,30 +12,31 @@ import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIButton;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIIcon;
-import mchorse.bbs_mod.ui.framework.elements.context.UISimpleContextMenu;
+import mchorse.bbs_mod.ui.utils.GizmoDrag;
+import mchorse.bbs_mod.ui.utils.IWorldTransformProvider;
 import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.UIUtils;
-import mchorse.bbs_mod.ui.utils.context.ContextAction;
-import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
+import mchorse.bbs_mod.ui.utils.WorldTransformClipboard;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.Axis;
+import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
-
+import mchorse.bbs_mod.utils.joml.Matrices;
+import mchorse.bbs_mod.utils.pose.Transform;
+import org.joml.AxisAngle4f;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
-import org.lwjgl.glfw.GLFW;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
- * Transformation editor GUI
- * 
- * Must be exactly 190 by 70 (with extra 12 on top for labels)
+ * Transformation editor GUI (compact layout: CONTROL_HEIGHT rows, MARGIN between).
  */
 public abstract class UITransform extends UIElement
 {
@@ -44,23 +49,22 @@ public abstract class UITransform extends UIElement
     public UITrackpad rx;
     public UITrackpad ry;
     public UITrackpad rz;
-    public UITrackpad r2x;
-    public UITrackpad r2y;
-    public UITrackpad r2z;
-    public UITrackpad px;
-    public UITrackpad py;
-    public UITrackpad pz;
 
     protected UIIcon iconT;
     protected UIIcon iconS;
     protected UIIcon iconR;
-    protected UIIcon iconR2;
-    protected UIIcon iconP;
 
     protected UIElement scaleRow;
+    protected UIElement rotateRow;
 
     private boolean uniformDrag;
     private boolean uniformScale;
+
+    /** Refinement passes for the non-linear (rotation/scale) part of a world paste. */
+    private static final int WORLD_PASTE_ITERATIONS = 6;
+
+    /** Host hook for world-space copy/paste; when null those context actions don't appear. */
+    private IWorldTransformProvider worldProvider;
 
     public UITransform()
     {
@@ -83,21 +87,21 @@ public abstract class UITransform extends UIElement
             this.internalSetS(value, Axis.X);
             this.syncScale(value);
         }).disableCanceling();
-        this.sx.onlyNumbers().tooltip(raw.format(UIKeys.TRANSFORMS_SCALE, UIKeys.GENERAL_X));
+        this.sx.factor().onlyNumbers().tooltip(raw.format(UIKeys.TRANSFORMS_SCALE, UIKeys.GENERAL_X));
         this.sx.textbox.setColor(Colors.RED);
         this.sy = new UITrackpad((value) ->
         {
             this.internalSetS(value, Axis.Y);
             this.syncScale(value);
         }).disableCanceling();
-        this.sy.onlyNumbers().tooltip(raw.format(UIKeys.TRANSFORMS_SCALE, UIKeys.GENERAL_Y));
+        this.sy.factor().onlyNumbers().tooltip(raw.format(UIKeys.TRANSFORMS_SCALE, UIKeys.GENERAL_Y));
         this.sy.textbox.setColor(Colors.GREEN);
         this.sz = new UITrackpad((value) ->
         {
             this.internalSetS(value, Axis.Z);
             this.syncScale(value);
         }).disableCanceling();
-        this.sz.onlyNumbers().tooltip(raw.format(UIKeys.TRANSFORMS_SCALE, UIKeys.GENERAL_Z));
+        this.sz.factor().onlyNumbers().tooltip(raw.format(UIKeys.TRANSFORMS_SCALE, UIKeys.GENERAL_Z));
         this.sz.textbox.setColor(Colors.BLUE);
 
         this.rx = new UITrackpad((value) -> this.internalSetR(value, Axis.X)).degrees().onlyNumbers();
@@ -110,80 +114,69 @@ public abstract class UITransform extends UIElement
         this.rz.tooltip(raw.format(UIKeys.TRANSFORMS_ROTATE, UIKeys.GENERAL_Z));
         this.rz.textbox.setColor(Colors.BLUE);
 
-        this.r2x = new UITrackpad((value) -> this.internalSetR2(value, Axis.X)).degrees().onlyNumbers();
-        this.r2x.tooltip(raw.format(UIKeys.TRANSFORMS_ROTATE2, UIKeys.GENERAL_X));
-        this.r2x.textbox.setColor(Colors.RED);
-        this.r2y = new UITrackpad((value) -> this.internalSetR2(value, Axis.Y)).degrees().onlyNumbers();
-        this.r2y.tooltip(raw.format(UIKeys.TRANSFORMS_ROTATE2, UIKeys.GENERAL_Y));
-        this.r2y.textbox.setColor(Colors.GREEN);
-        this.r2z = new UITrackpad((value) -> this.internalSetR2(value, Axis.Z)).degrees().onlyNumbers();
-        this.r2z.tooltip(raw.format(UIKeys.TRANSFORMS_ROTATE2, UIKeys.GENERAL_Z));
-        this.r2z.textbox.setColor(Colors.BLUE);
-
-        this.w(1F).column().stretch().vertical();
+        this.w(1F).column(2).stretch().vertical();
 
         this.iconT = new UIIcon(Icons.ALL_DIRECTIONS, null);
         this.iconS = new UIIcon(Icons.SCALE, (b) -> this.toggleUniformScale());
         this.iconS.tooltip(UIKeys.TRANSFORMS_UNIFORM_SCALE);
         this.iconR = new UIIcon(Icons.REFRESH, null);
-        this.iconR2 = new UIIcon(Icons.REFRESH, null);
-        this.iconP = new UIIcon(Icons.SPHERE, null);
 
-        this.iconT.disabledColor = this.iconS.disabledColor = this.iconR.disabledColor = this.iconR2.disabledColor = this.iconP.disabledColor = Colors.WHITE;
-        this.iconT.hoverColor = this.iconS.hoverColor = this.iconR.hoverColor = this.iconR2.hoverColor = this.iconP.hoverColor = Colors.WHITE;
+        this.iconT.wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+        this.iconS.wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+        this.iconR.wh(UIConstants.CONTROL_HEIGHT, UIConstants.CONTROL_HEIGHT);
+
+        this.iconT.disabledColor = this.iconS.disabledColor = this.iconR.disabledColor = Colors.WHITE;
+        this.iconT.hoverColor = this.iconS.hoverColor = this.iconR.hoverColor = Colors.WHITE;
 
         this.iconT.setEnabled(false);
         this.iconR.setEnabled(false);
-        this.iconR2.setEnabled(false);
-        this.iconP.setEnabled(false);
 
-        this.add(UI.row(this.iconT, this.tx, this.ty, this.tz));
-        this.add(this.scaleRow = UI.row(this.iconS, this.sx, this.sy, this.sz));
-        this.add(UI.row(this.iconR, this.rx, this.ry, this.rz));
-        this.add(UI.row(this.iconR2, this.r2x, this.r2y, this.r2z));
-        
-        IKey rawPivot = IKey.constant("%s (%s)");
-        this.px = new UITrackpad((value) -> this.internalSetP(value, Axis.X)).block().onlyNumbers();
-        this.px.tooltip(rawPivot.format(UIKeys.TRANSFORMS_PIVOT_TITLE, UIKeys.GENERAL_X));
-        this.px.textbox.setColor(Colors.RED);
-        this.py = new UITrackpad((value) -> this.internalSetP(value, Axis.Y)).block().onlyNumbers();
-        this.py.tooltip(rawPivot.format(UIKeys.TRANSFORMS_PIVOT_TITLE, UIKeys.GENERAL_Y));
-        this.py.textbox.setColor(Colors.GREEN);
-        this.pz = new UITrackpad((value) -> this.internalSetP(value, Axis.Z)).block().onlyNumbers();
-        this.pz.tooltip(rawPivot.format(UIKeys.TRANSFORMS_PIVOT_TITLE, UIKeys.GENERAL_Z));
-        this.pz.textbox.setColor(Colors.BLUE);
-
-        this.add(UI.row(this.iconP, this.px, this.py, this.pz));
-
-        if (BBSSettings.disablePivotTransform.get())
-        {
-            this.iconP.removeFromParent();
-            this.px.removeFromParent();
-            this.py.removeFromParent();
-            this.pz.removeFromParent();
-        }
+        this.add(UI.row(2, 0, UIConstants.CONTROL_HEIGHT, this.iconT, this.tx, this.ty, this.tz));
+        this.add(this.scaleRow = UI.row(2, 0, UIConstants.CONTROL_HEIGHT, this.iconS, this.sx, this.sy, this.sz));
+        this.add(this.rotateRow = UI.row(2, 0, UIConstants.CONTROL_HEIGHT, this.iconR, this.rx, this.ry, this.rz));
 
         this.context((menu) ->
         {
-            menu.custom(new UITransformContextMenu(this, this.getClipboardTransforms()));
+            ListType transforms = Window.getClipboardList();
+
+            if (transforms != null && transforms.size() < 9)
+            {
+                transforms = null;
+            }
+
+            menu.autoKeys().action(Icons.COPY, UIKeys.TRANSFORMS_CONTEXT_COPY, this::copyTransformations);
+
+            if (transforms != null)
+            {
+                final ListType innerList = transforms;
+
+                menu.action(Icons.PASTE, UIKeys.TRANSFORMS_CONTEXT_PASTE, () -> this.pasteAll(innerList));
+                menu.action(Icons.ALL_DIRECTIONS, UIKeys.TRANSFORMS_CONTEXT_PASTE_TRANSLATION, () -> this.pasteTranslation(this.getVector(innerList, 0)));
+                menu.action(Icons.MAXIMIZE, UIKeys.TRANSFORMS_CONTEXT_PASTE_SCALE, () -> this.pasteScale(this.getVector(innerList, 3)));
+                menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_PASTE_ROTATION, () -> this.pasteRotation(this.getVector(innerList, 6)));
+            }
+
+            if (this.worldProvider != null && this.worldProvider.getWorldMatrix(new Matrix4f()))
+            {
+                menu.action(Icons.GLOBE, UIKeys.TRANSFORMS_CONTEXT_COPY_WORLD, this::copyWorldTransform);
+
+                if (WorldTransformClipboard.has())
+                {
+                    menu.action(Icons.GLOBE, UIKeys.TRANSFORMS_CONTEXT_PASTE_WORLD, this::pasteWorldTransform);
+                }
+            }
+
+            menu.action(Icons.CLOSE, UIKeys.TRANSFORMS_CONTEXT_RESET, this::reset);
         });
 
-        this.wh(190, 90);
+        this.w(190).h(3 * UIConstants.CONTROL_HEIGHT);
 
         this.keys().register(Keys.COPY, this::copyTransformations).inside().label(UIKeys.TRANSFORMS_CONTEXT_COPY);
-        this.keys().register(Keys.CUT, () ->
-        {
-            this.copyTransformations();
-            this.reset();
-            UIContext context = this.getContext();
-            if (context != null) context.notifyInfo(UIKeys.GENERAL_CUT);
-            UIUtils.playClick();
-        }).inside().label(UIKeys.GENERAL_CUT);
         this.keys().register(Keys.PASTE, () ->
         {
             ListType transforms = Window.getClipboardList();
 
-            if (transforms != null && transforms.size() < 12)
+            if (transforms != null && transforms.size() < 9)
             {
                 transforms = null;
             }
@@ -193,6 +186,65 @@ public abstract class UITransform extends UIElement
                 this.pasteAll(transforms);
             }
         }).inside().label(UIKeys.TRANSFORMS_CONTEXT_PASTE);
+
+        /* Level copy/paste no-ops without a world provider, so these stay harmless on the editors
+         * that don't support it (they just never capture/apply anything there). */
+        this.keys().register(Keys.TRANSFORMATIONS_COPY_WORLD, this::copyWorldTransform).inside().label(UIKeys.TRANSFORMS_CONTEXT_COPY_WORLD);
+        this.keys().register(Keys.TRANSFORMATIONS_PASTE_WORLD, this::pasteWorldTransform).inside().label(UIKeys.TRANSFORMS_CONTEXT_PASTE_WORLD);
+    }
+
+    /**
+     * Whether the rotation row can be touched. Off where the gesture in hand is only about position
+     * — a host editing several things at once, where each one's rotation is its own.
+     */
+    public void setRotationEnabled(boolean enabled)
+    {
+        UIUtils.setEnabledDeep(this.rotateRow, enabled);
+    }
+
+    /** The same for the scale row: off where several things are edited at once and each one's size is its own. */
+    public void setScaleEnabled(boolean enabled)
+    {
+        UIUtils.setEnabledDeep(this.scaleRow, enabled);
+    }
+
+    /**
+     * What the three rows are called, in the pads' tooltips — for a host whose target isn't a
+     * transform in the usual sense: a cube's rows are its position, its size and its rotation.
+     */
+    public void labels(IKey translate, IKey scale, IKey rotate)
+    {
+        IKey raw = IKey.constant("%s (%s)");
+
+        this.tx.tooltip(raw.format(translate, UIKeys.GENERAL_X));
+        this.ty.tooltip(raw.format(translate, UIKeys.GENERAL_Y));
+        this.tz.tooltip(raw.format(translate, UIKeys.GENERAL_Z));
+        this.sx.tooltip(raw.format(scale, UIKeys.GENERAL_X));
+        this.sy.tooltip(raw.format(scale, UIKeys.GENERAL_Y));
+        this.sz.tooltip(raw.format(scale, UIKeys.GENERAL_Z));
+        this.rx.tooltip(raw.format(rotate, UIKeys.GENERAL_X));
+        this.ry.tooltip(raw.format(rotate, UIKeys.GENERAL_Y));
+        this.rz.tooltip(raw.format(rotate, UIKeys.GENERAL_Z));
+    }
+
+    /**
+     * Give the translate row's icon something to do. It is decorative by default — the space
+     * picker took its old click over — and only a host with one obvious thing to offer there
+     * turns it into a button (the model editor centres the group's pivot with it). Follows the
+     * rotation row's toggle: same box, same colours, only the tooltip and the callback differ.
+     */
+    public void translateAction(IKey tooltip, Runnable action)
+    {
+        this.iconT.callback = (b) -> action.run();
+        this.iconT.tooltip(tooltip);
+        this.iconT.setEnabled(true);
+    }
+
+    /** The same with an icon of its own, for a translate row that stands for something else — a pivot. */
+    public void translateAction(IKey tooltip, Icon icon, Runnable action)
+    {
+        this.iconT.both(icon);
+        this.translateAction(tooltip, action);
     }
 
     protected void toggleUniformScale()
@@ -220,7 +272,13 @@ public abstract class UITransform extends UIElement
 
     protected boolean isUniformScale()
     {
-        return this.uniformDrag || Window.isKeyPressed(GLFW.GLFW_KEY_SPACE);
+        return this.uniformDrag || Window.isKeyPressed(BBSKeys.GLFW_KEY_SPACE);
+    }
+
+    /** Whether the scale row is collapsed to the single linked field (see {@link #toggleUniformScale()}). */
+    protected boolean isScaleRowCollapsed()
+    {
+        return this.uniformScale;
     }
 
     private void syncScale(double value)
@@ -250,18 +308,6 @@ public abstract class UITransform extends UIElement
         this.setR(null, x, y, z);
     }
 
-    public void fillSetR2(double x, double y, double z)
-    {
-        this.fillR2(x, y, z);
-        this.setR2(null, x, y, z);
-    }
-
-    public void fillSetP(double x, double y, double z)
-    {
-        this.fillP(x, y, z);
-        this.setP(null, x, y, z);
-    }
-
     public void fillT(double x, double y, double z)
     {
         this.tx.setValue(x);
@@ -281,20 +327,6 @@ public abstract class UITransform extends UIElement
         this.rx.setValue(x);
         this.ry.setValue(y);
         this.rz.setValue(z);
-    }
-
-    public void fillR2(double x, double y, double z)
-    {
-        this.r2x.setValue(x);
-        this.r2y.setValue(y);
-        this.r2z.setValue(z);
-    }
-
-    public void fillP(double x, double y, double z)
-    {
-        this.px.setValue(x);
-        this.py.setValue(y);
-        this.pz.setValue(z);
     }
     
     protected void internalSetT(double x, Axis axis)
@@ -354,133 +386,6 @@ public abstract class UITransform extends UIElement
         }
     }
 
-    protected void internalSetR2(double x, Axis axis)
-    {
-        try
-        {
-            this.setR2(axis,
-                axis == Axis.X ? x : this.r2x.value,
-                axis == Axis.Y ? x : this.r2y.value,
-                axis == Axis.Z ? x : this.r2z.value
-            );
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-    }
-
-    protected void internalSetP(double x, Axis axis)
-    {
-        try
-        {
-            this.setP(axis,
-                axis == Axis.X ? x : this.px.value,
-                axis == Axis.Y ? x : this.py.value,
-                axis == Axis.Z ? x : this.pz.value
-            );
-        }
-        catch (Exception e)
-        {
-            e.printStackTrace();
-        }
-    }
-
-    protected void addGeneralTabActions(ContextMenuManager menu, ListType transforms)
-    {}
-
-    private ListType getClipboardTransforms()
-    {
-        ListType transforms = Window.getClipboardList();
-
-        if (transforms != null && transforms.size() < 12)
-        {
-            transforms = null;
-        }
-
-        return transforms;
-    }
-
-    private void fillGeneralTabActions(ContextMenuManager menu, ListType transforms)
-    {
-        this.addGeneralTabActions(menu, transforms);
-        menu.action(Icons.COPY, UIKeys.TRANSFORMS_CONTEXT_COPY, this::copyTransformations);
-
-        if (transforms != null)
-        {
-            menu.action(Icons.PASTE, UIKeys.TRANSFORMS_CONTEXT_PASTE, () -> this.pasteAll(transforms));
-        }
-
-        menu.action(Icons.CLOSE, UIKeys.TRANSFORMS_CONTEXT_RESET, this::reset);
-    }
-
-    private void fillPastesTabActions(ContextMenuManager menu, ListType transforms)
-    {
-        if (transforms == null)
-        {
-            return;
-        }
-
-        menu.action(Icons.PASTE, UIKeys.TRANSFORMS_CONTEXT_PASTE, () -> this.pasteAll(transforms));
-        menu.action(Icons.ALL_DIRECTIONS, UIKeys.TRANSFORMS_CONTEXT_PASTE_TRANSLATION, () -> this.pasteTranslation(this.getVector(transforms, 0)));
-        menu.action(Icons.MAXIMIZE, UIKeys.TRANSFORMS_CONTEXT_PASTE_SCALE, () -> this.pasteScale(this.getVector(transforms, 3)));
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_PASTE_ROTATION, () -> this.pasteRotation(this.getVector(transforms, 6)));
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_PASTE_ROTATION2, () -> this.pasteRotation2(this.getVector(transforms, 9)));
-    }
-
-    private void fillResetsTabActions(ContextMenuManager menu)
-    {
-        menu.action(Icons.CLOSE, UIKeys.TRANSFORMS_CONTEXT_RESET, this::reset);
-        menu.action(Icons.ALL_DIRECTIONS, UIKeys.TRANSFORMS_CONTEXT_RESET_TRANSLATION, this::resetTranslation);
-        menu.action(Icons.MAXIMIZE, UIKeys.TRANSFORMS_CONTEXT_RESET_SCALE, this::resetScale);
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_RESET_ROTATION, this::resetRotation);
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_RESET_ROTATION2, this::resetRotation2);
-    }
-
-    private void fillInvertsTabActions(ContextMenuManager menu)
-    {
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_INVERT, this::invert);
-        menu.action(Icons.ALL_DIRECTIONS, UIKeys.TRANSFORMS_CONTEXT_INVERT_TRANSLATION, this::invertTranslation);
-        menu.action(Icons.MAXIMIZE, UIKeys.TRANSFORMS_CONTEXT_INVERT_SCALE, this::invertScale);
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_INVERT_ROTATION, this::invertRotation);
-        menu.action(Icons.REFRESH, UIKeys.TRANSFORMS_CONTEXT_INVERT_ROTATION2, this::invertRotation2);
-    }
-
-    private List<ContextAction> buildGeneralTabActions(ListType transforms)
-    {
-        ContextMenuManager menu = new ContextMenuManager();
-
-        this.fillGeneralTabActions(menu, transforms);
-
-        return new ArrayList<>(menu.actions);
-    }
-
-    private List<ContextAction> buildPastesTabActions(ListType transforms)
-    {
-        ContextMenuManager menu = new ContextMenuManager();
-
-        this.fillPastesTabActions(menu, transforms);
-
-        return new ArrayList<>(menu.actions);
-    }
-
-    private List<ContextAction> buildResetsTabActions()
-    {
-        ContextMenuManager menu = new ContextMenuManager();
-
-        this.fillResetsTabActions(menu);
-
-        return new ArrayList<>(menu.actions);
-    }
-
-    private List<ContextAction> buildInvertsTabActions()
-    {
-        ContextMenuManager menu = new ContextMenuManager();
-
-        this.fillInvertsTabActions(menu);
-
-        return new ArrayList<>(menu.actions);
-    }
 
     public abstract void setT(Axis axis, double x, double y, double z);
 
@@ -488,9 +393,21 @@ public abstract class UITransform extends UIElement
 
     public abstract void setR(Axis axis, double x, double y, double z);
 
-    public abstract void setR2(Axis axis, double x, double y, double z);
+    /**
+     * Store a full rotation given as a quaternion. The base editor folds it onto
+     * the euler fields; {@link UIPropTransform} overrides this with the direct
+     * quaternion write for quaternion-mode transforms (and the delta editors fan
+     * it as a quaternion delta across the selection). This is the delivery for
+     * rotations solved as a whole (world paste), where a per-channel euler delta
+     * against a quaternion bone's stale channels would have the wrong basis.
+     */
+    public void setRQuat(Quaternionf quat)
+    {
+        Vector3f euler = Matrices.toEulerZYXRadians(quat, new Vector3f());
 
-    public abstract void setP(Axis axis, double x, double y, double z);
+        this.fillSetR(MathUtils.toDeg(euler.x), MathUtils.toDeg(euler.y), MathUtils.toDeg(euler.z));
+    }
+
 
     private void copyTransformations()
     {
@@ -505,12 +422,6 @@ public abstract class UITransform extends UIElement
         list.addDouble(this.rx.value);
         list.addDouble(this.ry.value);
         list.addDouble(this.rz.value);
-        list.addDouble(this.r2x.value);
-        list.addDouble(this.r2y.value);
-        list.addDouble(this.r2z.value);
-        list.addDouble(this.px.value);
-        list.addDouble(this.py.value);
-        list.addDouble(this.pz.value);
 
         Window.setClipboard(list);
     }
@@ -520,8 +431,6 @@ public abstract class UITransform extends UIElement
         this.pasteTranslation(this.getVector(list, 0));
         this.pasteScale(this.getVector(list, 3));
         this.pasteRotation(this.getVector(list, 6));
-        this.pasteRotation2(this.getVector(list, 9));
-        this.pastePivot(this.getVector(list, 12));
     }
 
     public void pasteTranslation(Vector3d translation)
@@ -537,16 +446,6 @@ public abstract class UITransform extends UIElement
     public void pasteRotation(Vector3d rotation)
     {
         this.fillSetR(rotation.x, rotation.y, rotation.z);
-    }
-
-    public void pasteRotation2(Vector3d rotation)
-    {
-        this.fillSetR2(rotation.x, rotation.y, rotation.z);
-    }
-
-    public void pastePivot(Vector3d pivot)
-    {
-        this.fillSetP(pivot.x, pivot.y, pivot.z);
     }
 
     private Vector3d getVector(ListType list, int offset)
@@ -574,66 +473,228 @@ public abstract class UITransform extends UIElement
         return result;
     }
 
+    /**
+     * Give this editor a way to read its element's world matrices, which enables the world-space
+     * copy/paste actions in the context menu. Hosts without a hierarchy/tick context leave it unset.
+     */
+    public UITransform worldTransform(IWorldTransformProvider provider)
+    {
+        this.worldProvider = provider;
+
+        return this;
+    }
+
+    /** Capture the element's current full world matrix into the shared world clipboard. */
+    private void copyWorldTransform()
+    {
+        if (this.worldProvider == null)
+        {
+            return;
+        }
+
+        Matrix4f world = new Matrix4f();
+
+        if (this.worldProvider.getWorldMatrix(world))
+        {
+            WorldTransformClipboard.set(world);
+        }
+    }
+
+    /** The transform this editor mutates, exposed for the world-space solve. {@code null} when the
+     *  host doesn't back the editor with one — then world paste does nothing. */
+    protected Transform getEditedTransform()
+    {
+        return null;
+    }
+
+    /**
+     * Drive this element's transform until its world matrix matches the captured one. An analytic
+     * decompose can't be trusted here: the renderer composes a bone's pose in its own frame (the
+     * cubic /16 pixel scale, a post-applied {@code Ry(180)} that flips local X/Z, parent chains),
+     * so the matrix the editor would decompose lives in a different frame than the channels it
+     * writes. Instead we solve numerically against a live world-matrix sampler, the same
+     * finite-difference approach the gizmo drag uses, which measures those quirks instead of
+     * assuming them away.
+     *
+     * <p>Translation is linear in {@code translate} and independent of rotation/scale, so it solves
+     * exactly in one step through the local→world Jacobian. Rotation and scale are non-linear, so
+     * they are refined over a few passes around the current pose using the renderer's true
+     * per-channel rotation axes.
+     */
+    private void pasteWorldTransform()
+    {
+        Matrix4f cached = WorldTransformClipboard.get();
+        Transform transform = this.getEditedTransform();
+
+        if (cached == null || this.worldProvider == null || transform == null)
+        {
+            return;
+        }
+
+        if (!this.worldProvider.getWorldMatrix(new Matrix4f()))
+        {
+            return;
+        }
+
+        /* Fresh: this solve writes the transform's raw fields and re-reads the world matrix each
+         * pass, which the frame pose cache would otherwise answer from before the write (see
+         * GizmoDrag#freshSampler). */
+        Supplier<Matrix4f> sampler = GizmoDrag.freshSampler(() ->
+        {
+            Matrix4f matrix = new Matrix4f();
+
+            this.worldProvider.getWorldMatrix(matrix);
+
+            return matrix;
+        });
+
+        Vector3f startTranslate = new Vector3f(transform.translate);
+        Vector3f startRotate = new Vector3f(transform.rotate);
+        Vector3f startScale = new Vector3f(transform.scale);
+        Quaternionf startQuat = new Quaternionf(transform.quat);
+        Transform.RotationMode startMode = transform.rotationMode;
+        boolean wasQuaternion = startMode == Transform.RotationMode.QUATERNION;
+
+        Vector3f finalTranslate;
+        Vector3f finalRotate;
+        Vector3f finalScale;
+
+        /* The solve mutates the live transform as scratch (and force-flips a
+         * quaternion bone to euler); the sampler runs real render code every
+         * pass, so the finally guarantees the scratch state can't leak into the
+         * scene if any of that throws mid-solve. */
+        try
+        {
+            /* The solve iterates on the euler channels, but on a quaternion-mode bone the render follows
+             * the quat — the euler writes would leave the sampled matrix frozen and the loop would add the
+             * same error every pass (garbage handed to setR). Fold the quat into the euler channels for
+             * the solve (same orientation, nearest branch), so the sampler tracks the writes. */
+            if (wasQuaternion)
+            {
+                transform.setModeEuler();
+            }
+
+            Vector3f targetScale = new Vector3f();
+            Matrix3f targetRotation = orthonormalize(cached.get3x3(new Matrix3f()), targetScale);
+            Vector3f targetPosition = cached.getTranslation(new Vector3f());
+
+            Matrix3f jacobian = GizmoDrag.computeTranslateJacobian(transform, () -> sampler.get().getTranslation(new Vector3f()));
+
+            if (Math.abs(jacobian.determinant()) > 1.0E-9F)
+            {
+                Vector3f error = targetPosition.sub(sampler.get().getTranslation(new Vector3f()), new Vector3f());
+
+                jacobian.invert().transform(error);
+                transform.translate.add(error);
+            }
+
+            for (int i = 0; i < WORLD_PASTE_ITERATIONS; i++)
+            {
+                Matrix3f axes = GizmoDrag.computeRotateAxes(transform, sampler);
+
+                if (Math.abs(axes.determinant()) > 1.0E-9F)
+                {
+                    Matrix3f current = orthonormalize(sampler.get().get3x3(new Matrix3f()), new Vector3f());
+                    Matrix3f delta = new Matrix3f(targetRotation).mul(current.invert());
+                    AxisAngle4f axisAngle = new AxisAngle4f().set(delta);
+                    Vector3f error = new Vector3f(axisAngle.x, axisAngle.y, axisAngle.z).mul(axisAngle.angle);
+
+                    axes.invert().transform(error);
+                    transform.rotate.add(error);
+                }
+
+                this.solveScale(transform, sampler, targetScale);
+            }
+
+            finalTranslate = new Vector3f(transform.translate);
+            finalRotate = new Vector3f(transform.rotate);
+            finalScale = new Vector3f(transform.scale);
+        }
+        finally
+        {
+            /* The solve used the live transform as scratch; hand the net result to the editor's own
+             * apply path (undo, notify, multi-bone) from the original values — mode included. */
+            transform.translate.set(startTranslate);
+            transform.rotate.set(startRotate);
+            transform.scale.set(startScale);
+            transform.quat.set(startQuat);
+            transform.rotationMode = startMode;
+        }
+
+        this.fillSetT(finalTranslate.x, finalTranslate.y, finalTranslate.z);
+        this.fillSetS(finalScale.x, finalScale.y, finalScale.z);
+
+        if (wasQuaternion)
+        {
+            /* A per-channel euler delivery (fillSetR) is measured by the delta
+             * editors against a quaternion bone's STALE channels — a delta with
+             * the wrong basis. InteractionHand the solved rotation over whole instead;
+             * setRQuat applies it mode-aware in every editor. */
+            this.setRQuat(Matrices.toQuaternionZYXRadians(finalRotate.x, finalRotate.y, finalRotate.z));
+        }
+        else
+        {
+            this.fillSetR(MathUtils.toDeg(finalRotate.x), MathUtils.toDeg(finalRotate.y), MathUtils.toDeg(finalRotate.z));
+        }
+    }
+
+    /**
+     * Nudge each scale channel so the world basis column lengths reach {@code targetScale},
+     * measuring each channel's effect on its world column numerically (one extra sample per axis).
+     */
+    private void solveScale(Transform transform, Supplier<Matrix4f> sampler, Vector3f targetScale)
+    {
+        float epsilon = 0.05F;
+        Vector3f current = new Vector3f();
+
+        orthonormalize(sampler.get().get3x3(new Matrix3f()), current);
+
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float saved = transform.scale.get(axis);
+
+            transform.scale.setComponent(axis, saved + epsilon);
+
+            Vector3f perturbed = new Vector3f();
+
+            orthonormalize(sampler.get().get3x3(new Matrix3f()), perturbed);
+            transform.scale.setComponent(axis, saved);
+
+            float slope = (perturbed.get(axis) - current.get(axis)) / epsilon;
+
+            if (Math.abs(slope) > 1.0E-6F)
+            {
+                transform.scale.setComponent(axis, saved + (targetScale.get(axis) - current.get(axis)) / slope);
+            }
+        }
+    }
+
+    /**
+     * Normalize a basis's columns to unit length, returning the lengths in {@code scaleOut} and
+     * leaving the orthonormal rotation in {@code basis}. Assumes a rigid-plus-scale basis (no shear).
+     */
+    private static Matrix3f orthonormalize(Matrix3f basis, Vector3f scaleOut)
+    {
+        Vector3f column = new Vector3f();
+
+        float sx = basis.getColumn(0, column).length();
+        float sy = basis.getColumn(1, column).length();
+        float sz = basis.getColumn(2, column).length();
+
+        scaleOut.set(sx, sy, sz);
+
+        if (sx > 1.0E-6F) basis.setColumn(0, basis.getColumn(0, column).div(sx));
+        if (sy > 1.0E-6F) basis.setColumn(1, basis.getColumn(1, column).div(sy));
+        if (sz > 1.0E-6F) basis.setColumn(2, basis.getColumn(2, column).div(sz));
+
+        return basis;
+    }
+
     protected void reset()
     {
         this.fillSetT(0, 0, 0);
         this.fillSetS(1, 1, 1);
         this.fillSetR(0, 0, 0);
-        this.fillSetR2(0, 0, 0);
-
-        if (!BBSSettings.disablePivotTransform.get())
-        {
-            this.fillSetP(0, 0, 0);
-        }
-    }
-
-    protected void resetTranslation()
-    {
-        this.fillSetT(0, 0, 0);
-    }
-
-    protected void resetScale()
-    {
-        this.fillSetS(1, 1, 1);
-    }
-
-    protected void resetRotation()
-    {
-        this.fillSetR(0, 0, 0);
-        this.fillSetR2(0, 0, 0);
-    }
-
-    protected void resetRotation2()
-    {
-        this.fillSetR2(0, 0, 0);
-    }
-
-    protected void invert()
-    {
-        this.fillSetT(-this.tx.value, -this.ty.value, -this.tz.value);
-        this.fillSetS(-this.sx.value, -this.sy.value, -this.sz.value);
-        this.fillSetR(-this.rx.value, -this.ry.value, -this.rz.value);
-        this.fillSetR2(-this.r2x.value, -this.r2y.value, -this.r2z.value);
-    }
-
-    protected void invertTranslation()
-    {
-        this.fillSetT(-this.tx.value, -this.ty.value, -this.tz.value);
-    }
-
-    protected void invertScale()
-    {
-        this.fillSetS(-this.sx.value, -this.sy.value, -this.sz.value);
-    }
-
-    protected void invertRotation()
-    {
-        this.fillSetR(-this.rx.value, -this.ry.value, -this.rz.value);
-    }
-
-    protected void invertRotation2()
-    {
-        this.fillSetR2(-this.r2x.value, -this.r2y.value, -this.r2z.value);
     }
 
     @Override
@@ -668,223 +729,12 @@ public abstract class UITransform extends UIElement
     {
         if (this.sx.isDragging() || this.sy.isDragging() || this.sz.isDragging())
         {
-            if (context.isHeld(GLFW.GLFW_KEY_SPACE))
+            if (context.isHeld(BBSKeys.GLFW_KEY_SPACE))
             {
                 return true;
             }
         }
 
         return super.subKeyPressed(context);
-    }
-
-    private enum TransformContextTab
-    {
-        GENERAL,
-        PASTES,
-        RESETS,
-        INVERTS
-    }
-
-    private static class UITransformContextMenu extends UISimpleContextMenu
-    {
-        private final UIElement tabs;
-        private final UIElement separator;
-        private final UIButton general;
-        private final UIButton pastes;
-        private final UIButton resets;
-        private final UIButton inverts;
-        private final List<ContextAction> generalActions;
-        private final List<ContextAction> pastesActions;
-        private final List<ContextAction> resetsActions;
-        private final List<ContextAction> invertsActions;
-        private TransformContextTab tab = TransformContextTab.GENERAL;
-
-        public UITransformContextMenu(UITransform transform, ListType transforms)
-        {
-            this.generalActions = transform.buildGeneralTabActions(transforms);
-            this.pastesActions = transform.buildPastesTabActions(transforms);
-            this.resetsActions = transform.buildResetsTabActions();
-            this.invertsActions = transform.buildInvertsTabActions();
-            this.general = new UITabButton(IKey.EMPTY, UIKeys.MODELS_GENERAL, Icons.SETTINGS, (b) -> this.setTab(TransformContextTab.GENERAL));
-            this.pastes = new UITabButton(IKey.EMPTY, UIKeys.TRANSFORMS_CONTEXT_PASTES_OPTIONS, Icons.PASTE, (b) -> this.setTab(TransformContextTab.PASTES));
-            this.resets = new UITabButton(IKey.EMPTY, UIKeys.TRANSFORMS_CONTEXT_RESETS_OPTIONS, Icons.CLOSE, (b) -> this.setTab(TransformContextTab.RESETS));
-            this.inverts = new UITabButton(IKey.EMPTY, UIKeys.TRANSFORMS_CONTEXT_INVERTS_OPTIONS, Icons.CONVERT, (b) -> this.setTab(TransformContextTab.INVERTS));
-            ((UITabButton) this.inverts).noSeparator();
-            this.tabs = UI.row(0, this.general, this.pastes, this.resets, this.inverts);
-            this.separator = new UIElement()
-            {
-                @Override
-                public void render(UIContext context)
-                {
-                    context.batcher.box(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 0x44ffffff);
-                }
-            };
-
-            this.tabs.relative(this).w(1F).h(20).row(0).resize();
-            this.separator.relative(this).xy(0, 20).w(1F).h(1);
-            this.actions.relative(this).xy(0, 21).w(1F).h(1F, -21);
-            this.add(this.tabs, this.separator);
-            this.pastes.setEnabled(!this.pastesActions.isEmpty());
-            this.setTab(TransformContextTab.GENERAL);
-        }
-
-        private void setTab(TransformContextTab tab)
-        {
-            this.tab = tab;
-            ((UITabButton) this.general).setActive(tab == TransformContextTab.GENERAL);
-            ((UITabButton) this.pastes).setActive(tab == TransformContextTab.PASTES);
-            ((UITabButton) this.resets).setActive(tab == TransformContextTab.RESETS);
-            ((UITabButton) this.inverts).setActive(tab == TransformContextTab.INVERTS);
-
-            if (tab == TransformContextTab.GENERAL)
-            {
-                this.actions.setList(new ArrayList<>(this.generalActions));
-            }
-            else if (tab == TransformContextTab.PASTES)
-            {
-                this.actions.setList(new ArrayList<>(this.pastesActions));
-            }
-            else if (tab == TransformContextTab.RESETS)
-            {
-                this.actions.setList(new ArrayList<>(this.resetsActions));
-            }
-            else
-            {
-                this.actions.setList(new ArrayList<>(this.invertsActions));
-            }
-
-            UIContext context = this.getContext();
-
-            if (context != null)
-            {
-                this.w(this.calculateWidth(context));
-                this.h(this.calculateHeight());
-                this.bounds(context.menu.overlay, 5);
-                this.resize();
-            }
-        }
-
-        @Override
-        public void setMouse(UIContext context)
-        {
-            int w = this.calculateWidth(context);
-            int h = this.calculateHeight();
-
-            this.xy(context.mouseX(), context.mouseY()).w(w).h(h).bounds(context.menu.overlay, 5);
-            this.resize();
-        }
-
-        private int calculateWidth(UIContext context)
-        {
-            int w = 120;
-
-            for (ContextAction action : this.generalActions) w = Math.max(w, action.getWidth(context.batcher.getFont()));
-            for (ContextAction action : this.pastesActions) w = Math.max(w, action.getWidth(context.batcher.getFont()));
-            for (ContextAction action : this.resetsActions) w = Math.max(w, action.getWidth(context.batcher.getFont()));
-            for (ContextAction action : this.invertsActions) w = Math.max(w, action.getWidth(context.batcher.getFont()));
-
-            return w % 4 == 0 ? w : w + (4 - w % 4);
-        }
-
-        private List<ContextAction> getActions(TransformContextTab tab)
-        {
-            if (tab == TransformContextTab.GENERAL)
-            {
-                return this.generalActions;
-            }
-            else if (tab == TransformContextTab.PASTES)
-            {
-                return this.pastesActions;
-            }
-            else if (tab == TransformContextTab.RESETS)
-            {
-                return this.resetsActions;
-            }
-
-            return this.invertsActions;
-        }
-
-        private int calculateHeight()
-        {
-            int actions = 1;
-
-            if (this.tab == TransformContextTab.GENERAL)
-            {
-                actions = this.generalActions.size();
-            }
-            else if (this.tab == TransformContextTab.PASTES)
-            {
-                actions = this.pastesActions.size();
-            }
-            else if (this.tab == TransformContextTab.RESETS)
-            {
-                actions = this.resetsActions.size();
-            }
-            else if (this.tab == TransformContextTab.INVERTS)
-            {
-                actions = this.invertsActions.size();
-            }
-
-            actions = Math.max(actions, 1);
-
-            return 21 + actions * this.actions.scroll.scrollItemSize;
-        }
-
-        private static class UITabButton extends UIButton
-        {
-            private final Icon icon;
-            private final IKey tooltip;
-            private boolean active;
-            private boolean noSeparator;
-
-            public UITabButton(IKey label, IKey tooltip, Icon icon, Consumer<UIButton> callback)
-            {
-                super(label, callback);
-                this.tooltip = tooltip;
-                this.icon = icon;
-                this.tooltip(this.tooltip);
-            }
-
-            public void noSeparator()
-            {
-                this.noSeparator = true;
-            }
-
-            public void setActive(boolean active)
-            {
-                this.active = active;
-            }
-
-            @Override
-            protected void renderSkin(UIContext context)
-            {
-                boolean enabled = this.isEnabled();
-                int primary = BBSSettings.primaryColor.get();
-                int color = this.active ? primary : 0;
-                int iconColor = this.active ? Colors.WHITE : 0xddffffff;
-
-                if (!enabled)
-                {
-                    iconColor = 0x80404040;
-                }
-                else if (this.hover)
-                {
-                    color = this.active ? Colors.mulRGB(primary, 0.9F) : Colors.A25;
-                    iconColor = Colors.WHITE;
-                }
-
-                if (color != 0)
-                {
-                    this.area.render(context.batcher, this.active ? (color | Colors.A100) : color);
-                }
-
-                if (!this.noSeparator)
-                {
-                    context.batcher.box(this.area.ex() - 1, this.area.y + 2, this.area.ex(), this.area.ey() - 2, 0x22ffffff);
-                }
-
-                context.batcher.icon(this.icon, iconColor, this.area.mx(), this.area.my(), 0.5F, 0.5F);
-            }
-        }
     }
 }

@@ -1,4 +1,7 @@
 package mchorse.bbs_mod.ui.framework.elements;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.layouts.Layout;
+import net.minecraft.world.Container;
 
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.l10n.keys.IKey;
@@ -11,12 +14,12 @@ import mchorse.bbs_mod.ui.framework.elements.events.UIRemovedEvent;
 import mchorse.bbs_mod.ui.framework.elements.utils.EventPropagation;
 import mchorse.bbs_mod.ui.framework.tooltips.ITooltip;
 import mchorse.bbs_mod.ui.framework.tooltips.LabelTooltip;
-import mchorse.bbs_mod.ui.framework.tooltips.ShortcutLabelTooltip;
+import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.context.ContextMenuManager;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 import mchorse.bbs_mod.ui.utils.keys.KeybindManager;
+import mchorse.bbs_mod.ui.utils.resizers.ChildResizer;
 import mchorse.bbs_mod.ui.utils.resizers.Flex;
 import mchorse.bbs_mod.ui.utils.resizers.IResizer;
 import mchorse.bbs_mod.ui.utils.resizers.Margin;
@@ -25,12 +28,11 @@ import mchorse.bbs_mod.ui.utils.resizers.layout.ColumnResizer;
 import mchorse.bbs_mod.ui.utils.resizers.layout.GridResizer;
 import mchorse.bbs_mod.ui.utils.resizers.layout.RowResizer;
 import mchorse.bbs_mod.utils.Direction;
+import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.undo.IUndoElement;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -47,6 +49,12 @@ public class UIElement implements IUIElement, IUndoElement
      * Element's margin (it's used only by layout resizers)
      */
     public final Margin margin = new Margin();
+
+    /**
+     * Whether this element grows into the space its parent's layout has left over
+     * (it's used only by layout resizers), see {@link #expand()}
+     */
+    protected boolean expand;
 
     /**
      * Flex resizer of this class
@@ -79,6 +87,15 @@ public class UIElement implements IUIElement, IUndoElement
     private List<Consumer<ContextMenuManager>> contextOptions;
 
     /**
+     * Reads the property this element edits back into it — see
+     * {@link mchorse.bbs_mod.ui.utils.values.UIValues}. Run on every frame the element is drawn,
+     * so a field shows what its property holds now rather than what someone last poured into it.
+     *
+     * <p>Null for an element bound to nothing, which is most of them.</p>
+     */
+    private Runnable valueBinding;
+
+    /**
      * Whether this element can be culled if it's out of viewport
      */
     public boolean culled = true;
@@ -109,6 +126,16 @@ public class UIElement implements IUIElement, IUndoElement
     private List<IUIElement> children = new ArrayList<>();
 
     /**
+     * Whether this element or anything under it listens to tree events. {@link #onAdd} and
+     * {@link #onRemove} used to walk the WHOLE subtree of every element being attached, looking
+     * for {@link IUITreeEventListener}s — with exactly one implementor in the codebase, that
+     * made building a large screen O(n²) of pure nothing. The flag rides up the ancestors when
+     * a listener-carrying child is attached; a removal may leave it stale at {@code true},
+     * which only costs the walk it would have done anyway.
+     */
+    private boolean treeListeners = this instanceof IUITreeEventListener;
+
+    /**
      * Whether this element is enabled (can handle any input) 
      */
     protected boolean enabled = true;
@@ -123,8 +150,6 @@ public class UIElement implements IUIElement, IUndoElement
     /**
      * Custom data that can be stored within this UI element
      */
-    private Map<String, Object> customData;
-
     public EventManager getEvents()
     {
         return this.events;
@@ -158,16 +183,38 @@ public class UIElement implements IUIElement, IUndoElement
 
     public <T extends UIElement> T getParent(Class<T> clazz)
     {
-        UIElement element = this;
+        UIElement element = this.getParent();
 
         while (element != null)
         {
-            element = element.getParent();
-
-            if (element != null && element.getClass() == clazz)
+            if (element.getClass() == clazz)
             {
                 return (T) element;
             }
+
+            element = element.getParent();
+        }
+
+        return null;
+    }
+
+    /**
+     * The nearest ancestor of the given type. Unlike {@link #getParent(Class)}, which matches the
+     * exact class, this accepts subclasses and interfaces — so an element can ask for a role
+     * ("whoever owns the bone selection") instead of naming a widget class.
+     */
+    public <T> T getAncestor(Class<T> clazz)
+    {
+        UIElement element = this.getParent();
+
+        while (element != null)
+        {
+            if (clazz.isInstance(element))
+            {
+                return (T) element;
+            }
+
+            element = element.getParent();
         }
 
         return null;
@@ -229,7 +276,9 @@ public class UIElement implements IUIElement, IUndoElement
 
             if (element instanceof UIElement)
             {
-                ((UIElement) element).getChildren(clazz, list, includeItself);
+                /* Never with includeItself: this loop has already considered the
+                 * child, and passing the flag down would list it a second time. */
+                ((UIElement) element).getChildren(clazz, list, false);
             }
         }
 
@@ -248,10 +297,7 @@ public class UIElement implements IUIElement, IUndoElement
             consumer.accept(clazz.cast(this));
         }
 
-        /* Snapshot the children before iterating: applying undo data can add/remove/replace
-         * elements (e.g. rebuilding a list panel) as a side effect of visiting them, which would
-         * otherwise throw a ConcurrentModificationException on the live list mid-traversal. */
-        for (IUIElement element : new ArrayList<>(this.getChildren()))
+        for (IUIElement element : this.getChildren())
         {
             if (clazz.isAssignableFrom(element.getClass()))
             {
@@ -260,7 +306,9 @@ public class UIElement implements IUIElement, IUndoElement
 
             if (element instanceof UIElement)
             {
-                ((UIElement) element).visitChildren(clazz, includeItself, consumer);
+                /* See getChildren: the flag must not travel down, or every
+                 * descendant is handed over twice. */
+                ((UIElement) element).visitChildren(clazz, false, consumer);
             }
         }
     }
@@ -333,12 +381,23 @@ public class UIElement implements IUIElement, IUndoElement
             UIElement child = (UIElement) element;
 
             child.parent = this;
+
+            if (child.treeListeners)
+            {
+                for (UIElement ancestor = this; ancestor != null && !ancestor.treeListeners; ancestor = ancestor.parent)
+                {
+                    ancestor.treeListeners = true;
+                }
+            }
+
             child.onAdd(this);
 
             if (this.resizer != null)
             {
                 this.resizer.add(this, child);
             }
+
+            this.invalidateLayout();
         }
     }
 
@@ -361,6 +420,7 @@ public class UIElement implements IUIElement, IUndoElement
         }
 
         this.children.clear();
+        this.invalidateLayout();
     }
 
     public void removeFromParent()
@@ -387,16 +447,49 @@ public class UIElement implements IUIElement, IUndoElement
 
             element.onRemove(element.parent);
             element.parent = null;
+
+            this.invalidateLayout();
         }
+    }
+
+    /**
+     * Mark this element's layout stale: it gets resized once before the next frame (see
+     * {@link UIContext#flushLayout()}). Nothing happens while detached — attaching to a
+     * tree resizes anyway.
+     */
+    public void invalidateLayout()
+    {
+        UIContext context = this.getContext();
+
+        if (context == null)
+        {
+            return;
+        }
+
+        UIElement target = this;
+
+        /* An element placed by its parent's row/column/grid can't be laid out alone: that
+         * pass owns the running cursor, and resizing one child reads it where the last full
+         * pass left it, throwing the child to the end of the row. Climb to the first element
+         * that owns its own placement. */
+        while (target.resizer instanceof ChildResizer && target.parent != null)
+        {
+            target = target.parent;
+        }
+
+        context.invalidateLayout(target);
     }
 
     protected void onAdd(UIElement parent)
     {
         this.events.emit(new UIAddedEvent(this));
 
-        for (IUITreeEventListener listener : this.getChildren(IUITreeEventListener.class))
+        if (this.treeListeners)
         {
-            listener.onAddedToTree(this);
+            for (IUITreeEventListener listener : this.getChildren(IUITreeEventListener.class))
+            {
+                listener.onAddedToTree(this);
+            }
         }
     }
 
@@ -404,9 +497,12 @@ public class UIElement implements IUIElement, IUndoElement
     {
         this.events.emit(new UIRemovedEvent(this));
 
-        for (IUITreeEventListener listener : this.getChildren(IUITreeEventListener.class))
+        if (this.treeListeners)
         {
-            listener.onRemovedFromTree(this);
+            for (IUITreeEventListener listener : this.getChildren(IUITreeEventListener.class))
+            {
+                listener.onRemovedFromTree(this);
+            }
         }
     }
 
@@ -430,21 +526,6 @@ public class UIElement implements IUIElement, IUndoElement
     }
 
     /* Custom data */
-
-    public Object getCustomValue(String key)
-    {
-        return this.customData == null ? null : this.customData.get(key);
-    }
-
-    public void setCustomValue(String key, Object value)
-    {
-        if (this.customData == null)
-        {
-            this.customData = new HashMap<>();
-        }
-
-        this.customData.put(key, value);
-    }
 
     /* Setters */
 
@@ -475,16 +556,6 @@ public class UIElement implements IUIElement, IUndoElement
     public UIElement tooltip(IKey label, int width, Direction direction)
     {
         return this.tooltip(new LabelTooltip(label, width, direction));
-    }
-
-    public UIElement tooltip(IKey label, KeyCombo shortcut)
-    {
-        return this.tooltip(label, shortcut, Direction.BOTTOM);
-    }
-
-    public UIElement tooltip(IKey label, KeyCombo shortcut, Direction direction)
-    {
-        return this.tooltip(new ShortcutLabelTooltip(label, shortcut, direction));
     }
 
     public UIElement noCulling()
@@ -530,11 +601,6 @@ public class UIElement implements IUIElement, IUndoElement
         }
 
         return element;
-    }
-
-    public void resetContext()
-    {
-        this.contextOptions = null;
     }
 
     public UIElement context(Supplier<UIContextMenu> supplier)
@@ -779,6 +845,40 @@ public class UIElement implements IUIElement, IUndoElement
         return this;
     }
 
+    /* Expansion */
+
+    /**
+     * Grow into whatever vertical space the parent layout has left over.
+     *
+     * <p>A marker rather than a size, because how much is left over is only known while the parent
+     * lays itself out: {@link ColumnResizer} hands every child marked this way an equal share of
+     * the height it did not spend on the others, and {@link RowResizer} gives it the full height of
+     * the row. The height the element asks for on its own ({@link #h(int)} and friends) stays as
+     * its minimum &mdash; the share is added on top of it, and when there is nothing left over
+     * (the content already overflows, e.g. a scroll view scrolls) it keeps exactly that height.</p>
+     *
+     * <p>Expansion does not pass through a layer that hasn't asked for it: to let a list at the
+     * bottom of a nested column fill a scroll view, every element on the way down &mdash; the
+     * column and the list &mdash; has to be marked. That is what keeps the marker local: an element
+     * can only ever take space its own parent had spare.</p>
+     */
+    public UIElement expand()
+    {
+        return this.expand(true);
+    }
+
+    public UIElement expand(boolean expand)
+    {
+        this.expand = expand;
+
+        return this;
+    }
+
+    public boolean isExpanding()
+    {
+        return this.expand;
+    }
+
     /* Other variations */
 
     public UIElement xy(int x, int y)
@@ -830,13 +930,6 @@ public class UIElement implements IUIElement, IUndoElement
         return this;
     }
 
-    public UIElement minH(int max)
-    {
-        this.flex.h.min = max;
-
-        return this;
-    }
-
     public UIElement maxW(int max)
     {
         this.flex.w.max = max;
@@ -882,7 +975,7 @@ public class UIElement implements IUIElement, IUndoElement
 
     public RowResizer row()
     {
-        return this.row(5);
+        return this.row(UIConstants.MARGIN);
     }
 
     public RowResizer row(int margin)
@@ -897,7 +990,7 @@ public class UIElement implements IUIElement, IUndoElement
 
     public ColumnResizer column()
     {
-        return this.column(5);
+        return this.column(UIConstants.MARGIN);
     }
 
     public ColumnResizer column(int margin)
@@ -975,23 +1068,9 @@ public class UIElement implements IUIElement, IUndoElement
         return this;
     }
 
-    public UIElement marginLeft(int left)
-    {
-        this.margin.left(left);
-
-        return this;
-    }
-
     public UIElement marginTop(int top)
     {
         this.margin.top(top);
-
-        return this;
-    }
-
-    public UIElement marginRight(int right)
-    {
-        this.margin.right(right);
 
         return this;
     }
@@ -1024,12 +1103,23 @@ public class UIElement implements IUIElement, IUndoElement
 
     public void setVisible(boolean visible)
     {
+        if (this.visible == visible)
+        {
+            return;
+        }
+
         this.visible = visible;
+
+        /* Layout resizers skip hidden children, so the parent's layout is what changed */
+        if (this.parent != null)
+        {
+            this.parent.invalidateLayout();
+        }
     }
 
     public void toggleVisible()
     {
-        this.visible = !this.visible;
+        this.setVisible(!this.visible);
     }
 
     /**
@@ -1108,8 +1198,15 @@ public class UIElement implements IUIElement, IUndoElement
 
     public void clickItself(UIContext context, int mouseButton)
     {
-        if (context == null || !this.isEnabled())
+        if (!this.isEnabled())
         {
+            return;
+        }
+
+        if (context == null)
+        {
+            this.clickItselfWithoutContext(mouseButton);
+
             return;
         }
 
@@ -1123,14 +1220,13 @@ public class UIElement implements IUIElement, IUndoElement
 
         this.mouseClicked(context);
 
-        /* Complete the simulated click with a release, since clickable elements fire
-           their callback on mouse release (and only when they received the press). */
-        this.mouseReleased(context);
-
         context.mouseX = mouseX;
         context.mouseY = mouseY;
         context.mouseButton = button;
     }
+
+    protected void clickItselfWithoutContext(int mouseButton)
+    {}
 
     /* Handling input events
      *
@@ -1168,22 +1264,12 @@ public class UIElement implements IUIElement, IUndoElement
     {
         IUIElement element = this.childrenMouseReleased(context);
 
-        /*
-         * A mouse release must always reach this element's own handler, even when a child (or an
-         * element in another panel) already "consumed" the release. This guarantees that any
-         * in-progress drag (numeric trackpad drag, timeline panning, list reorder, colour picker,
-         * draggable handle, etc.) is ended on release regardless of where the cursor currently is.
-         * Individual handlers only act when they hold active drag state, so this is side-effect free
-         * for elements that were not dragging.
-         */
-        boolean handled = this.subMouseReleased(context);
-
         if (element != null)
         {
             return element;
         }
 
-        return handled || this.cantPropagate(this.mousePropagation, context) ? this : null;
+        return this.subMouseReleased(context) || this.cantPropagate(this.mousePropagation, context) ? this : null;
     }
 
     @Override
@@ -1216,13 +1302,14 @@ public class UIElement implements IUIElement, IUndoElement
 
     protected IUIElement childrenMouseClicked(UIContext context)
     {
-        /* Iterate over a snapshot: an event handler may add/remove children mid loop
-         * (e.g. closing an embedded editor view), which would corrupt the indexes. */
-        List<IUIElement> children = new ArrayList<>(this.children);
-
-        for (int i = children.size() - 1; i >= 0; i--)
+        for (int i = this.children.size() - 1; i >= 0; i--)
         {
-            IUIElement element = children.get(i);
+            if (i >= this.children.size())
+            {
+                continue;
+            }
+
+            IUIElement element = this.children.get(i);
 
             if (element.isEnabled())
             {
@@ -1240,11 +1327,14 @@ public class UIElement implements IUIElement, IUndoElement
 
     protected IUIElement childrenMouseScrolled(UIContext context)
     {
-        List<IUIElement> children = new ArrayList<>(this.children);
-
-        for (int i = children.size() - 1; i >= 0; i--)
+        for (int i = this.children.size() - 1; i >= 0; i--)
         {
-            IUIElement element = children.get(i);
+            if (i >= this.children.size())
+            {
+                continue;
+            }
+
+            IUIElement element = this.children.get(i);
 
             if (element.isEnabled())
             {
@@ -1262,45 +1352,39 @@ public class UIElement implements IUIElement, IUndoElement
 
     protected IUIElement childrenMouseReleased(UIContext context)
     {
-        IUIElement consumed = null;
-
-        /*
-         * Visit every enabled child (do not stop at the first consumer) so a mouse release is
-         * delivered to the whole tree. This ends drags started in one panel even if the cursor was
-         * moved over a different panel before releasing. The first (top-most) consumer is still
-         * returned so the "handled" result is preserved.
-         *
-         * Iterate over a snapshot: a release handler may add/remove children mid loop (e.g. the
-         * close button of an embedded keyframe editor removing its view), which would otherwise
-         * throw an IndexOutOfBoundsException here.
-         */
-        List<IUIElement> children = new ArrayList<>(this.children);
-
-        for (int i = children.size() - 1; i >= 0; i--)
+        for (int i = this.children.size() - 1; i >= 0; i--)
         {
-            IUIElement element = children.get(i);
+            if (i >= this.children.size())
+            {
+                continue;
+            }
+
+            IUIElement element = this.children.get(i);
 
             if (element.isEnabled())
             {
                 IUIElement anElement = element.mouseReleased(context);
 
-                if (anElement != null && consumed == null)
+                if (anElement != null)
                 {
-                    consumed = anElement;
+                    return anElement;
                 }
             }
         }
 
-        return consumed;
+        return null;
     }
 
     protected IUIElement childrenKeyPressed(UIContext context)
     {
-        List<IUIElement> children = new ArrayList<>(this.children);
-
-        for (int i = children.size() - 1; i >= 0; i--)
+        for (int i = this.children.size() - 1; i >= 0; i--)
         {
-            IUIElement element = children.get(i);
+            if (i >= this.children.size())
+            {
+                continue;
+            }
+
+            IUIElement element = this.children.get(i);
 
             if (element.isEnabled())
             {
@@ -1320,6 +1404,11 @@ public class UIElement implements IUIElement, IUndoElement
     {
         for (int i = this.children.size() - 1; i >= 0; i--)
         {
+            if (i >= this.children.size())
+            {
+                continue;
+            }
+
             IUIElement element = this.children.get(i);
 
             if (element.isEnabled())
@@ -1423,9 +1512,58 @@ public class UIElement implements IUIElement, IUndoElement
         return !this.culled || viewport.intersects(this.area);
     }
 
+    /**
+     * Bind this element to the property it edits: the given step reads that property into the
+     * widget, and runs on every frame the element is drawn.
+     *
+     * <p>Writing was always the easy half — a widget is handed a callback and writes through it.
+     * This is the other half, and without it every panel had to pour values into its widgets by
+     * hand whenever the thing being edited changed underneath.</p>
+     */
+    public UIElement valueBinding(Runnable valueBinding)
+    {
+        this.valueBinding = valueBinding;
+
+        return this;
+    }
+
+    /**
+     * Whether the user is working inside this element right now, in which case
+     * {@link #valueBinding(Runnable)} leaves it alone: re-reading the property under a half-typed
+     * number or a drag in progress would fight the very input about to write it.
+     *
+     * <p>The question is asked of the whole subtree, not of this element alone. A composite widget
+     * is bound as one piece — a transform, a point, an angle — so the field the user is actually
+     * working in is never the element holding the binding, and only the group's own read can be
+     * held off. For a bound leaf (which is all the binding had until now) the walk finds nothing
+     * and the answer is unchanged.
+     */
+    public boolean isUserEditing()
+    {
+        if (this instanceof IFocusedUIElement focused && focused.isFocused())
+        {
+            return true;
+        }
+
+        for (IUIElement child : this.children)
+        {
+            if (child instanceof UIElement element && element.isUserEditing())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     @Override
     public void render(UIContext context)
     {
+        if (this.valueBinding != null && !this.isUserEditing())
+        {
+            this.valueBinding.run();
+        }
+
         if (this.keybinds != null && this.isEnabled())
         {
             this.keybinds.add(context, this.area.isInside(context));
@@ -1440,9 +1578,7 @@ public class UIElement implements IUIElement, IUndoElement
             context.resetTooltip();
         }
 
-        List<IUIElement> snapshot = new ArrayList<>(this.children);
-
-        for (IUIElement element : snapshot)
+        for (IUIElement element : this.children)
         {
             if (element.isVisible() && element.canBeRendered(context.getViewport()))
             {
@@ -1463,7 +1599,7 @@ public class UIElement implements IUIElement, IUndoElement
     {
         if (!this.isEnabled())
         {
-            context.batcher.box(this.area.x, this.area.y, this.area.ex(), this.area.ey(), 0xAA000000);
+            this.area.render(context.batcher, Colors.A50);
 
             context.batcher.outlinedIcon(Icons.LOCKED, this.area.mx(), this.area.my(), 0.5F, 0.5F);
         }
@@ -1488,11 +1624,6 @@ public class UIElement implements IUIElement, IUndoElement
 
     public void applyAllUndoData(MapType data)
     {
-        if (data == null)
-        {
-            return;
-        }
-
         this.visitChildren(IUndoElement.class, true, (child) ->
         {
             String id = child.getUndoId();

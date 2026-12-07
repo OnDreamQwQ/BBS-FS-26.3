@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.settings;
+import mchorse.bbs_mod.settings.Settings;
 
 import mchorse.bbs_mod.utils.Timer;
 

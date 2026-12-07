@@ -6,7 +6,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.data.DataToString;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.events.L10nReloadEvent;
+import mchorse.bbs_mod.api.client.events.L10nReloadEvent;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.l10n.keys.LangKey;
 import mchorse.bbs_mod.resources.AssetProvider;
@@ -20,7 +20,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +31,7 @@ public class L10n
 {
     public static final String DEFAULT_LANGUAGE = "en_us";
 
-    private Map<String, LangKey> strings = new HashMap<>();
+    private Map<String, LangKey> strings = new WeakHashMap<>();
     private Set<Function<String, List<Link>>> langFiles = new LinkedHashSet<>();
     private List<Pair<String, String>> supportedLanguages;
 
@@ -66,26 +66,12 @@ public class L10n
 
     public static IKey lang(String key)
     {
-        L10n l10n = BBSModClient.getL10n();
-
-        if (l10n == null)
-        {
-            return new LangKey(null, key, key);
-        }
-
-        return l10n.getKey(key);
+        return BBSModClient.getL10n().getKey(key);
     }
 
     public static IKey lang(String key, String content, IKey reference)
     {
-        L10n l10n = BBSModClient.getL10n();
-
-        if (l10n == null)
-        {
-            return new LangKey(null, key, content);
-        }
-
-        LangKey langKey = l10n.getKey(key, content);
+        LangKey langKey = BBSModClient.getL10n().getKey(key, content);
 
         if (reference instanceof LangKey)
         {

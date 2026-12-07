@@ -1,18 +1,21 @@
 package mchorse.bbs_mod.forms.entities;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.WalkAnimationState;
+import mchorse.bbs_mod.BBSCommands;
 
+import mchorse.bbs_mod.cubic.jem.CemVariables;
+import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.utils.AABB;
-
-import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
+import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.WalkAnimationState;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.Level;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Map;
 
 public class StubEntity implements IEntity
@@ -23,25 +26,25 @@ public class StubEntity implements IEntity
     private Form form;
     private boolean sneaking;
     private boolean sprinting;
+    private boolean onGround = true;
     private boolean swimming;
+    private boolean riding;
     private boolean flying;
     private boolean fallFlying;
-    private boolean crawling;
-    private boolean climbing;
-    private boolean blocking;
-    private boolean sleeping;
-    private boolean riptide;
-    private boolean onGround = true;
     private float fallDistance;
     private int hurtTimer;
     private int deathTime;
-    private boolean usingItem;
-    private int itemUseTimeLeft;
-    private int fireTicks;
-    private boolean particlesEnabled = true;
-    private InteractionHand activeHand = InteractionHand.MAIN_HAND;
-    private float fallFlyingTicks;
-    private float prevFallFlyingTicks;
+
+    /** Hands every stub its own {@link #getId()}: a number that stays put for the life of the instance. */
+    private static int nextId;
+
+    private final int id = nextId++;
+
+    private float prevLeaningPitch;
+    private float leaningPitch;
+    private int roll;
+
+    private Vec3 prevVelocity = Vec3.ZERO;
 
     private double prevX;
     private double prevY;
@@ -59,36 +62,22 @@ public class StubEntity implements IEntity
     private float yaw;
     private float headYaw;
     private float pitch;
-    private float bodyYaw;
+    private float yBodyRot;
 
-    /** Matches {@link LivingEntity} hand-swing duration. */
-    private static final int HAND_SWING_DURATION = 6;
-    private boolean handSwinging;
-    private int handSwingTicks;
-    private float handSwingProgress;
-    private float prevHandSwingProgress;
+    private int armSwing;
 
     private Vec3 velocity = Vec3.ZERO;
 
     private float[] extraVariables = new float[10];
     private float[] prevExtraVariables = new float[10];
-    private boolean externalPrevPosition;
-    private boolean externalPrevRotation;
 
     private WalkAnimationState limbAnimator = new WalkAnimationState();
-    private final Map<EquipmentSlot, ItemStack> items = new HashMap<>();
-    private IEntity mountTarget;
-    private IEntity riderTarget;
-    private boolean sitting;
+    private final Map<EquipmentSlot, ItemStack> items = new WeakHashMap<>();
+    private final ItemStack[] hotbar = new ItemStack[ReplayKeyframes.HOTBAR_SIZE];
 
     public StubEntity(Level world)
     {
         this.world = world;
-
-        for (EquipmentSlot value : EquipmentSlot.values())
-        {
-            this.items.put(value, ItemStack.EMPTY);
-        }
     }
 
     public StubEntity()
@@ -141,6 +130,23 @@ public class StubEntity implements IEntity
     }
 
     @Override
+    public ItemStack getHotbarStack(int slot)
+    {
+        ItemStack stack = slot >= 0 && slot < this.hotbar.length ? this.hotbar[slot] : null;
+
+        return stack == null ? ItemStack.EMPTY : stack;
+    }
+
+    @Override
+    public void setHotbarStack(int slot, ItemStack stack)
+    {
+        if (slot >= 0 && slot < this.hotbar.length)
+        {
+            this.hotbar[slot] = stack == null ? ItemStack.EMPTY : stack;
+        }
+    }
+
+    @Override
     public int getSelectedSlot()
     {
         return 0;
@@ -183,88 +189,76 @@ public class StubEntity implements IEntity
     }
 
     @Override
+    public boolean isSwimming()
+    {
+        return this.swimming;
+    }
+
+    @Override
+    public void setSwimming(boolean swimming)
+    {
+        this.swimming = swimming;
+    }
+
+    @Override
+    public boolean isRiding()
+    {
+        return this.riding;
+    }
+
+    @Override
+    public void setRiding(boolean riding)
+    {
+        this.riding = riding;
+    }
+
+    @Override
+    public boolean isFlying()
+    {
+        return this.flying;
+    }
+
+    @Override
+    public void setFlying(boolean flying)
+    {
+        this.flying = flying;
+    }
+
+    @Override
     public void swingArm()
     {
-        /* Match LivingEntity.swingHand: restart is allowed from ~half the swing
-         * (~3 ticks with duration 6), same window actors get from vanilla.
-         * Do not wipe progress / prev — zeroing snapped torso and arms when a
-         * second swipe clip fired while the previous swing was still blending. */
-        if (!this.handSwinging || this.handSwingTicks >= HAND_SWING_DURATION / 2 || this.handSwingTicks < 0)
-        {
-            this.handSwinging = true;
-            /* Starts at -1 so the first tickHandSwing lands on 0. */
-            this.handSwingTicks = -1;
-        }
-    }
-
-    public boolean isHandSwinging()
-    {
-        return this.handSwinging;
-    }
-
-    /**
-     * Film editor stubs stop {@link #update()} while paused, so {@code prevHandSwingProgress}
-     * can stay high after a swipe ends. {@link #getHandSwingProgress(float)} then wraps toward
-     * 1 forever (actors keep ticking {@code LivingEntity}), which blocks procedural/Gecko idle.
-     * Call while the playhead is parked — does not advance an in-progress swipe.
-     */
-    public void settleFinishedHandSwing()
-    {
-        if (!this.handSwinging && this.handSwingProgress == 0F)
-        {
-            this.prevHandSwingProgress = 0F;
-        }
+        this.armSwing = 6;
     }
 
     @Override
     public float getHandSwingProgress(float tickDelta)
     {
-        /* Just started, update() not run yet: expose the first step so paused /
-         * transition-0 scrubbing is not stuck at progress 0. */
-        if (this.handSwinging && this.handSwingTicks < 0 && this.handSwingProgress == 0F)
-        {
-            float start = tickDelta > 0F ? tickDelta : 1F;
-
-            return start / HAND_SWING_DURATION;
-        }
-
-        if (!this.handSwinging && this.handSwingProgress == 0F && this.prevHandSwingProgress == 0F)
-        {
-            return 0F;
-        }
-
-        float delta = this.handSwingProgress - this.prevHandSwingProgress;
-
-        if (delta < 0F)
-        {
-            delta += 1F;
-        }
-
-        return this.prevHandSwingProgress + delta * Math.max(0F, tickDelta);
+        return this.armSwing <= 0 ? 0F : 1F - (this.armSwing - tickDelta) / 6F;
     }
 
-    private void tickHandSwing()
+    /** This one stands in for an actor; it never spawned. See {@link IEntity#isStandIn()}. */
+    @Override
+    public boolean isStandIn()
     {
-        this.prevHandSwingProgress = this.handSwingProgress;
+        return true;
+    }
 
-        if (this.handSwinging)
+    /** Lazily made: an entity that never renders a CEM model never allocates one. */
+    private CemVariables cemVariables;
+
+    /**
+     * The CEM variables of this entity, made on first use — every CEM model rendered on it shares them,
+     * which is how a pack's cape follows its body. See {@link CemVariables}.
+     */
+    @Override
+    public CemVariables getCemVariables()
+    {
+        if (this.cemVariables == null)
         {
-            this.handSwingTicks += 1;
-
-            if (this.handSwingTicks >= HAND_SWING_DURATION)
-            {
-                this.handSwingTicks = 0;
-                this.handSwinging = false;
-            }
-        }
-        else
-        {
-            this.handSwingTicks = 0;
+            this.cemVariables = new CemVariables();
         }
 
-        this.handSwingProgress = this.handSwingTicks < 0
-            ? 0F
-            : (float) this.handSwingTicks / (float) HAND_SWING_DURATION;
+        return this.cemVariables;
     }
 
     @Override
@@ -316,63 +310,9 @@ public class StubEntity implements IEntity
     }
 
     @Override
-    public boolean isUsingItem()
+    public int getId()
     {
-        return this.usingItem;
-    }
-
-    @Override
-    public void setUsingItem(boolean usingItem)
-    {
-        this.usingItem = usingItem;
-    }
-
-    @Override
-    public int getItemUseTimeLeft()
-    {
-        return this.itemUseTimeLeft;
-    }
-
-    @Override
-    public void setItemUseTimeLeft(int itemUseTimeLeft)
-    {
-        this.itemUseTimeLeft = itemUseTimeLeft;
-    }
-
-    @Override
-    public int getFireTicks()
-    {
-        return this.fireTicks;
-    }
-
-    @Override
-    public void setFireTicks(int fireTicks)
-    {
-        this.fireTicks = fireTicks;
-    }
-
-    @Override
-    public boolean isParticlesEnabled()
-    {
-        return this.particlesEnabled;
-    }
-
-    @Override
-    public void setParticlesEnabled(boolean particlesEnabled)
-    {
-        this.particlesEnabled = particlesEnabled;
-    }
-
-    @Override
-    public InteractionHand getActiveHand()
-    {
-        return this.activeHand;
-    }
-
-    @Override
-    public void setActiveHand(InteractionHand hand)
-    {
-        this.activeHand = hand == null ? InteractionHand.MAIN_HAND : hand;
+        return this.id;
     }
 
     @Override
@@ -391,7 +331,6 @@ public class StubEntity implements IEntity
     public void setPrevX(double x)
     {
         this.prevX = x;
-        this.externalPrevPosition = true;
     }
 
     @Override
@@ -410,7 +349,6 @@ public class StubEntity implements IEntity
     public void setPrevY(double y)
     {
         this.prevY = y;
-        this.externalPrevPosition = true;
     }
 
     @Override
@@ -429,7 +367,6 @@ public class StubEntity implements IEntity
     public void setPrevZ(double z)
     {
         this.prevZ = z;
-        this.externalPrevPosition = true;
     }
 
     @Override
@@ -480,7 +417,6 @@ public class StubEntity implements IEntity
     public void setPrevYaw(float prevYaw)
     {
         this.prevYaw = prevYaw;
-        this.externalPrevRotation = true;
     }
 
     @Override
@@ -505,7 +441,6 @@ public class StubEntity implements IEntity
     public void setPrevHeadYaw(float prevHeadYaw)
     {
         this.prevHeadYaw = prevHeadYaw;
-        this.externalPrevRotation = true;
     }
 
     @Override
@@ -530,13 +465,12 @@ public class StubEntity implements IEntity
     public void setPrevPitch(float prevPitch)
     {
         this.prevPitch = prevPitch;
-        this.externalPrevRotation = true;
     }
 
     @Override
     public float getBodyYaw()
     {
-        return this.bodyYaw;
+        return this.yBodyRot;
     }
 
     @Override
@@ -552,23 +486,21 @@ public class StubEntity implements IEntity
     }
 
     @Override
-    public void setBodyYaw(float bodyYaw)
+    public void setBodyYaw(float yBodyRot)
     {
-        this.bodyYaw = bodyYaw;
+        this.yBodyRot = yBodyRot;
     }
 
     @Override
     public void setPrevBodyYaw(float prevBodyYaw)
     {
         this.prevBodyYaw = prevBodyYaw;
-        this.externalPrevRotation = true;
     }
 
     @Override
     public void setPrevPrevBodyYaw(float prevPrevBodyYaw)
     {
         this.prevPrevBodyYaw = prevPrevBodyYaw;
-        this.externalPrevRotation = true;
     }
 
     @Override
@@ -608,49 +540,23 @@ public class StubEntity implements IEntity
         float delta = (float) Mth.length(this.x - this.prevX, 0D, this.z - this.prevZ);
         float speed = Math.min(delta * 4F, 1F);
 
-        /*
-         * Teleport / seek-sized jumps must not drive LimbAnimator: one huge delta looks like
-         * a walk kick, then the next idle ticks decay back to stand, then real walk starts.
-         */
-        if (delta > 0.45F)
-        {
-            speed = 0F;
-        }
+        this.limbAnimator.update(speed, 0.4F, 1.0F);
 
-        this.limbAnimator.update(speed, 0.4F, 1F);
-
-        this.tickHandSwing();
+        this.armSwing -= 1;
         this.age += 1;
 
-        this.prevFallFlyingTicks = this.fallFlyingTicks;
+        this.prevX = this.x;
+        this.prevY = this.y;
+        this.prevZ = this.z;
 
-        if (this.fallFlying)
-        {
-            this.fallFlyingTicks = Math.min(10F, this.fallFlyingTicks + 1F);
-        }
-        else
-        {
-            this.fallFlyingTicks = Math.max(0F, this.fallFlyingTicks - 1F);
-        }
+        this.prevPrevBodyYaw = this.prevBodyYaw;
+        this.prevLeaningPitch = this.leaningPitch;
+        this.prevVelocity = this.velocity;
 
-        if (!this.externalPrevPosition)
-        {
-            this.prevX = this.x;
-            this.prevY = this.y;
-            this.prevZ = this.z;
-        }
-
-        if (!this.externalPrevRotation && this.mountTarget == null)
-        {
-            this.prevPrevBodyYaw = this.prevBodyYaw;
-            this.prevYaw = this.yaw;
-            this.prevHeadYaw = this.headYaw;
-            this.prevPitch = this.pitch;
-            this.prevBodyYaw = this.bodyYaw;
-        }
-
-        this.externalPrevPosition = false;
-        this.externalPrevRotation = false;
+        this.prevYaw = this.yaw;
+        this.prevHeadYaw = this.headYaw;
+        this.prevPitch = this.pitch;
+        this.prevBodyYaw = this.yBodyRot;
 
         for (int i = 0; i < this.extraVariables.length; i++)
         {
@@ -667,107 +573,56 @@ public class StubEntity implements IEntity
     @Override
     public float getLimbPos(float tickDelta)
     {
+        /* 1.21.11: getPos(tickDelta) became getAnimationProgress(tickDelta) (the ever-growing walk phase) */
         return this.limbAnimator.position(tickDelta);
     }
 
     @Override
     public float getLimbSpeed(float tickDelta)
     {
+        /* 1.21.11: getSpeed(tickDelta) became getAmplitude(tickDelta) (interpolated limb swing amount) */
         return this.limbAnimator.speed(tickDelta);
     }
 
     @Override
     public float getLeaningPitch(float tickDelta)
     {
-        return 0;
+        return Lerps.lerp(this.prevLeaningPitch, this.leaningPitch, tickDelta);
     }
 
     @Override
+    public void setLeaningPitch(float leaningPitch)
+    {
+        this.leaningPitch = leaningPitch;
+    }
+
+    /**
+     * A stub is never anywhere, so being in water is read off the lean: vanilla only grows it
+     * while swimming, and swimming is what the flag is asked about - it picks whether the body
+     * lies flat or follows the pitch.
+     */
+    @Override
     public boolean isTouchingWater()
     {
-        return false;
+        return this.leaningPitch > 0F;
     }
 
     @Override
     public Pose getEntityPose()
     {
-        if (this.mountTarget != null || this.sitting)
-        {
-            return Pose.SITTING;
-        }
-
-        if (this.sneaking)
-        {
-            return Pose.CROUCHING;
-        }
-
-        return Pose.STANDING;
-    }
-
-    @Override
-    public IEntity getMountTarget()
-    {
-        return this.mountTarget;
-    }
-
-    @Override
-    public void setMountTarget(IEntity mountTarget)
-    {
-        this.mountTarget = mountTarget;
-    }
-
-    @Override
-    public IEntity getRiderTarget()
-    {
-        return this.riderTarget;
-    }
-
-    @Override
-    public void setRiderTarget(IEntity riderTarget)
-    {
-        this.riderTarget = riderTarget;
-    }
-
-    @Override
-    public boolean isSitting()
-    {
-        return this.sitting;
-    }
-
-    @Override
-    public void setSitting(boolean sitting)
-    {
-        this.sitting = sitting;
+        return EntityState.pose(this);
     }
 
     @Override
     public int getRoll()
     {
-        return (int) this.fallFlyingTicks;
+        return this.roll;
     }
 
     @Override
-    public boolean isSwimming()
+    public void setRoll(int roll)
     {
-        return this.swimming;
-    }
-
-    @Override
-    public void setSwimming(boolean swimming)
-    {
-        this.swimming = swimming;
-    }
-
-    @Override
-    public boolean isFlying()
-    {
-        return this.flying;
-    }
-
-    @Override
-    public void setFlying(boolean flying)
-    {
-        this.flying = flying;
+        this.roll = roll;
     }
 
     @Override
@@ -783,83 +638,26 @@ public class StubEntity implements IEntity
     }
 
     @Override
-    public float getFallFlyingProgress(float transition)
-    {
-        float ticks = Mth.lerp(transition, this.prevFallFlyingTicks, this.fallFlyingTicks);
-        float progress = Mth.clamp(ticks / 10F, 0F, 1F);
-
-        return progress * progress;
-    }
-
-    @Override
     public Vec3 getRotationVec(float transition)
     {
-        return Vec3.ZERO;
+        float pitch = Lerps.lerp(this.prevPitch, this.pitch, transition);
+        float yaw = Lerps.lerp(this.prevYaw, this.yaw, transition);
+
+        double yawRad = Math.toRadians(-yaw);
+        double pitchRad = Math.toRadians(-pitch);
+
+        return new Vec3(Math.sin(yawRad) * Math.cos(pitchRad), Math.sin(pitchRad), -Math.cos(yawRad) * Math.cos(pitchRad));
     }
 
     @Override
     public Vec3 lerpVelocity(float transition)
     {
-        return Vec3.ZERO;
+        return this.prevVelocity.lerp(this.velocity, transition);
     }
 
     @Override
     public boolean isUsingRiptide()
     {
-        return this.riptide;
-    }
-
-    @Override
-    public void setRiptide(boolean riptide)
-    {
-        this.riptide = riptide;
-    }
-
-    @Override
-    public boolean isCrawling()
-    {
-        return this.crawling;
-    }
-
-    @Override
-    public void setCrawling(boolean crawling)
-    {
-        this.crawling = crawling;
-    }
-
-    @Override
-    public boolean isClimbing()
-    {
-        return this.climbing;
-    }
-
-    @Override
-    public void setClimbing(boolean climbing)
-    {
-        this.climbing = climbing;
-    }
-
-    @Override
-    public boolean isBlocking()
-    {
-        return this.blocking;
-    }
-
-    @Override
-    public void setBlocking(boolean blocking)
-    {
-        this.blocking = blocking;
-    }
-
-    @Override
-    public boolean isSleeping()
-    {
-        return this.sleeping;
-    }
-
-    @Override
-    public void setSleeping(boolean sleeping)
-    {
-        this.sleeping = sleeping;
+        return false;
     }
 }

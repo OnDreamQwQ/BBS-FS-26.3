@@ -5,9 +5,14 @@ import mchorse.bbs_mod.utils.StringUtils;
 
 public class TimeUtils
 {
-    private static int getTimeMode()
+    public static String formatCursorTime(float ticks)
     {
-        return BBSSettings.editorTimeMode == null ? 0 : BBSSettings.editorTimeMode.get();
+        if (BBSSettings.editorSeconds.get() || ticks == (int) ticks)
+        {
+            return formatTime(ticks);
+        }
+
+        return String.format(java.util.Locale.ROOT, "%.2f", ticks);
     }
 
     public static int toTick(float seconds)
@@ -22,21 +27,12 @@ public class TimeUtils
 
     public static String formatTime(double ticks)
     {
-        int mode = getTimeMode();
-
-        if (mode == 1)
+        if (BBSSettings.editorSeconds.get())
         {
             long seconds = (long) (ticks / 20D);
             int milliseconds = (int) (ticks % 20 == 0 ? 0 : ticks % 20 * 5D);
 
             return seconds + "." + StringUtils.leftPad(String.valueOf(milliseconds), 2, "0");
-        }
-        else if (mode == 2)
-        {
-            int fps = BBSSettings.videoSettings.frameRate.get();
-            int frame = (int) Math.round(ticks / 20.0 * fps);
-
-            return String.valueOf(frame);
         }
 
         return String.valueOf((int) ticks);
@@ -44,34 +40,11 @@ public class TimeUtils
 
     public static double toTime(double ticks)
     {
-        int mode = getTimeMode();
-
-        if (mode == 1)
-        {
-            return ticks / 20D;
-        }
-        else if (mode == 2)
-        {
-            return ticks / 20D * BBSSettings.videoSettings.frameRate.get();
-        }
-
-        return ticks;
+        return BBSSettings.editorSeconds.get() ? ticks / 20D : ticks;
     }
 
     public static double fromTime(double time)
     {
-        int mode = getTimeMode();
-
-        if (mode == 1)
-        {
-            /* Keep sub-tick precision (keyframes support floating-point ticks). */
-            return time * 20D;
-        }
-        else if (mode == 2)
-        {
-            return time / BBSSettings.videoSettings.frameRate.get() * 20D;
-        }
-
-        return time;
+        return BBSSettings.editorSeconds.get() ? Math.round(time * 20D) : (int) time;
     }
 }

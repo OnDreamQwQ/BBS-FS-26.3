@@ -1,48 +1,32 @@
 package mchorse.bbs_mod.client.renderer.item;
-
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
-import mchorse.bbs_mod.blocks.entities.ModelProperties;
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.data.DataStorageUtils;
-import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.entities.StubEntity;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
-import mchorse.bbs_mod.utils.MatrixStackUtils;
-import mchorse.bbs_mod.utils.pose.Transform;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.special.SpecialModelRenderer;
+import net.minecraft.core.Holder;
+import net.minecraft.world.item.Item;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.entities.StubEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.TypedEntityData;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.serialization.MapCodec;
-
-import org.lwjgl.opengl.GL11;
-
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.function.Consumer;
 
-public class ModelBlockItemRenderer implements SpecialModelRenderer<ItemStack>
+/**
+ * Holder for the model-block item's per-stack render state (properties + form entity +
+ * expiration). Rendering itself lives in {@link ModelBlockSpecialRenderer} (1.21.5+ item-model
+ * system); this class keeps the data lifecycle (update ticking, stack lookup, block-entity
+ * data hydration) that the renderer and the model-block editor share.
+ */
+public class ModelBlockItemRenderer
 {
-    private Map<ItemStack, Item> map = new HashMap<>();
+    private Map<ItemStack, Item> map = new WeakHashMap<>();
 
     public void update()
     {
@@ -63,84 +47,6 @@ public class ModelBlockItemRenderer implements SpecialModelRenderer<ItemStack>
         }
     }
 
-    @Override
-    public ItemStack extractArgument(ItemStack stack)
-    {
-        return stack;
-    }
-
-    @Override
-    public void getExtents(Consumer<Vector3fc> consumer)
-    {
-        float minX = -0.5F;
-        float maxX = 1.5F;
-        float minY = 0F;
-        float maxY = 2.5F;
-        float minZ = -0.5F;
-        float maxZ = 1.5F;
-
-        consumer.accept(new Vector3f(minX, minY, minZ));
-        consumer.accept(new Vector3f(maxX, minY, minZ));
-        consumer.accept(new Vector3f(minX, maxY, minZ));
-        consumer.accept(new Vector3f(maxX, maxY, minZ));
-        consumer.accept(new Vector3f(minX, minY, maxZ));
-        consumer.accept(new Vector3f(maxX, minY, maxZ));
-        consumer.accept(new Vector3f(minX, maxY, maxZ));
-        consumer.accept(new Vector3f(maxX, maxY, maxZ));
-    }
-
-    @Override
-    public void submit(ItemStack stack, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean hasGlint, int outlineColor)
-    {
-        Item item = this.get(stack);
-
-        if (item != null)
-        {
-            ItemDisplayContext mode = ItemDisplayContextTracker.resolve();
-            ModelProperties properties = item.entity.getProperties();
-            Form form = properties.getForm(mode);
-
-            if (form != null)
-            {
-                item.expiration = 20;
-
-                Transform transform = properties.getTransform(mode);
-
-                matrices.pushPose();
-                matrices.translate(0.5F, 0F, 0.5F);
-                MatrixStackUtils.applyTransform(matrices, transform);
-
-                BBSRendering.enableDepthTest();
-
-                try
-                {
-                    int renderLight = light;
-
-                    FormUtilsClient.render(form, new FormRenderingContext()
-                        .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, renderLight, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
-                        .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-                }
-                finally
-                {
-                    if (mode == ItemDisplayContext.GUI)
-                    {
-                        Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
-                        BBSRendering.restoreAfterGuiItemForm();
-                        BBSRendering.depthMask(true);
-                        GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
-                    }
-                    else
-                    {
-                        /* FP FramebufferForm can leave TU0 / lightmap dirty for the next HUD. */
-                        BBSRendering.restoreAfterHeldItemForm();
-                    }
-                    BBSRendering.disableDepthTest();
-                }
-                matrices.popPose();
-            }
-        }
-    }
-
     public Item get(ItemStack stack)
     {
         if (stack == null || stack.getItem() != BBSMod.MODEL_BLOCK_ITEM)
@@ -158,41 +64,16 @@ public class ModelBlockItemRenderer implements SpecialModelRenderer<ItemStack>
 
         this.map.put(stack, item);
 
-        var nbtComponent = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        if (nbtComponent == null)
+        TypedEntityData<?> beComponent = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+
+        if (beComponent == null)
         {
             return item;
         }
 
-        CompoundTag nbt = nbtComponent.copyTagWithoutId();
-        var world = Minecraft.getInstance().level;
-        if (world != null)
-        {
-            BaseType baseType = DataStorageUtils.readFromNbtCompound(nbt, "Properties");
-            if (baseType instanceof MapType mapType)
-            {
-                entity.getProperties().fromData(mapType, world.registryAccess());
-            }
-        }
+        /* TODO(26.3): entity.readProperties(beComponent.copyNbtWithoutId()); */
 
         return item;
-    }
-
-    public static class Unbaked implements SpecialModelRenderer.Unbaked<ItemStack>
-    {
-        public static final MapCodec<ModelBlockItemRenderer.Unbaked> CODEC = MapCodec.unit(new ModelBlockItemRenderer.Unbaked());
-
-        @Override
-        public MapCodec<ModelBlockItemRenderer.Unbaked> type()
-        {
-            return CODEC;
-        }
-
-        @Override
-        public SpecialModelRenderer<ItemStack> bake(SpecialModelRenderer.BakingContext context)
-        {
-            return BBSModClient.getModelBlockItemRenderer();
-        }
     }
 
     public static class Item

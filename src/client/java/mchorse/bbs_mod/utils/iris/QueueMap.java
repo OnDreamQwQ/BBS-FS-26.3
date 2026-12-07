@@ -7,6 +7,14 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * A pass-through view of Iris's pending shader-option queue that keeps curve defaults honest.
+ *
+ * <p>A curve variable falls back to the pack's compiled-in default whenever no keyframe is driving it.
+ * When the player changes that option in Iris's own screen the new value only reaches the queue, so
+ * without this the curve would keep releasing the option to the value the pack shipped with instead of
+ * the one on screen. Every write is mirrored into the matching {@link ShaderCurves.ShaderVariable}.</p>
+ */
 public class QueueMap<K, V> implements Map<K, V>
 {
     private Map<K, V> map;

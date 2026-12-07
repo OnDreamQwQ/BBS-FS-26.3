@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.client.renderer;
 
+import mchorse.bbs_mod.client.renderer.Tesselator;
+
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;

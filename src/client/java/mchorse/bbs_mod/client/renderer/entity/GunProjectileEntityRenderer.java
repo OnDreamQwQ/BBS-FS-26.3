@@ -1,101 +1,107 @@
 package mchorse.bbs_mod.client.renderer.entity;
+import net.minecraft.world.level.Level;
+import com.mojang.blaze3d.systems.RenderSystem;
 
+import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.items.GunProperties;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
-
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.Identifier;
-
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.util.Mth;
 import com.mojang.math.Axis;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 
-public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEntity, GunProjectileEntityRenderer.GunProjectileEntityState>
+public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEntity, GunProjectileEntityRenderer.GunProjectileRenderState>
 {
-    public static class GunProjectileEntityState extends EntityRenderState
-    {
-        public GunProjectileEntity projectile;
-        public float tickDelta;
-    }
-
     public GunProjectileEntityRenderer(EntityRendererProvider.Context ctx)
     {
         super(ctx);
     }
 
     @Override
-    public GunProjectileEntityState createRenderState()
+    public GunProjectileRenderState createRenderState()
     {
-        return new GunProjectileEntityState();
+        return new GunProjectileRenderState();
     }
 
-    @Override
-    public void extractRenderState(GunProjectileEntity entity, GunProjectileEntityState state, float tickDelta)
+    
+    public void updateRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
     {
-        super.extractRenderState(entity, state, tickDelta);
-        state.projectile = entity;
+        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
+
+        GunProperties properties = entity.getProperties();
+        int out = properties.lifeSpan - 2;
+
+        state.entity = entity;
         state.tickDelta = tickDelta;
+        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot()); */
+        /* TODO(26.3): state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.lastPitch, entity.getXRot()); */
+        /* TODO(26.3): state.fadeScale = Lerps.envelope(entity.age + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out); */
     }
 
-    public Identifier getTexture(GunProjectileEntityState state)
+    
+    public void render(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
-        return Identifier.fromNamespaceAndPath("minecraft", "textures/entity/player/wide/steve.png");
-    }
+        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
 
-    @Override
-    public void submit(GunProjectileEntityState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
-    {
-        GunProjectileEntity projectile = state.projectile;
+        GunProjectileEntity projectile = state.entity;
 
         if (projectile == null)
         {
             return;
         }
 
-        float tickDelta = state.tickDelta;
+        GunProperties properties = projectile.getProperties();
 
         matrices.pushPose();
 
-        GunProperties properties = projectile.getProperties();
-        int out = properties.lifeSpan - 2;
-
-        float bodyYaw = projectile.getYRot();
-        float pitch = projectile.getXRot();
-        float scale = Lerps.envelope(projectile.tickCount + tickDelta, 0F, (float) properties.fadeIn, (float) (out - properties.fadeOut), (float) out);
-
-        if (properties.yaw)
-        {
-            matrices.rotate(Axis.YP.rotationDegrees(bodyYaw));
-        }
-
-        if (properties.pitch)
-        {
-            matrices.rotate(Axis.XP.rotationDegrees(-pitch));
-        }
-
-        matrices.scale(scale, scale, scale);
+        if (properties.yaw) matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(state.yBodyRot));
+        if (properties.pitch) matrices.rotate(com.mojang.math.Axis.XP.rotationDegrees(-state.entityPitch));
+        matrices.scale(state.fadeScale, state.fadeScale, state.fadeScale);
         MatrixStackUtils.applyTransform(matrices, properties.projectileTransform);
 
-        GlStateManager._enableDepthTest();
-        FormUtilsClient.render(projectile.getForm(), new FormRenderingContext()
-            .set(FormRenderType.ENTITY, new MCEntity(projectile), matrices, state.lightCoords, OverlayTexture.NO_OVERLAY, tickDelta)
-            .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-        GlStateManager._disableDepthTest();
+        /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
 
-        matrices.popPose();
+        /* Level draw, so it needs the world-forms span — same rule (and same ghosting under a
+         * shaderpack without it) as the actor next door. */
+        boolean prevWorldForms = BBSRendering.beginWorldForms();
 
-        super.submit(state, matrices, queue, cameraState);
+        try
+        {
+            FormUtilsClient.render(projectile.getForm(), new FormRenderingContext()
+                .set(FormRenderType.ENTITY, projectile.getFormEntity(), matrices, state.light, OverlayTexture.NO_OVERLAY, state.tickDelta)
+                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
+        }
+        finally
+        {
+            BBSRendering.endWorldForms(prevWorldForms);
+
+            matrices.popPose();
+        }
+    }
+
+    /**
+     * Carries the projectile-specific per-frame data + the live entity through the render-state model.
+     *
+     * TODO(1.21.11 render): carrying the live entity is a build-only bridge until the BBS form
+     * pipeline is adapted to read off the render state.
+     */
+    public static class GunProjectileRenderState extends EntityRenderState
+    {
+        public GunProjectileEntity entity;
+        public float tickDelta;
+        public float yBodyRot;
+        public float entityPitch;
+        public float fadeScale;
     }
 }

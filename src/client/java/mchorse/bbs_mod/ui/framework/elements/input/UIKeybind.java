@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.framework.elements.input;
+import mchorse.bbs_mod.utils.BBSKeys;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.graphics.window.Window;
@@ -6,11 +7,10 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
+import mchorse.bbs_mod.ui.utils.UIConstants;
 import mchorse.bbs_mod.ui.utils.keys.KeyAction;
 import mchorse.bbs_mod.ui.utils.keys.KeyCombo;
 import mchorse.bbs_mod.utils.colors.Colors;
-
-import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
 
@@ -34,7 +34,7 @@ public class UIKeybind extends UIElement
         this.combo.keys.clear();
 
         this.callback = callback;
-        this.h(20);
+        this.h(UIConstants.CONTROL_HEIGHT);
     }
 
     public UIKeybind single()
@@ -131,7 +131,7 @@ public class UIKeybind extends UIElement
     {
         if (this.reading)
         {
-            if (!this.escape && context.isPressed(GLFW.GLFW_KEY_ESCAPE))
+            if (!this.escape && context.isPressed(BBSKeys.GLFW_KEY_ESCAPE))
             {
                 this.combo.keys.clear();
                 this.finish();
@@ -192,7 +192,8 @@ public class UIKeybind extends UIElement
 
         if (this.reading)
         {
-            this.area.render(context.batcher, Colors.A100 | BBSSettings.primaryColor.get());
+            this.area.render(context.batcher, BBSSettings.inputSurface());
+            this.area.render(context.batcher, BBSSettings.accentOverlay(Colors.A25));
 
             int x = this.area.mx(w);
             int y = this.area.my() + font.getHeight() - 1;
@@ -203,7 +204,7 @@ public class UIKeybind extends UIElement
         }
         else
         {
-            this.area.render(context.batcher, Colors.A100);
+            this.area.render(context.batcher, BBSSettings.inputSurface());
         }
 
         context.batcher.textShadow(label, this.area.mx(w), this.area.my() - font.getHeight() / 2);

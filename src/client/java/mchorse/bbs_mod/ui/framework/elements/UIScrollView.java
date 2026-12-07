@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.framework.elements;
+import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
 
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.IViewportStack;

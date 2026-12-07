@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.framework.elements.input.text.undo;
+import net.minecraft.network.chat.Component;
 
 import mchorse.bbs_mod.ui.framework.elements.input.text.UITextarea;
 import mchorse.bbs_mod.ui.framework.elements.input.text.utils.Cursor;
@@ -7,7 +8,7 @@ import mchorse.bbs_mod.utils.undo.IUndo;
 public class TextEditUndo implements IUndo<UITextarea>
 {
     /**
-     * Text that was present before undo
+     * Component that was present before undo
      */
     public String text;
 
@@ -16,7 +17,7 @@ public class TextEditUndo implements IUndo<UITextarea>
     public Cursor selection = new Cursor(-1, 0);
 
     /**
-     * Text that will be added
+     * Component that will be added
      */
     public String postText = "";
 
@@ -181,7 +182,7 @@ public class TextEditUndo implements IUndo<UITextarea>
                 element.selection.copy(this.postSelection);
             }
 
-            element.writeString(this.text);
+            /* TODO(26.3): element.writeUtf(this.text); */
         }
 
         element.cursor.copy(this.cursor);
@@ -226,7 +227,7 @@ public class TextEditUndo implements IUndo<UITextarea>
 
         if (type == UndoType.REPLACE || type == UndoType.INSERT)
         {
-            element.writeString(this.postText);
+            /* TODO(26.3): element.writeUtf(this.postText); */
         }
 
         element.cursor.copy(this.postCursor);

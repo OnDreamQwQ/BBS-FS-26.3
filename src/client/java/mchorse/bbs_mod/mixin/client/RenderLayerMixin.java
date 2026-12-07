@@ -1,49 +1,43 @@
 package mchorse.bbs_mod.mixin.client;
 
-import mchorse.bbs_mod.bridge.IRenderLayerBridge;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
+import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import mchorse.bbs_mod.forms.FormRenderCapture;
+import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import com.mojang.renderpearl.backend.opengl.GlTexture;
-
-import java.util.Map;
-
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 @Mixin(RenderType.class)
-public class RenderLayerMixin implements IRenderLayerBridge
+public class RenderLayerMixin
 {
-    @Shadow
-    private RenderSetup state;
-
-    @Override
-    public int bbs$getTextureId()
+    /* This hook lets form renderers override what vanilla set up for the layer (custom texture for
+     * mob forms, the picker program, blending).
+     *
+     * TODO(1.21.11 render): on 1.21.1 it had to fire AFTER RenderType#startDrawing, because the
+     * layer's phases imperatively set the shader, its texture and the transparency there, so
+     * anything applied at HEAD was immediately overwritten. 1.21.5+ removed startDrawing entirely —
+     * that state is baked into the layer's RenderPipeline and no longer settable per draw — so the
+     * injection goes back to HEAD (the port's original point). Verify in game that the mob-form
+     * texture override still lands.
+     *
+     * While a FormRenderCapture session is open (deferred item-model rendering), the draw is
+     * captured instead of executed — no GL pass is open at item-record time, so an immediate
+     * draw here would land in the wrong phase. */
+    @Inject(method = "draw", at = @At("HEAD"), cancellable = true)
+    public void onDraw(MeshData buffer, CallbackInfo info)
     {
-        if (this.state != null)
+        if (FormRenderCapture.isActive())
         {
-            Map<String, RenderSetup.TextureBinding> textures = this.state.textures;
+            FormRenderCapture.capture((RenderType) (Object) this, buffer);
 
-            if (textures != null)
-            {
-                for (RenderSetup.TextureBinding texture : textures.values())
-                {
-                    if (texture != null && texture.location() != null)
-                    {
-                        AbstractTexture abstractTexture = Minecraft.getInstance().getTextureManager().getTexture(texture.location());
+            info.cancel();
 
-                        if (abstractTexture != null && abstractTexture.getTexture() instanceof GlTexture glTexture)
-                        {
-                            return glTexture.glId();
-                        }
-                    }
-                }
-            }
+            return;
         }
 
-        return 0;
+        CustomVertexConsumerProvider.drawLayer((RenderType) (Object) this);
     }
 }

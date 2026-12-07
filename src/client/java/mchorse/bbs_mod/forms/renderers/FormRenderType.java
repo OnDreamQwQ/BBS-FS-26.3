@@ -8,7 +8,7 @@ public enum FormRenderType
 
     public static FormRenderType fromModelMode(ItemDisplayContext mode)
     {
-        if (mode.firstPerson())
+        if (mode.isFirstPerson())
         {
             return ITEM_FP;
         }

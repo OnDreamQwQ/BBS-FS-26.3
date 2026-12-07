@@ -26,10 +26,8 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
 
     public void add(T value)
     {
-        this.preNotify(0);
         this.list.add(value);
         value.setParent(this);
-        this.postNotify(0);
     }
 
     public void add(int index, T value)
@@ -41,30 +39,8 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
             return;
         }
 
-        this.preNotify(0);
         this.list.add(index, value);
         value.setParent(this);
-        this.postNotify(0);
-    }
-
-    public void remove(T value)
-    {
-        if (this.list.contains(value))
-        {
-            this.preNotify(0);
-            this.list.remove(value);
-            this.postNotify(0);
-        }
-    }
-
-    public void remove(int index)
-    {
-        if (CollectionUtils.inRange(this.list, index))
-        {
-            this.preNotify(0);
-            this.list.remove(index);
-            this.postNotify(0);
-        }
     }
 
     @Override
@@ -78,17 +54,22 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
         return this.list;
     }
 
+    /**
+     * Looked up by the elements' own ids rather than by parsing the key as a position. For
+     * positional lists the two are the same thing ({@link #sync()} keeps id = index); for
+     * {@link ValueStableList} the id is the element's permanent identity and parsing would be
+     * wrong.
+     */
     @Override
     public BaseValue get(String key)
     {
-        try
+        for (T value : this.list)
         {
-            int index = Integer.parseInt(key);
-
-            return CollectionUtils.getSafe(this.list, index);
+            if (value.getId().equals(key))
+            {
+                return value;
+            }
         }
-        catch (Exception e)
-        {}
 
         return null;
     }
@@ -113,10 +94,7 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
 
         for (BaseValue value : group.getAll())
         {
-            T newValue = this.create(value.getId());
-
-            this.add(newValue);
-            newValue.copy(value);
+            this.list.add(this.create(value.getId()));
         }
     }
 
@@ -138,24 +116,14 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
     @Override
     public BaseType toData()
     {
-        if (this.list.isEmpty())
-        {
-            return null;
-        }
-
         ListType list = new ListType();
 
         for (T value : this.list)
         {
-            BaseType data = value.toData();
-
-            if (data != null)
-            {
-                list.add(data);
-            }
+            list.add(value.toData());
         }
 
-        return list.isEmpty() ? null : list;
+        return list;
     }
 
     @Override
@@ -163,7 +131,7 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
     {
         this.list.clear();
 
-        if (data == null || !data.isList())
+        if (!data.isList())
         {
             return;
         }
@@ -177,5 +145,23 @@ public abstract class ValueList <T extends BaseValue> extends BaseValueGroup
             this.add(value);
             value.fromData(list.get(i));
         }
+    }
+
+    /** A list is born empty, so that is what it goes back to. */
+    @Override
+    public void reset()
+    {
+        if (!this.list.isEmpty())
+        {
+            this.preNotify();
+            this.list.clear();
+            this.postNotify();
+        }
+    }
+
+    @Override
+    public boolean isDefault()
+    {
+        return this.list.isEmpty();
     }
 }

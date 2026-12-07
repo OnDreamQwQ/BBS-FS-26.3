@@ -3,10 +3,8 @@ package mchorse.bbs_mod.ui.framework.elements.input.keyframes.shapes;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icon;
-
-import org.joml.Matrix3x2fc;
-
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix3x2fc;
 
 public interface IKeyframeShapeRenderer
 {
