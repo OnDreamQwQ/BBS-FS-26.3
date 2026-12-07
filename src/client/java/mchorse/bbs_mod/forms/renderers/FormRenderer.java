@@ -154,7 +154,7 @@ public abstract class FormRenderer <T extends Form>
      * {@link BbsFormGuiElementRenderer} then calls back into {@link #renderUIPreview} inside the FBO render pass.
      * Form-type-agnostic: every renderer passes {@code this}; the cursor-driven yaw, the live 2D GUI matrix
      * (carries the list's scroll translate) and the active scissor are captured here, exactly like the original
-     * which rendered onto {@code context.batcher.getContext().getMatrices()} bracketed by the GL scissor.
+     * which rendered onto {@code context.batcher.getContext().pose()} bracketed by the GL scissor.
      */
     protected final void submitUIPreview(UIContext context, int x1, int y1, int x2, int y2)
     {

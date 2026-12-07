@@ -626,7 +626,7 @@ public class UIFilmPreview extends UIElement
         /* Far-to-near, so the axis pointing at the viewer reads on top. */
         java.util.Arrays.sort(order, (a, b) -> Float.compare(ends[a].z, ends[b].z));
 
-        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = context.batcher.getContext().pose();
         GuiQuadMesh builder = new GuiQuadMesh();
 
         for (int i : order)

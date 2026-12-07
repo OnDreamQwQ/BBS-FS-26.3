@@ -81,7 +81,7 @@ public class Batcher2D
 
     private static FontRenderer fontRenderer = new FontRenderer();
 
-    private DrawContext context;
+    private GuiGraphicsExtractor context;
     private FontRenderer font;
 
     public static FontRenderer getDefaultTextRenderer()
@@ -127,7 +127,7 @@ public class Batcher2D
         this.batching = false;
     }
 
-    public Batcher2D(DrawContext context)
+    public Batcher2D(GuiGraphicsExtractor context)
     {
         this.context = context;
         this.font = getDefaultTextRenderer();
@@ -138,7 +138,7 @@ public class Batcher2D
         return this.batching;
     }
 
-    public DrawContext getContext()
+    public GuiGraphicsExtractor getContext()
     {
         return this.context;
     }
@@ -149,7 +149,7 @@ public class Batcher2D
      * to the {@code DrawContext} it passes into {@code Screen.render}. The batcher must therefore draw
      * into that exact context each frame (set by {@code UIScreen.render}) or nothing is composited.
      */
-    public void setContext(DrawContext context)
+    public void setContext(GuiGraphicsExtractor context)
     {
         this.context = context;
     }
@@ -170,7 +170,7 @@ public class Batcher2D
 
         /* Read the live GUI scissor directly (same as LineBuilder) so the mesh clips in lock-step with
          * context.fill, without a separate mirror to keep in sync. */
-        ScreenRectangle scissor = this.context.scissorStack.peekLast();
+        ScreenRectangle scissor = this.context.scissorStack.peek();
         ScreenRectangle bounds = mesh.computeBounds(scissor);
 
         if (bounds == null)
@@ -178,7 +178,7 @@ public class Batcher2D
             return;
         }
 
-        this.context.state.addSimpleElement(new GuiQuadMesh.State(
+        this.context.guiRenderState.addGuiElement(new GuiQuadMesh.State(
             RenderPipelines.GUI, TextureSetup.empty(),
             mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
             scissor, bounds));
@@ -198,7 +198,7 @@ public class Batcher2D
      */
     public void newRootLayer()
     {
-        this.context.createNewRootLayer();
+        this.context.nextStratum(); /* 原 root layer 语义；26.3 用 stratum 近似，若出现 z 序异常先看这里 */
     }
 
     /**
@@ -208,7 +208,7 @@ public class Batcher2D
      */
     public void applyBlur()
     {
-        this.context.applyBlur();
+        this.context.blurBeforeThisStratum(); /* 26.3 stratum 级模糊；InterfaceBlur 已降级，只求编译与调用链成立 */
     }
 
     public FontRenderer getFont()
@@ -218,7 +218,7 @@ public class Batcher2D
 
     private Matrix3x2fc matrix()
     {
-        return this.context.getMatrices();
+        return this.context.pose();
     }
 
     /**
@@ -278,7 +278,7 @@ public class Batcher2D
      */
     public void clip(int x, int y, int w, int h, int sw, int sh)
     {
-        org.joml.Matrix3x2fStack matrices = this.context.getMatrices();
+        org.joml.Matrix3x2fStack matrices = this.context.pose();
 
         matrices.pushMatrix();
         matrices.identity();
@@ -740,7 +740,8 @@ public class Batcher2D
         /* drawTexture(pipeline, id, x, y, u, v, width, height, regionW, regionH, texW, texH, color):
          * vanilla computes u1=u/texW, u2=(u+regionW)/texW, v1=v/texH, v2=(v+regionH)/texH, so the
          * region sizes are the sampled span in texels (signed - negative flips the axis). */
-        this.context.drawTexture(texturedPipeline(texture), id,
+        /* 旧 drawTexture -> 新 blit：pipeline,id,x,y,u,v,w,h,regionW,regionH,texW,texH,color 逐位对应；错位先查 region/tex 量纲 */
+        this.context.blit(texturedPipeline(texture), id,
             (int) x, (int) y, u1, v1, (int) w, (int) h,
             (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
     }
@@ -826,7 +827,8 @@ public class Batcher2D
             color = Colors.opaque(color);
         }
 
-        this.context.drawTexture(pipeline, id,
+        /* 旧 drawTexture -> 新 blit（同上逐位对应） */
+        this.context.blit(pipeline, id,
             (int) x, (int) y, u1, v1, (int) w, (int) h,
             (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
     }
@@ -898,7 +900,7 @@ public class Batcher2D
         }
 
         BBSProfiler.count(BBSProfiler.Section.UI_DRAW_CALLS);
-        this.context.drawText(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
+        this.context.text(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
     }
 
     /* Component helpers */

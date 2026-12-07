@@ -136,7 +136,7 @@ public class UISubtitleRenderer
 
             transform.lerp(subtitle.transform, 1F - subtitle.factor);
 
-            Matrix3x2fStack matrices = batcher.getContext().getMatrices();
+            Matrix3x2fStack matrices = batcher.getContext().pose();
 
             matrices.pushMatrix();
             /* TODO(26.3): matrices.scale(unitScale, unitScale); */

@@ -516,7 +516,7 @@ public class BBSRendering
              * export is the export framebuffer: subtitles belong in the film. */
             Batcher2D batcher = new Batcher2D(ImmediateGui.begin());
 
-            /* 1.21.11: FrameOverlays takes a 3D PoseStack (batcher.getContext().getMatrices() is now
+            /* 1.21.11: FrameOverlays takes a 3D PoseStack (batcher.getContext().pose() is now
              * a 2D Matrix3x2fStack). The overlays manage their own transform stack, so feed a fresh one. */
             FrameOverlays.render(new PoseStack(), batcher, controller.getContext());
             ImmediateGui.end();

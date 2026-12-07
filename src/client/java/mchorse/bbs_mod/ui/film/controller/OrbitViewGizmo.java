@@ -305,7 +305,7 @@ public class OrbitViewGizmo
 
     private void fillCircle(Batcher2D batcher, float x, float y, float radius, int color)
     {
-        Matrix3x2fc matrix = batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = batcher.getContext().pose();
         GuiQuadMesh builder = new GuiQuadMesh();
 
         /* The deferred GUI composites everything through the hard-wired QUADS index buffer, so the
@@ -330,7 +330,7 @@ public class OrbitViewGizmo
 
     private void annulus(Batcher2D batcher, float x, float y, float inner, float outer, int color)
     {
-        Matrix3x2fc matrix = batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = batcher.getContext().pose();
         GuiQuadMesh builder = new GuiQuadMesh();
 
         for (int i = 0; i < SEGMENTS; i++)
@@ -370,7 +370,7 @@ public class OrbitViewGizmo
         float nx = -dy / length * width / 2F;
         float ny = dx / length * width / 2F;
 
-        Matrix3x2fc matrix = batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = batcher.getContext().pose();
         GuiQuadMesh builder = new GuiQuadMesh();
 
         builder.vertex(matrix, x1 - nx, y1 - ny).setColor(color);

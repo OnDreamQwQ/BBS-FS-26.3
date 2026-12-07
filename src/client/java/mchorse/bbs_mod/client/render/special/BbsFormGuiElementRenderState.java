@@ -20,7 +20,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
  *
  * <p>{@code pose} is the live 2D GUI matrix captured at submit time (it carries the list's scroll translate),
  * applied to the composite quad so the thumbnail scrolls with the cell — faithful to the original, which
- * rendered the model directly onto {@code context.batcher.getContext().getMatrices()}. {@code angle}
+ * rendered the model directly onto {@code context.batcher.getContext().pose()}. {@code angle}
  * (cursor-driven yaw) and {@code transition} are likewise captured at submit; the remaining accessors
  * (x1/x2/y1/y2/scale/scissorArea/bounds) are record components.</p>
  */

@@ -714,13 +714,13 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 if (!stack.isEmpty())
                 {
-                    org.joml.Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+                    org.joml.Matrix3x2fStack matrices = context.batcher.getContext().pose();
                     CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
                     matrices.pushMatrix();
                     consumers.setUI(true);
-                    /* TODO(26.3): context.batcher.getContext().drawItem(stack, x + 2, y + 2); */
-                    /* TODO(26.3): context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2); */
+                    /* TODO(26.3): context.batcher.getContext().item(stack, x + 2, y + 2); */
+                    /* TODO(26.3): context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2); */
                     consumers.setUI(false);
                     matrices.popMatrix();
                 }
@@ -777,13 +777,13 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             if (!stack.isEmpty())
             {
-                org.joml.Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+                org.joml.Matrix3x2fStack matrices = context.batcher.getContext().pose();
                 CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
                 matrices.pushMatrix();
                 consumers.setUI(true);
-                context.batcher.getContext().drawItem(stack, iconLeft + 1, iconTop + 1);
-                context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), stack, iconLeft + 1, iconTop + 1);
+                context.batcher.getContext().item(stack, iconLeft + 1, iconTop + 1);
+                context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), stack, iconLeft + 1, iconTop + 1);
                 consumers.setUI(false);
                 matrices.popMatrix();
             }

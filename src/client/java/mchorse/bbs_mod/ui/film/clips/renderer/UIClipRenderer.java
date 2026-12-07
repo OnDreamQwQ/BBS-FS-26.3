@@ -95,7 +95,7 @@ public class UIClipRenderer <T extends Clip> implements IUIClipRenderer<T>
      */
     private void renderEnvelope(UIContext context, Envelope envelope, int duration, int x1, int y1, int x2, int y2)
     {
-        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = context.batcher.getContext().pose();
 
         /* Recorded into the deferred GUI (see UIColorPicker#renderAlphaPreviewQuad for the why): an
          * immediate RenderType.draw here is overpainted by the two-phase GUI composite. */
