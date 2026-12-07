@@ -41,7 +41,16 @@ public final class ItemModelsAccess
 
     private static ExtraCodecs.LateBoundIdMapper<Identifier, MapCodec<? extends ItemModel.Unbaked>> MAPPER;
 
-    /** 注册一个 BBS 自带 id 的 special item model（对应 26.3 前的 {@code SpecialModelTypes.ID_MAPPER.put}）。 */
+    /**
+ * 注册一个自定义的<b>普通</b> item model（进 {@code ItemModels.ID_MAPPER}）。
+ *
+ * <p><b>这不是 special model renderer 的表。</b> BBS 的 {@code gun} / {@code model_block} 属于
+ * {@link SpecialModelRenderer.Unbaked}，必须用 {@link #registerSpecial}; 塞进这张表的表现是
+ * "注册成功、put 不抛异常、日志零输出、模型永远加载不出来"。两张表的 key/value 类型都在
+ * {@code docs/26.3-id-mappers.md} 里列着。
+ *
+ * <p>当前没有任何调用点，保留是为了将来真需要自定义 item model 时不至于又用错表。
+ */
     public static void register(Identifier id, MapCodec<? extends ItemModel.Unbaked> codec)
     {
         if (MAPPER == null)
