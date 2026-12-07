@@ -42,6 +42,7 @@ import mchorse.bbs_mod.client.renderer.LightTexture;
 
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -434,12 +435,12 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     private void renderEntity(PoseStack stack, float transition, int light, int overlay, StencilMap stencilMap)
     {
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-        EntityRenderManager manager = Minecraft.getInstance().getEntityRenderDispatcher();
+        EntityRenderDispatcher manager = Minecraft.getInstance().getEntityRenderDispatcher();
 
         /* Resolves (and caches) the part map as a side effect, for the pose below. */
         this.getBones();
 
-        EntityRenderState state = manager.getAndUpdateRenderState(this.entity, transition);
+        EntityRenderState state = manager.extractEntity(this.entity, transition);
 
         /* The film/preview owns placement and lighting: the entity nominally stands wherever the
          * real world put it, but it draws at the stack's origin with the form's light. Labels,
@@ -484,7 +485,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         try
         {
-            manager.render(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, QueueDispatch.queue());
+            manager.submit(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, QueueDispatch.queue());
             QueueDispatch.flush();
             consumers.draw();
         }

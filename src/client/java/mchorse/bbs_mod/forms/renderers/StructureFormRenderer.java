@@ -250,7 +250,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
         }
 
         /* Renamed in 1.21.11: BlockEntityRenderDispatcher is BlockEntityRenderManager. */
-        BlockEntityRenderManager dispatcher = Minecraft.getInstance().getBlockEntityRenderDispatcher();
+        BlockEntityRenderDispatcher dispatcher = Minecraft.getInstance().getBlockEntityRenderDispatcher();
 
         for (BlockEntity blockEntity : this.blockEntities)
         {

@@ -49,7 +49,7 @@ public class VanillaPose
      */
     public static LivingEntityRenderState animate(LivingEntityRenderer renderer, LivingEntity living, float transition)
     {
-        EntityRenderState renderState = Minecraft.getInstance().getEntityRenderDispatcher().getAndUpdateRenderState(living, transition);
+        EntityRenderState renderState = Minecraft.getInstance().getEntityRenderDispatcher().extractEntity(living, transition);
 
         if (!(renderState instanceof LivingEntityRenderState state))
         {
