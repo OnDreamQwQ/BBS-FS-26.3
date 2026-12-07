@@ -1,4 +1,8 @@
 package mchorse.bbs_mod.client.renderer;
+import java.util.ArrayList;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
@@ -175,7 +179,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         BlockPos pos = entity.getBlockPos();
 
         /* While the matrices still sit at the cell's corner. */
-        this.renderBreakingOverlay(mc, entity, matrices);
+        this.renderBreakingOverlay(mc, entity, matrices, queue);
 
         matrices.pushPose();
         matrices.translate(0.5F, 0F, 0.5F);
@@ -401,12 +405,45 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      * per-stage block-breaking layers on the effect buffers, UVs projected
      * from positions by {@code OverlayVertexConsumer} (blaze3d 里已无此类, 26.3 用 SheetedDecalTextureGenerator).
      */
-    private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
+    private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices, SubmitNodeCollector queue)
     {
-        /* 26.3 dropped LevelRenderer#blockBreakingProgressions (break progress travels through
-         * the submit-node path now) and the overlay draw call itself is parked pending the
-         * submit-node migration -- see docs/GUI-SUBMIT-TODO-26.3.md. Nothing is drawn here. */
-        GuiSubmitStub.noop("block destroy overlay");
+        /* 26.3 keeps the per-block break progress on ClientLevel#destructionProgress (a
+         * long-keyed map of SortedSet<BlockDestructionProgress>), NOT on LevelRenderer as it was
+         * in 1.20 (LevelRenderer#blockBreakingProgressions). The draw call equivalent is
+         * OrderedSubmitNodeCollector#submitBreakingBlockModel(pose, parts, progress, flag), which
+         * submits the destroy-stage decal for the given block model parts -- exactly what vanilla's
+         * LevelRenderer#submitBlockDestroyAnimation ends up doing. */
+        if (mc.level == null)
+        {
+            return;
+        }
+
+        BlockPos pos = entity.getBlockPos();
+        java.util.SortedSet<BlockDestructionProgress> progression = mc.level.destructionProgress().get(pos.asLong());
+
+        if (progression == null || progression.isEmpty())
+        {
+            return;
+        }
+
+        int progress = progression.last().getProgress();
+
+        if (progress <= 0)
+        {
+            return;
+        }
+
+        BlockState state = mc.level.getBlockState(pos);
+        List<BlockStateModelPart> parts = new ArrayList<>();
+
+        mc.getModelManager().getBlockStateModelSet().get(state).collectParts(RandomSource.create(42L), parts);
+
+        if (parts.isEmpty())
+        {
+            return;
+        }
+
+        queue.submitBreakingBlockModel(matrices, parts, progress, false);
     }
 
     private static void quad(VertexConsumer consumer, PoseStack.Pose entry, int light, float nx, float ny, float nz, float... xyz)
