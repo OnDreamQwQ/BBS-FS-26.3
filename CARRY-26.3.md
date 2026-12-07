@@ -1,21 +1,27 @@
-# CARRY-26.3 — 26.3 里找不到承继者的注入点
+# CARRY-26.3.md — 26.3 中"确实没有承继者"的行为
 
-每条格式：**类#成员** — 26.3 的事实（来自 `javap`/字节码）— 行为影响 — 重接方向。
-"承继者未找到"表示已按 `javap -p` 扫过目标类及其父类，没有同名/同形方法。
+**状态：0 条 open。** 2026-12-08 夜，12 条 carry 全部重接完成（每批都过了 runClient 到主菜单，失败点全部后推）。本文件保留为**已解决台账**，写清每条当时为什么判定"接不上"、后来在哪找到了承继者——这样下次再遇到同名方法消失，能直接照抄判定路径。
 
-| # | 注入点 | 26.3 事实 | 行为影响 | 重接方向 |
-|---|--------|-----------|----------|----------|
-| 1 | `EntityRendererMixin#renderLabelIfPresent` | `EntityRenderer` 无此方法（标签走 `EntityRenderState.nameTag` + submit 链） | 实体头顶名字/自定义标签不再由 BBS 接管 | 在 `EntityRenderer#extractRenderState` 末尾改 `state.nameTag` |
-| 2 | `RenderLayerMixin#draw` | `RenderLayer` 的即时 `draw` 被 `RenderPipelines`/`RenderPass` 取代 | 依赖 layer 立即绘制的附加批次不会执行 | 走 `SubmitNodeCollector` 提交，或 `RenderTypeFactory` 里的 pass |
-| 3 | `WorldRendererMixin#renderSky` | 无同名方法（天空改为 feature 提交） | 自定义天空（BBS 天空盒）不绘制 | 查 `SkyRenderer` 提交链 |
-| 4 | `WorldRendererMixin#loadEntityOutlinePostProcessor` | 方法被移除（描边改 `RenderPipeline` 后处理） | 实体描边后处理不生效 | 挂 `PostChain`/`RenderPipeline` 注册 |
-| 5 | `WorldRendererMixin#onResized` | 目标类无 `onResized` | 窗口尺寸变化时 BBS 附加 framebuffer 不重建 | 监听 `Window` resize 或 `Minecraft#resizeDisplay` |
-| 6 | `WorldRendererAccessor#blockBreakingProgressions` | 字段被移除（破坏进度改容器） | 方块破坏裂纹叠加不绘制（`ModelBlockEntityRenderer` 已 stub） | 从 `LevelRenderer` 新容器取进度 |
-| 7 | `GameRendererMixin#bobView` | 无同名方法；视场/相机在 `Camera` + `Projection` | 走路镜头晃动不再被 BBS 关掉 | `Camera#setup` 或 `Projection` 参数 |
-| 8 | `GameRendererMixin#getFov` | 无同名方法；`Camera` 持 `fov/fovModifier/hudFov` | 电影相机/变焦的 FOV 改写失效 | `Camera#tickFov` 或 `Projection#setup` 的 fov 参数 |
-| 9 | `GameRendererMixin#tiltViewWhenHurt` | 无同名方法 | 受伤镜头倾斜不再被 BBS 抑制 | `Camera#setup` 的 rotation |
-| 10 | `GameRendererMixin#renderHand` | 无同名方法；第一人称手在 `FirstPersonHandsAndItemsRenderer` | 录制/电影模式下无法隐藏第一人称手 | 该类 render 入口 |
-| 11 | `PlayerEntityRendererArmMixin#renderRightArm/renderLeftArm` | `AvatarRenderer` 无同名方法（手臂进 submit 模型） | 第一人称手臂的 morph 不显示 | `AvatarRenderer#submit` 的 arm 分支 |
-| 12 | `InGameHudMixin#render`（两处） | `InGameHud#render` 签名换代（`GuiRenderState` 提交模型） | HUD 上的 BBS 覆盖层不绘制 | `GuiRenderer` 提交链 |
+## 已解决（12/12）
 
-**已接线、不算 carry**：`GameRendererMixin#processBlurEffect`（GUI 模糊，待进游戏验证）、`GuiRendererMixin` 分数缩放 scissor、`EntityGuiElementRendererMixin#renderToTexture`、`ModelPartMixin#render`、`LivingEntityRendererMorphMixin#submit`、`WorldRendererMixin#prepareChunkRenders`。
+| # | 原目标 | 26.3 事实（javap/字节码） | 现在的接法 | commit |
+|---|--------|---------------------------|------------|--------|
+| 1 | `EntityRenderer#renderLabelIfPresent` | 拆成 `EntityRenderState.nameTag` 字段：`extractNameTags(...)` 填、`submitNameDisplay(...)` 画 | `extractNameTags` RETURN 时按 morph 条件把 `state.nameTag` 置 null | `7f1474f` |
+| 2 | `LevelRenderer#blockBreakingProgressions` | 破坏进度搬到 `ClientLevel#destructionProgress()`（`Long2ObjectMap<SortedSet<BlockDestructionProgress>>`），绘制走 `OrderedSubmitNodeCollector#submitBreakingBlockModel(pose, parts, progress, flag)` | 查 map → 取 `BlockStateModelSet#get(state).collectParts(...)` → `submitBreakingBlockModel` | `9a4cee5` |
+| 3 | `LevelRenderer#loadEntityOutlinePostProcessor` | 26.3 在构造器里建 `entityOutlineTarget`，post chain 按 `ENTITY_OUTLINE_POST_CHAIN_ID` 在执行期解析，没有"着色器加载完"的回调 | 缓冲区重建挂到已有的资源重载监听（覆盖 F3+T 与首启），窗口尺寸走 `LevelRenderer#resize` | `93c75ba` |
+| 4 | `LevelRenderer#renderSky` | 天空变成 `addSkyPass(FrameGraphBuilder, CameraRenderState, GpuBufferSlice)`（private） | 同签名 `@Inject(HEAD, cancellable)`，色键天空时取消 | `93c75ba` |
+| 5 | `GameRenderer#getFov` | 方法不存在；FOV 计算整体搬进 `Camera#tickFov()`，结果写 `fov`/`hudFov` 字段 | `Camera.tickFov` RETURN 写 `this.fov`（枪械变焦优先，其次相机控制器） | `68084bd` |
+| 6 | `GameRenderer#renderHand` | 方法不存在；第一人称整趟搬到 `FirstPersonHandsAndItemsRenderer#submitHandsWithItems(...)`（`GameRenderer` 持有 public 字段） | HEAD 取消（仅 `PlayCameraController` 生效） | `52e7867` |
+| 7 | `Gui#render`（HUD） | 立即绘制改成"抽取状态"：`Gui#extractRenderState(DeltaTracker, boolean, boolean)` → `Hud` → `GuiRenderer` 重放 | `extractRenderState` HEAD 取消 + RETURN 回调 | `1f0d7ec` |
+| 8 | `GameRenderer#bobView` | 仍是 `bobView`，但签名换成 `(CameraRenderState, PoseStack)`（private） | 同签名 HEAD 取消（相机控制器接管时不晃） | `63025fe` |
+| 9 | `GameRenderer#tiltViewWhenHurt` | 改名为 `bobHurt(CameraRenderState, PoseStack)`（private） | HEAD：先叠 `controller.getRoll()`，再取消原版歪头 | `63025fe` |
+| 10 | `LevelRenderer#onResized` | 无同名；`LevelRenderer#resize(int,int)` 是公开尺寸入口 | `resize(II)` RETURN → `BBSRendering.resizeExtraFramebuffers()` | `93c75ba` |
+| 11 | `AvatarRenderer#renderRightArm/renderLeftArm` | 26.3 拼写是 `renderRightHand`/`renderLeftHand`，参数 `(PoseStack, SubmitNodeCollector, int, Identifier, boolean)` | 直接 `@Inject` 两个公开入口，命中就取消（画 morph 自己的手） | `89000e8` |
+| 12 | `InGameHud#render`（同 7 的第二个入口） | 同 7 | 同 7（HEAD 取消 + RETURN 回调） | `1f0d7ec` |
+
+## 判定路径（可复用）
+
+1. `javap -p <class> | grep -i <关键词>` —— 名字没了先看**同类里换名的方法**（`renderArm → renderHand`、`tiltViewWhenHurt → bobHurt`）。
+2. 名字完全消失时看**它读写的数据搬到哪个类**（FOV → `Camera.fov`；破坏进度 → `ClientLevel.destructionProgress`；名字牌 → `EntityRenderState.nameTag`）。
+3. 还要看**绘制入口是否被拆成 submit 模型**（`submitBreakingBlockModel`、`submitHandsWithItems`、`extractRenderState`）；这类拆分下"取消旧方法"的正确等价物是"在抽取阶段不填/在 submit 阶段取消"。
+4. 判"接不上"的门槛是：**数据源和绘制入口都找不到**，而不是"方法名找不到"。本次 12 条里有 9 条属于后者，说明"名字没了"几乎不等于"行为没了"。

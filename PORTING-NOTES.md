@@ -189,3 +189,16 @@ submit 阶段 `buildLayer(...)` + `submit(...)`。这是一次渲染层重写，
 ## §9 占位值参与条件判断 = 静默关逻辑
 
 移植时任何被替换成常量/默认值的局部变量，只要它参与条件判断，就必须在那行留显式标记（`// PORT-TODO(26.3): placeholder — always returns early`），否则等于把整段逻辑静默关掉——本轮 `FormShadows` 的 `int light = 0; if (light <= 3) return;` 就是这样让 `buildPieces()` 恒返空表，五条 javac 错误里一条都看不出来，最终靠"零片"现象反推。
+
+## ExtraFormSection: 注册期拿不到 ItemStack components（通用陷阱）
+
+`ExtraFormSection` 在 `CLIENT_STARTED` 时给默认木棍建 `ItemStack`，26.3 会在 `Holder.Reference.components()` 抛
+`NullPointerException: Components not bound yet`（栈：`ItemStack.<init>` ← `ExtraFormSection.lambda$initiate$0`）。
+
+原因不是这个类特殊，而是**时序**：`Holder.Reference` 的 components 由数据包/注册阶段绑定，`CLIENT_STARTED`
+只保证客户端对象建好了，不保证注册表内容已绑定。任何"在客户端启动回调里 new ItemStack"的代码都会踩到。
+
+规则：**凡是要用注册表条目（Block/Item/EntityType…）构造带组件的对象，一律放到首个
+`ClientTickEvents.END_CLIENT_TICK`（或 `ServerLifecycleEvents` 的对应阶段）之后，并允许重试。**
+现在的实现是静态 `pendingStickDefault` 标志 + 每 tick try/catch 重试，成功才清标志——这样即使将来
+绑定更晚也不会崩，且失败会被日志看到（不是静默 no-op）。
