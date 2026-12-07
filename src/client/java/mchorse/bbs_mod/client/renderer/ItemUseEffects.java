@@ -114,7 +114,7 @@ public class ItemUseEffects
             return;
         }
 
-        Random random = world.random;
+        RandomSource random = world.random;
         double x = entity.getX();
         double y = entity.getY() + entity.getEyeHeight();
         double z = entity.getZ();

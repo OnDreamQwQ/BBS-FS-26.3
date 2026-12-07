@@ -639,10 +639,9 @@ public class BBSShaders
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Lighting", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0")
-            .withSampler("Sampler1")
-            .withSampler("Sampler2");
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Lighting", UniformType.UNIFORM_BUFFER).build());
+        /* 26.3: RenderPipeline.Builder 不再有 withSampler——采样器改由 RenderType/RenderSetup 的
+         * withTexture("SamplerN", ...) 绑定；原先此处三条 .withSampler(...) 已移除。 */;
 
         if (variant.pass() != FormTranslucentQueue.PASS_SINGLE)
         {
@@ -741,9 +740,7 @@ public class BBSShaders
             .withCull(false)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0")
-            .withSampler("Sampler2");
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build());
 
         if (blend)
         {
@@ -790,9 +787,7 @@ public class BBSShaders
             .withCull(false)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0")
-            .withSampler("Sampler3");
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build());
 
         return builder.build();
     }
@@ -878,8 +873,7 @@ public class BBSShaders
             .withCull(false)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER)
-            .withSampler("Sampler0");
+            .withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER);
 
         return builder.build();
     }

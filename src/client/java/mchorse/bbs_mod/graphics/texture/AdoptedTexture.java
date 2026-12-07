@@ -88,7 +88,7 @@ public final class AdoptedTexture extends AbstractTexture
                 REGISTRY.put(texture, id);
             }
 
-            Minecraft.getInstance().getTextureManager().registerTexture(id,
+            Minecraft.getInstance().getTextureManager().register(id,
                 new AdoptedTexture(texture.id, "bbs_adopted_" + texture.id,
                     texture.width, texture.height, linear));
             LINEAR.put(texture, linear);
@@ -137,7 +137,7 @@ public final class AdoptedTexture extends AbstractTexture
                 GLID_REGISTRY.put(glId, id);
             }
 
-            Minecraft.getInstance().getTextureManager().registerTexture(id,
+            Minecraft.getInstance().getTextureManager().register(id,
                 new AdoptedTexture(glId, "bbs_adopted_glid_" + glId, width, height, linear));
             GLID_STAMP.put(glId, stamp);
         }
@@ -153,7 +153,7 @@ public final class AdoptedTexture extends AbstractTexture
      */
     public static void register(Identifier id, Texture texture)
     {
-        Minecraft.getInstance().getTextureManager().registerTexture(id,
+        Minecraft.getInstance().getTextureManager().register(id,
             new AdoptedTexture(texture.id, "bbs_adopted_" + texture.id, texture.width, texture.height, texture.isLinear()));
     }
 
