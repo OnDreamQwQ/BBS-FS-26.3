@@ -7,6 +7,7 @@ import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import mchorse.bbs_mod.client.renderer.MultiBufferSource;
+import mchorse.bbs_mod.client.renderer.ImmediateBufferSource;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 
 import java.util.SequencedMap;
@@ -14,7 +15,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
+public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSource
 {
     private static Consumer<RenderType> runnables;
 
@@ -40,9 +41,11 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
         runnables = null;
     }
 
+    private final MultiBufferSource.BufferSource buffers;
+
     public CustomVertexConsumerProvider(ByteBufferBuilder allocator, SequencedMap<RenderType, ByteBufferBuilder> layers)
     {
-        super(allocator, layers);
+        this.buffers = new ImmediateBufferSource(layers, allocator);
     }
 
     public void setSubstitute(Function<VertexConsumer, VertexConsumer> substitute)
@@ -55,7 +58,7 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
      * custom-texture feature routes its first body layer onto a layer carrying the form's own
      * texture — the per-layer replacement for 1.21.1's global texture bind.
      */
-    public void setLayerMapper(Function<RenderLayer, RenderLayer> layerMapper)
+    public void setLayerMapper(Function<RenderType, RenderType> layerMapper)
     {
         this.layerMapper = layerMapper;
     }
@@ -66,19 +69,19 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
     }
 
     
-    public VertexConsumer getBuffer(RenderLayer renderLayer)
+    public VertexConsumer getBuffer(RenderType renderType)
     {
         if (this.layerMapper != null)
         {
-            RenderLayer mapped = this.layerMapper.apply(renderLayer);
+            RenderType mapped = this.layerMapper.apply(renderType);
 
             if (mapped != null)
             {
-                renderLayer = mapped;
+                renderType = mapped;
             }
         }
 
-        VertexConsumer buffer = super.getBuffer(renderLayer);
+        VertexConsumer buffer = this.buffers.getBuffer(renderType);
 
         if (this.substitute != null)
         {
@@ -91,6 +94,24 @@ public class CustomVertexConsumerProvider extends MultiBufferSource.BufferSource
         }
 
         return buffer;
+    }
+
+    @Override
+    public void endBatch()
+    {
+        this.buffers.endBatch();
+    }
+
+    @Override
+    public void endBatch(RenderType renderType)
+    {
+        this.buffers.endBatch(renderType);
+    }
+
+    @Override
+    public void endLastBatch()
+    {
+        this.buffers.endLastBatch();
     }
 
     /**
