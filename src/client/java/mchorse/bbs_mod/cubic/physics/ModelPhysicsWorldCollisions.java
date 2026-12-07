@@ -277,7 +277,7 @@ public final class ModelPhysicsWorldCollisions
                 {
                     mutable.set(x, y, z);
 
-                    if (!world.isChunkLoaded(mutable))
+                    if (!world.isLoaded(mutable))
                     {
                         continue;
                     }
@@ -295,7 +295,7 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    VoxelShape shape = state.getCollisionShape(world, mutable, CollisionContext.absent());
+                    VoxelShape shape = state.getCollisionShape(world, mutable, CollisionContext.empty());
 
                     if (shape.isEmpty())
                     {
@@ -331,7 +331,7 @@ public final class ModelPhysicsWorldCollisions
                 {
                     mutable.set(x, y, z);
 
-                    if (!world.isChunkLoaded(mutable))
+                    if (!world.isLoaded(mutable))
                     {
                         continue;
                     }
@@ -348,7 +348,7 @@ public final class ModelPhysicsWorldCollisions
                         return true;
                     }
 
-                    if (!block.getCollisionShape(world, mutable, CollisionContext.absent()).isEmpty())
+                    if (!block.getCollisionShape(world, mutable, CollisionContext.empty()).isEmpty())
                     {
                         return true;
                     }
