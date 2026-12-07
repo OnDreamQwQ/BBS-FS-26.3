@@ -88,19 +88,69 @@ public class FluidVertexConsumer implements VertexConsumer
     }
 
     
-    public VertexConsumer normal(float x, float y, float z)
+    /* 26.3: VertexConsumer declares setNormal(float,float,float) (was normal). */
+    public VertexConsumer setNormal(float x, float y, float z)
     {
         this.normal.transform(x, y, z, this.temporary);
-        /* TODO(26.3): this.consumer.normal(this.temporary.x, this.temporary.y, this.temporary.z); */
+        this.consumer.setNormal(this.temporary.x, this.temporary.y, this.temporary.z);
 
         return this;
     }
 
     
-    public VertexConsumer lineWidth(float width)
+    /* 26.3: VertexConsumer declares setLineWidth(float) (was lineWidth) - forward it so line-strip
+     * drawing keeps the width the caller asked for. */
+    public VertexConsumer setLineWidth(float width)
     {
-        /* TODO(26.3): this.consumer.lineWidth(width); */
+        this.consumer.setLineWidth(width);
 
+        return this;
+    }
+
+    /* ---- 26.3 VertexConsumer surface ------------------------------------------------------------
+     * The interface renamed the builder methods (vertex/color/texture/overlay/light -> addVertex/
+     * setColor/setUv/setUv1/setUv2) and added setUv3. These delegate to the existing transformed
+     * implementations above, so vanilla code that calls the new names still goes through the
+     * transform instead of writing raw coordinates. */
+    @Override
+    public VertexConsumer addVertex(float x, float y, float z)
+    {
+        return this.vertex(x, y, z);
+    }
+
+    @Override
+    public VertexConsumer setColor(int red, int green, int blue, int alpha)
+    {
+        return this.color(red, green, blue, alpha);
+    }
+
+    @Override
+    public VertexConsumer setColor(int argb)
+    {
+        return this.color(argb);
+    }
+
+    @Override
+    public VertexConsumer setUv(float u, float v)
+    {
+        return this.texture(u, v);
+    }
+
+    @Override
+    public VertexConsumer setUv1(int u, int v)
+    {
+        return this.overlay(u, v);
+    }
+
+    @Override
+    public VertexConsumer setUv2(int u, int v)
+    {
+        return this.light(u, v);
+    }
+
+    @Override
+    public VertexConsumer setUv3(float u, float v)
+    {
         return this;
     }
 }

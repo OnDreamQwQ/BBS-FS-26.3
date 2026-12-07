@@ -168,13 +168,15 @@ public class GuiQuadMesh implements VertexConsumer
     }
 
     
-    public VertexConsumer normal(float x, float y, float z)
+    /* 26.3: VertexConsumer declares setNormal(float,float,float). GUI quads are unlit, so it is a no-op. */
+    public VertexConsumer setNormal(float x, float y, float z)
     {
         return this;
     }
 
     
-    public VertexConsumer lineWidth(float width)
+    /* 26.3: VertexConsumer declares setLineWidth(float). GUI quads are not lines, so width is ignored. */
+    public VertexConsumer setLineWidth(float width)
     {
         return this;
     }
@@ -214,5 +216,59 @@ public class GuiQuadMesh implements VertexConsumer
                 vertices.addVertex(this.xs[i], this.ys[i], 0.0F).setColor(this.colors[i]);
             }
         }
+
+        /* 26.3 renamed the deferred-GUI entry point: GuiElementRenderState requires buildVertices(). */
+        @Override
+        public void buildVertices(VertexConsumer vertices)
+        {
+            this.setupVertices(vertices);
+        }
+    }
+
+    /* ---- 26.3 VertexConsumer surface ------------------------------------------------------------
+     * The interface renamed the builder methods (vertex/color/texture/overlay/light -> addVertex/
+     * setColor/setUv/setUv1/setUv2) and added setUv3. These delegate to the existing transformed
+     * implementations above, so vanilla code that calls the new names still goes through the
+     * transform instead of writing raw coordinates. */
+    @Override
+    public VertexConsumer addVertex(float x, float y, float z)
+    {
+        return this.vertex(x, y, z);
+    }
+
+    @Override
+    public VertexConsumer setColor(int red, int green, int blue, int alpha)
+    {
+        return this.color(red, green, blue, alpha);
+    }
+
+    @Override
+    public VertexConsumer setColor(int argb)
+    {
+        return this.color(argb);
+    }
+
+    @Override
+    public VertexConsumer setUv(float u, float v)
+    {
+        return this.texture(u, v);
+    }
+
+    @Override
+    public VertexConsumer setUv1(int u, int v)
+    {
+        return this.overlay(u, v);
+    }
+
+    @Override
+    public VertexConsumer setUv2(int u, int v)
+    {
+        return this.light(u, v);
+    }
+
+    @Override
+    public VertexConsumer setUv3(float u, float v)
+    {
+        return this;
     }
 }
