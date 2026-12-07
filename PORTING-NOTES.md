@@ -185,3 +185,7 @@ MapCodec<? extends Unbaked<?>>)`——才发现 `MapCodec<Unbaked>` 与 `MapCode
 `QuadParticleRenderState.add(layer, x,y,z, u0,v0,u1,v1, r,g,b,a, light, overlay)`，图层用
 `SingleQuadParticle.Layer` 承载原 `ParticleTextureData` 的 texture+blend；再由 form renderer 的
 submit 阶段 `buildLayer(...)` + `submit(...)`。这是一次渲染层重写，不是一批 sed。
+
+## §9 占位值参与条件判断 = 静默关逻辑
+
+移植时任何被替换成常量/默认值的局部变量，只要它参与条件判断，就必须在那行留显式标记（`// PORT-TODO(26.3): placeholder — always returns early`），否则等于把整段逻辑静默关掉——本轮 `FormShadows` 的 `int light = 0; if (light <= 3) return;` 就是这样让 `buildPieces()` 恒返空表，五条 javac 错误里一条都看不出来，最终靠"零片"现象反推。

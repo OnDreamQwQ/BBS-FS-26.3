@@ -353,7 +353,7 @@ public class BBSRendering
 
         ModelBlockEntityUpdateCallback.EVENT.register((entity) ->
         {
-            if (entity.level().isClientSide())
+            if (entity.getLevel().isClientSide())
             {
                 capturedModelBlocks.add(entity);
             }
@@ -418,7 +418,7 @@ public class BBSRendering
     {
         Framebuffer client = clientFramebuffer;
 
-        if (client == null || client.getColorAttachment() == null || framebuffer.getColorAttachment() == null)
+        if (client == null || client.getMainTexture() == null || framebuffer.getMainTexture() == null)
         {
             return;
         }
@@ -647,6 +647,10 @@ public class BBSRendering
             GlStateManager._disableScissorTest();
         }
 
+        /* PORT-CARRY(26.3): GlStateManager._colorMask(boolean x4) is gone — 26.3 keeps only the packed
+         * int form (_colorMask(int)), so this call cannot be shimmed back into a per-channel boolean API
+         * without inventing a contract. Left uncompiled on purpose; the successor is _colorMask(int) and
+         * the caller has to decide the packed mask. */
         GlStateManager._colorMask(true, true, true, true);
 
         /* GL_LINEAR only where it actually resamples: at 1:1 — every display that is not HiDPI — a nearest
