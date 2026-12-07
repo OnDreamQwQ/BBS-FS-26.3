@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.model_editor;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import mchorse.bbs_mod.client.render.BBSLight;
 import net.minecraft.util.filefix.operations.Move;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.item.ItemStack;
@@ -999,7 +1000,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
 
         stack.pushPose();
         ModelFormRenderer.applyFirstPersonArm(stack, mainHand);
-        /* TODO(26.3): this.firstPersonShown = renderer.renderFirstPersonHand(stack, LightmapTextureManager.pack(15, 15), mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND); */
+        /* TODO(26.3): this.firstPersonShown = renderer.renderFirstPersonHand(stack, BBSLight.FULL_BRIGHT, mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND); */
         stack.popPose();
 
         this.captureFirstPersonBones(renderer);

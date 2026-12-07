@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.particles.components.appearance;
 
 import net.minecraft.client.Options;
+import mchorse.bbs_mod.client.render.BBSLight;
 import net.minecraft.core.BlockPos;
 
 import mchorse.bbs_mod.data.types.BaseType;
@@ -601,7 +602,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         builder.addVertex(matrix, vertex.x, vertex.y, 0F)
             .setUv(u, v)
             .setColor(particle.r, particle.g, particle.b, particle.a)
-            .setLight(LightmapTextureManager.MAX_LIGHT_COORDINATE)
+            .setLight(BBSLight.FULL_BRIGHT)
             ;
     }
 
