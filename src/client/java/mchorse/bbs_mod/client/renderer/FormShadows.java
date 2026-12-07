@@ -24,7 +24,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.ColorHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.chunk.LevelChunk;

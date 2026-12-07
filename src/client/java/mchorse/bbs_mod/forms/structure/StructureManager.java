@@ -111,7 +111,7 @@ public class StructureManager
     /** Drop caches when the integrated server changes (entering/leaving a world). */
     private static void checkServer()
     {
-        MinecraftServer server = Minecraft.getInstance().getServer();
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
 
         if (server != lastServer)
         {
@@ -123,9 +123,9 @@ public class StructureManager
 
     private static Path getGeneratedPath()
     {
-        /* TODO(26.3): MinecraftServer server = Minecraft.getInstance().getServer(); */
+        /* TODO(26.3): MinecraftServer server = Minecraft.getInstance().getSingleplayerServer(); */
 
-        return server == null ? null : server.getSavePath(WorldSavePath.GENERATED);
+        return server == null ? null : server.getWorldPath(LevelResource.GENERATED_DIR);
     }
 
     /** The folder BBS's own structures are read from and dropped into. */

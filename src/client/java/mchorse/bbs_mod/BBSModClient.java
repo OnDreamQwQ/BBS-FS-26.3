@@ -555,7 +555,7 @@ public class BBSModClient implements ClientModInitializer
             @Override
             public boolean isOwnThread()
             {
-                return Minecraft.getInstance().isOnThread();
+                return Minecraft.getInstance().isSameThread();
             }
         });
 

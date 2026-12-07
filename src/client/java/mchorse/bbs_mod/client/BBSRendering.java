@@ -779,7 +779,7 @@ public class BBSRendering
 
             label = UIKeys.FILM_VIDEO_RECORDING.format(
                 count,
-                BBSModClient.getKeyRecordVideo().getBoundKeyLocalizedText().getString()
+                BBSModClient.getKeyRecordVideo().getTranslatedKeyMessage().getString()
             ).get();
         }
         else
@@ -1370,7 +1370,7 @@ public class BBSRendering
     /** Camera work takes priority; films played without a camera supply missing values. */
     private static <T> T getCurveValue(String key, Function<CameraClipContext, Map<String, T>> values)
     {
-        if (!Minecraft.getInstance().isOnThread())
+        if (!Minecraft.getInstance().isSameThread())
         {
             return null;
         }
