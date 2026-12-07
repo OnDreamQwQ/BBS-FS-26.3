@@ -939,7 +939,8 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
                 if (adopted != null)
                 {
-                    net.minecraft.client.texture.AbstractTexture at = Minecraft.getInstance().getTextureManager().getTexture(adopted);
+                    /* 26.3: AbstractTexture lives under client.renderer.texture now. */
+                    net.minecraft.client.renderer.texture.AbstractTexture at = Minecraft.getInstance().getTextureManager().getTexture(adopted);
 
                     BBSPickerRenderer.setSampler0(at.getTextureView(), at.getSampler());
                 }

@@ -997,7 +997,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return;
         }
 
-        net.minecraft.client.render.Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        /* 26.3: Camera moved from client.render to client. */
+        net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
         double x = center.x - camera.position().x;
         double y = center.y - camera.position().y;
         double z = center.z - camera.position().z;

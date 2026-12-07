@@ -611,7 +611,8 @@ public class UIFilmPreview extends UIElement
         Matrix4f m = new Matrix4f()
             .rotateX(MathUtils.toRad(-mcCamera.xRot()))
             .rotateY(MathUtils.toRad(mcCamera.yRot()))
-            .multiply(-1F, -1F, -1F);
+            /* joml 1.10 removed Matrix4f.multiply(3 floats); the axis flip is scale(-1,-1,-1). */
+            .scale(-1F, -1F, -1F);
 
         float[][] axes = {{10F, 0F, 0F}, {0F, 10F, 0F}, {0F, 0F, 10F}};
         int[] colors = {0xFFFF3333, 0xFF33FF33, 0xFF3333FF};
