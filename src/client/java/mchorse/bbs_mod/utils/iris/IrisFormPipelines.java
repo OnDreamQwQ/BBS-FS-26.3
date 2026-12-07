@@ -1,7 +1,5 @@
 package mchorse.bbs_mod.utils.iris;
 
-import mchorse.bbs_mod.mixin.client.iris.IrisPipelinesAccessor;
-
 import net.irisshaders.iris.pipeline.IrisPipelines;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.vertices.IrisVertexFormats;
@@ -13,7 +11,9 @@ public class IrisFormPipelines
 {
     public static boolean isEntityFormat(VertexFormat format)
     {
-        return format == IrisDefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL;
+        /* 26.3: iris renamed the entity format holder - IrisVertexFormats.ENTITY is the
+         * POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL layout (plus the iris entity attributes). */
+        return format == IrisVertexFormats.ENTITY;
     }
 
     public static void register(RenderPipeline pipeline, RenderPipeline source)
@@ -32,13 +32,15 @@ public class IrisFormPipelines
         {
             /* Unlit textured forms use world programs, never a GUI override. */
             IrisPipelines.assignPipeline(pipeline, depthWrite ? ShaderKey.TEXTURED_COLOR : ShaderKey.TEXTURED_COLOR);
-            /* TODO(26.3): IrisPipelinesAccessor.bbs$assignToShadow(pipeline, ignored -> ShaderKey.SHADOW_TEX_COLOR); */
+            /* TODO(26.3): the shadow map list can no longer be reached - IrisPipelinesAccessor was removed
+             * (no mixin entry, no callers). Restore shadow-pass assignment through IrisPipelines' own API
+             * once it exposes one; until then this form does not draw into the shadow pass. */
         }
     }
 
     public static void registerColor(RenderPipeline pipeline)
     {
         IrisPipelines.assignPipeline(pipeline, ShaderKey.BASIC_COLOR);
-        /* TODO(26.3): IrisPipelinesAccessor.bbs$assignToShadow(pipeline, ignored -> ShaderKey.SHADOW_BASIC_COLOR); */
+        /* TODO(26.3): same missing shadow-map hook as register(...) above. */
     }
 }

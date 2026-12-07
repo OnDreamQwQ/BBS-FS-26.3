@@ -13,7 +13,6 @@ import mchorse.bbs_mod.importers.IImportPathProvider;
 import mchorse.bbs_mod.importers.ImporterContext;
 import mchorse.bbs_mod.importers.Importers;
 import mchorse.bbs_mod.importers.types.IImporter;
-import mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
 import mchorse.bbs_mod.ui.utils.IFileDropListener;
@@ -236,7 +235,7 @@ public class UIScreen extends Screen implements IFileDropListener
     @Override
     public boolean keyReleased(KeyEvent input)
     {
-        return this.menu.handleKey(input.key(), input.scancode(), BBSKeys.GLFW_RELEASE, input.modifiers());
+        return this.menu.handleKey(input.key(), input.keycode(), BBSKeys.GLFW_RELEASE, input.modifiers());
     }
 
     @Override

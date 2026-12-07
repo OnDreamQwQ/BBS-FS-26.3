@@ -179,7 +179,7 @@ public class Batcher2D
         }
 
         this.context.guiRenderState.addGuiElement(new GuiQuadMesh.State(
-            RenderPipelines.GUI, TextureSetup.empty(),
+            RenderPipelines.GUI, TextureSetup.noTexture(),
             mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
             scissor, bounds));
     }

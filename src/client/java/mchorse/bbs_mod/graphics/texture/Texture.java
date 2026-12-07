@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.graphics.texture;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.backend.opengl.GlCommandEncoder;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 
 

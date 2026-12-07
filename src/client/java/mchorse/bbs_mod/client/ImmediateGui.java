@@ -39,17 +39,19 @@ public class ImmediateGui
         if (renderer == null)
         {
             state = new GuiRenderState();
-            renderer = new GuiRenderer(state, FormUtilsClient.getProvider(), QueueDispatch.queue(), QueueDispatch.dispatcher(), List.of());
+            /* 26.3: GuiRenderer takes (GuiRenderState, FeatureRenderDispatcher, List<PictureInPictureRenderer<?>>)
+             * and render() takes no arguments - the sampler/encoder plumbing moved into the dispatcher. */
+            renderer = new GuiRenderer(state, mc.gameRenderer.featureRenderDispatcher(), List.of());
         }
 
-        return new GuiGraphicsExtractor(mc, state, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight());
+        return new GuiGraphicsExtractor(mc, state, mc.getWindow().getScreenWidth(), mc.getWindow().getScreenHeight());
     }
 
     /** Render everything recorded since {@link #begin()} right now. */
     public static void end()
     {
         /* TODO(26.3): renderer.incrementFrame(); */
-        renderer.render(RenderSystem.getShaderFog());
+        renderer.render();
         /* TODO(26.3): state.clear(); */
     }
 }
