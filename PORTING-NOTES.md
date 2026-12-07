@@ -75,3 +75,49 @@ public default VertexConsumer setOverlay(int);
 唯一未验风险：位序若在 26.3 变过，所有受光面会整体偏暗/偏亮——进游戏看粒子与模型亮度即可判定。
 
 教训：**类名像不等于类还在**。先 `unzip -l minecraft-client.jar | grep` 确认类存在，再谈改名。
+
+## 3) 用类名 grep 错误日志 —— 第二种变种：漏算
+
+判断（错误）：`grep 'Program' /tmp/fsp_cN.log` 得 0，判定 `com.mojang.blaze3d.shaders.Program` 族已清零。
+证据：真实错误文本是
+```
+error: package com.mojang.blaze3d.shaders does not exist
+import com.mojang.blaze3d.shaders.Program;
+```
+**不含 "Program" 这三个字**——javac 报的是包名，不是类名。于是 3 处 stale import 被漏掉，误报"已归零"。
+家族对照：此前遇到过的是**高估**（全量 grep 把注释/字符串里的词算进错误数）；这次是**漏算**。
+结论：扫错误只认 `grep -cE '^/tmp/fsport/src/.+\.java:[0-9]+: error:'` 的总数，定位靠 `grep -A3 <file>:<line>: error:`
+看 `symbol:` / `location:` 行——**不要用待查符号名去 grep 日志本身**。
+
+## 4) `has private access` 先怀疑作用域，别先怀疑权限
+
+现象：`UIProcessReplaysPanel:415` 报
+```
+error: result has private access in UIConfirmOverlayPanel
+error: bad operand types for binary operator '!='
+  first type: boolean   second type: <null>
+error: cannot be dereferenced
+```
+初判（错）：父类 `UIConfirmOverlayPanel` 的 `private boolean result` 少个 getter。
+真相：`UIProcessReplaysPanel extends UIConfirmOverlayPanel`，本意用的 `result` 是
+`/* TODO(26.3): BlockHitResult result = RayTracing.rayTrace(...) */` 提供的局部量；
+那行被注释掉后局部量消失，`result` 就解析到父类私有 boolean 上——所以是**同名遮蔽**，不是访问权限。
+修法：补 `BlockHitResult result = null;`（y 保持 NaN，与注释态等价）。
+教训：见到 `boolean cannot be dereferenced` / `bad operand types ... first type: boolean` 这类"类型明显不对"的错，
+先查作用域里是不是少了局部声明，不要顺着 `private access` 去加 getter。
+
+## 5) 类存在 ≠ 换名就完事：`ArmorStandEntity` 是适配族，不是 rename 族
+
+判断（错误）：`class ArmorStandEntity` 找不到 → 换名 `ArmorStand` 即可。
+证据：换成 `net.minecraft.world.entity.decoration.ArmorStand` 后，6 条错误变 5 条**新**错误：
+```
+cannot find symbol: method setStackInHand(InteractionHand,ItemStack)   // location: variable donor of type ArmorStand
+cannot find symbol: method setCurrentHand(InteractionHand)
+cannot find symbol: method setLivingFlag(int,boolean)
+useItem has protected access in LivingEntity
+useItemRemaining has protected access in LivingEntity
+```
+该类在 26.3 里把 `LivingEntity` 的使用态字段（`useItem`/`useItemRemaining`）与若干 setter 收紧了。
+结论：这批（318→320 净增）已**整包回滚**（`ItemPredicateDonor.java` 回到 r215 版本，总数回到 318）。
+它属于"要写访问器/适配"的族（mixin `@Accessor` 或改走 `LivingEntity` 公开路径），不能算换名。
+教训：`javap` 里**类在**只证明名字对；换名前先看一眼它要用的成员还在不在（尤其 `protected` 字段）。
