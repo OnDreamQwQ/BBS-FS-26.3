@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * only says where we are.</p>
  */
 @Mixin(GuiEntityRenderer.class)
-public class GuiEntityRendererMixin
+public class EntityGuiElementRendererMixin
 {
     @Inject(
         method = "render(Lnet/minecraft/client/gui/render/state/special/GuiEntityRenderState;Lnet/minecraft/client/util/math/PoseStack;)V",
