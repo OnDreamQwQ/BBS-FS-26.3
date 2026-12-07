@@ -317,7 +317,7 @@ public class Recorder extends WorldFilmController
         AABB box = player.getBoundingBox().inflate(radius);
         double radiusSq = radius * radius;
 
-        for (LivingEntity entity : player.level().getEntitiesByClass(LivingEntity.class, box, (e) -> e != player && e.isAlive() && e.squaredDistanceTo(player) <= radiusSq))
+        for (LivingEntity entity : player.level().getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(LivingEntity.class), box, (e) -> e != player && e.isAlive() && e.distanceToSqr(player) <= radiusSq))
         {
             MobForm form = Morph.createMobForm(entity);
 

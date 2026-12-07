@@ -9,7 +9,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundEventListener;
 import com.mojang.blaze3d.audio.ListenerTransform;
 import net.minecraft.client.resources.sounds.TickableSoundInstance;
-import net.minecraft.client.resources.sounds.WeightedSoundSet;
+import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
@@ -126,7 +126,7 @@ public class MinecraftSoundCapture implements SoundEventListener
                 {
                     loop.track.add(new LoopFrame(
                         MathUtils.clamp(loop.instance.getVolume(), 0F, 1F),
-                        MathUtils.clamp(loop.instance.getXRot(), 0.5F, 2F),
+                        MathUtils.clamp(loop.instance.getPitch(), 0.5F, 2F),
                         loop.instance.getX(), loop.instance.getY(), loop.instance.getZ()
                     ));
 
@@ -161,12 +161,12 @@ public class MinecraftSoundCapture implements SoundEventListener
      */
     private boolean hasLoopEnded(net.minecraft.client.sounds.SoundManager soundManager, CapturedSound loop)
     {
-        if (loop.instance instanceof TickableSoundInstance tickable && tickable.isDone())
+        if (loop.instance instanceof TickableSoundInstance tickable && tickable.isStopped())
         {
             return true;
         }
 
-        if (soundManager.isPlaying(loop.instance))
+        if (soundManager.isActive(loop.instance))
         {
             loop.seenPlaying = true;
 
@@ -177,7 +177,11 @@ public class MinecraftSoundCapture implements SoundEventListener
     }
 
     
-    public void onSoundPlayed(SoundInstance instance, WeightedSoundSet soundSet, float range)
+    /* 26.3: the listener method is onPlaySound(SoundInstance, WeighedSoundEvents, float) and the set type
+     * was renamed WeighedSoundEvents ("weighed", not "weighted"). @Override is deliberate: a near-miss
+     * name without the annotation still compiles and is simply never called. */
+    @Override
+    public void onPlaySound(SoundInstance instance, WeighedSoundEvents soundSet, float range)
     {
         if (!this.active)
         {
@@ -197,7 +201,9 @@ public class MinecraftSoundCapture implements SoundEventListener
 
     private void capture(SoundInstance instance, float range)
     {
-        SoundSource category = instance.getCategory();
+        /* 26.3: SoundInstance.getCategory() is getSource(); the attenuation enum moved into the interface
+         * (SoundInstance.Attenuation) and dropped the Type suffix. */
+        SoundSource category = instance.getSource();
 
         /* Background music isn't part of the scene */
         if (category == SoundSource.MUSIC)
@@ -206,11 +212,11 @@ public class MinecraftSoundCapture implements SoundEventListener
         }
 
         boolean relative = instance.isRelative();
-        SoundInstance.AttenuationType attenuationType = instance.getAttenuationType();
+        SoundInstance.Attenuation attenuationType = instance.getAttenuation();
 
         /* UI clicks (vanilla buttons, BBS's own clicks) are master category, relative
          * and unattenuated - they aren't part of the scene either */
-        if (category == SoundSource.MASTER && relative && attenuationType == SoundInstance.AttenuationType.NONE)
+        if (category == SoundSource.MASTER && relative && attenuationType == SoundInstance.Attenuation.NONE)
         {
             return;
         }
@@ -239,7 +245,7 @@ public class MinecraftSoundCapture implements SoundEventListener
             this.frames.size(),
             instance.getX(), instance.getY(), instance.getZ(),
             relative,
-            attenuationType == SoundInstance.AttenuationType.LINEAR,
+            attenuationType == SoundInstance.Attenuation.LINEAR,
             volume, pitch, range, loop
         );
 

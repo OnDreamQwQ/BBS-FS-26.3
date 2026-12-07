@@ -96,7 +96,9 @@ public class ParticleComponentMotionCollision extends ParticleComponentBase impl
             }
 
             AABB box = new AABB(prev.x - r, prev.y - r, prev.z - r, prev.x + r, prev.y + r, prev.z + r);
-            Vec3 vec = Entity.adjustMovementForCollisions(null, new Vec3(x, y, z), box, emitter.world, Collections.emptyList());
+            Vec3 vec = /* 26.3 has two collideBoundingBox overloads (Entity and CollisionContext first), so a bare null is
+     * ambiguous - name the Entity overload. */
+            Entity.collideBoundingBox((Entity) null, new Vec3(x, y, z), box, emitter.world, Collections.emptyList());
 
             if (vec.x != x || vec.y != y || vec.z != z)
             {
