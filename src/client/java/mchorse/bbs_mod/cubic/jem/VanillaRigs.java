@@ -9,7 +9,7 @@ import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.EntityModelSet;
 import org.joml.Vector3f;
 
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -23,10 +23,12 @@ import net.minecraft.client.model.geom.EntityModelSet;
  * nothing about it. Without that, forty-two of Fresh Animations' hundred and twenty-eight models
  * come apart: the head of every humanoid drives geometry that lives in parts of its own.</p>
  *
- * <p>{@link EntityModelSet#getModels()} hands over every model the game knows as a
- * {@link LayerDefinition}, built by plain code — no resources, no world, no OpenGL, no waiting for
- * anything to be ready — and {@link LayerDefinition#createModel()} turns one into a fresh tree of
- * its own, so nothing here touches the parts a renderer is drawing with. Walking it is free too:
+ * <p><b>26.3 note — no enumeration.</b> {@code EntityModelSet} no longer exposes its layer map (only
+ * {@code bakeLayer} and {@code vanilla()}), so this bakes on demand: the entity's own name is the
+ * layer ({@code new ModelLayerLocation(Identifier.parse(entity), "main")}), and
+ * {@link LayerDefinition#bakeRoot()} turns that one layer into a fresh tree of its own. Only the
+ * entity being built is baked, never the whole game — and a missing layer costs that entity its rig
+ * and nothing else. Walking it is free too:
  * {@code ModelPartMixin} already teaches every part its name and its parent. The layer an entity's
  * own model sits under is {@code new ModelLayerLocation(new Identifier("cow"), "main")}, so the
  * entity's name is the key with no table to write.</p>
@@ -57,10 +59,18 @@ public class VanillaRigs
     {
         if (rigs == null)
         {
-            rigs = build();
+            rigs = new HashMap<>();
         }
 
-        return rigs.getOrDefault(entity, CemHierarchy.NONE);
+        CemHierarchy rig = rigs.get(entity);
+
+        if (rig == null)
+        {
+            rig = build(entity);
+            rigs.put(entity, rig);
+        }
+
+        return rig;
     }
 
     /** Forget the trees, so a resource reload that swapped a mod's models is picked up. */
@@ -69,42 +79,35 @@ public class VanillaRigs
         rigs = null;
     }
 
-    private static Map<String, CemHierarchy> build()
+    /** Bake one entity's own model layer into a hierarchy; {@link CemHierarchy#NONE} if it has none. */
+    private static CemHierarchy build(String entity)
     {
-        Map<String, CemHierarchy> rigs = new WeakHashMap<>();
+        ModelLayerLocation layer = new ModelLayerLocation(Identifier.parse(entity), MAIN);
 
-        for (Map.Entry<ModelLayerLocation, LayerDefinition> entry : EntityModelSet.getModels().entrySet())
+        try
         {
-            ModelLayerLocation layer = entry.getKey();
+            ModelPart root = EntityModelSet.vanilla().bakeLayer(layer);
 
-            if (!layer.layer().equals(MAIN))
+            if (root == null)
             {
-                continue;
+                return CemHierarchy.NONE;
             }
 
             Map<String, String> parents = new LinkedHashMap<>();
             Map<String, Vector3f> pivots = new LinkedHashMap<>();
             Map<String, Vector3f> offsets = new LinkedHashMap<>();
 
-            try
-            {
-                collect(entry.getValue().bakeRoot(), null, parents, pivots, offsets, CemPartNames.of(layer.model().getPath()), new Vector3f());
-            }
-            catch (Exception e)
-            {
-                /* One model that will not build must not cost every other entity its rig. */
-                System.err.println("Vanilla rig of " + layer.model() + " could not be read: " + e);
+            collect(root, null, parents, pivots, offsets, CemPartNames.of(layer.model().getPath()), new Vector3f());
 
-                continue;
-            }
-
-            if (!pivots.isEmpty())
-            {
-                rigs.put(layer.model().getPath(), new CemHierarchy(parents, pivots, offsets));
-            }
+            return pivots.isEmpty() ? CemHierarchy.NONE : new CemHierarchy(parents, pivots, offsets);
         }
+        catch (Exception e)
+        {
+            /* One model that will not build must not cost every other entity its rig. */
+            System.err.println("Vanilla rig of " + layer + " could not be read: " + e);
 
-        return rigs;
+            return CemHierarchy.NONE;
+        }
     }
 
     /**

@@ -1,6 +1,6 @@
 # BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
 
-**Client compile errors: 256** (`./gradlew compileClientJava`). Server side: 0.
+**Client compile errors: 250** (`./gradlew compileClientJava`). Server side: 0.
 Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fsport`.
 
 ## How to work (rules that were learned the hard way)
@@ -35,8 +35,6 @@ question that unblocks). Summary:
   `Framebuffer#getColorAttachment`, `_colorMask(boolean×4)` (surviving overloads take ints — a
   different contract), `OverlayVertexConsumer`, `LEQUAL_DEPTH_TEST`, `IrisFormPipelines`,
   `audio/MinecraftSoundCapture`.
-- `cubic/jem/VanillaRigs:76` — `EntityModelSet` no longer exposes its layer map
-  (only `bakeLayer` / `vanilla()`), so "enumerate every vanilla model" has no public entry point.
 
 ## Already decided: the GUI 28
 
@@ -48,7 +46,14 @@ deleted (its injection surface no longer exists). Recovery order and per-family 
 
 ## Next batch candidates (all single-file, all need one `javap` first)
 
-1. `ui/.../UIUnifiedPickOverlayPanel` — leftover 6: `:94` `keySet()` now yields `Identifier`;
+0. `forms/renderers/utils/RecolorVertexConsumer` — **done** (26.3 `VertexConsumer` uses
+   `addVertex`/`setColor`/`setUv*`/`setNormal`/`setLineWidth`, and packs overlay+light into one int;
+   `overlay(u,v)`/`light(u,v)` are kept as packing helpers for existing callers).
+1. `client/render/ScreenQuadPass` (8) — `GpuBuffer.mapBuffer(GpuBuffer,boolean,boolean)`/`MappedView`
+   moved into renderpearl; `RenderPipeline` vs `CompiledRenderPipeline`; `RenderPass.drawIndexed` shape.
+2. `client/renderer/ItemUseEffects` (7) — `Level.random` is protected now, `RandomSource.nextBetween`
+   and `Vector3f.rotateX` moved, `ConsumableSoundProvider` gone.
+3. `ui/.../UIUnifiedPickOverlayPanel` — leftover 6: `:94` `keySet()` now yields `Identifier`;
    `:167` `EntityType` has no `getHoverName` (it is not `Entity`); `:193` `SpawnEggItem.forEntity`
    gone (eggs are data-driven); `:351` `CompoundTag nbt` parse; `:607` `StateDefinition`
    `getAllValues`; `:715`.

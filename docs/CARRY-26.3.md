@@ -52,3 +52,12 @@ Rules for anyone picking these up:
 `UIUnifiedPickOverlayPanel` (`getHoverName`, `Identifier`→`ResourceKey<EntityType>`, `Optional<Reference<Item>>`),
 `StructureManager` (`ofUnlimitedBytes`) — each needs one `javap` on the surviving type; they are
 listed here so nobody re-derives them from scratch.
+
+## 已决降级 (decided degradations)
+
+These were carried, then **closed by decision** — the old behaviour is not coming back and the
+question box above no longer applies. Written down so nobody re-opens them as "bugs".
+
+| Family | Decision | Why |
+|---|---|---|
+| `cubic/jem/VanillaRigs` | bakes **on demand**, one entity's own `ModelLayerLocation(Identifier.parse(entity), "main")` via `EntityModelSet.vanilla().bakeLayer(...)` | 26.3 has no public layer-map enumeration (`EntityModelSet` exposes only `bakeLayer` / `vanilla()` / `EMPTY`). Reflecting the private map would bind BBS to an internal field and break on the next bump. Cost of the degradation: a vanilla entity whose model layer is not its entity id (e.g. dressed variants) gets `CemHierarchy.NONE` instead of a pivot tree. |
