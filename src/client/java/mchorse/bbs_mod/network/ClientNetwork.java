@@ -254,8 +254,8 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
-            /* TODO(26.3): Morph morph = Morph.getMorph(entity); */
+            Entity entity = client.level.getEntity(id);
+            Morph morph = Morph.getMorph(entity);
 
             if (morph != null && morph.getForm() != null)
             {
@@ -328,7 +328,7 @@ public class ClientNetwork
 
             client.execute(() ->
             {
-                /* TODO(26.3): Entity entity = client.level.getEntityById(entityId); */
+                Entity entity = client.level.getEntity(entityId);
 
                 if (entity instanceof IEntityFormProvider provider)
                 {
@@ -377,7 +377,7 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            /* TODO(26.3): Entity entity = client.level.getEntityById(entityId); */
+            Entity entity = client.level.getEntity(entityId);
 
             if (entity instanceof GunProjectileEntity projectile)
             {

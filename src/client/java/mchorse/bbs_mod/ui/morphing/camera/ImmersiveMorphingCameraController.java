@@ -28,7 +28,7 @@ public class ImmersiveMorphingCameraController implements ICameraController
         UIModelRenderer renderer = this.modelRenderer.get();
         LocalPlayer player = Minecraft.getInstance().player;
 
-        /* TODO(26.3): float yBodyRot = MathUtils.toRad(Lerps.lerp(player.lastBodyYaw, player.yBodyRot, transition)); */
+        float yBodyRot = MathUtils.toRad(Lerps.lerp(player.yBodyRotO, player.yBodyRot, transition));
 
         /* TODO(26.3): camera.position.set(player.lastX, player.lastY, player.lastZ); */
         camera.position.lerp(new Vector3d(player.position().x, player.position().y, player.position().z), transition);

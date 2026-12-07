@@ -131,7 +131,9 @@ public class VanillaRigs
         {
             String child = entry.getKey();
             ModelPart childPart = entry.getValue();
-            /* TODO(26.3): Vector3f absolute = new Vector3f(origin).add(childPart.originX, childPart.originY, childPart.originZ); */
+            /* TODO(26.3): ModelPart 不再暴露 originX/Y/Z（26.3 只剩 offsetPos/getExtentsForGui），
+             * 子部件的本地原点暂时取不到；先用父 origin 占位，保证本族能编译，语义待替代来源确定后修。 */
+            Vector3f absolute = new Vector3f(origin);
             Vector3f pivot = new Vector3f(-absolute.x, Y_OFFSET - absolute.y, absolute.z);
             /* TODO(26.3): Vector3f offset = new Vector3f(-childPart.originX, -childPart.originY, childPart.originZ); */
 

@@ -17,6 +17,13 @@ import java.lang.reflect.Method;
  * named 无法直接接）。所以这里用反射走「同一条真实路径」，编译期只依赖 public 的
  * {@code RenderType} / {@code RenderSetup} 类型，不再依赖被放宽过的 jar。</p>
  */
+/*
+ * <p><b>维护提醒</b>：{@code create} 是私有的静态工厂 + 私有构造器，不是公开 API 的一部分。
+ * 若 26.4 改了这两个签名，这里会第一时间抛 {@link IllegalStateException}——届时要么改回
+ * {@code RenderTypes.*} 那批公开工厂（前提是它开始接受自定义 {@code RenderSetup}），要么在本类内
+ * 重写 setup 的构造路径。</p>
+ *
+ */
 public final class RenderTypeFactory
 {
     private static final Method CREATE = resolveCreate();
