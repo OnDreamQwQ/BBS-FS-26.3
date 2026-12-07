@@ -240,7 +240,7 @@ public class FormTranslucentQueue
         {
             RenderType layer = layer(variant, tinted);
 
-            /* TODO(26.3): layer.draw(built); */
+            /* TODO(26.3) [渲染架构，不在移植范围]: 26.3 的 MeshData 只能经 PreparedRenderType.drawFromBuffer(StagedVertexBuffer$ExecuteInfo, RenderPass) 提交; BBS 这些调用点位于 prepare/record 相位，拿不到 RenderPass，而 26.3 也不提供"取当前 pass" 的访问器（CommandEncoder.createRenderPass 只负责造 pass）。要修必须把 pass 从帧相位外扩，或改走 SubmitNodeCollector —— 属渲染器改造，不自造 pass。 */
         }
     }
 
