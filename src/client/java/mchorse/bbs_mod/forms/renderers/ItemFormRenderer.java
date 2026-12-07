@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.forms.renderers;
-import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.world.item.ItemStack;
 
@@ -38,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.renderer.item.ItemStackRenderState;
 public class ItemFormRenderer extends FormRenderer<ItemForm>
 {
     /* Reused per render to avoid per-frame allocation; the form renderers run single-threaded on the
@@ -212,10 +210,47 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
          * free-standing item: no HeldItemContext and seed 0. */
         /* TODO(26.3): modelManager.clearAndUpdate(renderState, stack, displayContext, world, holder, holder == null ? 0 : holder.getId() + displayContext.ordinal()); */
 
-        /* TODO(26.3): item-form preview parked -- 26.3 replaced the immediate ordered command queue with
-         * SubmitNodeCollector. Original replay (kept here for the restore pass): build OrderedRenderCommandQueueImpl,
-         * renderState.render(matrices, queue, light, overlay, 0), then replay ItemCommand/CustomCommand from
-         * queue.getBatchingQueues(). Draws nothing rather than half an item. See docs/GUI-SUBMIT-TODO-26.3.md */
-        GuiSubmitStub.noop("item form preview draw");
+        OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
+
+        /* light/overlay/outlineColor: outlineColor=0 (no glow outline). render() enqueues one ItemCommand per
+         * layer into the queue's batching queues. */
+        renderState.render(matrices, queue, light, overlay, 0);
+
+        for (OrderedSubmitNodeCollector batch : queue.getBatchingQueues().values())
+        {
+            for (OrderedRenderCommandQueueImpl.ItemCommand command : batch.getItemCommands())
+            {
+                /* Replay faithfully (see ItemCommandRenderer#render): push a copy of the captured entry, draw,
+                 * pop. The MultiBufferSource is the BBS recolor/picking-substituting `consumers`. */
+                matrices.pushPose();
+                matrices.last().copy(command.positionMatrix());
+                ItemModelResolver.renderItem(
+                    command.displayContext(),
+                    matrices,
+                    consumers,
+                    command.lightCoords(),
+                    command.overlayCoords(),
+                    command.tintLayers(),
+                    command.quads(),
+                    command.renderLayer(),
+                    command.glintType()
+                );
+                matrices.popPose();
+            }
+
+            /* BBS special-model items (model block, gun) land in the queue as CUSTOM commands —
+             * FormRenderCapture.submitForm captures the form's immediate draws and re-emits them via
+             * submitCustom. ItemCommand replay alone would silently drop exactly the mod's own items
+             * (field opened by bbs.accesswidener; vanilla's CustomCommandRenderer reads it the same way). */
+            for (Map.Entry<RenderType, List<OrderedRenderCommandQueueImpl.CustomCommand>> entry : batch.getCustomCommands().customCommands.entrySet())
+            {
+                VertexConsumer buffer = consumers.getBuffer(entry.getKey());
+
+                for (OrderedRenderCommandQueueImpl.CustomCommand command : entry.getValue())
+                {
+                    command.customRenderer().render(command.matricesEntry(), buffer);
+                }
+            }
+        }
     }
 }

@@ -27,7 +27,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.resources.Identifier;
 
 import java.util.UUID;
-import net.minecraft.client.player.RemotePlayer;
 
 /**
  * A vanilla entity standing in for a form's actor, so vanilla's own model code can be run for it.
@@ -102,7 +101,7 @@ public class MobStandIn
 
         if (this.entity == null && player)
         {
-            this.entity = new RemotePlayer(world, slim ? SLIM : WIDE);
+            this.entity = new OtherClientPlayerEntity(world, slim ? SLIM : WIDE);
             /* 1.21.9: Player.PLAYER_MODEL_PARTS moved to Avatar.PLAYER_MODE_CUSTOMIZATION_ID
              * (same tracked byte, renamed; opened via bbs.accesswidener). All cosmetic layers on, as before. */
             /* TODO(26.3): this.entity.getDataTracker().set(Avatar.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111); */

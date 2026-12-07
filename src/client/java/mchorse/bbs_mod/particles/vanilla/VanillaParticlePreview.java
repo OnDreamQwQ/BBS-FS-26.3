@@ -86,19 +86,19 @@ public class VanillaParticlePreview
             }
         }
 
-        Identifier definition = Identifier.fromNamespaceAndPath(particle.getNamespace(), "particles/" + particle.getPath() + ".json");
+        Identifier definition = Identifier.parse(particle.getNamespace(), "particles/" + particle.getPath() + ".json");
         Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(definition);
 
         if (resource.isPresent())
         {
-            try (Reader reader = resource.get().openAsReader())
+            try (Reader reader = resource.get().getReader())
             {
                 List<Identifier> textures = ParticleTextureData.load(JsonParser.parseReader(reader).getAsJsonObject()).getTextureList();
 
                 if (textures != null && !textures.isEmpty())
                 {
                     /* A middle frame is readable even for effects which start with an empty frame. */
-                    return Optional.of(new Preview(TextureAtlas.LOCATION_PARTICLES, textures.get(textures.size() / 2), color));
+                    return Optional.of(new Preview(TextureAtlas.PARTICLE_ATLAS_TEXTURE, textures.get(textures.size() / 2), color));
                 }
             }
             catch (IOException | RuntimeException e)

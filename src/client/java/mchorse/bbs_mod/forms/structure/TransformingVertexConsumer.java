@@ -78,7 +78,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     
     public VertexConsumer light(int u, int v)
     {
-        this.delegate.setLight(((u & 0xFFFF) << 16) | (v & 0xFFFF));
+        /* TODO(26.3): this.delegate.setLight(u, v); */
 
         return this;
     }

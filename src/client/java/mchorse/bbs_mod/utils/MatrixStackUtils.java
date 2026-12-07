@@ -11,7 +11,6 @@ import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 
 import net.minecraft.world.entity.Pose;
-import com.mojang.blaze3d.vertex.VertexSorting;
 public class MatrixStackUtils
 {
     private static Matrix3f normal = new Matrix3f();
@@ -102,7 +101,7 @@ public class MatrixStackUtils
         oldInverse.set(InverseView.get());
 
         /* TODO(1.21.11 render): the projection matrix is now GPU-owned (mchorse.bbs_mod.graphics.ViewMatrices.getProjectionMatrix()
-         * / setProjectionMatrix(Matrix4f, VertexSorting) were removed). Using the new GPU-side projection
+         * / setProjectionMatrix(Matrix4f, VertexSorter) were removed). Using the new GPU-side projection
          * backup/restore pair instead of caching/re-applying a Matrix4f. RenderSystem.applyModelViewMatrix()
          * was also removed (the model-view stack is auto-applied), so it is no longer called. Verify at
          * runtime that the picking projection is correctly preserved across this push. */

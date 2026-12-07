@@ -54,7 +54,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import net.minecraft.client.multiplayer.PlayerInfo;
 
 /**
  * One category in a form list: a header band that collapses it, and a grid of form cells.
@@ -238,7 +237,7 @@ public class UIFormCategory extends UIItemGrid<Form>
                 Window.setClipboard("/bbs morph " + name + " " + stringifier.toString(data));
             });
 
-            Collection<PlayerInfo> playerList = Minecraft.getInstance().getNetworkHandler().getPlayerList();
+            Collection<PlayerListEntry> playerList = Minecraft.getInstance().getNetworkHandler().getPlayerList();
 
             if (playerList.size() > 1)
             {
@@ -246,7 +245,7 @@ public class UIFormCategory extends UIItemGrid<Form>
                 {
                     this.getContext().replaceContextMenu((newMenu) ->
                     {
-                        for (PlayerInfo entry : playerList)
+                        for (PlayerListEntry entry : playerList)
                         {
                             if (entry.getProfile().id().equals(Minecraft.getInstance().player.getGameProfile().id()))
                             {

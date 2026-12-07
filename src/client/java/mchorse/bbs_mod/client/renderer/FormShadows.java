@@ -24,6 +24,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.ColorHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -46,10 +47,6 @@ import java.util.List;
  */
 public class FormShadows
 {
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/form-shadow");
-
-    private static long SHADOW_CALLS;
-
     /**
      * Build the shadow pieces under ({@code x}, {@code y}, {@code z}) — the vanilla
      * {@code updateShadow}/{@code addShadowPiece} logic: scan the column region beneath the
@@ -60,7 +57,7 @@ public class FormShadows
     {
         List<EntityRenderState.ShadowPiece> pieces = new ArrayList<>();
 
-        if (!Minecraft.getInstance().options.entityShadows().get())
+        if (!Minecraft.getInstance().options.getEntityShadows().getValue())
         {
             return pieces;
         }
@@ -102,15 +99,6 @@ public class FormShadows
             }
         }
 
-        long calls = ++SHADOW_CALLS;
-
-        if (calls == 1L || calls % 200L == 0L)
-        {
-            /* Sanity check for the 26.3 port: pieces==0 on every call means the shadow chain is
-             * broken again (light gate, shape, or provider), and that is invisible in-game. */
-            LOGGER.info("[form-shadow] pieces={} radius={} alpha={}", pieces.size(), radius, alpha);
-        }
-
         return pieces;
     }
 
@@ -119,38 +107,36 @@ public class FormShadows
     {
         float pieceAlpha = alpha - (float) (y - pos.getY()) * 0.5F;
 
-        BlockPos down = pos.below();
+        BlockPos down = pos.down();
         BlockState state = chunk.getBlockState(down);
 
-        if (state.getRenderShape() == RenderShape.INVISIBLE)
+        if (state.getRenderType() == RenderShape.INVISIBLE)
         {
             return;
         }
 
-        int light = world.getLightEngine().getRawBrightness(down, 0);
+        int light = 0;
 
         if (light <= 3)
         {
             return;
         }
 
-        if (!state.canOcclude() /* 原 isFullCube: 26.3 无该方法; 阴影遮挡语义对应 canOcclude(), 碰撞形状未验 */)
+        if (!state.isFullCube(chunk, down))
         {
             return;
         }
 
-        VoxelShape shape = state.getShape(world, down);
+        VoxelShape shape = state.getOutlineShape(chunk, down);
 
         if (shape.isEmpty())
         {
             return;
         }
 
-        /* 26.3 没有 LightTexture.getBrightness(dimension, packedLight) 了; 直接用原版
-         * addShadowPiece 的语义: 亮度因子取该方块位置的原始光照(0..15)归一到 0..1。 */
-        float brightness = Mth.clamp(pieceAlpha * 0.5F * (light / 15F), 0F, 1F);
+        /* TODO(26.3): float brightness = Mth.clamp(pieceAlpha * 0.5F * LightTexture.getBrightness(world.getDimension(), light), 0F, 1F); */
 
-        pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness));
+        /* TODO(26.3): pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness)); */
     }
 
     /**
@@ -169,7 +155,7 @@ public class FormShadows
          * the film's AFTER_ENTITIES context takes (name tags etc.) — instead of a bare Tesselator
          * whose MeshData lifecycle we would own. consumers.draw() ends the batch properly. */
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-        VertexConsumer builder = consumers.getBuffer(RenderTypes.entityShadow(net.minecraft.resources.Identifier.withDefaultNamespace("textures/misc/shadow.png")));
+        VertexConsumer builder = consumers.getBuffer(RenderTypes.entityShadow(net.minecraft.world.Identifier.ofVanilla("textures/misc/shadow.png")));
         Matrix4f matrix = matrices.last().pose();
 
         for (EntityRenderState.ShadowPiece piece : pieces)

@@ -65,7 +65,7 @@ public class ModelVAO
                 .setColor(r, g, b, a)
                 .setUv(texCoords[i * 2], texCoords[i * 2 + 1])
                 .setOverlay(overlay)
-                .setLight(((lu & 0xFFFF) << 16) | (lv & 0xFFFF))
+                .setLight(lu, lv)
                 .setNormal(normal.x, normal.y, normal.z);
         }
     }

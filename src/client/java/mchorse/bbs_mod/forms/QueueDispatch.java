@@ -3,7 +3,6 @@ import net.minecraft.client.gui.render.GuiRenderer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
-import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -36,51 +35,30 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 public class QueueDispatch
 {
     private static FeatureRenderDispatcher dispatcher;
-    private static SubmitNodeStorage storage;
-    private static boolean flushedWarning;
 
-    /**
-     * 26.3 的 {@code FeatureRenderDispatcher} 不再是一个"队列"：构造参数变成
-     * {@code (RenderBuffers, ModelManager, AtlasManager, Font, GameRenderState)}，渲染走
-     * {@code prepareFrame(storage)} + {@code renderAllFeatures(RenderPass, PreparedFrame)}。
-     * 这里只负责把这两样东西造出来，不改变调用方语义。
-     */
     private static FeatureRenderDispatcher get()
     {
         if (dispatcher == null)
         {
             Minecraft mc = Minecraft.getInstance();
-            RenderBuffers buffers = ((mchorse.bbs_mod.mixin.client.WorldRendererAccessor) mc.levelRenderer).bbs$getRenderBuffers();
 
             dispatcher = new FeatureRenderDispatcher(
-                buffers,
-                mc.getModelManager(),
+                new net.minecraft.client.renderer.SubmitNodeStorage(),
+                mc.getBlockRenderManager(),
+                FormUtilsClient.getProvider(),
                 mc.getAtlasManager(),
-                mc.font,
-                mc.gameRenderer.gameRenderState()
+                mc.getBufferBuilders().getOutlineVertexConsumers(),
+                mc.getBufferBuilders().getEffectVertexConsumers(),
+                mc.textRenderer
             );
         }
 
         return dispatcher;
     }
 
-    /**
-     * The collector itself. 26.3 renamed the concept: {@code SubmitNodeStorage} implements
-     * {@code SubmitNodeCollector}, so it *is* the queue — the dispatcher only renders it.
-     */
-    public static SubmitNodeStorage storage()
-    {
-        if (storage == null)
-        {
-            storage = new SubmitNodeStorage();
-        }
-
-        return storage;
-    }
-
     public static SubmitNodeCollector queue()
     {
-        return storage();
+        return get().getQueue();
     }
 
     /** The dispatcher itself — {@code ImmediateGui} builds its private GuiRenderer over it. */
@@ -96,17 +74,7 @@ public class QueueDispatch
      */
     public static void flush()
     {
-        /* TODO(26.3): get().render() 已不存在。26.3 的等价路径是
-         * get().prepareFrame(storage()) -> PreparedFrame，再 renderAllFeatures(RenderPass, PreparedFrame)，
-         * 而 RenderPass 必须由"拥有整趟 pass"的人给出（见 docs/26.3-submit-adapter-design.md 的 PassScope）。
-         * 在 PassScope 落地前，这里只能不画 —— 所以先把它变成可观测的一次性告警，别让 mob/block 形态
-         * 的 form 静默地"提交了但永远不出现"。 */
-        if (!flushedWarning)
-        {
-            flushedWarning = true;
-            org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
-                "[queue-dispatch] flush() is a no-op until PassScope exists: submit nodes were collected into SubmitNodeStorage but never rendered");
-        }
+        /* TODO(26.3): get().render(); */
     }
 
     /**

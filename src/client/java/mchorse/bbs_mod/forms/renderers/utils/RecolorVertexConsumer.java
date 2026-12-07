@@ -44,19 +44,19 @@ public class RecolorVertexConsumer implements VertexConsumer
     }
 
     
-    public VertexConsumer addVertex(float x, float y, float z)
+    public VertexConsumer vertex(float x, float y, float z)
     {
-        return this.consumer.addVertex(x, y, z);
+        return this.mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(consumer, x, y, z);
     }
 
     
-    public VertexConsumer addVertex(Matrix4fc matrix, float x, float y, float z)
+    public VertexConsumer vertex(Matrix4fc matrix, float x, float y, float z)
     {
         return this.consumer.addVertex(matrix, x, y, z);
     }
 
     
-    public VertexConsumer setColor(int red, int green, int blue, int alpha)
+    public VertexConsumer color(int red, int green, int blue, int alpha)
     {
         red = MathUtils.clamp((int) (this.color.r * red), 0, 255);
         green = MathUtils.clamp((int) (this.color.g * green), 0, 255);
@@ -67,76 +67,43 @@ public class RecolorVertexConsumer implements VertexConsumer
     }
 
     
-    public VertexConsumer setColor(int argb)
+    public VertexConsumer texture(float u, float v)
+    {
+        return this.consumer.setUv(u, v);
+    }
+
+    
+    public VertexConsumer overlay(int u, int v)
+    {
+        return this.consumer.setOverlay(u, v);
+    }
+
+    
+    public VertexConsumer light(int u, int v)
+    {
+        return this.consumer.setLight(u, v);
+    }
+
+    
+    public VertexConsumer normal(float x, float y, float z)
+    {
+        return this.consumer.normal(x, y, z);
+    }
+
+    
+    public VertexConsumer color(int argb)
     {
         int alpha = (argb >> 24) & 0xFF;
         int red = (argb >> 16) & 0xFF;
         int green = (argb >> 8) & 0xFF;
         int blue = argb & 0xFF;
 
-        return this.setColor(red, green, blue, alpha);
+        return this.color(red, green, blue, alpha);
     }
 
     
-    public VertexConsumer setUv(float u, float v)
+    public VertexConsumer lineWidth(float width)
     {
-        return this.consumer.setUv(u, v);
-    }
-
-    
-    public VertexConsumer setUv1(int u, int v)
-    {
-        return this.consumer.setUv1(u, v);
-    }
-
-    
-    public VertexConsumer setUv2(int u, int v)
-    {
-        return this.consumer.setUv2(u, v);
-    }
-
-    
-    public VertexConsumer setUv3(float u, float v)
-    {
-        return this.consumer.setUv3(u, v);
-    }
-
-    /**
-     * 26.3 packs the overlay into one int; BBS callers still pass the two lightmap-style
-     * coordinates, so pack them here the way vanilla used to (u high, v low).
-     */
-    public VertexConsumer overlay(int u, int v)
-    {
-        return this.setOverlay(((u & 0xFFFF) << 16) | (v & 0xFFFF));
-    }
-
-    
-    public VertexConsumer setOverlay(int packed)
-    {
-        return this.consumer.setOverlay(packed);
-    }
-
-    /** Same packing story as {@link #overlay(int, int)} for the block/sky light pair. */
-    public VertexConsumer light(int u, int v)
-    {
-        return this.setLight(((u & 0xFFFF) << 16) | (v & 0xFFFF));
-    }
-
-    
-    public VertexConsumer setLight(int packed)
-    {
-        return this.consumer.setLight(packed);
-    }
-
-    
-    public VertexConsumer setNormal(float x, float y, float z)
-    {
-        return this.consumer.setNormal(x, y, z);
-    }
-
-    
-    public VertexConsumer setLineWidth(float width)
-    {
-        return this.consumer.setLineWidth(width);
+        return this.consumer.lineWidth(width);
     }
 }

@@ -117,7 +117,7 @@ public class PickingReplay
     /** Re-emit one captured buffer as QUADS, doubling the last vertex of each triangle. */
     private static void emit(FormRenderCapture.Captured captured, VertexConsumer consumer)
     {
-        PrimitiveTopology mode = captured.params().primitiveTopology();
+        PrimitiveTopology mode = captured.params().mode();
         int count = captured.params().vertexCount();
 
         if (mode == PrimitiveTopology.QUADS)

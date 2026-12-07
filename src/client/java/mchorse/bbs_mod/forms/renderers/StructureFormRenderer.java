@@ -282,7 +282,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
                  * refuses anything past the renderer's render distance from the camera: a structure
                  * sits wherever the form does, and its chests must not stop opening far from spawn.
                  * The form's own light replaces the light at that position. */
-                BlockEntityRenderer renderer = dispatcher.getRenderer(blockEntity);
+                BlockEntityRenderer renderer = dispatcher.get(blockEntity);
 
                 if (renderer == null)
                 {

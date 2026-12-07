@@ -261,12 +261,6 @@ public class FormOverlay
      * lives in the swatch, so one twin serves every colour.</p>
      */
     /** {@link #withOverlay(RenderLayer)} when {@code tinted}, the layer itself otherwise. */
-    /*
-     * 26.3 说明（勿随手补）：本类只做"选哪个 RenderType"，真正的提交由 RenderType.draw(MeshData)
-     * 承载，而 26.3 已无此路径 —— MeshData 只能经 PreparedRenderType.drawFromBuffer(info, RenderPass)
-     * 出去，且 BBS 的调用点处于 prepare/record 相位，拿不到 RenderPass（26.3 无"取当前 pass"访问器）。
-     * 因此调用方的 .draw(built) 维持 TODO，需外扩 pass 相位或改走 SubmitNodeCollector，属渲染架构改造。
-     */
     public static RenderType withOverlay(RenderType layer, boolean tinted)
     {
         return tinted ? withOverlay(layer) : layer;

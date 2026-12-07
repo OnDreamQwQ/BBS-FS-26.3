@@ -32,7 +32,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
@@ -66,6 +65,8 @@ public class ScreenQuadPass
      */
     public static GpuBufferSlice writeUbo(Consumer<Std140Builder> writer)
     {
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+
         if (uboRing == null)
         {
             uboRing = new MappableRingBuffer(() -> "bbs:screen_quad_ubo", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
@@ -73,9 +74,9 @@ public class ScreenQuadPass
 
         uboRing.rotate();
 
-        GpuBuffer ubo = uboRing.currentBuffer();
+        GpuBuffer ubo = uboRing.getBlocking();
 
-        try (GpuBufferSlice.MappedView view = ubo.slice().map(false, true))
+        try (GpuBuffer.MappedView view = encoder.mapBuffer(ubo, false, true))
         {
             writer.accept(Std140Builder.intoBuffer(view.data()));
         }
@@ -87,7 +88,7 @@ public class ScreenQuadPass
     {
         if (nearestSampler == null)
         {
-            nearestSampler = RenderSystem.getSamplerCache().getSampler(
+            nearestSampler = RenderSystem.getSamplerCache().get(
                 AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, false);
         }
 
@@ -98,7 +99,7 @@ public class ScreenQuadPass
     {
         if (linearSampler == null)
         {
-            linearSampler = RenderSystem.getSamplerCache().getSampler(
+            linearSampler = RenderSystem.getSamplerCache().get(
                 AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, false);
         }
 
@@ -212,7 +213,7 @@ public class ScreenQuadPass
 
         GpuBuffer projection = null;
 
-        try (GpuBufferSlice.MappedView view = projection.slice().map(false, true))
+        try (GpuBuffer.MappedView view = encoder.mapBuffer(projection, false, true))
         {
             Std140Builder.intoBuffer(view.data())
                 .putMat4f(new Matrix4f().ortho(0F, quad.targetWidth, quad.targetHeight, 0F, -1000F, 1000F));
@@ -239,9 +240,9 @@ public class ScreenQuadPass
         /* TODO(26.3): VertexFormat.IndexType indexType = sequential.getIndexType(); */
 
         try (RenderPass pass = encoder.createRenderPass(() -> name, quad.target,
-            quad.clear ? Optional.<org.joml.Vector4fc>of(new Vector4f(0F, 0F, 0F, 0F)) : Optional.<org.joml.Vector4fc>empty()))
+            quad.clear ? OptionalInt.of(0x00000000) : OptionalInt.empty()))
         {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(quad.pipeline));
+            pass.setPipeline(quad.pipeline);
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("Projection", projection.slice(0L, 64));
             pass.setUniform("DynamicTransforms", dynamicTransforms);
@@ -263,7 +264,7 @@ public class ScreenQuadPass
 
             /* TODO(26.3): pass.setVertexBuffer(0, vertexBuffer); */
             /* TODO(26.3): pass.setIndexBuffer(indexBuffer, indexType); */
-            pass.drawIndexed(buffer.drawState().indexCount(), 1, 0, 0, 0);
+            pass.drawIndexed(0, 0, buffer.drawState().indexCount(), 1);
         }
         finally
         {

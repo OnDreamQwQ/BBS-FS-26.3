@@ -13,7 +13,6 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 
@@ -42,7 +41,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         public float tickDelta;
     }
 
-    public ActorEntityRenderer(EntityRendererProvider.Context ctx)
+    public ActorEntityRenderer(EntityRendererFactory.Context ctx)
     {
         super(ctx);
 
@@ -74,7 +73,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
          * EntityRenderer and fills the living state itself, so nothing else was setting it. */
         /* TODO(26.3): state.hurt = entity.hurtTime > 0 || entity.deathTime > 0; */
         state.pose = entity.getPose();
-        state.isInvisible = entity.isInvisible();
+        state.invisible = entity.isInvisible();
     }
 
     
@@ -132,12 +131,12 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
 
     protected boolean isVisible(LivingEntityRenderState state)
     {
-        return !state.isInvisible;
+        return !state.invisible;
     }
 
     protected void setupTransforms(LivingEntityRenderState state, PoseStack matrices)
     {
-        if (!state.hasPose(Pose.SLEEPING))
+        if (!state.isInPose(Pose.SLEEPING))
         {
             /* TODO(26.3): matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.yBodyRot)); */
         }

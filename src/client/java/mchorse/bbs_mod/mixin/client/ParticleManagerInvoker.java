@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.mixin.client;
 
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.core.particles.ParticleOptions;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
  * first half: a particle it owns, ticks and draws itself, which must never show
  * up in the world behind the interface.
  */
-@Mixin(ParticleEngine.class)
+@Mixin(ParticleManager.class)
 public interface ParticleManagerInvoker
 {
     @Invoker("createParticle")

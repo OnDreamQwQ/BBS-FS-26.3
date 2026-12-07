@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(EntityRenderer.class)
 public class EntityRendererMixin
@@ -30,7 +29,7 @@ public class EntityRendererMixin
      * See {@link IRenderStateEntityHolder}.
      */
     @Inject(method = "getAndUpdateRenderState(Lnet/minecraft/entity/Entity;F)Lnet/minecraft/client/render/entity/state/EntityRenderState;", at = @At("RETURN"))
-    private void bbs$stashRenderedEntity(Entity entity, float tickDelta, CallbackInfoReturnable<EntityRenderState> info)
+    private void bbs$stashRenderedEntity(Entity entity, float tickDelta, CallbackInfo info)
     {
         EntityRenderState state = info.getReturnValue();
 

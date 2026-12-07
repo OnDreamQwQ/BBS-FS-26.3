@@ -353,7 +353,7 @@ public class BBSRendering
 
         ModelBlockEntityUpdateCallback.EVENT.register((entity) ->
         {
-            if (entity.getLevel().isClientSide())
+            if (entity.level().isClientSide())
             {
                 capturedModelBlocks.add(entity);
             }
@@ -418,7 +418,7 @@ public class BBSRendering
     {
         Framebuffer client = clientFramebuffer;
 
-        if (client == null || client.getMainTexture() == null || framebuffer.getMainTexture() == null)
+        if (client == null || client.getColorAttachment() == null || framebuffer.getColorAttachment() == null)
         {
             return;
         }
@@ -647,10 +647,6 @@ public class BBSRendering
             GlStateManager._disableScissorTest();
         }
 
-        /* PORT-CARRY(26.3): GlStateManager._colorMask(boolean x4) is gone — 26.3 keeps only the packed
-         * int form (_colorMask(int)), so this call cannot be shimmed back into a per-channel boolean API
-         * without inventing a contract. Left uncompiled on purpose; the successor is _colorMask(int) and
-         * the caller has to decide the packed mask. */
         GlStateManager._colorMask(true, true, true, true);
 
         /* GL_LINEAR only where it actually resamples: at 1:1 — every display that is not HiDPI — a nearest
@@ -783,7 +779,7 @@ public class BBSRendering
 
             label = UIKeys.FILM_VIDEO_RECORDING.format(
                 count,
-                BBSModClient.getKeyRecordVideo().getTranslatedKeyMessage().getString()
+                BBSModClient.getKeyRecordVideo().getBoundKeyLocalizedText().getString()
             ).get();
         }
         else
@@ -1100,7 +1096,7 @@ public class BBSRendering
      * wiped by that composite even when it is not skipped outright. Only draws carrying the pack's
      * programs land in the G-buffers and survive — and come out lit, fogged and shadowed by the pack.
      */
-    public static void assignIrisPipeline(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline, IrisProgramKind kind)
+    public static void assignIrisPipeline(mchorse.bbs_mod.graphics.RenderPipeline pipeline, IrisProgramKind kind)
     {
         if (!iris || pipeline == null)
         {
@@ -1141,7 +1137,7 @@ public class BBSRendering
      *       opaque form under a pack while a 1% fade slipped through. See {@link IrisUtils#copyPipeline}.</li>
      * </ul>
      */
-    public static void mirrorIrisPipeline(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline prototype)
+    public static void mirrorIrisPipeline(com.mojang.blaze3d.pipeline.RenderPipeline pipeline, com.mojang.blaze3d.pipeline.RenderPipeline prototype)
     {
         if (!iris || pipeline == null || prototype == null)
         {
@@ -1374,7 +1370,7 @@ public class BBSRendering
     /** Camera work takes priority; films played without a camera supply missing values. */
     private static <T> T getCurveValue(String key, Function<CameraClipContext, Map<String, T>> values)
     {
-        if (!Minecraft.getInstance().isSameThread())
+        if (!Minecraft.getInstance().isOnThread())
         {
             return null;
         }

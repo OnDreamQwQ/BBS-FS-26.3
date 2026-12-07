@@ -4,16 +4,14 @@ import net.minecraft.resources.Identifier;
 
 import mchorse.bbs_mod.forms.renderers.mob.IBBSModelPart;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.ModelLayerLocation;
-import net.minecraft.client.model.geom.EntityModelSet;
+import net.minecraft.client.model.TexturedModelData;
+import net.minecraft.client.model.EntityModelLayer;
+import net.minecraft.client.model.EntityModels;
 import org.joml.Vector3f;
 
-import java.util.HashMap;
+import java.util.WeakHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.minecraft.client.model.geom.ModelLayerLocation;
-import net.minecraft.client.model.geom.EntityModelSet;
 
 /**
  * The part hierarchy of Minecraft's own entity models, read straight off the game.
@@ -23,14 +21,12 @@ import net.minecraft.client.model.geom.EntityModelSet;
  * nothing about it. Without that, forty-two of Fresh Animations' hundred and twenty-eight models
  * come apart: the head of every humanoid drives geometry that lives in parts of its own.</p>
  *
- * <p><b>26.3 note — no enumeration.</b> {@code EntityModelSet} no longer exposes its layer map (only
- * {@code bakeLayer} and {@code vanilla()}), so this bakes on demand: the entity's own name is the
- * layer ({@code new ModelLayerLocation(Identifier.parse(entity), "main")}), and
- * {@link LayerDefinition#bakeRoot()} turns that one layer into a fresh tree of its own. Only the
- * entity being built is baked, never the whole game — and a missing layer costs that entity its rig
- * and nothing else. Walking it is free too:
+ * <p>{@link EntityModels#getModels()} hands over every model the game knows as a
+ * {@link TexturedModelData}, built by plain code — no resources, no world, no OpenGL, no waiting for
+ * anything to be ready — and {@link TexturedModelData#createModel()} turns one into a fresh tree of
+ * its own, so nothing here touches the parts a renderer is drawing with. Walking it is free too:
  * {@code ModelPartMixin} already teaches every part its name and its parent. The layer an entity's
- * own model sits under is {@code new ModelLayerLocation(new Identifier("cow"), "main")}, so the
+ * own model sits under is {@code new EntityModelLayer(new Identifier("cow"), "main")}, so the
  * entity's name is the key with no table to write.</p>
  *
  * <p>The rotation points come along too, but they are for the parts a pack leaves <em>empty</em> (see
@@ -59,18 +55,10 @@ public class VanillaRigs
     {
         if (rigs == null)
         {
-            rigs = new HashMap<>();
+            rigs = build();
         }
 
-        CemHierarchy rig = rigs.get(entity);
-
-        if (rig == null)
-        {
-            rig = build(entity);
-            rigs.put(entity, rig);
-        }
-
-        return rig;
+        return rigs.getOrDefault(entity, CemHierarchy.NONE);
     }
 
     /** Forget the trees, so a resource reload that swapped a mod's models is picked up. */
@@ -79,35 +67,42 @@ public class VanillaRigs
         rigs = null;
     }
 
-    /** Bake one entity's own model layer into a hierarchy; {@link CemHierarchy#NONE} if it has none. */
-    private static CemHierarchy build(String entity)
+    private static Map<String, CemHierarchy> build()
     {
-        ModelLayerLocation layer = new ModelLayerLocation(Identifier.parse(entity), MAIN);
+        Map<String, CemHierarchy> rigs = new WeakHashMap<>();
 
-        try
+        for (Map.Entry<EntityModelLayer, TexturedModelData> entry : EntityModels.getModels().entrySet())
         {
-            ModelPart root = EntityModelSet.vanilla().bakeLayer(layer);
+            EntityModelLayer layer = entry.getKey();
 
-            if (root == null)
+            if (!layer.name().equals(MAIN))
             {
-                return CemHierarchy.NONE;
+                continue;
             }
 
             Map<String, String> parents = new LinkedHashMap<>();
             Map<String, Vector3f> pivots = new LinkedHashMap<>();
             Map<String, Vector3f> offsets = new LinkedHashMap<>();
 
-            collect(root, null, parents, pivots, offsets, CemPartNames.of(layer.model().getPath()), new Vector3f());
+            try
+            {
+                collect(entry.getValue().createModel(), null, parents, pivots, offsets, CemPartNames.of(layer.id().getPath()), new Vector3f());
+            }
+            catch (Exception e)
+            {
+                /* One model that will not build must not cost every other entity its rig. */
+                System.err.println("Vanilla rig of " + layer.id() + " could not be read: " + e);
 
-            return pivots.isEmpty() ? CemHierarchy.NONE : new CemHierarchy(parents, pivots, offsets);
-        }
-        catch (Exception e)
-        {
-            /* One model that will not build must not cost every other entity its rig. */
-            System.err.println("Vanilla rig of " + layer + " could not be read: " + e);
+                continue;
+            }
 
-            return CemHierarchy.NONE;
+            if (!pivots.isEmpty())
+            {
+                rigs.put(layer.id().getPath(), new CemHierarchy(parents, pivots, offsets));
+            }
         }
+
+        return rigs;
     }
 
     /**

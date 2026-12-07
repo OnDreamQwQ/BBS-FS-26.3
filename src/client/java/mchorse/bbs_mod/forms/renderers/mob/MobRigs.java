@@ -5,13 +5,12 @@ import net.minecraft.client.model.EntityModel;
 
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.player.RemotePlayer;
 
 /**
  * The rig cache, keyed by the {@link EntityModel} INSTANCE.
  *
  * <p>Not by entity class, which is what the mob form used to do: a slim and a wide player are both
- * {@code RemotePlayer} but render through two different {@code PlayerModel}
+ * {@code OtherClientPlayerEntity} but render through two different {@code PlayerModel}
  * instances, so whichever drew first won the cache and the pose was then written into the other
  * model's parts. Models are per-renderer singletons, so one entry per model is also the smallest
  * the cache can be.</p>

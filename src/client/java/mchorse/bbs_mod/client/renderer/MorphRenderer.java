@@ -37,7 +37,6 @@ import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.player.AbstractClientPlayer;
 
 /**
  * Morph rendering for the 1.21.11 (render-state) pipeline.
@@ -78,7 +77,7 @@ public class MorphRenderer
     /**
      * Collect a player morph for deferred rendering. Returns true to suppress the vanilla render.
      */
-    public static boolean collectPlayer(AbstractClientPlayer player, PoseStack matrices, int light, int overlay, float tickDelta, LivingEntityRenderState state)
+    public static boolean collectPlayer(AbstractClientPlayerEntity player, PoseStack matrices, int light, int overlay, float tickDelta, LivingEntityRenderState state)
     {
         if (hidePlayer)
         {

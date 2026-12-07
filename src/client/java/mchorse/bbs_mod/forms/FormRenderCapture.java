@@ -70,7 +70,7 @@ public class FormRenderCapture
     /** Draw-mode pairs already complained about, so the per-frame path logs each one once. */
     private static final Set<String> reported = new HashSet<>();
 
-    public record Captured(MeshData.DrawState params, ByteBuffer data)
+    public record Captured(MeshData.DrawParameters params, ByteBuffer data)
     {}
 
     public static boolean isActive()
@@ -166,7 +166,7 @@ public class FormRenderCapture
      */
     public static Captured copy(MeshData buffer)
     {
-        MeshData.DrawState params = buffer.drawState();
+        MeshData.DrawParameters params = buffer.getDrawParameters();
         /* ByteBuffer.duplicate() does NOT inherit byte order — the duplicate is always BIG_ENDIAN,
          * while BufferBuilder wrote the vertex data in native (little-endian) order. Reading floats
          * through a big-endian view turns 1.0f into 4.6e-41: every position collapses to ~0 and the
@@ -268,8 +268,8 @@ public class FormRenderCapture
      */
     public static void emit(Captured captured, PrimitiveTopology target, VertexConsumer consumer)
     {
-        MeshData.DrawState params = captured.params();
-        PrimitiveTopology source = params.primitiveTopology();
+        MeshData.DrawParameters params = captured.params();
+        PrimitiveTopology source = params.mode();
         int count = params.vertexCount();
 
         if (source == target)
@@ -342,7 +342,7 @@ public class FormRenderCapture
                     }
                     else if (format.getElements().indexOf(element) == 2)
                     {
-                        consumer.setLight(((Short.toUnsignedInt(data.getShort(offset)) & 0xFFFF) << 16) | (Short.toUnsignedInt(data.getShort(offset + 2)) & 0xFFFF));
+                        /* TODO(26.3): consumer.setLight(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
                     }
                 }
                 case NORMAL -> consumer.normal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);

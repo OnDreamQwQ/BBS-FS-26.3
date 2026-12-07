@@ -3,8 +3,6 @@ package mchorse.bbs_mod.film;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -13,7 +11,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -77,11 +74,10 @@ public class Recorder extends WorldFilmController
      * 1.21.5 removed RenderSystem.setShader(GameRenderer::getPositionColorProgram) +
      * BufferRenderer.drawWithGlobalProgram(); finished BufferBuilders go through a RenderType. */
     private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
-            .withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-            .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
+        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+            .withLocation(net.minecraft.world.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
+            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
+            .withBlend(BlendFunction.TRANSLUCENT)
             .build()
     );
 

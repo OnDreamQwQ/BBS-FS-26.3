@@ -38,7 +38,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     private static final int DEFAULT_TINT = 0x3F76E4;
 
     private BlockState state = Blocks.AIR.defaultBlockState();
-    private FluidState fluidState = Fluids.EMPTY.defaultFluidState();
+    private FluidState fluidState = Fluids.DISCARDING.getDefaultState();
     private int light;
 
     public SingleBlockRenderView set(BlockState state, int light)
@@ -59,7 +59,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     @Override
     public FluidState getFluidState(BlockPos pos)
     {
-        return pos.equals(BlockPos.ZERO) ? this.fluidState : Fluids.EMPTY.defaultFluidState();
+        return pos.equals(BlockPos.ZERO) ? this.fluidState : Fluids.DISCARDING.getDefaultState();
     }
 
     @Override
@@ -121,7 +121,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
         {
             /* The form has no place in the world of its own — biome tint comes from where
              * the camera is, so a water form matches the water it stands next to. */
-            return world.getBlockTint(BlockPos.containing(Minecraft.getInstance().gameRenderer.mainCamera().position()), colorResolver);
+            return world.getColor(BlockPos.ofFloored(Minecraft.getInstance().gameRenderer.mainCamera().position()), colorResolver);
         }
 
         return DEFAULT_TINT;

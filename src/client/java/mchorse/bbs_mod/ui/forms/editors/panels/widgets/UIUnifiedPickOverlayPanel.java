@@ -127,7 +127,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+                Item item = BuiltInRegistries.ITEM.get(Identifier.parse(id));
 
                 return new ItemStack(item).getHoverName().getString();
             }
@@ -146,7 +146,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return BuiltInRegistries.BLOCK.getValue(Identifier.parse(id)).getName().getString();
+                return BuiltInRegistries.BLOCK.get(Identifier.parse(id)).getHoverName().getString();
             }
             catch (Exception e)
             {
@@ -164,7 +164,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getName().getString();
+                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getHoverName().getString();
             }
             catch (Exception e)
             {
@@ -476,7 +476,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
         if (this.mode == PickerMode.ITEM)
         {
-            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+            Item item = BuiltInRegistries.ITEM.get(Identifier.parse(id));
             ItemStack selected;
 
             if (this.itemStack != null && !this.itemStack.isEmpty() && this.itemStack.getItem() == item)
@@ -506,7 +506,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         }
         else
         {
-            Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
+            Block block = BuiltInRegistries.BLOCK.get(Identifier.parse(id));
             BlockState selectedState = block.defaultBlockState();
 
             if (this.blockState != null && this.blockState.getBlock() == block)
@@ -663,7 +663,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 return false;
             }
 
-            ItemStack stack = mc.player.getInventory().getItem(index).copy();
+            ItemStack stack = mc.player.getInventory().getStack(index).copy();
 
             if (stack.isEmpty())
             {

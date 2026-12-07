@@ -111,7 +111,7 @@ public class StructureManager
     /** Drop caches when the integrated server changes (entering/leaving a world). */
     private static void checkServer()
     {
-        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        MinecraftServer server = Minecraft.getInstance().getServer();
 
         if (server != lastServer)
         {
@@ -123,9 +123,9 @@ public class StructureManager
 
     private static Path getGeneratedPath()
     {
-        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        /* TODO(26.3): MinecraftServer server = Minecraft.getInstance().getServer(); */
 
-        return server == null ? null : server.getWorldPath(LevelResource.GENERATED_DIR);
+        return server == null ? null : server.getSavePath(WorldSavePath.GENERATED);
     }
 
     /** The folder BBS's own structures are read from and dropped into. */
@@ -287,7 +287,7 @@ public class StructureManager
 
         try (InputStream stream = BBSMod.getProvider().getAsset(link))
         {
-            return NbtIo.readCompressed(stream, NbtAccounter.unlimitedHeap());
+            return NbtIo.readCompressed(stream, NbtAccounter.ofUnlimitedBytes());
         }
     }
 
@@ -313,6 +313,6 @@ public class StructureManager
             return null;
         }
 
-        return NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        return NbtIo.readCompressed(file, NbtAccounter.ofUnlimitedBytes());
     }
 }

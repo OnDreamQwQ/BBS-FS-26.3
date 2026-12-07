@@ -48,7 +48,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import java.util.Map;
-import net.minecraft.client.renderer.MultiBufferSource;
 
 /**
  * Drawing one replay's actor into the world: its form, the gizmo axes when it is the one
@@ -423,7 +422,7 @@ public class FilmEntityRenderer
         stack.popPose();
     }
 
-    static void renderNameTag(IEntity entity, Component text, PoseStack matrices, MultiBufferSource vertexConsumers, int light)
+    static void renderNameTag(IEntity entity, Text text, PoseStack matrices, VertexConsumerProvider vertexConsumers, int light)
     {
         boolean sneaking = !entity.isSneaking();
         float hitboxH = (float) entity.getPickingHitbox().h + 0.5F;
