@@ -155,7 +155,7 @@ public class FormShadows
          * the film's AFTER_ENTITIES context takes (name tags etc.) — instead of a bare Tesselator
          * whose MeshData lifecycle we would own. consumers.draw() ends the batch properly. */
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-        VertexConsumer builder = consumers.getBuffer(RenderTypes.entityShadow(net.minecraft.world.Identifier.ofVanilla("textures/misc/shadow.png")));
+        VertexConsumer builder = consumers.getBuffer(RenderTypes.entityShadow(net.minecraft.resources.Identifier.ofVanilla("textures/misc/shadow.png")));
         Matrix4f matrix = matrices.last().pose();
 
         for (EntityRenderState.ShadowPiece piece : pieces)

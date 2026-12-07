@@ -4,7 +4,7 @@ import net.minecraft.resources.Identifier;
 
 import mchorse.bbs_mod.forms.renderers.mob.IBBSModelPart;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.TexturedModelData;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.EntityModelSet;
 import org.joml.Vector3f;
@@ -24,8 +24,8 @@ import net.minecraft.client.model.geom.EntityModelSet;
  * come apart: the head of every humanoid drives geometry that lives in parts of its own.</p>
  *
  * <p>{@link EntityModelSet#getModels()} hands over every model the game knows as a
- * {@link TexturedModelData}, built by plain code — no resources, no world, no OpenGL, no waiting for
- * anything to be ready — and {@link TexturedModelData#createModel()} turns one into a fresh tree of
+ * {@link LayerDefinition}, built by plain code — no resources, no world, no OpenGL, no waiting for
+ * anything to be ready — and {@link LayerDefinition#createModel()} turns one into a fresh tree of
  * its own, so nothing here touches the parts a renderer is drawing with. Walking it is free too:
  * {@code ModelPartMixin} already teaches every part its name and its parent. The layer an entity's
  * own model sits under is {@code new ModelLayerLocation(new Identifier("cow"), "main")}, so the
@@ -73,7 +73,7 @@ public class VanillaRigs
     {
         Map<String, CemHierarchy> rigs = new WeakHashMap<>();
 
-        for (Map.Entry<ModelLayerLocation, TexturedModelData> entry : EntityModelSet.getModels().entrySet())
+        for (Map.Entry<ModelLayerLocation, LayerDefinition> entry : EntityModelSet.getModels().entrySet())
         {
             ModelLayerLocation layer = entry.getKey();
 
