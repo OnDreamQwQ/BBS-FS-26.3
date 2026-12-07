@@ -70,10 +70,10 @@ public class ScreenPixelProbe
         requestX = -1;
         requestY = -1;
 
-        com.mojang.blaze3d.pipeline.RenderTarget framebuffer = Minecraft.getInstance().getFramebuffer();
+        /* 26.3: the main framebuffer object is no longer exposed; bound-check with physical window size. */
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
 
-        if (framebuffer == null || framebuffer.getColorAttachment() == null
-            || x < 0 || y < 0 || x >= framebuffer.textureWidth || y >= framebuffer.textureHeight)
+        if (x < 0 || y < 0 || x >= window.getScreenWidth() || y >= window.getScreenHeight())
         {
             return;
         }

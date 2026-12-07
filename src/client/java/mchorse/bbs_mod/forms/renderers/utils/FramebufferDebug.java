@@ -88,7 +88,7 @@ public class FramebufferDebug
             last = now;
             LOGGER.info("[BBS FB] ===== frame {} ===== pack={} graphics={} mainColor={} window={}x{}",
                 frame, staticCall("net.irisshaders.iris.Iris", "getCurrentPackName"),
-                mc.options.getPreset().getValue(), texture(mc.getFramebuffer().getColorAttachment()),
+                mc.options.getPreset().getValue(), "n/a(26.3)",
                 mc.getWindow().getWidth(), mc.getWindow().getHeight());
         }
     }

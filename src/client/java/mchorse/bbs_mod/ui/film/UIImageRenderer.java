@@ -26,9 +26,10 @@ public class UIImageRenderer
      */
     public static float getUnitWidth()
     {
-        com.mojang.blaze3d.pipeline.RenderTarget fb = Minecraft.getInstance().getFramebuffer();
+        /* 26.3: no main framebuffer accessor; the frame is the whole physical window. */
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
 
-        return fb.textureWidth * Placement.HEIGHT / fb.textureHeight;
+        return window.getScreenWidth() * Placement.HEIGHT / window.getScreenHeight();
     }
 
     public static void renderImages(PoseStack stack, Batcher2D batcher, List<ImageOverlay> images)
