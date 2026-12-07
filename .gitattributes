@@ -1,0 +1,5 @@
+# Shell scripts and the Gradle wrapper must survive a Windows checkout.
+# gradlew is a POSIX sh script: CRLF makes a fresh clone die with "bad interpreter".
+gradlew text eol=lf
+*.sh    text eol=lf
+gradle/wrapper/*.jar binary
