@@ -37,7 +37,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.Formatting;
+import net.minecraft.ChatFormatting;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -130,7 +130,7 @@ public class StructureWand
             {
                 for (String line : TOOLTIP)
                 {
-                    /* TODO(26.3): lines.add(Text.translatable(line).formatted(Formatting.GRAY)); */
+                    /* TODO(26.3): lines.add(Text.translatable(line).formatted(ChatFormatting.GRAY)); */
                 }
             }
         });

@@ -1096,7 +1096,7 @@ public class BBSRendering
      * wiped by that composite even when it is not skipped outright. Only draws carrying the pack's
      * programs land in the G-buffers and survive — and come out lit, fogged and shadowed by the pack.
      */
-    public static void assignIrisPipeline(mchorse.bbs_mod.graphics.RenderPipeline pipeline, IrisProgramKind kind)
+    public static void assignIrisPipeline(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline, IrisProgramKind kind)
     {
         if (!iris || pipeline == null)
         {

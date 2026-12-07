@@ -324,9 +324,9 @@ public abstract class BaseFilmController
                             if (player instanceof LocalPlayer playerEntity)
                             {
                                 /* 1.21.11: Input holds a PlayerInput record, not loose booleans. */
-                                net.minecraft.util.PlayerInput held = playerEntity.input.playerInput;
+                                net.minecraft.world.entity.player.Input held = playerEntity.input.keyPresses;
 
-                                playerEntity.input.playerInput = new net.minecraft.util.PlayerInput(
+                                playerEntity.input.keyPresses = new net.minecraft.world.entity.player.Input(
                                     held.forward(), held.backward(), held.left(), held.right(), held.jump(), sneaking, held.sprint());
                             }
 
@@ -609,7 +609,7 @@ public abstract class BaseFilmController
         {
             BBSModClient.getFilms().markActorDrawn(entityId);
 
-            if (Minecraft.getInstance().level.getEntityById(entityId) instanceof ActorEntity actor)
+            if (Minecraft.getInstance().level.getEntity(entityId) instanceof ActorEntity actor)
             {
                 /* The higher of the recorded flash and the one being taken right now, so a replay
                  * that carries a damage track keeps it while its shell can still be hit. Read from

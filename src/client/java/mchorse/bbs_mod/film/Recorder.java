@@ -75,7 +75,7 @@ public class Recorder extends WorldFilmController
      * BufferRenderer.drawWithGlobalProgram(); finished BufferBuilders go through a RenderType. */
     private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.register(
         RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
-            .withLocation(net.minecraft.world.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
+            .withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
             .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
             .withBlend(BlendFunction.TRANSLUCENT)
             .build()
