@@ -654,7 +654,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     /** What the target lets the gizmo offer; everything, for a target with nothing to say about it. */
     private static Gizmo.HandleMask maskOf(ModelSlotTarget target)
     {
-        return target.mask() == null ? Gizmo.HandleMask.ALL_PERMISSIONS : target.mask();
+        return target.mask() == null ? Gizmo.HandleMask.ALL : target.mask();
     }
 
     /**

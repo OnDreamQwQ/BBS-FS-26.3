@@ -245,7 +245,7 @@ public class Gizmo
      *  the world pass that placed the gizmo. Reset to {@link HandleMask#ALL} by
      *  the plain capture calls, so a restricted target cannot leak its mask into
      *  the next editor's gizmo. */
-    private HandleMask mask = HandleMask.ALL_PERMISSIONS;
+    private HandleMask mask = HandleMask.ALL;
 
     private Gizmo()
     {}
@@ -1042,7 +1042,7 @@ public class Gizmo
 
     public void renderStencil(PoseStack stack)
     {
-        this.renderStencil(stack, HandleMask.ALL_PERMISSIONS);
+        this.renderStencil(stack, HandleMask.ALL);
     }
 
     public void renderStencil(PoseStack stack, HandleMask mask)
@@ -1057,7 +1057,7 @@ public class Gizmo
             return;
         }
 
-        /* TODO(26.3): this.mask = mask == null ? HandleMask.ALL_PERMISSIONS : mask; */
+        /* TODO(26.3): this.mask = mask == null ? HandleMask.ALL : mask; */
 
         stack.pushPose();
         this.removePlacementScale(stack);
