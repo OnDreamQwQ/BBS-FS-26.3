@@ -574,6 +574,20 @@ public class BBSModClient implements ClientModInitializer
             public void onResourceManagerReload(ResourceManager manager)
             {
                 reloadFromResourcePacks();
+
+                /* 26.3 dropped LevelRenderer#loadEntityOutlinePostProcessor (the outline target is
+                 * built in the constructor and the post chain is resolved by id at execute time), so
+                 * there is no shader-load callback left to hang the buffer rebuild on. The resource
+                 * reload is the closest thing that still happens right after shaders/textures exist
+                 * and after F3+T, which is what the old hook covered. */
+                try
+                {
+                    BBSRendering.resizeExtraFramebuffers();
+                }
+                catch (Exception e)
+                {
+                    e.printStackTrace(); /* explicit: a silent failure here leaves stale framebuffer sizes */
+                }
             }
         });
 

@@ -68,7 +68,8 @@ public class WorldRendererMixin
      * fog UBO is intentionally left alone — terrain, when shown, still fades toward the real fog
      * colour rather than the chroma colour.
      */
-private void onRenderSky(FrameGraphBuilder frameGraphBuilder, Camera camera, GpuBufferSlice fog, CallbackInfo info)
+    @Inject(method = "addSkyPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;)V", at = @At("HEAD"), cancellable = true)
+    private void onRenderSky(FrameGraphBuilder frameGraphBuilder, net.minecraft.client.renderer.state.level.CameraRenderState cameraState, GpuBufferSlice fog, CallbackInfo info)
     {
         if (BBSSettings.chromaSkyEnabled.get())
         {
@@ -76,12 +77,12 @@ private void onRenderSky(FrameGraphBuilder frameGraphBuilder, Camera camera, Gpu
         }
     }
 
-private void onLoadEntityOutlineShader(CallbackInfo info)
-    {
-        BBSRendering.resizeExtraFramebuffers();
-    }
-
-private void onResized(CallbackInfo info)
+    /**
+     * 26.3 replaced the old no-arg resize hook with {@code LevelRenderer#resize(int, int)}; keeping
+     * the extra framebuffers in step with the window belongs there now.
+     */
+    @Inject(method = "resize(II)V", at = @At("RETURN"))
+    private void onResized(int width, int height, CallbackInfo info)
     {
         if (this.entityOutlineTarget == null)
         {
