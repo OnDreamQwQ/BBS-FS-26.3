@@ -59,7 +59,7 @@ public abstract class LivingEntityRendererMorphMixin
         {
             int overlay = 0;
 
-            if (MorphRenderer.collectPlayer(player, matrices, state.light, overlay, tickDelta, state))
+            if (MorphRenderer.collectPlayer(player, matrices, state.lightCoords, overlay, tickDelta, state))
             {
                 info.cancel();
             }
@@ -69,7 +69,7 @@ public abstract class LivingEntityRendererMorphMixin
             float counter = ((LivingEntityRendererInvoker) (Object) this).bbs$getAnimationCounter(state);
             int overlay = 0;
 
-            if (MorphRenderer.collectLivingEntity(living, matrices, state.light, overlay, tickDelta, state))
+            if (MorphRenderer.collectLivingEntity(living, matrices, state.lightCoords, overlay, tickDelta, state))
             {
                 info.cancel();
             }

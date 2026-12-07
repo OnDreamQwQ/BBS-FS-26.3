@@ -302,7 +302,7 @@ public final class ModelPhysicsWorldCollisions
                         continue;
                     }
 
-                    for (AABB box : shape.getBoundingBoxes())
+                    for (AABB box : shape.toAabbs())
                     {
                         boxes.add(new float[] {
                             (float) (x + box.minX), (float) (y + box.minY), (float) (z + box.minZ),

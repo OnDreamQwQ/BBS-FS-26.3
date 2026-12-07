@@ -118,7 +118,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         try
         {
             FormUtilsClient.render(form, new FormRenderingContext()
-                .set(FormRenderType.ENTITY, entity.getFormEntity(), matrices, state.light, overlay, state.tickDelta)
+                .set(FormRenderType.ENTITY, entity.getFormEntity(), matrices, state.lightCoords, overlay, state.tickDelta)
                 .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
         }
         finally

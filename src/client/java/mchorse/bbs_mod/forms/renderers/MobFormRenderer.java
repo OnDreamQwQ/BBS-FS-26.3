@@ -446,7 +446,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
          * vanilla blob shadows and leashes are world-decorations that never made sense on a form. */
         state.x = state.y = state.z = 0;
         /* TODO(26.3): state.squaredDistanceToCamera = 0; */
-        /* TODO(26.3): state.light = light; */
+        /* TODO(26.3): state.lightCoords = light; */
         /* TODO(26.3): state.displayName = null; */
         /* TODO(26.3): state.nameLabelPos = null; */
         state.shadowPieces.clear();

@@ -405,6 +405,12 @@ public class FormTranslucentQueue
     public static class BufferCommand extends DrawCommand
     {
         private final RenderType layer;
+
+        public BufferCommand setOverlay(int[] overlay)
+        {
+            this.overlay = overlay;
+            return this;
+        }
         private final FormRenderCapture.Captured captured;
 
         public BufferCommand(RenderType layer, FormRenderCapture.Captured captured, Vector3f cameraSpaceOrigin)
