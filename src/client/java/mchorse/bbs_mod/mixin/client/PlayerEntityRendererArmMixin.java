@@ -26,7 +26,7 @@ import net.minecraft.client.model.geom.ModelPart;
  * <p>1.21.1 hooked the single {@code renderArm(matrices, consumers, light, player, arm, sleeve)} and
  * told the hands apart by comparing the {@link net.minecraft.client.model.geom.ModelPart} against the
  * model's right arm. That signature is gone: 1.21.11 renders through a command queue and dropped the
- * player parameter, but it kept the two public entry points {@code renderRightArm}/{@code renderLeftArm},
+ * player parameter, but it kept two public entry points, which 26.3 spells {@code renderRightHand}/{@code renderLeftHand},
  * which name the hand themselves — so hooking those needs no model comparison at all. The player comes
  * from the client instead of the arguments, which is exact here: these two methods draw the local
  * player's own arm.
@@ -38,7 +38,8 @@ import net.minecraft.client.model.geom.ModelPart;
 @Mixin(AvatarRenderer.class)
 public class PlayerEntityRendererArmMixin
 {
-private void bbs$onRenderRightArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
+    @Inject(method = "renderRightHand", at = @At("HEAD"), cancellable = true)
+    private void bbs$onRenderRightArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
     {
         if (bbs$renderMorphArm(matrices, light, InteractionHand.MAIN_HAND))
         {
@@ -46,7 +47,8 @@ private void bbs$onRenderRightArm(PoseStack matrices, SubmitNodeCollector queue,
         }
     }
 
-private void bbs$onRenderLeftArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
+    @Inject(method = "renderLeftHand", at = @At("HEAD"), cancellable = true)
+    private void bbs$onRenderLeftArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
     {
         if (bbs$renderMorphArm(matrices, light, InteractionHand.OFF_HAND))
         {
