@@ -24,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CameraMixin
 {
     @Shadow protected abstract void setRotation(float yaw, float pitch);
+    @Shadow private float fov;
     @Shadow protected abstract void setPosition(double x, double y, double z);
 
     @Inject(method = "update", at = @At(value = "RETURN"))
@@ -39,6 +40,33 @@ public abstract class CameraMixin
 
             this.setPosition(position.x, position.y, position.z);
             this.setRotation(controller.getYaw(), controller.getPitch());
+        }
+    }
+
+    /**
+     * FOV override. 1.20 hooked {@code GameRenderer#getFov(Camera, float, boolean)} and replaced
+     * the return value; 26.3 moved the whole FOV computation into {@link Camera} ({@code tickFov}
+     * fills {@code fov} and {@code hudFov} from the options plus the modifier), and GameRenderer
+     * no longer has a FOV method at all. Writing the computed field at the end of {@code tickFov}
+     * is the same substitution: every consumer reads {@code camera.fov()} afterwards.
+     */
+    @Inject(method = "tickFov", at = @At("RETURN"))
+    private void bbs$overrideFov(CallbackInfo ci)
+    {
+        mchorse.bbs_mod.items.GunZoom gunZoom = BBSModClient.getGunZoom();
+
+        if (gunZoom != null)
+        {
+            this.fov = gunZoom.getFOV(this.fov);
+
+            return;
+        }
+
+        CameraController controller = BBSModClient.getCameraController();
+
+        if (controller.getCurrent() != null && !mchorse.bbs_mod.client.BBSRendering.isIrisShadowPass())
+        {
+            this.fov = (float) controller.getFOV();
         }
     }
 }

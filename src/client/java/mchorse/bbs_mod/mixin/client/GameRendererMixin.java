@@ -53,25 +53,8 @@ public class GameRendererMixin
     /**
      * This injection replaces the camera FOV when camera controller takes over
      */
-    /* BBS 26.3 CARRY: getFov 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
-    public void onGetFov(CallbackInfo info)
-    {
-        GunZoom gunZoom = BBSModClient.getGunZoom();
-
-        if (gunZoom != null)
-        {
-            /* TODO(26.3): info.setReturnValue(gunZoom.getFOV(info.getReturnValue())); */
-
-            return;
-        }
-
-        CameraController controller = BBSModClient.getCameraController();
-
-        if (controller.getCurrent() != null && !BBSRendering.isIrisShadowPass())
-        {
-            /* TODO(26.3): info.setReturnValue((float) controller.getFOV()); */
-        }
-    }
+    /* CARRY-26.3.md: getFov is not a GameRenderer method any more. The substitution moved
+     * to CameraMixin#bbs$overrideFov, which writes Camera.fov at the end of tickFov. */
 
     /**
      * This injection replaces the camera roll when camera controller takes over
