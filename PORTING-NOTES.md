@@ -140,3 +140,21 @@ public void reload(ResourceManager manager) { reloadFromResourcePacks(); }
 - 而一旦这个类不是抽象（比如接口某天给了默认实现，或方法被内联到别的重载上），那个 `reload` 就彻底是普通方法，**永远不会有调用者，日志里一个字都没有**。
 
 教训：**接口方法改名时，`@Override` 必须和改名一起落地。编译通过不等于被调用；没有注解的覆写等于不存在。** 同类隐蔽形态还有"参数类型擦边"（`ResourceManager` 换成 `Resource` 也照样编译不过才好）和"返回类型协变放宽"。凡是给接口/父类写实现，先加 `@Override`，让编译器替你守这一条。
+
+
+
+## 7) 能编译的裸泛型：`implements Foo.Bar` 不带 `<T>`
+
+判断（错误）：`GunSpecialRenderer.Unbaked implements SpecialModelRenderer.Unbaked` 一路编译通过，
+就说明它实现了 26.3 的接口。
+
+证据：26.3 的接口是 `SpecialModelRenderer.Unbaked<T>`，要求
+`bake(BakingContext): SpecialModelRenderer<T>` 与 `type(): MapCodec<? extends Unbaked<T>>`。
+写裸类型时 javac 按**擦除**后的签名检查：返回 `SpecialModelRenderer<?>`、`MapCodec<...Unbaked>`
+都能算"实现了"。直到某一处按真实类型使用它——这里是 `SpecialModelRenderers.ID_MAPPER.put(id,
+MapCodec<? extends Unbaked<?>>)`——才发现 `MapCodec<Unbaked>` 与 `MapCodec<? extends Unbaked<?>>`
+是两回事，而且裸类型根本不是 `Unbaked<?>`。
+
+教训：**能编译的裸泛型往往是下一个错误的上游**。擦除让 javac 只看见它看得见的约束；一旦某处需要
+真实的 `T`（注册、比较、`Class<T>` 反射、重载决议），它立刻爆。与 §6 是同一条：
+**"可编译 ≠ 类型正确"，"可编译 ≠ 被调用"——javac 的盲区只有擦除和名字，而这两样恰好是移植时改得最多的。**
