@@ -11,6 +11,7 @@ import mchorse.bbs_mod.morphing.MorphHitbox;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.InteractionHand;
@@ -21,12 +22,13 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 public class LivingEntityMixin
 {
     @Inject(method = "hurtServer", at = @At("HEAD"))
-    public void onApplyDamage(ServerLevel world, DamageSource source, float amount, CallbackInfo info)
+    public void onApplyDamage(ServerLevel world, DamageSource source, float amount, CallbackInfoReturnable<Boolean> info)
     {
         Entity attacker = source.getEntity();
 
@@ -43,8 +45,8 @@ public class LivingEntityMixin
         }
     }
 
-    @Inject(method = "getBaseDimensions", at = @At("RETURN"), cancellable = true)
-    public void onGetBaseDimensions(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<EntityDimensions> info)
+    @Inject(method = "getDefaultDimensions", at = @At("RETURN"), cancellable = true)
+    public void onGetBaseDimensions(Pose pose, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<EntityDimensions> info)
     {
         EntityDimensions dimensions = MorphHitbox.override((LivingEntity) (Object) this, info.getReturnValue());
 
