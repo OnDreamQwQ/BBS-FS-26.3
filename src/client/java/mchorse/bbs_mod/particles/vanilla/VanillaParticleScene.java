@@ -16,6 +16,7 @@ import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.particle.BillboardParticleSubmittable;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.Camera;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -266,7 +267,7 @@ public class VanillaParticleScene
 
                 String name = key.textureAtlasLocation().getPath().replace('/', '_') + (key.translucent() ? "_translucent" : "_opaque");
 
-                return RenderType.create(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
+                return RenderTypeFactory.create(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
             });
         }
     }

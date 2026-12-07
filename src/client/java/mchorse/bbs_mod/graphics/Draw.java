@@ -19,6 +19,7 @@ import mchorse.bbs_mod.utils.MathUtils;
 import net.minecraft.client.renderer.RenderPipelines;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import mchorse.bbs_mod.client.renderer.Tesselator;
@@ -66,7 +67,7 @@ public class Draw
      * original did via RenderSystem.depthFunc(GL_LEQUAL). */
     private static final RenderPipeline POSITION_COLOR_LINES = RenderPipelines.WIREFRAME;
 
-    private static final RenderType OUTLINE_LAYER = RenderType.create(BBSMod.MOD_ID + "_draw_outline",
+    private static final RenderType OUTLINE_LAYER = RenderTypeFactory.create(BBSMod.MOD_ID + "_draw_outline",
         RenderSetup.builder(POSITION_COLOR_OUTLINE).createRenderSetup());
 
     private static RenderType positionColorLayer;
@@ -77,7 +78,7 @@ public class Draw
     {
         if (positionColorLayer == null)
         {
-            positionColorLayer = RenderType.create(BBSMod.MOD_ID + "_draw_position_color",
+            positionColorLayer = RenderTypeFactory.create(BBSMod.MOD_ID + "_draw_position_color",
                 RenderSetup.builder(POSITION_COLOR_TRIS).createRenderSetup());
         }
 
