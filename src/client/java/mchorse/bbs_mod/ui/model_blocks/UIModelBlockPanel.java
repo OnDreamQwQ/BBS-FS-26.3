@@ -1152,7 +1152,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     private AABB getHitbox(ModelBlockEntity closest)
     {
         BlockPos pos = closest.getBlockPos();
-        /* TODO(26.3): AABB box = closest.getBoundingBox(); */
+        net.minecraft.world.phys.AABB box = closest.getShape().bounds();
 
         return new AABB(
             pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,
