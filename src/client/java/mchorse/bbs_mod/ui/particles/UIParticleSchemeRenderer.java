@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
 
@@ -39,17 +40,17 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
      * A 16x16 fully white texture bound to the particle shader's light map slot
      * (Sampler2) when previewing particles in the editor. See {@link #renderUserModel}.
      */
-    private static NativeImageBackedTexture whiteLightmapTexture;
+    private static DynamicTexture whiteLightmapTexture;
 
     private Vector3f vector = new Vector3f(0, 0, 0);
 
-    private static NativeImageBackedTexture getWhiteLightmapTexture()
+    private static DynamicTexture getWhiteLightmapTexture()
     {
         if (whiteLightmapTexture == null)
         {
-            whiteLightmapTexture = new NativeImageBackedTexture("bbs_particle_white_lightmap", 16, 16, false);
+            whiteLightmapTexture = new DynamicTexture("bbs_particle_white_lightmap", 16, 16, false);
 
-            NativeImage image = whiteLightmapTexture.getImage();
+            NativeImage image = whiteLightmapTexture.getPixels();
 
             for (int y = 0; y < 16; y++)
             {
