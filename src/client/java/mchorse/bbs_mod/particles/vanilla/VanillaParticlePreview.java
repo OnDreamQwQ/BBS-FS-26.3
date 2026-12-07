@@ -86,12 +86,12 @@ public class VanillaParticlePreview
             }
         }
 
-        Identifier definition = Identifier.parse(particle.getNamespace(), "particles/" + particle.getPath() + ".json");
+        Identifier definition = Identifier.fromNamespaceAndPath(particle.getNamespace(), "particles/" + particle.getPath() + ".json");
         Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(definition);
 
         if (resource.isPresent())
         {
-            try (Reader reader = resource.get().getReader())
+            try (Reader reader = resource.get().openAsReader())
             {
                 List<Identifier> textures = ParticleTextureData.load(JsonParser.parseReader(reader).getAsJsonObject()).getTextureList();
 
