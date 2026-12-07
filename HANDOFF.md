@@ -1,7 +1,16 @@
 # BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
 
-**Client compile errors: 207** (`./gradlew compileClientJava`). Server side: 0.
-Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fsport`.
+**Client compile errors: 0** (`./gradlew compileClientJava`). Server side: 0.
+Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fl3`.
+
+**Milestone — both source sets green.** `compileJava` (server) and `compileClientJava` are
+clean; `./gradlew jar` writes `build/libs/bbs-2.7-26.3port-26.3.jar` (2023 classes; copy kept at
+`/tmp/bbs-26.3-port-zero.jar`, sha256 7659d4c9...). `./gradlew build` itself still fails, but only on
+four ad-hoc JavaExec/api checks registered in `build.gradle` whose main classes no longer exist
+(`formRenderRecoveryTest`, `anchorInterpolationTest`, `apiCheck`, `runAddonApiCheck`) — stale build
+scripting, not source breakage; skip with `-x`. **Compiling is not the milestone: the jar has never
+been run.** The first launch is where the carried contracts (GUI submit chain, font atlas, sound
+capture, form framebuffers) get their verdict.
 
 ## How to work (rules that were learned the hard way)
 
