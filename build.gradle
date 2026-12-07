@@ -297,8 +297,39 @@ tasks.register("apiCheck") {
 	}
 }
 
+// Mixin targets are strings: javac never sees them, and with no refmap the name must be
+// literally correct in the official namespace. A missing target is an InvalidInjectionException
+// at class load (crash before the main menu); a changed return type silently breaks the callback.
+// tools/check-mixin-targets.py verifies both against the real client jar, so it runs with the
+// other verification steps instead of being rediscovered by a 240 s runClient crash.
+def pythonForChecks = ['python3', 'python'].find { exe ->
+	try {
+		def proc = new ProcessBuilder(exe, '--version').redirectErrorStream(true).start()
+		proc.inputStream.text
+		proc.waitFor() == 0
+	} catch (Exception ignored) {
+		false
+	}
+}
+
+def checkMixinTargets = tasks.register("checkMixinTargets", Exec) {
+	group = "verification"
+	description = "Statically check every @Inject/@Redirect/... target against the 26.3 client jar."
+	dependsOn tasks.named("clientClasses")
+	onlyIf { pythonForChecks != null }
+	def checkArgs = ["tools/check-mixin-targets.py", "--jar", "auto",
+						"--report", "build/mixin-targets.md"]
+	// -PmixinStrict turns the advisory list into a red build. Off by default so a port in
+	// progress can still package a jar; flip it in CI once the table is empty.
+	if (project.hasProperty("mixinStrict")) {
+		checkArgs << "--strict"
+	}
+	commandLine([pythonForChecks ?: 'python3'] + checkArgs)
+}
+
 tasks.named("build") {
 	dependsOn tasks.named("apiCheck")
+	dependsOn checkMixinTargets
 }
 
 /* Removed: the `addonApiChecks` source set, `addonApiCheckJar`, the `addonApiCheck` loom run and the
