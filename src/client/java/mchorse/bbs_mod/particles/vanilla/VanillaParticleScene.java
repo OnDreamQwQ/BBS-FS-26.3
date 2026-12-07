@@ -13,7 +13,7 @@ import mchorse.bbs_mod.mixin.client.ParticleManagerInvoker;
 import mchorse.bbs_mod.utils.MathUtils;
 
 import net.minecraft.client.particle.SingleQuadParticle;
-import net.minecraft.client.particle.BillboardParticleSubmittable;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.Camera;
 import mchorse.bbs_mod.graphics.RenderTypeFactory;
@@ -195,20 +195,21 @@ public class VanillaParticleScene
         {
             for (Particle particle : this.particles)
             {
-                if (particle instanceof BillboardParticle billboard)
+                if (particle instanceof SingleQuadParticle quad)
                 {
                     try
                     {
-                        billboard.render(this.submittable, this.camera, transition);
+                        quad.extract(this.state, this.camera, transition);
                     }
                     catch (Exception e)
                     {
-                        /* TODO(26.3): particle.markDead(); */
+                        /* 26.3: markDead() became remove(); a particle whose extract throws is dead. */
+                        particle.remove();
                     }
                 }
             }
 
-            this.submittable.draw();
+            this.drawState();
         }
         finally
         {
@@ -219,58 +220,45 @@ public class VanillaParticleScene
     }
 
     /**
-     * The vertex sink for the preview: takes the quads {@link BillboardParticle#render} pushes at
-     * it and draws them through BBS render layers instead of the world's layered-custom pass.
-     * One layer per {@link SingleQuadParticle.Layer}, built from the render type's own
-     * pipeline and atlas, so the geometry looks exactly like the world's particles do.
+     * 26.3: the submittable is now vanilla's own {@link QuadParticleRenderState} — each particle
+     * writes its quad through {@code extract}, and {@code buildLayer} turns one layer into
+     * vertices. That is the same head-of-path the 1.21.11 code borrowed; only the collector moved.
+     * The vanilla tail (submit to the frame's command queue) is still useless here because it
+     * binds the CLIENT framebuffer, so the layers are drawn straight into BBS render types.
      */
-    private static class PreviewSubmittable extends BillboardParticleSubmittable
+    private void drawState()
     {
-        private final Map<SingleQuadParticle.Layer, RenderType> layers = new WeakHashMap<>();
-        private final Set<SingleQuadParticle.Layer> used = new LinkedHashSet<>();
+        CustomVertexConsumerProvider provider = FormUtilsClient.getProvider();
 
-        
-        public void render(SingleQuadParticle.Layer renderType, float x, float y, float z, float rotX, float rotY, float rotZ, float rotW, float size, float minU, float maxU, float minV, float maxV, int color, int light)
+        for (SingleQuadParticle.Layer type : this.state.layers())
         {
-            VertexConsumer consumer = FormUtilsClient.getProvider().getBuffer(this.layer(renderType));
+            RenderType renderType = this.layer(type);
 
-            this.used.add(renderType);
-            /* TODO(26.3): this.drawFace(consumer, x, y, z, rotX, rotY, rotZ, rotW, size, minU, maxU, minV, maxV, color, light); */
+            this.state.buildLayer(type, provider.getBuffer(renderType));
+            provider.draw(renderType);
         }
 
-        public void draw()
-        {
-            CustomVertexConsumerProvider provider = FormUtilsClient.getProvider();
-
-            for (SingleQuadParticle.Layer type : this.used)
-            {
-                provider.draw(this.layer(type));
-            }
-
-            this.used.clear();
-        }
-
-        private RenderType layer(SingleQuadParticle.Layer type)
-        {
-            return this.layers.computeIfAbsent(type, (key) ->
-            {
-                /* NOT key.pipeline(): the vanilla particle pipelines CULL, and the preview's
-                 * stand-in camera is orbited freely, so quads wind backwards half the time and
-                 * the GPU drops them — geometry present, screen empty (the 1.21.1 scene disabled
-                 * the global cull for exactly this; probe-verified again on 1.21.11). The BBS
-                 * particles pipeline is the migrated clone of the vanilla particle shader with
-                 * cull OFF, the same POSITION_TEXTURE_COLOR_LIGHT format and the same
-                 * Sampler0/Sampler2 pair — only the atlas differs per render type. */
-                RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(BBSShaders.getParticlesPipeline())
-                    .withTexture("Sampler0", key.textureAtlasLocation())
-                    .useLightmap();
-
-                String name = key.textureAtlasLocation().getPath().replace('/', '_') + (key.translucent() ? "_translucent" : "_opaque");
-
-                return RenderTypeFactory.create(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
-            });
-        }
+        this.state.clear();
     }
 
-    private final PreviewSubmittable submittable = new PreviewSubmittable();
+    private RenderType layer(SingleQuadParticle.Layer type)
+    {
+        return this.layers.computeIfAbsent(type, (key) ->
+        {
+            /* NOT key.pipeline(): the vanilla particle pipelines CULL, and the preview's
+             * stand-in camera is orbited freely, so quads wind backwards half the time and
+             * the GPU drops them — geometry present, screen empty. The BBS particles
+             * pipeline is the migrated clone of the vanilla particle shader with cull OFF. */
+            RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(BBSShaders.getParticlesPipeline())
+                .withTexture("Sampler0", key.textureAtlasLocation())
+                .useLightmap();
+
+            String name = key.textureAtlasLocation().getPath().replace('/', '_') + (key.translucent() ? "_translucent" : "_opaque");
+
+            return RenderTypeFactory.create(BBSMod.MOD_ID + "_preview_particles_" + name, setup.createRenderSetup());
+        });
+    }
+
+    private final QuadParticleRenderState state = new QuadParticleRenderState();
+    private final Map<SingleQuadParticle.Layer, RenderType> layers = new WeakHashMap<>();
 }

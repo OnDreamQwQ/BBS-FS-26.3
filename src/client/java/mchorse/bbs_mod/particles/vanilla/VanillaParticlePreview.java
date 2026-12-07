@@ -7,7 +7,7 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.particle.ParticleTextureData;
+import java.util.ArrayList;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -93,7 +93,18 @@ public class VanillaParticlePreview
         {
             try (Reader reader = resource.get().openAsReader())
             {
-                List<Identifier> textures = ParticleTextureData.load(JsonParser.parseReader(reader).getAsJsonObject()).getTextureList();
+                /* 26.3: ParticleTextureData is gone; the "textures" array is the whole of what it
+                 * returned, so it is read straight off the definition JSON. */
+                com.google.gson.JsonObject definitionJson = JsonParser.parseReader(reader).getAsJsonObject();
+                List<Identifier> textures = new ArrayList<>();
+
+                if (definitionJson.has("textures"))
+                {
+                    for (com.google.gson.JsonElement entry : definitionJson.getAsJsonArray("textures"))
+                    {
+                        textures.add(Identifier.parse(entry.getAsString()));
+                    }
+                }
 
                 if (textures != null && !textures.isEmpty())
                 {
