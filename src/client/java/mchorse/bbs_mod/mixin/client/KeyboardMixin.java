@@ -5,7 +5,7 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import net.minecraft.client.KeyboardHandler;
-import net.minecraft.client.gui.hud.debug.DebugHudProfile;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
 import net.minecraft.client.input.KeyEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -32,10 +32,10 @@ public class KeyboardMixin
      */
     @Redirect(
         method = "onKey",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/debug/DebugHudProfile;toggleF3Enabled()V"),
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/debug/DebugScreenEntryList;toggleDebugOverlay()V"),
         require = 0
     )
-    private void bbs$skipDebugToggleInEditor(DebugHudProfile profile)
+    private void bbs$skipDebugToggleInEditor(DebugScreenEntryList profile)
     {
         if (UIScreen.getCurrentMenu() == null)
         {
