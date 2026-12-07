@@ -16,6 +16,8 @@
 > - `bobHurt`：`GameRendererMixin.java:69` 的 `if (controller.getCurrent() != null)` 决定一切 —— **普通游玩根本不进这段**，走 vanilla 原样；只有相机控制器（编辑器/回放）接管时才取消原版歪头并叠 `controller.getRoll()`。
 >
 > 剩下真正需要肉眼判断的只有两件：**裂纹的 10 级节奏像不像原版**、**相机控制器接管时 roll 的方向对不对**（反向就是 `-getRoll()`，一行）。
+>
+> 单位已核：`CameraController#getRoll()` 体内是 `MathUtils.toDeg(this.camera.rotation.z)` —— 返回**角度**，`Axis.ZP.rotationDegrees()` 用对了。这是这一项最可能的静默错（当弧度用会放大 57 倍），已排除。
 
 | # | 动作 | 期望现象 | 不对时看哪条日志 |
 |---|------|----------|------------------|
