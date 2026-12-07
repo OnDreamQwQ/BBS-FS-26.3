@@ -225,7 +225,7 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         try
         {
-            return this.menu.handleKey(input.key(), input.scancode(), BBSRendering.lastAction, input.modifiers());
+            return this.menu.handleKey(input.key(), input.keycode(), BBSRendering.lastAction, input.modifiers());
         }
         catch (RuntimeException | Error e)
         {

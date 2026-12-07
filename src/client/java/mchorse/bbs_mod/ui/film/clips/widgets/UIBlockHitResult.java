@@ -111,7 +111,7 @@ public class UIBlockHitResult
                 if (this.result == null) return;
 
                 Minecraft mc = Minecraft.getInstance();
-                /* TODO(26.3): HitResult result = mc == null ? null : mc.crosshairTarget; */
+                HitResult result = mc == null ? null : mc.crosshairTarget;
 
                 if (result instanceof BlockHitResult bhr && result.getType() == HitResult.Type.BLOCK)
                 {

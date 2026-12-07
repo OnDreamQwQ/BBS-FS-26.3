@@ -120,11 +120,11 @@ public class SelectorOwner
     {
         try
         {
-            TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING);
+            TagValueOutput view = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
 
             /* TODO(26.3): this.mcEntity.saveData(view); */
 
-            return view.getNbt();
+            return view.buildResult();
         }
         catch (Exception e)
         {

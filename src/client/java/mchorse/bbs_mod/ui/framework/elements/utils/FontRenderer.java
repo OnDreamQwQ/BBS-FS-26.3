@@ -26,7 +26,7 @@ public class FontRenderer
 
     public static List<String> wrap(Font renderer, String string, int width)
     {
-        return renderer.wrapLines(Component.literal(string), width).stream().map((ot) ->
+        return renderer.split(Component.literal(string), width).stream().map((ot) ->
         {
             StringBuilder builder = new StringBuilder();
             StyleHolder holder = new StyleHolder(Style.EMPTY);
@@ -59,7 +59,7 @@ public class FontRenderer
 
         if (style.getColor() != null)
         {
-            switch (style.getColor().getName())
+            switch (style.getColor().serialize())
             {
                 case "black": b.append("\u00A70"); break;
                 case "dark_blue": b.append("\u00A71"); break;

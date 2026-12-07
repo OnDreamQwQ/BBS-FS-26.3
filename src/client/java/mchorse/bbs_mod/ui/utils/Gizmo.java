@@ -153,7 +153,7 @@ public class Gizmo
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(CompareOp.NO_DEPTH_TEST, false))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(false)
             .build()
     );
@@ -777,7 +777,7 @@ public class Gizmo
 
         if (interfaceDrew)
         {
-            context.batcher.texturedBoxPremultiplied(this.interfaceBuffer.glId(), Colors.WHITE,
+            context.batcher.texturedBoxPremultiplied(this.interfaceBuffer.getGlId(), Colors.WHITE,
                 area.x, area.y, area.w, area.h, 0, th, tw, 0, tw, th);
         }
     }

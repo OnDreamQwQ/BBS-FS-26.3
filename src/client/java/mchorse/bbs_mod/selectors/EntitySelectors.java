@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.selectors;
-import net.minecraft.commands.arguments.selector.EntitySelector;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.data.DataToString;

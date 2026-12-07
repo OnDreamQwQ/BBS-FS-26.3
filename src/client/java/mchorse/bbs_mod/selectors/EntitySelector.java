@@ -44,11 +44,11 @@ public class EntitySelector implements IMapSerializable
 
         if (this.nbt != null)
         {
-            /* TODO(26.3): TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING); */
+            TagValueOutput view = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
 
-            /* TODO(26.3): mcEntity.saveData(view); */
+            mcEntity.saveWithoutId(view);
 
-            CompoundTag entityCompound = view.getNbt();
+            CompoundTag entityCompound = view.buildResult();
 
             if (!this.compare(this.nbt, entityCompound))
             {

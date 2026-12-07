@@ -609,8 +609,8 @@ public class UIFilmPreview extends UIElement
 
         /* The 1.21.1 modelview: rotX(-pitch) * rotY(yaw) * scale(-1,-1,-1), GUI y-down. */
         Matrix4f m = new Matrix4f()
-            .rotateX(MathUtils.toRad(-mcCamera.getXRot()))
-            .rotateY(MathUtils.toRad(mcCamera.getYRot()))
+            .rotateX(MathUtils.toRad(-mcCamera.xRot()))
+            .rotateY(MathUtils.toRad(mcCamera.yRot()))
             .multiply(-1F, -1F, -1F);
 
         float[][] axes = {{10F, 0F, 0F}, {0F, 10F, 0F}, {0F, 0F, 10F}};

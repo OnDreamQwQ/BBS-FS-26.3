@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.forms.editors.panels.widgets;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import mchorse.bbs_mod.BBSSettings;
@@ -99,8 +100,11 @@ public class UIMobEditor extends UIElement
     {
         try
         {
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(Identifier.parse(this.mobID));
-            SpawnEggItem egg = SpawnEggItem.forEntity(type);
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(Identifier.parse(this.mobID)).orElseThrow().value();
+            /* 26.3 has no SpawnEggItem.forEntity: every mob's egg is its own item, registered as
+             * "<namespace>:<path>_spawn_egg", so resolve it through the item registry by that name. */
+            Identifier eggId = Identifier.fromNamespaceAndPath(type.getKey().getNamespace(), BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath() + "_spawn_egg");
+            Item egg = BuiltInRegistries.ITEM.get(eggId).orElse(null);
 
             return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
         }

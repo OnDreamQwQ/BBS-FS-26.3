@@ -81,7 +81,7 @@ public class UIDashboard extends UIBaseMenu
     public final OrbitCameraController camera = new OrbitCameraController(this.orbit, 5);
 
     private UISettingsOverlayPanel settingsPanel;
-    private Perspective lastPerspective = Perspective.FIRST_PERSON;
+    private CameraType lastPerspective = CameraType.FIRST_PERSON;
 
     private UIChalkboard chalkboard;
 
@@ -287,7 +287,7 @@ public class UIDashboard extends UIBaseMenu
 
         BBSModClient.getCameraController().remove(this.camera);
 
-        Minecraft.getInstance().options.setPerspective(this.lastPerspective);
+        Minecraft.getInstance().options.setCameraType(this.lastPerspective);
     }
 
     @Override

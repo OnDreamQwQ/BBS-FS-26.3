@@ -41,7 +41,7 @@ public final class FilmEditorUserActivity
      */
     public boolean shouldAccumulateActiveTime(Minecraft mc, UIContext context, long nowMs)
     {
-        if (!mc.isWindowFocused() || mc.isPaused())
+        if (!mc.getWindow().isFocused() || mc.isPaused())
         {
             return false;
         }
@@ -92,7 +92,7 @@ public final class FilmEditorUserActivity
 
             try
             {
-                if (InputConstants.isKeyPressed(mc.getWindow(), key))
+                if (InputConstants.isKeyDown(key))
                 {
                     return true;
                 }
