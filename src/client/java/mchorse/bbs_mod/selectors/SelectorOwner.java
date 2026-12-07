@@ -96,7 +96,8 @@ public class SelectorOwner
         {
             this.check = selectors.getLastUpdate();
 
-            EntitySelector selectorFor = selectors.getSelectorFor(this.mcEntity);
+            /* Fully qualified: this file also imports the vanilla command-argument EntitySelector. */
+            mchorse.bbs_mod.selectors.EntitySelector selectorFor = selectors.getSelectorFor(this.mcEntity);
 
             if (selectorFor != null)
             {

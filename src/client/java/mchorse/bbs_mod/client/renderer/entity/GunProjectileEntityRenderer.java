@@ -79,7 +79,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
         try
         {
             FormUtilsClient.render(projectile.getForm(), new FormRenderingContext()
-                .set(FormRenderType.ENTITY, projectile.getFormEntity(), matrices, state.lightCoords, OverlayTexture.NO_OVERLAY, state.tickDelta)
+                .set(FormRenderType.ENTITY, projectile.getWrappingEntity(), matrices, state.lightCoords, OverlayTexture.NO_OVERLAY, state.tickDelta)
                 .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
         }
         finally

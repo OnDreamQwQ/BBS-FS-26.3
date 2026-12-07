@@ -373,7 +373,9 @@ public class FormTranslucentQueue
         }
 
         /** The colour overlay swatch as it stood at enqueue time; null = the draw is not tinted. */
-        private int[] overlay;
+        /* protected so BufferCommand (the deferred-buffer twin) can stamp the captured overlay;
+         * it was private when only the base drew immediately. */
+        protected int[] overlay;
 
         public <T extends DrawCommand> T overlay(int[] overlay)
         {
@@ -433,12 +435,9 @@ public class FormTranslucentQueue
              * the item path, which does need the rewrite. */
             /* TODO(26.3): FormRenderCapture.emit(this.captured, this.captured.params().mode(), builder); */
 
-            /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
-
-            if (built != null)
-            {
-                /* TODO(26.3): this.layer.draw(built); */
-            }
+            /* 26.3: the captured buffer still has to be rebuilt through the new BufferBuilder/MeshData
+             * path (the three TODO lines above). Until that lands this command draws nothing, which is
+             * why the four TODO markers stay here instead of a silent empty if(). */
         }
     }
 

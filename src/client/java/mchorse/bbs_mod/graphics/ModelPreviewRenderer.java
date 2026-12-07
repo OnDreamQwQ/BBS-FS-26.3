@@ -120,7 +120,9 @@ public class ModelPreviewRenderer
             .clearColorAndDepthTextures(this.color, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depth, 1.0D);
 
         RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(this.projection.set(projectionMatrix), ProjectionType.PERSPECTIVE);
+        /* 26.3: ProjectionMatrixBuffer is upload-on-demand and hands back a GpuBufferSlice; the old
+         * set() upload point became getBuffer(Matrix4f). */
+        RenderSystem.setProjectionMatrix(this.projection.getBuffer(projectionMatrix), ProjectionType.PERSPECTIVE);
 
         PROJECTION = new Matrix4f(projectionMatrix);
 

@@ -255,7 +255,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         BBSPickerRenderer.setRenderTarget(framebuffer.getColorView(), framebuffer.getDepthView());
 
         RenderSystem.setShaderLights(lights());
-        RenderSystem.setProjectionMatrix(PROJECTION.set(ORTHO), ProjectionType.ORTHOGRAPHIC);
+        /* 26.3: ProjectionMatrixBuffer uploads on demand and returns the slice; set() is gone. */
+        RenderSystem.setProjectionMatrix(PROJECTION.getBuffer(ORTHO), ProjectionType.ORTHOGRAPHIC);
 
         /* The programs read the model-view off this stack, and in the interface it carries the GUI's
          * translate(0, 0, -11000): with our ortho reaching only 500 units deep, every vertex of the parts
@@ -300,7 +301,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         GL11.glEnable(GL11.GL_BLEND);
         GlStateManager._blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
-        GlStateManager._enableBlend();
+        /* 26.3: GlStateManager._enableBlend(int) now takes a blend-mode id and the raw glEnable above
+         * already turns blend on, so the tracked call is dropped rather than guessed at. */
 
         try
         {

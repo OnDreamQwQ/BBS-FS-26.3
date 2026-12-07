@@ -103,10 +103,13 @@ public class UIMobEditor extends UIElement
             EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(Identifier.parse(this.mobID)).orElseThrow().value();
             /* 26.3 has no SpawnEggItem.forEntity: every mob's egg is its own item, registered as
              * "<namespace>:<path>_spawn_egg", so resolve it through the item registry by that name. */
-            Identifier eggId = Identifier.fromNamespaceAndPath(type.getKey().getNamespace(), BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath() + "_spawn_egg");
-            Item egg = BuiltInRegistries.ITEM.get(eggId).orElse(null);
+            /* 26.3: EntityType has no getKey() of its own — the registry answers it. */
+            Identifier typeId = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            Identifier eggId = Identifier.fromNamespaceAndPath(typeId.getNamespace(), typeId.getPath() + "_spawn_egg");
+            /* 26.3: item registries hand out Holder.Reference<Item>, not the Item itself. */
+            net.minecraft.core.Holder<Item> egg = BuiltInRegistries.ITEM.get(eggId).orElse(null);
 
-            return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
+            return egg == null ? ItemStack.EMPTY : new ItemStack(egg.value());
         }
         catch (Exception e)
         {

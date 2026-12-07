@@ -5,6 +5,8 @@ import java.util.List;
 public interface IKey
 {
     public static final IKey DISCARDING = new StringKey("");
+    /* Kept because UI code wants an explicitly empty label rather than the discarding one. */
+    public static final IKey EMPTY = new StringKey("");
 
     /**
      * This method is used to create an IKey that contains translated string, but I'm too lazy

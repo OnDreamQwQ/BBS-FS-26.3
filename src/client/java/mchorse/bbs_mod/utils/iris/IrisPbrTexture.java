@@ -29,10 +29,12 @@ public abstract class IrisPbrTexture extends AbstractTexture
         if (id != this.adopted)
         {
             this.adopted = id;
-            this.glTexture = id < 0 ? null : AdoptedTexture.adopt(id, "bbs_pbr_" + id, this.width(), this.height());
+            /* 26.3: AbstractTexture itself holds the GpuTexture in its inherited texture field; the local
+             * glTexture field was our own copy and is gone with the GL bridge. */
+            this.texture = id < 0 ? null : AdoptedTexture.adopt(id, "bbs_pbr_" + id, this.width(), this.height());
         }
 
-        return this.glTexture;
+        return this.texture;
     }
 
     /** The GL name this map stands for right now, or -1 when there is nothing to hand over. */
