@@ -472,7 +472,7 @@ public class PlayerSkins
             return null;
         }
 
-        try (InputStream stream = connection.open())
+        try (InputStream stream = connection.getInputStream())
         {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
@@ -480,7 +480,7 @@ public class PlayerSkins
 
     private static byte[] download(String url) throws IOException
     {
-        try (InputStream stream = connect(url).open())
+        try (InputStream stream = connect(url).getInputStream())
         {
             return stream.readAllBytes();
         }

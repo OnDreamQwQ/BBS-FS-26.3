@@ -140,7 +140,7 @@ public class VideoPlayer
             Process probe = builder.start();
             String output;
 
-            try (InputStream stream = probe.open())
+            try (InputStream stream = probe.getInputStream())
             {
                 output = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             }
@@ -416,7 +416,7 @@ public class VideoPlayer
             builder.redirectError(ProcessBuilder.Redirect.DISCARD);
 
             this.process = builder.start();
-            this.channel = Channels.newChannel(this.process.open());
+            this.channel = Channels.newChannel(this.process.getInputStream());
             this.streamFrame = frame;
             this.ended = false;
         }
