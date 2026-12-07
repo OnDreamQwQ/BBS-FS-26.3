@@ -50,9 +50,9 @@ public class MobRigMatrices
 
         Matrix4f matrix = new Matrix4f(origin);
 
-        if (part.pitch != 0F || part.yaw != 0F || part.roll != 0F)
+        if (part.xRot != 0F || part.yRot != 0F || part.zRot != 0F)
         {
-            matrix.rotate(new Quaternionf().rotationZYX(part.roll, part.yaw, part.pitch));
+            matrix.rotate(new Quaternionf().rotationZYX(part.zRot, part.yRot, part.xRot));
         }
 
         if (part.xScale != 1F || part.yScale != 1F || part.zScale != 1F)

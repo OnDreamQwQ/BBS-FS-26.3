@@ -123,7 +123,7 @@ public class StructureManager
 
     private static Path getGeneratedPath()
     {
-        /* TODO(26.3): MinecraftServer server = Minecraft.getInstance().getSingleplayerServer(); */
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
 
         return server == null ? null : server.getWorldPath(LevelResource.GENERATED_DIR);
     }
@@ -287,7 +287,7 @@ public class StructureManager
 
         try (InputStream stream = BBSMod.getProvider().getAsset(link))
         {
-            return NbtIo.readCompressed(stream, NbtAccounter.ofUnlimitedBytes());
+            return NbtIo.readCompressed(stream, NbtAccounter.unlimitedHeap());
         }
     }
 
@@ -313,6 +313,6 @@ public class StructureManager
             return null;
         }
 
-        return NbtIo.readCompressed(file, NbtAccounter.ofUnlimitedBytes());
+        return NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
     }
 }

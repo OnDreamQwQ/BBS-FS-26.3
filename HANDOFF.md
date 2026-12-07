@@ -1,0 +1,60 @@
+# BBS FS 2.7 → Minecraft 26.3 (Fabric/Loom) — handoff
+
+**Client compile errors: 256** (`./gradlew compileClientJava`). Server side: 0.
+Branch: `fs-line` → github.com/OnDreamQwQ/BBS-FS-26.3. Workspace: `/tmp/fsport`.
+
+## How to work (rules that were learned the hard way)
+
+1. **Only trust `javac` output.** Grep counts over source mislead: a name can be gone from one
+   class and alive in another, and `sed` on a bare word has already caused cross-class damage
+   (`ALL → ALL_PERMISSIONS`, `getPos → position`, `MatrixStack → PoseStack`, `peek → last`).
+   Every batch sed must be class-qualified: `\bFoo\.ALL\b`.
+2. **`javap` before touching a name.** Successor classes are in
+   `/tmp/gh/caches/fabric-loom/26.3/minecraft-client.jar`; some packages moved to
+   `com/mojang/renderpearl/` (`VertexFormat`, `GlStateManager`, the GL backend).
+3. Batch size ≤ 10 call sites, `tar czf /tmp/src_preNNN.tgz src/main src/client` first, and if the
+   error count *rises* restore the whole tarball — do not try to fix forward from a bad batch.
+4. Three classes of failure, handled differently:
+   - **A — renamed / moved**: fix immediately (this is most of the work).
+   - **B — gone or semantically redefined**: do **not** stub silently. A stub compiles and then
+     renders blank text / silent audio / black frames, which reads as "26.3 is just like that".
+     Either carry it with a named question, or build an explicit visible skip (`GuiSubmitStub`).
+   - **D — needs a value only the runtime knows** (registry lookup, live state): carry.
+
+## Carries (deliberately still red)
+
+See `docs/CARRY-26.3.md` for the full four-column table (site / missing / why not guessed /
+question that unblocks). Summary:
+
+- GUI submit chain: `forms/QueueDispatch:50-51` (`Minecraft#getBufferBuilders` + 7-arg dispatcher),
+  `client/ImmediateGui:42` (`GuiRenderer` 3-arg ctor), `forms/renderers/utils/FormOverlay:80`
+  (`SubmitNodeCollector.getU/getV`).
+- Fonts: `fonts/FontManager` + `LabelFormRenderer` — 26.3 rebuilt the font stack around
+  `FontSet`/`GlyphProvider`/`AtlasGlyphProvider`; the old filter pipeline is gone.
+- Backend/third-party: `GlCommandEncoder` (package-private in renderpearl),
+  `Framebuffer#getColorAttachment`, `_colorMask(boolean×4)` (surviving overloads take ints — a
+  different contract), `OverlayVertexConsumer`, `LEQUAL_DEPTH_TEST`, `IrisFormPipelines`,
+  `audio/MinecraftSoundCapture`.
+- `cubic/jem/VanillaRigs:76` — `EntityModelSet` no longer exposes its layer map
+  (only `bakeLayer` / `vanilla()`), so "enumerate every vanilla model" has no public entry point.
+
+## Already decided: the GUI 28
+
+`FeatureRenderDispatcher` / `SubmitNodeCollector` replaced immediate drawing. The 28 call sites that
+drew in the middle of the GUI pass now route through `utils/GuiSubmitStub.noop(what)` — a **visible**
+skip (one warning per family, no fake data, nothing half-drawn). `ModelCommandRendererMixin` was
+deleted (its injection surface no longer exists). Recovery order and per-family semantics:
+`docs/GUI-SUBMIT-TODO-26.3.md`.
+
+## Next batch candidates (all single-file, all need one `javap` first)
+
+1. `ui/.../UIUnifiedPickOverlayPanel` — leftover 6: `:94` `keySet()` now yields `Identifier`;
+   `:167` `EntityType` has no `getHoverName` (it is not `Entity`); `:193` `SpawnEggItem.forEntity`
+   gone (eggs are data-driven); `:351` `CompoundTag nbt` parse; `:607` `StateDefinition`
+   `getAllValues`; `:715`.
+2. `cubic/renderers/mob/MobStandIn:152` — `LivingEntity.limbAnimator` → `walkAnimation`
+   (`WalkAnimationState`); copying swing *phase* needs write access that `WalkAnimationState` does
+   not expose (`setSpeed` only), so decide phase handling before changing it.
+3. `forms/renderers/mob/MobRigMatrices:49` — `part.originX/Y/Z` (26.3 has no origin, only
+   `x/y/z` + `xRot/yRot/zRot`); the pivot bake needs a real decision, not a rename.
+4. Long tail: `mixin/*` target names, `cubic/model/*` collectors.
