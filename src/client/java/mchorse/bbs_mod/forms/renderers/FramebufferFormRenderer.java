@@ -245,7 +245,10 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         /* Cleared to fully transparent, so only what the parts draw carries alpha, and to depth 1 so they
          * sort among themselves. Was a glClear against the bound FBO, which no longer means anything. */
         RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(framebuffer.getColor(), 0x00000000, framebuffer.getDepth(), 1.0D);
+            .clearColorAndDepthTextures(framebuffer.getColor(),
+                /* 26.3: the clear colour is a Vector4fc (linear RGBA), not an ARGB int; 0,0,0,0 is the
+                 * fully transparent clear this line always meant. */
+                new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), framebuffer.getDepth(), 1.0D);
 
         /* TODO(26.3): RenderSystem.outputColorTextureOverride = framebuffer.getColorView(); */
         /* TODO(26.3): RenderSystem.outputDepthTextureOverride = framebuffer.getDepthView(); */

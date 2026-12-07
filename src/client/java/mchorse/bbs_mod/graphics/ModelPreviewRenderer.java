@@ -117,7 +117,7 @@ public class ModelPreviewRenderer
          * GUI_TEXTURED blit (texel.a * vertex.a) then composites the model over the panel with the empty
          * area transparent. The model draws opaque via entityCutoutNoCull, so its silhouette stays alpha=1. */
         RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(this.color, 0x00000000, this.depth, 1.0D);
+            .clearColorAndDepthTextures(this.color, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depth, 1.0D);
 
         RenderSystem.backupProjectionMatrix();
         RenderSystem.setProjectionMatrix(this.projection.set(projectionMatrix), ProjectionType.PERSPECTIVE);
