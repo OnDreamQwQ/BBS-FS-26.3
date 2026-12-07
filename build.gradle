@@ -92,8 +92,12 @@ dependencies {
 	// decoupled (BBSRendering keeps iris/sodium = false), so these are present for runtime
 	// testing and to enable re-coupling shader-mod compat later. Pinned to the known-good
 	// 1.21.11 pairing (Iris 1.10.7 declares Sodium 0.8.7 as its required dependency).
-	implementation "maven.modrinth:sodium:mc26.3-0.9.3-fabric"
-	implementation "maven.modrinth:iris:1.11.7+26.3-fabric"
+	/* runtime removed: Sodium 0.9.3 declares `breaks iris <=1.12.0` and the Iris on this
+	 * classpath is 1.11.7, so Fabric aborts resolution before mixins. Compile-only is enough
+	 * for the port (BBSRendering keeps its iris/sodium flags false); re-add as modRuntimeOnly
+	 * together with a compatible Iris when the renderer actually needs them. */
+	compileOnly "maven.modrinth:sodium:mc26.3-0.9.3-fabric"
+	compileOnly "maven.modrinth:iris:1.11.7+26.3-fabric"
 
 	// Iris needs jcpp + glsl-transformer at RUNTIME for shaderpack compile. In the Loom dev
 	// (runClient) env, Iris's nested JiJ copies are NOT put on the classpath, so we declare

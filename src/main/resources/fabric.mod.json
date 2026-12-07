@@ -48,11 +48,10 @@
             "config": "bbs.client.mixins.json",
             "environment": "client"
         }
-    ],
-    "accessWidener": "bbs.accesswidener",
+    ],
     "depends": {
         "fabricloader": ">=0.19.3",
-        "minecraft": "~1.21.11",
+        "minecraft": ">=26.3",
         "java": ">=21",
         "fabric-api": "*"
     }
