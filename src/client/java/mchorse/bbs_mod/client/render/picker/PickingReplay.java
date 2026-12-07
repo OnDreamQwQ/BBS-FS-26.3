@@ -5,7 +5,6 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
 
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.level.pathfinder.Target;
 
@@ -93,7 +92,7 @@ public class PickingReplay
      * geometry points there, and a layer that samples nothing of its own (glint) only duplicates
      * geometry the base layer has already written.
      */
-    private static RenderSetup.Texture sampler0(RenderLayer layer)
+    private static RenderSetup.Texture sampler0(RenderType layer)
     {
         RenderSetup.Texture texture = layer.renderSetup.resolveTextures().get("Sampler0");
 

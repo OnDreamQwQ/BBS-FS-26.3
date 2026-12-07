@@ -3,7 +3,6 @@ package mchorse.bbs_mod.forms;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 
@@ -145,7 +144,7 @@ public class FormRenderCapture
      * draw is cancelled the capture must close it instead — otherwise the allocator slice leaks
      * ("Clearing BufferBuilder with unused batches").
      */
-    public static void capture(RenderLayer layer, MeshData buffer)
+    public static void capture(RenderType layer, MeshData buffer)
     {
         if (active == null)
         {
@@ -202,7 +201,7 @@ public class FormRenderCapture
 
         begin();
 
-        Map<RenderLayer, List<Captured>> captured;
+        Map<RenderType, List<Captured>> captured;
 
         /* An item form held in the world is a world draw, so it opens the span too — otherwise it takes
          * the shared pipeline, the pack has no program assigned to that, and the item renders ghosted
@@ -243,9 +242,9 @@ public class FormRenderCapture
             return;
         }
 
-        for (Map.Entry<RenderLayer, List<Captured>> entry : captured.entrySet())
+        for (Map.Entry<RenderType, List<Captured>> entry : captured.entrySet())
         {
-            RenderLayer layer = entry.getKey();
+            RenderType layer = entry.getKey();
 
             for (Captured single : entry.getValue())
             {
