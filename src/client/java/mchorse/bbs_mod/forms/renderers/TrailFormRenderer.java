@@ -3,6 +3,8 @@ package mchorse.bbs_mod.forms.renderers;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
@@ -23,6 +25,7 @@ import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.TrailForm;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -63,11 +66,12 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
 
     /* POSITION_COLOR / TRIANGLES, no depth test (the axes path did RenderSystem.disableDepthTest()). */
     private static final RenderPipeline AXES_PIPELINE = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/trail_axes"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BLEND)
-            .withDepthTestFunction(CompareOp.NO_DEPTH_TEST)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(0, new ColorTargetState(BLEND))
+            .withDepthStencilState(new DepthStencilState(CompareOp.NO_DEPTH_TEST, false))
             .withCull(false)
             .build()
     );

@@ -342,7 +342,7 @@ public class FormRenderCapture
                     }
                     else if (format.getElements().indexOf(element) == 2)
                     {
-                        /* TODO(26.3): consumer.setLight(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
+                        consumer.setLight(((Short.toUnsignedInt(data.getShort(offset)) & 0xFFFF) << 16) | (Short.toUnsignedInt(data.getShort(offset + 2)) & 0xFFFF));
                     }
                 }
                 case NORMAL -> consumer.normal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);

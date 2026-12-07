@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
@@ -13,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.resources.Link;
@@ -53,11 +56,12 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
      * through a BBS-owned POSITION_COLOR pipeline wrapped in a RenderType.
      * ---------------------------------------------------------------------------------------- */
     private static final RenderPipeline SHADOW_PIPELINE = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/label_shadow"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BlendFunction.TRANSLUCENT)
-            .withDepthTestFunction(CompareOp.LEQUAL_DEPTH_TEST)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withDepthStencilState(new DepthStencilState(CompareOp.LEQUAL_DEPTH_TEST, true))
             .withCull(false)
             .build()
     );

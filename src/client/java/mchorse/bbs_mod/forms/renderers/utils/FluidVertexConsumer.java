@@ -82,7 +82,7 @@ public class FluidVertexConsumer implements VertexConsumer
     
     public VertexConsumer light(int u, int v)
     {
-        /* TODO(26.3): this.consumer.setLight(u, v); */
+        this.consumer.setLight(((u & 0xFFFF) << 16) | (v & 0xFFFF));
 
         return this;
     }

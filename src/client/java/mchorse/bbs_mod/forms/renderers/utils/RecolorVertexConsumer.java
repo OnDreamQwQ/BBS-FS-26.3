@@ -81,7 +81,7 @@ public class RecolorVertexConsumer implements VertexConsumer
     
     public VertexConsumer light(int u, int v)
     {
-        return this.consumer.setLight(u, v);
+        return this.consumer.setLight(((u & 0xFFFF) << 16) | (v & 0xFFFF));
     }
 
     
