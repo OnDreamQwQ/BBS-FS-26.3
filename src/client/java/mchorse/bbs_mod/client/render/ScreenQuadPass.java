@@ -88,7 +88,7 @@ public class ScreenQuadPass
     {
         if (nearestSampler == null)
         {
-            nearestSampler = RenderSystem.getSamplerCache().get(
+            nearestSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, false);
         }
 
@@ -99,7 +99,7 @@ public class ScreenQuadPass
     {
         if (linearSampler == null)
         {
-            linearSampler = RenderSystem.getSamplerCache().get(
+            linearSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, false);
         }
 
