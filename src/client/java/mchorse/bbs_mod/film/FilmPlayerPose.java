@@ -3,6 +3,7 @@ package mchorse.bbs_mod.film;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.EntityState;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 
 import java.util.List;
@@ -11,6 +12,38 @@ import java.util.Map;
 /** The recorded pose of a player currently driven by a world film, including a paused film. */
 public record FilmPlayerPose(boolean sneaking, Pose pose)
 {
+    /**
+     * Entity-safe entry point.
+     *
+     * <p>26.3 changed {@code Entity#getId()} to <b>throw</b> {@code IllegalStateException("Tried to
+     * access entity ID before ID assignment")</b> when the entity has not been added to a level yet.
+     * The first frame of entering a world is exactly that window: {@code Minecraft#pick()} reads
+     * {@code isShiftKeyDown()}, our sneak override asks for a pose, and the id is not assigned.
+     *
+     * <p>A not-yet-registered entity cannot be any film's actor, so returning {@code null} here is
+     * not a workaround — it is the correct answer for that moment.
+     */
+    public static FilmPlayerPose get(Entity entity)
+    {
+        if (entity == null)
+        {
+            return null;
+        }
+
+        int entityId;
+
+        try
+        {
+            entityId = entity.getId();
+        }
+        catch (IllegalStateException e)
+        {
+            return null;
+        }
+
+        return get(entityId);
+    }
+
     /**
      * Resolve ownership afresh so stopping, seeking or replacing a film cannot leave an override
      * behind. Frozen editor frames have no actors and must not hide a playing controller of the

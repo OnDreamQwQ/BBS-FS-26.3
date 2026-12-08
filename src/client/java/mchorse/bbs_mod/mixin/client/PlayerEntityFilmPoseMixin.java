@@ -16,7 +16,7 @@ public class PlayerEntityFilmPoseMixin
     {
         if ((Object) this instanceof LocalPlayer player)
         {
-            FilmPlayerPose pose = FilmPlayerPose.get(player.getId());
+            FilmPlayerPose pose = FilmPlayerPose.get(player);
 
             if (pose != null)
             {

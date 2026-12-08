@@ -16,7 +16,7 @@ public class ClientPlayerEntityFilmSneakMixin
     @Inject(method = "isShiftKeyDown", at = @At("HEAD"), cancellable = true)
     private void bbsFilmIsSneaking(CallbackInfoReturnable<Boolean> info)
     {
-        FilmPlayerPose pose = FilmPlayerPose.get(((LocalPlayer) (Object) this).getId());
+        FilmPlayerPose pose = FilmPlayerPose.get((LocalPlayer) (Object) this);
 
         if (pose != null)
         {
@@ -27,7 +27,7 @@ public class ClientPlayerEntityFilmSneakMixin
     @Inject(method = "isCrouching", at = @At("HEAD"), cancellable = true)
     private void bbsFilmIsInSneakingPose(CallbackInfoReturnable<Boolean> info)
     {
-        FilmPlayerPose pose = FilmPlayerPose.get(((LocalPlayer) (Object) this).getId());
+        FilmPlayerPose pose = FilmPlayerPose.get((LocalPlayer) (Object) this);
 
         if (pose != null)
         {
