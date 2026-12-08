@@ -648,6 +648,9 @@ public class Textbox
     {
         if (!this.focused || !this.enabled || !this.visible)
         {
+            System.out.println("[BBS-TEXT] textbox dropped cp=" + (int) character + " focused=" + this.focused
+                + " enabled=" + this.enabled + " visible=" + this.visible);
+
             return false;
         }
 
@@ -660,6 +663,8 @@ public class Textbox
 
         this.insert(text);
         this.acceptText();
+
+        System.out.println("[BBS-TEXT] textbox accepted cp=" + (int) character + " len=" + this.text.length());
 
         return true;
     }

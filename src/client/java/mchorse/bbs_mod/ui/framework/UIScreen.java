@@ -358,6 +358,7 @@ public class UIScreen extends Screen implements IFileDropListener
     @Override
     public boolean charTyped(CharacterEvent input)
     {
+        System.out.println("[BBS-TEXT] charTyped cp=" + input.codepoint() + " menu=" + (this.menu == null ? "null" : this.menu.getClass().getSimpleName()));
         this.menu.handleTextInput(input.codepoint());
 
         return true;
