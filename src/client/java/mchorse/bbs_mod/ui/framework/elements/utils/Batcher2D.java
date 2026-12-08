@@ -198,9 +198,15 @@ private static int DEBUG_QUAD;
         {
             DEBUG_QUAD++;
 
+            /* 26.3: the scissor stack can legitimately be empty (no clip active). `scissor` is then
+             * null and the mesh is simply unbounded — GuiQuadMesh.State accepts null. Only the debug
+             * line used to dereference it, which crashed the whole screen render. */
+            String clip = scissor == null
+                ? "null"
+                : "(" + scissor.left() + "," + scissor.top() + "," + scissor.width() + "x" + scissor.height() + ")";
+
             System.out.println("[BBS-QUAD] verts=" + mesh.count() + " bounds=(" + bounds.left() + "," + bounds.top()
-                + "," + bounds.width() + "x" + bounds.height() + ") scissor=(" + scissor.left() + "," + scissor.top()
-                + "," + scissor.width() + "x" + scissor.height() + ")");
+                + "," + bounds.width() + "x" + bounds.height() + ") scissor=" + clip);
         }
     }
 
