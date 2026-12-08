@@ -95,7 +95,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         this.renderModel(format, BBSShaders::getBoundCulledModelLayer, null, false,
             stack,
             OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
-            transition
+            transition, null
         );
 
         stack.popPose();
@@ -137,7 +137,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
             VertexFormat pickFormat = shading ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR;
             RenderPipeline picker = shading ? BBSShaders.getPickerBillboardProgram() : BBSShaders.getPickerBillboardNoShadingProgram();
 
-            this.renderModel(pickFormat, null, picker, false, context.stack, context.overlay, context.light, context.color, context.getTransition());
+            this.renderModel(pickFormat, null, picker, false, context.stack, context.overlay, context.light, context.color, context.getTransition(), context.collector);
 
             return;
         }
@@ -145,7 +145,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         VertexFormat format = shading ? DefaultVertexFormat.ENTITY : DefaultVertexFormat.POSITION_TEX_COLOR;
         Supplier<RenderType> layer = shading ? BBSShaders::getBoundCulledModelLayer : BBSShaders::getBoundBillboardLayer;
 
-        this.renderModel(format, layer, null, shading, context.stack, context.overlay, context.light, context.color, context.getTransition());
+        this.renderModel(format, layer, null, shading, context.stack, context.overlay, context.light, context.color, context.getTransition(), context.collector);
     }
 
     /**
@@ -159,7 +159,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
         return t == null ? null : BBSModClient.getTextures().getTexture(t);
     }
 
-    private void renderModel(VertexFormat format, Supplier<RenderType> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition)
+    private void renderModel(VertexFormat format, Supplier<RenderType> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition, net.minecraft.client.renderer.SubmitNodeCollector collector)
     {
         Texture texture = this.getTexture();
 
@@ -230,10 +230,10 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
             uvQuad.transform(matrix);
         }
 
-        this.renderQuad(format, texture, shader, picker, deferrable, matrices, overlay, light, overlayColor, transition);
+        this.renderQuad(format, texture, shader, picker, deferrable, matrices, overlay, light, overlayColor, transition, collector);
     }
 
-    private void renderQuad(VertexFormat format, Texture texture, Supplier<RenderType> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition)
+    private void renderQuad(VertexFormat format, Texture texture, Supplier<RenderType> shader, RenderPipeline picker, boolean deferrable, PoseStack matrices, int overlay, int light, int overlayColor, float transition, net.minecraft.client.renderer.SubmitNodeCollector collector)
     {
         Color color = new Color().set(overlayColor, true);
         Matrix4f matrix = matrices.last().pose();
@@ -361,7 +361,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
             }
             else
             {
-                /* TODO(26.3): layer.draw(built); */
+                if (collector != null) MeshReplay.submit(collector, matrices, layer, built);
             }
         }
 
