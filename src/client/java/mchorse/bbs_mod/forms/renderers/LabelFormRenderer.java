@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -77,6 +78,8 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         return shadowLayer;
     }
+
+    private static final PoseStack IDENTITY = new PoseStack();
 
     public static void fillQuad(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, float r, float g, float b, float a)
     {
@@ -397,7 +400,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         if (built != null)
         {
-            /* TODO(26.3): getShadowLayer().draw(built); */
+            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, getShadowLayer(), built);
         }
 
         context.stack.popPose();
