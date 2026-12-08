@@ -69,3 +69,14 @@ jobs:
             !build/libs/*-sources.jar
             !build/libs/*-dev.jar
           if-no-files-found: error
+
+      # artifact 下载必须登录，而开发机上没有可用的 gradle 缓存、编不出 jar。
+      # 因此每次成功构建都刷新 ci-latest 这个预发布版，jar 就能匿名下载。
+      - name: Publish jar to ci-latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-latest
+          name: ci-latest
+          prerelease: true
+          body: "Last successful build of fs-line"
+          files: build/libs/*.jar
