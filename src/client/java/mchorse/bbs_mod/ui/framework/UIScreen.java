@@ -258,11 +258,19 @@ public class UIScreen extends Screen implements IFileDropListener
     }
 
     
-    public void renderBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
+    /* 26.3 renamed Screen's per-frame hooks: `renderBackground` -> `extractBackground`, and there is no
+     * `render(GuiGraphicsExtractor, ...)` on Screen at all any more (verified against Screen.class in the
+     * 26.3 client jar: the identifiers `render` / `renderBackground` / `renderWithTooltip` / `drawString`
+     * are absent, `extractRenderState` / `extractBackground` are present). Overriding the old names left the
+     * screen enabled but permanently blank -- nothing threw, the methods were simply never called. */
+    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
     {}
 
     
-    public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
+    /* 26.3: Screen's draw entry point is extractRenderState(GuiGraphicsExtractor,int,int,float); the old
+     * render(...) hook no longer exists on Screen, so overriding it was silently dead code. */
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
+    {
     {
         /* Component is drawn with vanilla's programs, which are shared with the
          * world's text, so the pixel art ones are only allowed for the span
