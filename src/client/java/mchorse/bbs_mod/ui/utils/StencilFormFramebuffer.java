@@ -93,7 +93,7 @@ public class StencilFormFramebuffer
         this.releaseHighlightTarget();
 
         this.highlightTex = RenderSystem.getDevice().createTexture("bbs_stencil_highlight",
-            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC,
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST,
             GpuFormat.RGBA8_UNORM, w, h, 1, 1);
         this.highlightView = RenderSystem.getDevice().createTextureView(this.highlightTex);
 
@@ -237,12 +237,12 @@ public class StencilFormFramebuffer
         this.releaseGpuTargets();
 
         this.colorTexture = RenderSystem.getDevice().createTexture("bbs_stencil_color",
-            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC,
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST,
             GpuFormat.RGBA8_UNORM, w, h, 1, 1);
         this.colorView = RenderSystem.getDevice().createTextureView(this.colorTexture);
 
         this.depthTexture = RenderSystem.getDevice().createTexture("bbs_stencil_depth",
-            GpuTexture.USAGE_RENDER_ATTACHMENT, GpuFormat.D32_FLOAT, w, h, 1, 1);
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST, GpuFormat.D32_FLOAT, w, h, 1, 1);
         this.depthView = RenderSystem.getDevice().createTextureView(this.depthTexture);
 
         this.gpuWidth = w;

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.graphics;
 
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.ProjectionType;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -105,8 +106,13 @@ public class ModelPreviewRenderer
 
         GpuDevice device = RenderSystem.getDevice();
 
-        /* TODO(26.3): this.color = device.createTexture("bbs_preview_color", USAGE, TextureFormat.RGBA8, w, h, 1, 1); */
-        /* TODO(26.3): this.depth = device.createTexture("bbs_preview_depth", USAGE, TextureFormat.DEPTH32, w, h, 1, 1); */
+        /* 26.3: createTexture(Supplier<String>, usage, GpuFormat, w, h, depthOrLayers, mipLevels). The colour
+         * attachment keeps COPY_DST as well as COPY_SRC/TEXTURE_BINDING/RENDER_ATTACHMENT: begin() clears it
+         * through clearColorAndDepthTextures, and the encoder rejects a colour texture without COPY_DST
+         * ("Color texture must have USAGE_COPY_DST") rather than silently skipping the clear. */
+        this.color = device.createTexture("bbs_preview_color", USAGE, GpuFormat.RGBA8_UNORM, w, h, 1, 1);
+        this.depth = device.createTexture("bbs_preview_depth",
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST, GpuFormat.D32_FLOAT, w, h, 1, 1);
         this.colorView = device.createTextureView(this.color);
         this.depthView = device.createTextureView(this.depth);
 
