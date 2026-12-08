@@ -27,5 +27,14 @@
   "item.bbs.structure_wand.tooltip.corners": "左/右键 — 选点 A 与 B",
   "item.bbs.structure_wand.tooltip.save": "Alt+右键 — 保存；Alt+左键 — 清除",
   "item.bbs.structure_wand.tooltip.faces": "对着某个面滚滚轮 — 推动它；按住 Alt — 整体移动",
-  "item.bbs.structure_wand": "结构法杖"
+  "item.bbs.structure_wand": "结构法杖",
+  "item.bbs.chroma_green": "绿色色度方块",
+  "item.bbs.chroma_cyan": "青色色度方块",
+  "item.bbs.chroma_black": "黑色色度方块",
+  "item.bbs.chroma_yellow": "黄色色度方块",
+  "item.bbs.chroma_magenta": "品红色色度方块",
+  "item.bbs.chroma_red": "红色色度方块",
+  "item.bbs.model": "模型方块",
+  "item.bbs.chroma_white": "白色色度方块",
+  "item.bbs.chroma_blue": "蓝色色度方块"
 }
