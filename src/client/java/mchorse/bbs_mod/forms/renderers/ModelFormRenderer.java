@@ -683,7 +683,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 stack.pushPose();
                 MatrixStackUtils.scale(stack, matrix);
                 MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-                stack.mulPose(Axis.POSITIVE_X.rotationDegrees(180F));
+                stack.mulPose(Axis.XP.rotationDegrees(180F));
 
                 ActorEntityRenderer.armorRenderer.renderArmorSlot(stack, collector, target, type.slot, type, light);
 
@@ -697,7 +697,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             stack.pushPose();
             MatrixStackUtils.scale(stack, matrix);
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(180F)); */
+            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(180F)); */
 
             /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
             CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
