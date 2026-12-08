@@ -193,9 +193,12 @@ public class BBSModClient implements ClientModInitializer
     private static KeyMapping keyTeleport;
     private static KeyMapping keyZoom;
 
-    /* NOTE(1.21.11 port): KeyMapping categories are now registered objects (KeyMapping.Category.create);
-     * create once and reuse, otherwise re-registering the same id throws "already registered". */
-    private static final KeyMapping.Category KEY_CATEGORY = new KeyMapping.Category(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "main"));
+    /* 26.3 makes key categories registered records: the constructor only creates a value, while
+     * Category.register puts it in the vanilla sort order and gives it a label. An unregistered
+     * category is not just unsorted - the controls screen has no entry for it and the binds fall
+     * back to raw ids, which is what "key.keyboard.xxx" rows come from. Register exactly once. */
+    private static final KeyMapping.Category KEY_CATEGORY =
+        KeyMapping.Category.register(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "main"));
 
     private static UIDashboard dashboard;
 
@@ -785,17 +788,17 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterFilmToolsEvent());
 
         /* Keybinds */
-        keyDashboard = this.createKey("dashboard", BBSKeys.GLFW_KEY_0);
-        keyItemEditor = this.createKey("item_editor", BBSKeys.GLFW_KEY_HOME);
-        keyPlayFilm = this.createKey("play_film", BBSKeys.GLFW_KEY_RIGHT_CONTROL);
-        keyPauseFilm = this.createKey("pause_film", BBSKeys.GLFW_KEY_BACKSLASH);
-        keyRecordReplay = this.createKey("record_replay", BBSKeys.GLFW_KEY_RIGHT_ALT);
-        keyRecordVideo = this.createKey("record_video", BBSKeys.GLFW_KEY_F4);
-        keyPlayFilmAndRecord = this.createKey("play_film_and_record", BBSKeys.GLFW_KEY_F6);
-        keyOpenReplays = this.createKey("open_replays", BBSKeys.GLFW_KEY_RIGHT_SHIFT);
-        keyOpenMorphing = this.createKey("open_morphing", BBSKeys.GLFW_KEY_B);
-        keyDemorph = this.createKey("demorph", BBSKeys.GLFW_KEY_PERIOD);
-        keyTeleport = this.createKey("teleport", BBSKeys.GLFW_KEY_Y);
+        keyDashboard = this.createKey("dashboard", "key.keyboard.0");
+        keyItemEditor = this.createKey("item_editor", "key.keyboard.home");
+        keyPlayFilm = this.createKey("play_film", "key.keyboard.right.control");
+        keyPauseFilm = this.createKey("pause_film", "key.keyboard.backslash");
+        keyRecordReplay = this.createKey("record_replay", "key.keyboard.right.alt");
+        keyRecordVideo = this.createKey("record_video", "key.keyboard.f4");
+        keyPlayFilmAndRecord = this.createKey("play_film_and_record", "key.keyboard.f6");
+        keyOpenReplays = this.createKey("open_replays", "key.keyboard.right.shift");
+        keyOpenMorphing = this.createKey("open_morphing", "key.keyboard.b");
+        keyDemorph = this.createKey("demorph", "key.keyboard.period");
+        keyTeleport = this.createKey("teleport", "key.keyboard.y");
         keyZoom = this.createKeyMouse("zoom", 2);
 
         StructureWand.register();
@@ -1092,12 +1095,19 @@ public class BBSModClient implements ClientModInitializer
         worldExportSession.start(null, null);
     }
 
-    private KeyMapping createKey(String id, int key)
+    /**
+     * BBS 2.7 stored raw GLFW key codes (GLFW_KEY_0 == 48 and so on). 26.3's
+     * {@link InputConstants.Type#KEYBOARD} no longer indexes keys by those codes: 48 now maps to
+     * "right bracket" and 345 to an unnamed key, which is exactly why the controls screen showed
+     * "key.keyboard.345" rows and every BBS bind pointed at the wrong physical key. Keys are
+     * resolved by their translation name instead, which is layout-independent and stable.
+     */
+    private KeyMapping createKey(String id, String keyName)
     {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputConstants.Type.KEYBOARD,
-            key,
+            InputConstants.getKey(keyName).getType(),
+            InputConstants.getKey(keyName).getValue(),
             KEY_CATEGORY
         ));
     }

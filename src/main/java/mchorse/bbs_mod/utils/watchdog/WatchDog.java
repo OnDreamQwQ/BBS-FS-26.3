@@ -84,14 +84,24 @@ public class WatchDog implements Runnable
 
     public void start()
     {
-        this.thread = new Thread(this);
+        /* A non-daemon watcher keeps the JVM alive after Minecraft finishes shutting down; 26.3
+         * runs a client-shutdown watchdog that then reports "Client shutdown from post-main" as a
+         * crash on every ordinary quit. Daemon status plus an interrupted poll makes quitting
+         * clean without changing what the watcher does while the game runs. */
+        this.thread = new Thread(this, "BBS WatchDog");
 
+        this.thread.setDaemon(true);
         this.thread.start();
     }
 
     public void stop()
     {
         this.stopThread = true;
+
+        if (this.thread != null)
+        {
+            this.thread.interrupt();
+        }
     }
 
     @Override

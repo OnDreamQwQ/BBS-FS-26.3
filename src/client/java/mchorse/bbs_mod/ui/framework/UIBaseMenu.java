@@ -350,7 +350,9 @@ public abstract class UIBaseMenu
      */
     protected void closeMenu()
     {
-        /* TODO(26.3): Minecraft.getInstance().setScreen(null); */
+        /* Closing must not go through setScreenAndShow: that path calls into the screen it is
+         * given, and "no screen" is the game itself. The bare Gui setter is the 26.3 equivalent. */
+        Minecraft.getInstance().gui.setScreen(null);
     }
 
     public void closeThisMenu()

@@ -69,7 +69,7 @@ public class FilmRecordingController
     {
         if (groups != null && groups.contains("outside"))
         {
-            /* TODO(26.3): Minecraft.getInstance().setScreen(null); */
+            Minecraft.getInstance().gui.setScreen(null);
 
             Replay replay = this.controller.panel.replayEditor.getReplay();
             int index = this.controller.panel.getData().replays.getList().indexOf(replay);

@@ -40,7 +40,10 @@ public class UIScreen extends Screen implements IFileDropListener
 
     public static void open(UIBaseMenu menu)
     {
-        /* TODO(26.3): Minecraft.getInstance().setScreen(new UIScreen(Component.empty(), menu)); */
+        /* 26.3 routes screen changes through the deferred GUI: Minecraft#setScreen is gone and the
+         * equivalent pair is Gui#setScreen plus Minecraft#setScreenAndShow. Use the latter, which
+         * also publishes the new screen to the GUI queue. */
+        Minecraft.getInstance().setScreenAndShow(new UIScreen(Component.empty(), menu));
     }
 
     public static UIBaseMenu getCurrentMenu()
@@ -65,7 +68,15 @@ public class UIScreen extends Screen implements IFileDropListener
         /* Placeholder GuiGraphicsExtractor just so the UIRenderingContext/Batcher2D exist for layout/event wiring.
          * It is NEVER drawn into: render() swaps in vanilla's live per-frame DrawContext via
          * this.context.setContext(...) before any drawing happens (two-phase GUI, 1.21.6+). */
-        /* TODO(26.3): this.context = new UIRenderingContext(new DrawContext(mc, new GuiRenderState(), mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight())); */
+        /* Placeholder context so layout/event wiring can run before the first frame. render() swaps the
+         * live per-frame GuiGraphicsExtractor in before anything is drawn, so this one only has to exist
+         * and carry the right unscaled size. */
+        this.context = new UIRenderingContext(new GuiGraphicsExtractor(
+            mc,
+            new GuiRenderState(),
+            mc.getWindow().getGuiScaledWidth(),
+            mc.getWindow().getGuiScaledHeight()
+        ));
 
         this.menu.context.setup(this.context);
     }
