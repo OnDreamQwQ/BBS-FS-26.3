@@ -618,8 +618,15 @@ public class BBSRendering
      */
     private static void blitIntoSnapshot(Texture texture, int w, int h)
     {
-        int sourceWidth = 0;
-        int sourceHeight = 0;
+        /* The read side of this blit was left unbound by the 26.3 port: both the source attachment and its
+         * size were TODOs, so every call bound an empty FBO, issued glReadBuffer on it and then blitted out
+         * of it. An FBO with no attachment is incomplete, so that was one GL_INVALID_FRAMEBUFFER_OPERATION per
+         * frame (60/s, measured) for as long as customSize stayed on, and nothing was ever copied. Source is
+         * our own render target's colour attachment, and its size is the real source size. */
+        Texture source = framebuffer != null && !framebuffer.textures.isEmpty() ? framebuffer.getMainTexture() : null;
+        int sourceWidth = source == null ? 0 : source.width;
+        int sourceHeight = source == null ? 0 : source.height;
+        int sourceId = source == null ? 0 : source.id;
 
         if (captureReadFramebuffer == -1)
         {
@@ -629,10 +636,14 @@ public class BBSRendering
 
         int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        /* TODO(26.3): int sourceId = ((GpuTexture) framebuffer.getColorAttachment()).glId(); */
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, captureReadFramebuffer);
-        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0); */
+
+        if (sourceId != 0)
+        {
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0);
+        }
+
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
@@ -653,12 +664,15 @@ public class BBSRendering
 
         /* GL_LINEAR only where it actually resamples: at 1:1 — every display that is not HiDPI — a nearest
          * blit is the same copy the snapshot has always been. */
-        GlStateManager._glBlitFrameBuffer(
-            0, 0, sourceWidth, sourceHeight,
-            0, 0, w, h,
-            GL11.GL_COLOR_BUFFER_BIT,
-            sourceWidth == w && sourceHeight == h ? GL11.GL_NEAREST : GL11.GL_LINEAR
-        );
+        if (sourceWidth > 0 && sourceHeight > 0)
+        {
+            GlStateManager._glBlitFrameBuffer(
+                0, 0, sourceWidth, sourceHeight,
+                0, 0, w, h,
+                GL11.GL_COLOR_BUFFER_BIT,
+                sourceWidth == w && sourceHeight == h ? GL11.GL_NEAREST : GL11.GL_LINEAR
+            );
+        }
 
         GlStateManager._colorMask((mask[0] ? 1 : 0) | (mask[1] ? 2 : 0)
             | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0));

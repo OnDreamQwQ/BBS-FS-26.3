@@ -148,7 +148,8 @@ public class UIScreen extends Screen implements IFileDropListener
     public void removed()
     {
         BBSModClient.setCustomGUIScale(false);
-        /* TODO(26.3): Minecraft.getInstance().onResolutionChanged(); */
+        /* Put the window back on vanilla's scale on the way out (see onDisplayed). */
+        this.minecraft.resizeGui();
 
         super.removed();
 
@@ -164,7 +165,14 @@ public class UIScreen extends Screen implements IFileDropListener
     public void onDisplayed()
     {
         BBSModClient.setCustomGUIScale(true);
-        /* TODO(26.3): Minecraft.getInstance().onResolutionChanged(); */
+        /* 26.3 has no onResolutionChanged(). ui_scale only reaches the window through
+         * resizeGui() -> Window.setGuiScale(), and every consumer reads it from there: the GUI projection
+         * takes WindowRenderState.guiScale (GameRenderer fills it from Window.getGuiScale() each frame) and
+         * WindowMixin's TAIL hook rewrites guiScaledWidth/Height. Without this call the window stayed at
+         * vanilla's integer scale while getGUIScale() below already returned ui_scale, so the interface was
+         * laid out and projected at 4 and clipped by GuiRendererMixin at 2 -- every clipped element (which is
+         * all of them, panels and the landing backdrop clip themselves) landed in the top-left quarter. */
+        this.minecraft.resizeGui();
 
         /* TODO(26.3): super.onDisplayed(); */
 
