@@ -53,3 +53,19 @@ jobs:
           name: mixin-target-report
           path: mixin-targets.md
           if-no-files-found: ignore
+
+      # 每轮 push 都产出一个可下载的 mod jar：这台开发机没有 gradle wrapper 的可用
+      # 缓存（~/.gradle 为空），本地编不出来，CI 就是唯一能出包的地方。
+      # -x check 跳过 spotless/license 之类的校验，只保留编译与 remap。
+      - name: Build mod jar
+        run: ./gradlew build -x check --no-daemon --console=plain
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: bbs-26.3-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+            !build/libs/*-dev.jar
+          if-no-files-found: error
