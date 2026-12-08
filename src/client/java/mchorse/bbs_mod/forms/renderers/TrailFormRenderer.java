@@ -22,12 +22,14 @@ import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.TrailForm;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -95,7 +97,8 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     {
         if (axesLayer == null)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            axesLayer = RenderTypeFactory.create(BBSMod.MOD_ID + "_trail_axes",
+                RenderSetup.builder(AXES_PIPELINE).createRenderSetup());
         }
 
         return axesLayer;
@@ -104,7 +107,23 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
     private static void flush(BufferBuilder builder, RenderType layer)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        MeshData built;
+
+        try
+        {
+            built = builder.buildOrThrow();
+        }
+        catch (IllegalStateException emptyBuffer)
+        {
+            /* 26.3's buildOrThrow() throws on an empty buffer where the old API returned an empty
+             * mesh; the axes path can legitimately flush with nothing. Same guard as Draw.flush. */
+            return;
+        }
+
+        if (built != null)
+        {
+            MeshReplay.submit(QueueDispatch.queue(), IDENTITY, layer, built);
+        }
     }
 
     private static final PoseStack IDENTITY = new PoseStack();

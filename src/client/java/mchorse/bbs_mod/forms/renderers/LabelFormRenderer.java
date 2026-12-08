@@ -17,6 +17,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.client.RenderPipelinesAccess;
+import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.resources.Link;
@@ -73,7 +75,10 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
     {
         if (shadowLayer == null)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            /* 26.3: RenderType 没有 public 构造入口，自定义 pipeline 只能经 RenderTypeFactory
+             * （反射走 create(String, RenderSetup)，见 graphics/RenderTypeFactory 的类注释）。 */
+            shadowLayer = RenderTypeFactory.create(BBSMod.MOD_ID + "_label_shadow",
+                RenderSetup.builder(SHADOW_PIPELINE).createRenderSetup());
         }
 
         return shadowLayer;
@@ -83,7 +88,9 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
     public static void fillQuad(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, float r, float g, float b, float a)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        /* Same quad as Draw's, same vertex order (1 BR, 2 BL, 3 TL, 4 TR) -- 26.3's BufferBuilder
+         * takes (Matrix4f, x, y, z) + setColor(float×4) instead of the old (matrix, x, y) chain. */
+        Draw.fillQuad(builder, stack, x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4, r, g, b, a);
     }
 
     public LabelFormRenderer(LabelForm form)
