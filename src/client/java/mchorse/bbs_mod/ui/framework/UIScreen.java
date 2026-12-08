@@ -17,6 +17,7 @@ import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.framework.elements.IUIElement;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
+import mchorse.bbs_mod.ui.utils.keys.SdlInput;
 import mchorse.bbs_mod.ui.utils.IFileDropListener;
 import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.FFMpegUtils;
@@ -272,7 +273,11 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         try
         {
-            return this.menu.mouseClicked((int) click.x(), (int) click.y(), click.button());
+            /* 26.3 hands out SDL button indices (left = 1, right = 3); BBS compares against GLFW
+             * numbers (left = 0, right = 1). Passing the raw value made every left click look like
+             * a right click, which is why buttons and the colour picker ignored the mouse while the
+             * screen still behaved normally otherwise. */
+            return this.menu.mouseClicked((int) click.x(), (int) click.y(), SdlInput.toButton(click.button()));
         }
         catch (RuntimeException | Error e)
         {
@@ -309,7 +314,7 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         try
         {
-            return this.menu.mouseReleased((int) click.x(), (int) click.y(), click.button());
+            return this.menu.mouseReleased((int) click.x(), (int) click.y(), SdlInput.toButton(click.button()));
         }
         catch (RuntimeException | Error e)
         {
@@ -322,18 +327,13 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         try
         {
-            /* ESC must win over the menu: BBS menus report ESC as "handled" (they use it to leave a
-             * sub-panel) but in 26.3 nothing closes the Screen for us, so the screen became
-             * unescapable. Close first, let the menu see everything else. */
-            if (input.key() == BBSKeys.GLFW_KEY_ESCAPE || input.keycode() == BBSKeys.GLFW_KEY_ESCAPE)
-            {
-                this.onClose();
-                return true;
-            }
-
-            boolean handled = this.menu.handleKey(input.key(), input.keycode(), BBSRendering.lastAction, input.modifiers());
-
-            return handled;
+            /* 26.3 reports SDL scancodes, while the whole BBS UI compares against GLFW codes
+             * (BBSKeys.GLFW_*), so the two have to be translated at this boundary - exactly like
+             * bbs 3.0-beta-10-26.3 does. Leaving the raw scancode in place made ESC arrive as 41
+             * instead of 256, so neither the menu's isPressed(ESCAPE) nor the old shortcut here
+             * ever matched and the dashboard could not be closed. ESC now travels the normal path:
+             * UIBaseMenu.handleKey -> isPressed(ESCAPE) -> closeMenu(). */
+            return this.menu.handleKey(SdlInput.toKey(input.key()), input.key(), BBSRendering.lastAction, SdlInput.toModifiers(input.modifiers()));
         }
         catch (RuntimeException | Error e)
         {
@@ -344,7 +344,7 @@ public class UIScreen extends Screen implements IFileDropListener
     @Override
     public boolean keyReleased(KeyEvent input)
     {
-        return this.menu.handleKey(input.key(), input.keycode(), BBSKeys.GLFW_RELEASE, input.modifiers());
+        return this.menu.handleKey(SdlInput.toKey(input.key()), input.key(), BBSKeys.GLFW_RELEASE, SdlInput.toModifiers(input.modifiers()));
     }
 
     @Override
@@ -361,11 +361,13 @@ public class UIScreen extends Screen implements IFileDropListener
      * 26.3 client jar: the identifiers `render` / `renderBackground` / `renderWithTooltip` / `drawString`
      * are absent, `extractRenderState` / `extractBackground` are present). Overriding the old names left the
      * screen enabled but permanently blank -- nothing threw, the methods were simply never called. */
+    @Override
     public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
     {}
 
     /* 26.3 belt-and-braces for ESC: even if our keyPressed override never sees the press, vanilla
      * asks this before closing a screen - answering true guarantees ESC always leaves the dashboard. */
+    @Override
     public boolean shouldCloseOnEsc()
     {
         return true;
@@ -374,6 +376,7 @@ public class UIScreen extends Screen implements IFileDropListener
     
     /* 26.3: Screen's draw entry point is extractRenderState(GuiGraphicsExtractor,int,int,float); the old
      * render(...) hook no longer exists on Screen, so overriding it was silently dead code. */
+    @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
     {
         /* Component is drawn with vanilla's programs, which are shared with the
