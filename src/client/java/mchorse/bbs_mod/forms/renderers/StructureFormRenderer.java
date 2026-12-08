@@ -229,8 +229,8 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                     if (blockEntity != null)
                     {
-                        /* TODO(26.3): this.blockEntities.add(blockEntity); */
-                        /* TODO(26.3): byPos.put(e.getKey(), blockEntity); */
+                        this.blockEntities.add(blockEntity);
+                        byPos.put(e.getKey(), blockEntity);
                     }
                 }
                 catch (Exception ex)
@@ -264,15 +264,15 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             /* Renderers may query the world (light, double chest neighbors, BBS model blocks). The
              * structure-backed world resolves those against the structure itself; if it could not be
              * built (no client world to borrow registries from), fall back to the real client world */
-            /* TODO(26.3): blockEntity.setWorld(this.structureWorld != null ? this.structureWorld : Minecraft.getInstance().level); */
+            blockEntity.setLevel(this.structureWorld != null ? this.structureWorld : Minecraft.getInstance().level);
 
             /* Isolated stack: if the renderer throws mid-render, its unbalanced pushes must not
              * corrupt the shared pose stack ("Pose stack not empty" crash) */
             PoseStack local = new PoseStack();
 
-            /* TODO(26.3): local.last().pose().set(matrices.last().getPositionMatrix()); */
-            /* TODO(26.3): local.last().normal().set(matrices.last().getNormalMatrix()); */
-            /* TODO(26.3): local.translate(pos.getX(), pos.getY(), pos.getZ()); */
+            local.last().pose().set(matrices.last().pose());
+            local.last().normal().set(matrices.last().normal());
+            local.translate(pos.getX(), pos.getY(), pos.getZ());
 
             try
             {
@@ -286,22 +286,29 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                 if (renderer == null)
                 {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                    continue;
                 }
 
                 BlockEntityRenderState renderState = renderer.createRenderState();
 
-                // TODO(26.3): updateRenderState 语句已移除（26.3 渲染 API 不存在）
+                /* 26.3 renames updateRenderState -> extractRenderState and gives it the camera
+                 * position the renderer measures against; passing it explicitly keeps the
+                 * "no distance culling for structure contents" behaviour (that is what makes
+                 * tryExtractRenderState() unusable here). The state is raw-typed on purpose:
+                 * the renderer came back as BlockEntityRenderer<?, ?> from getRenderer(). */
+                renderer.extractRenderState(blockEntity, renderState,
+                    Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false),
+                    Minecraft.getInstance().gameRenderer.mainCamera().position(), null);
 
-                /* TODO(26.3): renderState.lightmapCoordinates = light; */
+                renderState.lightCoords = light;
 
-                // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） dispatcher.render
-                /* TODO(26.3): QueueDispatch.flush(); */
+                dispatcher.submit(renderState, local, QueueDispatch.queue(), QueueDispatch.cameraState());
+                QueueDispatch.flush();
             }
             catch (Exception ex)
             {
                 /* Renderer incompatible with detached block entities — skip it from now on */
-                /* TODO(26.3): this.erroredBlockEntities.add(pos); */
+                this.erroredBlockEntities.add(pos);
                 ex.printStackTrace();
             }
         }
