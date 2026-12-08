@@ -544,11 +544,13 @@ public class Scroll
 
         if (smoothing > 0F && (this.smoothScrolling == null || this.smoothScrolling.getAsBoolean()))
         {
-            /* TODO(26.3): float delta = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
+            /* 26.3: the per-frame delta moved onto DeltaTracker; getDynamicDeltaTicks() is gone and the
+             * game-time delta is the one this lerp wants (a paused game must not keep sliding the view). */
+            float delta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
 
             /* The higher the FPS, the smaller the lerp factor is,
              * the lower the FPS, the bigger the factor is */
-            /* TODO(26.3): this.scroll = Lerps.lerp(this.scroll, this.targetScroll, Math.min(1F, delta / (2.5F * smoothing))); */
+            this.scroll = Lerps.lerp(this.scroll, this.targetScroll, Math.min(1F, delta / (2.5F * smoothing)));
         }
         else
         {
