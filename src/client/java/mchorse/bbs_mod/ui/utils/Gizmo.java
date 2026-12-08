@@ -338,8 +338,24 @@ public class Gizmo
     }
     public boolean computeWorldOrigin(Camera camera, Vector3d out)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return false;
+        if (!this.hasLastRenderMatrix)
+        {
+            return false;
+        }
+
+        /* Camera.view is the same matrix the stack was drawn through (see modelView()), so undoing
+         * it gives the gizmo origin in camera-relative space; add the camera position to land in
+         * world space. Ported verbatim from 2.7 -- the maths never touched a render API. */
+        Matrix4f undoView = new Matrix4f(camera.view).invert().mul(this.lastRenderMatrix);
+        Vector3f cameraRelative = undoView.getTranslation(new Vector3f());
+
+        out.set(
+            camera.position.x + cameraRelative.x,
+            camera.position.y + cameraRelative.y,
+            camera.position.z + cameraRelative.z
+        );
+
+        return true;
     }
 
     /**
