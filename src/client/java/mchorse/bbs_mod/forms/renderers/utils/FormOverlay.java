@@ -282,6 +282,46 @@ public class FormOverlay
 
     private static void upload()
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        if (texture == null)
+        {
+            texture = new Texture();
+
+            /* Only level 0 is ever written here, and GL's default minification is mipmap-based: an
+             * incomplete texture samples as (0, 0, 0, 1), i.e. "no overlay" while the draw it rides
+             * on is still paid for. Nearest keeps the swatch complete at any size. */
+            texture.setFilter(GL11.GL_NEAREST);
+            texture.unbind();
+        }
+
+        if (!uploaded || !Arrays.equals(pixels, uploadedPixels))
+        {
+            /* Fresh Pixels per re-upload: uploadTexture takes ownership of the buffer, so a
+             * persistent instance would die after the first upload. */
+            Pixels data = Pixels.fromSize(SIZE, SIZE);
+            Color color = new Color();
+
+            for (int i = 0, c = SIZE * SIZE; i < c; i++)
+            {
+                data.setColor(i, color.set(pixels[i]));
+            }
+
+            data.rewindBuffer();
+
+            texture.bind();
+            texture.uploadTexture(data);
+            texture.unbind();
+
+            System.arraycopy(pixels, 0, uploadedPixels, 0, pixels.length);
+            uploaded = true;
+        }
+
+        /* A re-made texture has a new GL name, so it has to be adopted again under the same id:
+         * layers resolve SWATCH through the vanilla texture manager at every draw. */
+        if (registered != texture.id)
+        {
+            registered = texture.id;
+
+            AdoptedTexture.register(SWATCH, texture);
+        }
     }
 }
