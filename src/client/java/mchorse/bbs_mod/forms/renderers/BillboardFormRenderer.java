@@ -1,4 +1,7 @@
 package mchorse.bbs_mod.forms.renderers;
+}
+import mchorse.bbs_mod.client.render.MeshReplay;
+package mchorse.bbs_mod.forms.renderers;
 
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
@@ -361,7 +364,9 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
             }
             else
             {
-                /* TODO(26.3): layer.draw(built); */
+                /* 26.3 dropped RenderType#draw(MeshData); replay the built mesh through the frame's
+                 * node collector instead (see docs/SUBMIT-BRIDGE-26.3.md). */
+                MeshReplay.submit(context.collector, stack, layer, built);
             }
         }
 
