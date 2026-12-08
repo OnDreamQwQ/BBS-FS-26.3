@@ -28,8 +28,11 @@ public class IrisMixin
         info.setReturnValue(returnValue);
     }
 
+    /* Iris 1.11.7 and 1.12.3 both declare "private static boolean loadExternalShaderpack(String)"
+     * (verified with javap on both jars). A plain CallbackInfo compiles and then aborts mixin
+     * application with "CallbackInfoReturnable is required" - a hard crash before the main menu. */
     @Inject(method = "loadExternalShaderpack", at = @At("HEAD"), remap = false)
-    private static void onLoadExternalShaderpack(String name, CallbackInfo info)
+    private static void onLoadExternalShaderpack(String name, CallbackInfoReturnable<Boolean> info)
     {
         ShaderCurves.reset();
     }

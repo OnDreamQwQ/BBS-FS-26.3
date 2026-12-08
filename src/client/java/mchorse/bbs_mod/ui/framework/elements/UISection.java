@@ -44,7 +44,11 @@ public class UISection extends UIElement
 
     public UISection()
     {
-        /* TODO(26.3): this(IKey.EMPTY); */
+        /* The no-argument constructor is what every subclass calls, and it must build the header
+         * and body like the other overload: without the delegation the fields stay null, and the
+         * first title(...) call from a subclass constructor dies with an NPE while the dashboard is
+         * being warmed up (UIParticleSchemeSection -> UISection.title). */
+        this(IKey.EMPTY);
     }
 
     public UISection(IKey title)

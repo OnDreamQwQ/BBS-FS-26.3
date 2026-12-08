@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.font.TextRenderable;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -17,6 +18,8 @@ public class FontRenderer
 {
     /** What the interface has always stepped lines by with the default font. */
     public static final int DEFAULT_LINE_HEIGHT = 12;
+    /** {@code Font#fontHeight} is a constant for every font in 26.3. */
+    private static final int VANILLA_FONT_HEIGHT = 9;
 
     private Font renderer;
 
@@ -91,9 +94,40 @@ public class FontRenderer
         if (style.isItalic()) b.append("\u00A7o");
     }
 
+    /**
+     * BBS height/line height are BBS metrics, not Minecraft's: {@code Font} exposes no per-font
+     * height (26.3 keeps a constant 9 for every font), so the historical "font height - 2" of the
+     * vanilla metrics stays here. {@link mchorse.bbs_mod.fonts.FontManager} overrides both numbers
+     * for real custom fonts via the three-argument overload.
+     */
     public void setRenderer(Font renderer)
     {
-        /* TODO(26.3): this.setRenderer(renderer, renderer.fontHeight - 2, DEFAULT_LINE_HEIGHT); */
+        if (renderer == null)
+        {
+            return;
+        }
+
+        this.setRenderer(renderer, VANILLA_FONT_HEIGHT - 2, DEFAULT_LINE_HEIGHT);
+    }
+
+    /**
+     * The default UI renderer is asked for metrics before any resource reload has run
+     * ({@code DashboardWarmup} builds textboxes on the first tick), which is a null dereference if
+     * the field is read directly. Fall back to the client font so early UI gets sane metrics.
+     */
+    private Font renderer()
+    {
+        if (this.renderer == null)
+        {
+            Font fallback = Minecraft.getInstance().font;
+
+            if (fallback != null)
+            {
+                this.setRenderer(fallback);
+            }
+        }
+
+        return this.renderer;
     }
 
     public void setRenderer(Font renderer, int height, int lineHeight)
@@ -116,7 +150,7 @@ public class FontRenderer
     public void draw(String text, float x, float y, int color, boolean shadow, Matrix4f pose,
         CustomVertexConsumerProvider consumers, Font.DisplayMode mode, int backgroundColor, int packedLight)
     {
-        Font.PreparedText prepared = this.renderer.prepareText(text, x, y, color, shadow, backgroundColor);
+        Font.PreparedText prepared = this.renderer().prepareText(text, x, y, color, shadow, backgroundColor);
 
         prepared.visit(new Font.GlyphVisitor()
         {
@@ -147,7 +181,7 @@ public class FontRenderer
 
     public int getWidth(String string)
     {
-        return this.renderer.width(string);
+        return this.renderer().width(string);
     }
 
     public int getHeight()
@@ -178,19 +212,19 @@ public class FontRenderer
             return str;
         }
 
-        int w = this.renderer.width(str);
+        int w = this.renderer().width(str);
 
         if (w < width)
         {
             return str;
         }
 
-        int sw = this.renderer.width(suffix);
+        int sw = this.renderer().width(suffix);
         int i = str.length() - 1;
 
         while (w + sw >= width && i > 0)
         {
-            w -= this.renderer.width(String.valueOf(str.charAt(i)));
+            w -= this.renderer().width(String.valueOf(str.charAt(i)));
             i -= 1;
         }
 

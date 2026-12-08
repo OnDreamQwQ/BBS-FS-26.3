@@ -13,30 +13,29 @@ import java.util.Map;
 public record FilmPlayerPose(boolean sneaking, Pose pose)
 {
     /**
-     * Entity-safe entry point.
-     *
-     * <p>26.3 changed {@code Entity#getId()} to <b>throw</b> {@code IllegalStateException("Tried to
-     * access entity ID before ID assignment")</b> when the entity has not been added to a level yet.
-     * The first frame of entering a world is exactly that window: {@code Minecraft#pick()} reads
-     * {@code isShiftKeyDown()}, our sneak override asks for a pose, and the id is not assigned.
-     *
-     * <p>A not-yet-registered entity cannot be any film's actor, so returning {@code null} here is
-     * not a workaround — it is the correct answer for that moment.
+     * Resolve ownership afresh so stopping, seeking or replacing a film cannot leave an override
+     * behind. Frozen editor frames have no actors and must not hide a playing controller of the
+     * same film. The last applicable replay wins, just as in BaseFilmController.updateEndWorld.
+     */
+    /**
+     * Resolve the pose for an entity that may still be waiting for its network id.
+     * <p>
+     * 26.3 raises {@link IllegalStateException} from {@code Entity#getId()} until the entity has
+     * been added to a level. The client calls {@code isShiftKeyDown()} from
+     * {@code Minecraft#pick()} while the player is being placed into the world, before that
+     * assignment happens, so the id must be read defensively. An unregistered entity cannot be
+     * an actor of a running film yet, therefore "no pose" is the correct answer rather than a
+     * crash on world join.
      */
     public static FilmPlayerPose get(Entity entity)
     {
-        if (entity == null)
-        {
-            return null;
-        }
-
         int entityId;
 
         try
         {
             entityId = entity.getId();
         }
-        catch (IllegalStateException e)
+        catch (IllegalStateException unassigned)
         {
             return null;
         }
@@ -44,11 +43,6 @@ public record FilmPlayerPose(boolean sneaking, Pose pose)
         return get(entityId);
     }
 
-    /**
-     * Resolve ownership afresh so stopping, seeking or replacing a film cannot leave an override
-     * behind. Frozen editor frames have no actors and must not hide a playing controller of the
-     * same film. The last applicable replay wins, just as in BaseFilmController.updateEndWorld.
-     */
     public static FilmPlayerPose get(int entityId)
     {
         Films films = BBSModClient.getFilms();

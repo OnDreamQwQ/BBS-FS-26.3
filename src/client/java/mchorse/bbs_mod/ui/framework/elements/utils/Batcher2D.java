@@ -86,7 +86,12 @@ public class Batcher2D
 
     public static FontRenderer getDefaultTextRenderer()
     {
-        /* TODO(26.3): fontRenderer.setRenderer(Minecraft.getInstance().textRenderer); */
+        /* 26.3 replaced TextRenderer with Font; the client font is always present once the game is
+         * running, and FontRenderer falls back to it until FontManager installs a real BBS font. */
+        if (fontRenderer.getRenderer() == null)
+        {
+            fontRenderer.setRenderer(Minecraft.getInstance().font);
+        }
 
         return fontRenderer;
     }
