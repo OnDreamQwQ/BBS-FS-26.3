@@ -12,6 +12,7 @@ import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.Projection;
 import org.joml.Matrix4f;
 
 import com.mojang.blaze3d.platform.Window;
@@ -58,6 +59,43 @@ public class GuiRendererMixin
     private static float bbs$scale()
     {
         return BBSModClient.getCustomGUIScale() > 0F ? BBSModClient.getGUIScale() : 0F;
+    }
+
+    /**
+     * The same fractional scale, applied to the GUI projection.
+     *
+     * <p>26.3 builds the GUI ortho from {@code WindowRenderState.width / guiScale}, and guiScale is an
+     * {@code int}: with ui_scale 1.5 the interface is laid out in 1440 units ({@code WindowMixin} writes
+     * guiScaledWidth) but projected as if the screen were 1080 units wide. Everything is then drawn 1.33x
+     * too large, the right and bottom quarters fall off screen, and the scissor -- already scaled by
+     * {@link #bbs$scale()} -- disagrees with it. Rescaling the two extents here is the whole fix: geometry,
+     * text and blits all travel through this one projection.</p>
+     *
+     * <p>Both upstream references solve this differently, and neither covers our case directly. BBS2 shrinks
+     * its own draw matrix by {@code effektiv/guiScale} and converts the mouse back ({@code UISkala.rest} /
+     * {@code UISkala.nachBbs}); CML 3.0 swaps in its own projection around its own draw pass
+     * ({@code BbsGuiScale.withBbsWindowScale}). We submit deferred GUI state to vanilla, so the pass is not
+     * ours to wrap -- but the projection is still ours to correct, and correcting it keeps the mouse
+     * coordinates (already fractional through {@code WindowMixin}) in the same units as the layout.</p>
+     */
+    @Redirect(method = "draw", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/Projection;setupOrtho(FFFFZ)V"))
+    private void bbs$fractionalGuiProjection(Projection projection, float near, float far,
+                                             float guiWidth, float guiHeight, boolean flag)
+    {
+        float scale = bbs$scale();
+        int vanillaScale = Minecraft.getInstance().getWindow().getGuiScale();
+
+        if (scale > 0F && vanillaScale > 0 && scale != (float) vanillaScale)
+        {
+            /* guiWidth/guiHeight arrived divided by vanillaScale; the layout wants `scale` instead. */
+            float ratio = vanillaScale / scale;
+
+            guiWidth *= ratio;
+            guiHeight *= ratio;
+        }
+
+        projection.setupOrtho(near, far, guiWidth, guiHeight, flag);
     }
 
 
