@@ -80,14 +80,27 @@ public class GuiRendererMixin
 
         Window window = Minecraft.getInstance().getWindow();
         int height = window.getHeight();
+        int width = window.getWidth();
 
         /* Vanilla's own arithmetic with a float scale: bottom-left origin, and a rect that rounds down
-         * to nothing still clamps to zero rather than going negative. */
-        pass.enableScissor(
-            (int) (rect.position().x() * scale),
-            (int) (height - (rect.position().y() + rect.height()) * scale),
-            Math.max(0, (int) (rect.width() * scale)),
-            Math.max(0, (int) (rect.height() * scale)));
+         * to nothing still clamps to zero rather than going negative.
+         *
+         * Clamping is not cosmetic: renderpearl rejects a scissor that leaves the render area
+         * ("Scissor at 90, -1 with size 2070x40 is out of bounds"), and an element flush with the
+         * bottom edge rounds to y = -1 whenever the framebuffer height is odd (675 * 2 = 1350
+         * against a 1351 px tall window). Same for the right/bottom edges. So intersect the scaled
+         * rect with the framebuffer before handing it over. */
+        int x = (int) (rect.position().x() * scale);
+        int y = (int) (height - (rect.position().y() + rect.height()) * scale);
+        int w = (int) (rect.width() * scale);
+        int h = (int) (rect.height() * scale);
+
+        x = Math.max(0, Math.min(x, width));
+        y = Math.max(0, Math.min(y, height));
+        w = Math.max(0, Math.min(w, width - x));
+        h = Math.max(0, Math.min(h, height - y));
+
+        pass.enableScissor(x, y, w, h);
 
         info.cancel();
     }
