@@ -150,17 +150,19 @@ public class StructureLighting
 
                     if (levels.get(targetPacked) >= level - 1)
                     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                        continue;
                     }
 
                     BlockState targetState = data.getBlockState(target);
 
-                    /* Vanilla's own step cost: the target's opacity, or a full block's worth when
-                     * the two touching faces cover the square between them (a slab floor stops
-                     * light even though the slab itself is see-through) */
-                    /* 1.21.11: both calls lost their view/position arguments — a block state knows
-                     * its own opacity and its own shapes now. */
-                    int next = 0;
+                    /* Step cost. 2.7 asked ChunkLightProvider.getRealisticOpacity(source, target,
+                     * direction, target.getOpacity()) -- that class is gone in 26.3 and BlockState
+                     * no longer exposes an opacity, so the two calls cannot be reproduced exactly.
+                     * Approximation: an occluding block costs its full 15, anything else costs 1
+                     * (the Vanilla minimum step). A slab floor therefore stops light through the
+                     * solid part only via canOcclude(), which is the closest signal left. */
+                    int opacity = targetState.canOcclude() ? 15 : 0;
+                    int next = level - Math.max(1, opacity);
 
                     if (next > levels.get(targetPacked))
                     {
