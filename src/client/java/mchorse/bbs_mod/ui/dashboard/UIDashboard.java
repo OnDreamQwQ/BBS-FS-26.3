@@ -262,7 +262,31 @@ public class UIDashboard extends UIBaseMenu
 
             /* Which panel is up is a question about the screen being opened, not about it being
              * built — the film panel is simply where a dashboard that has never been opened starts */
-            this.setPanel(this.panels.panel == null ? this.getPanel(UIFilmPanel.class) : this.panels.panel);
+            UIDashboardPanel target = this.panels.panel;
+
+            if (target == null)
+            {
+                target = this.getPanel(UIFilmPanel.class);
+
+                /* 26.3: setPanel() prepends the panel as a child of UIDashboardPanels, and the
+                 * rendered body IS that child. If the class lookup misses we used to call
+                 * setPanel(null), which quietly left the body empty (chrome only, "毛胚"). Falls
+                 * back to whatever registerPanels() did register. */
+                if (target == null && !this.panels.panels.isEmpty())
+                {
+                    target = this.panels.panels.get(0);
+                }
+            }
+
+            System.out.println("[BBS-PANEL] registered=" + this.panels.panels.size()
+                + " current=" + (this.panels.panel == null ? "null" : this.panels.panel.getClass().getSimpleName())
+                + " target=" + (target == null ? "null" : target.getClass().getSimpleName())
+                + " childrenBefore=" + this.panels.getChildren().size());
+
+            this.setPanel(target);
+
+            System.out.println("[BBS-PANEL] afterSetPanel children=" + this.panels.getChildren().size()
+                + " current=" + (this.panels.panel == null ? "null" : this.panels.panel.getClass().getSimpleName()));
         }
 
         BBSModClient.getCameraController().add(this.camera);
