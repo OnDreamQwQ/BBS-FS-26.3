@@ -75,3 +75,12 @@ The port was repaired by "compile → read error → rename → repeat". That co
 method sets are a strict subset of the reference, 21 classes missing outright.
 `tools/classdiff.py` is the counterweight: diff the built jar against a reference build
 and fix what is *absent*, not what the compiler complains about.
+
+## Corrections found while wiring armor (do not trust the 2.4.4 sources here)
+
+| call | 26.3 reality | fix |
+|---|---|---|
+| `Axis.POSITIVE_X.rotationDegrees(180F)` + `PoseStack.mulPose(Quaternionf)` | `Axis` is an interface with `XN/XP/YN/YP/ZN/ZP`; `PoseStack` has `rotate(Quaternionfc)` / `rotate(Axis,float)` / `rotateDegrees(Axis,float)`, and `mulPose` only takes `Matrix4fc` or `Transformation` | `stack.rotateDegrees(Axis.XP, 180F)` |
+
+The 2.4.4-26.3 source jar still contains the pre-rename spellings in a few files, so a
+straight lift out of it can fail even though the class compiled there.

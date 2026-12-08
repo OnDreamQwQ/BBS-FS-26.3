@@ -683,7 +683,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 stack.pushPose();
                 MatrixStackUtils.scale(stack, matrix);
                 MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-                stack.mulPose(Axis.XP.rotationDegrees(180F));
+                stack.rotateDegrees(Axis.XP, 180F);
 
                 ActorEntityRenderer.armorRenderer.renderArmorSlot(stack, collector, target, type.slot, type, light);
 
