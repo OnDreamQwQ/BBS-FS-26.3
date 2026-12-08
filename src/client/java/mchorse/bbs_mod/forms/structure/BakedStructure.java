@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -24,6 +25,7 @@ import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import org.joml.Vector3fc;
 
 /**
@@ -41,8 +43,10 @@ import org.joml.Vector3fc;
  * share {@code entityCutout}, translucent gets {@code entityTranslucentCull} so glass and water stay
  * see-through instead of turning into opaque slabs.</p>
  *
- * <p><b>Known gap</b>: fluids are not baked yet (2.7 used Fabric's {@code FluidRenderHandlerRegistry};
- * 26.3 has {@code FluidStateModelSet}).</p>
+ * <p>Fluids (2.7 used Fabric's {@code FluidRenderHandlerRegistry}) go through 26.3's
+ * {@code FluidRenderer#tesselate}, which writes straight into a {@link VertexConsumer} instead of
+ * handing out quads — so a small capture consumer decodes those streamed vertices into the same
+ * {@link Vertex} records and the replay path stays identical.</p>
  *
  * <p>Coordinates are baked exactly as {@code tesselateBlock} produces them (world-relative to the
  * given {@link BlockPos}), and {@link #render} applies the caller's pose unchanged — this matches
@@ -97,8 +101,10 @@ public class BakedStructure
         Minecraft minecraft = Minecraft.getInstance();
         BlockStateModelSet models = minecraft.getModelManager().getBlockStateModelSet();
         ModelBlockRenderer renderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
+        FluidRenderer fluids = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
 
         QuadSink sink = new QuadSink(result.byLayer);
+        FluidSink fluidSink = new FluidSink(result.byLayer);
 
         for (Map.Entry<BlockPos, BlockState> entry : blocks.entrySet())
         {
@@ -122,6 +128,16 @@ public class BakedStructure
              * fload_2/fload_3/fload_4），所以这里必须传方块的世界坐标，由 sink 加到 quad 顶点上；
              * 传 0 的话所有方块都会被叠到原点。 */
             renderer.tesselateBlock(sink, pos.getX(), pos.getY(), pos.getZ(), world, pos, state, model, pos.asLong());
+
+            /* 流体（水源/岩浆/水logged）走另一条入口：FluidRenderer 直接把顶点写进 VertexConsumer，
+             * 不经过 quad 回调，所以用 FluidSink 捕获后转成同一套 Vertex。 */
+            FluidState fluid = state.getFluidState();
+
+            if (!fluid.isEmpty())
+            {
+                fluids.tesselate(world, pos, fluidSink, state, fluid);
+                fluidSink.flush();
+            }
         }
 
         return result;
@@ -169,6 +185,159 @@ public class BakedStructure
                     .setLight((block & 0xFFFF) | ((sky & 0xFFFF) << 16))
                     .setNormal(entry, v.nx(), v.ny(), v.nz());
             }
+        }
+    }
+
+    /**
+     * 26.3's fluid path: {@code FluidRenderer#tesselate} asks for a {@link VertexConsumer} per
+     * {@link ChunkSectionLayer} and streams vertices into it. We capture them into the very same
+     * {@link Vertex} shape the block path produces, so {@link #render} needs no special case.
+     */
+    private static final class FluidSink implements FluidRenderer.Output
+    {
+        private final Map<ChunkSectionLayer, List<Vertex>> byLayer;
+        private final Map<ChunkSectionLayer, VertexCapture> captures = new EnumMap<>(ChunkSectionLayer.class);
+
+        private FluidSink(Map<ChunkSectionLayer, List<Vertex>> byLayer)
+        {
+            this.byLayer = byLayer;
+        }
+
+        @Override
+        public VertexConsumer getBuilder(ChunkSectionLayer layer)
+        {
+            ChunkSectionLayer key = layer == null ? ChunkSectionLayer.TRANSLUCENT : layer;
+            List<Vertex> out = this.byLayer.get(key);
+
+            if (out == null)
+            {
+                return new VertexCapture(new ArrayList<>());
+            }
+
+            return this.captures.computeIfAbsent(key, k -> new VertexCapture(out));
+        }
+
+        private void flush()
+        {
+            for (VertexCapture capture : this.captures.values())
+            {
+                capture.flush();
+            }
+        }
+    }
+
+    /** Minimal {@link VertexConsumer} that decodes a streamed vertex back into a {@link Vertex}. */
+    private static final class VertexCapture implements VertexConsumer
+    {
+        private final List<Vertex> out;
+
+        private boolean started;
+        private float x, y, z;
+        private float u, v;
+        private float nx, ny = 1F, nz;
+        private int color = 0xFFFFFFFF;
+        private int light = 0xF000F0;
+        private int overlay;
+
+        private VertexCapture(List<Vertex> out)
+        {
+            this.out = out;
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z)
+        {
+            this.flush();
+
+            this.started = true;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.u = 0F;
+            this.v = 0F;
+            this.nx = 0F;
+            this.ny = 1F;
+            this.nz = 0F;
+            this.color = 0xFFFFFFFF;
+            this.light = 0xF000F0;
+            this.overlay = 0;
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int r, int g, int b, int a)
+        {
+            this.color = ((a & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int argb)
+        {
+            this.color = argb;
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v)
+        {
+            this.u = u;
+            this.v = v;
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u1, int v1)
+        {
+            this.overlay = (u1 & 0xFFFF) | ((v1 & 0xFFFF) << 16);
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u2, int v2)
+        {
+            this.light = (u2 & 0xFFFF) | ((v2 & 0xFFFF) << 16);
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv3(float u3, float v3)
+        {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float nx, float ny, float nz)
+        {
+            this.nx = nx;
+            this.ny = ny;
+            this.nz = nz;
+
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setLineWidth(float width)
+        {
+            return this;
+        }
+
+        private void flush()
+        {
+            if (!this.started)
+            {
+                return;
+            }
+
+            this.started = false;
+            this.out.add(new Vertex(this.x, this.y, this.z, this.u, this.v, this.color, this.light, this.overlay,
+                this.nx, this.ny, this.nz));
         }
     }
 
