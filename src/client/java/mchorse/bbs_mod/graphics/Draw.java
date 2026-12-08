@@ -140,7 +140,20 @@ public class Draw
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
     private static void flush(BufferBuilder builder, RenderType layer)
     {
-        MeshData built = builder.buildOrThrow();
+        MeshData built;
+
+        try
+        {
+            built = builder.buildOrThrow();
+        }
+        catch (IllegalStateException emptyBuffer)
+        {
+            /* 26.3's BufferBuilder.buildOrThrow() throws "BufferBuilder was empty" where the 1.20 API it
+             * replaces simply returned an empty mesh. Callers legitimately flush with nothing to draw --
+             * e.g. StructureWand.renderWorld() runs every frame the wand is held, including when no
+             * selection exists. Swallow exactly that state; any other IllegalStateException still escapes. */
+            return;
+        }
 
         if (built != null)
         {
