@@ -14,6 +14,8 @@ import mchorse.bbs_mod.importers.ImporterContext;
 import mchorse.bbs_mod.importers.Importers;
 import mchorse.bbs_mod.importers.types.IImporter;
 import mchorse.bbs_mod.ui.UIKeys;
+import mchorse.bbs_mod.ui.framework.elements.IUIElement;
+import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
 import mchorse.bbs_mod.ui.utils.IFileDropListener;
 import mchorse.bbs_mod.ui.utils.UIUtils;
@@ -177,6 +179,15 @@ public class UIScreen extends Screen implements IFileDropListener
             + " scaled=" + this.minecraft.getWindow().getGuiScaledWidth() + "x" + this.minecraft.getWindow().getGuiScaledHeight()
             + " guiScale=" + this.minecraft.getWindow().getGuiScale());
 
+        /* TEMP(debug): 界面只剩底栏时，先看元素树到底建了几层、每层坐标是不是都跑到屏幕外。 */
+        StringBuilder dump = new StringBuilder();
+        dump.append("[BBS-TREE] menu=").append(this.menu.getClass().getSimpleName())
+            .append(" main=").append(countElements(this.menu.main))
+            .append(" overlay=").append(countElements(this.menu.overlay))
+            .append(" root=").append(countElements(this.menu.getRoot()));
+        System.out.println(dump);
+        dumpTree(this.menu.main, "  main", 0, 12);
+
         this.menu.resize(this.width, this.height);
     }
 
@@ -186,6 +197,59 @@ public class UIScreen extends Screen implements IFileDropListener
         super.resize(width, height);
 
         this.menu.resize(width, height);
+    }
+
+    /* TEMP(debug): 元素树统计 / 打印，确认面板是否真的建出来、坐标是否出界。 */
+    private static int countElements(UIElement element)
+    {
+        if (element == null)
+        {
+            return 0;
+        }
+
+        int total = 1;
+
+        for (IUIElement child : element.getChildren())
+        {
+            if (child instanceof UIElement ui)
+            {
+                total += countElements(ui);
+            }
+            else
+            {
+                total += 1;
+            }
+        }
+
+        return total;
+    }
+
+    private static void dumpTree(UIElement element, String indent, int depth, int maxChildren)
+    {
+        if (element == null || depth > 3)
+        {
+            return;
+        }
+
+        int printed = 0;
+
+        for (IUIElement child : element.getChildren())
+        {
+            if (printed++ >= maxChildren)
+            {
+                System.out.println(indent + "…(+more)");
+                break;
+            }
+
+            if (child instanceof UIElement ui)
+            {
+                System.out.println(indent + " " + ui.getClass().getSimpleName()
+                    + " [" + ui.area.x + "," + ui.area.y + " " + ui.area.w + "x" + ui.area.h + "]"
+                    + (ui.isVisible() ? "" : " HIDDEN"));
+
+                dumpTree(ui, indent + "   ", depth + 1, 6);
+            }
+        }
     }
 
     @Override
@@ -243,16 +307,16 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         try
         {
-            boolean handled = this.menu.handleKey(input.key(), input.keycode(), BBSRendering.lastAction, input.modifiers());
-
-            /* 26.3's Screen no longer closes itself on ESC -- the key handler is expected to call onClose().
-             * BBS's menus only claim ESC while a text field or overlay wants it, so anything unhandled must
-             * fall through here, otherwise the screen becomes impossible to leave without quitting the game. */
-            if (!handled && (input.key() == BBSKeys.GLFW_KEY_ESCAPE || input.keycode() == BBSKeys.GLFW_KEY_ESCAPE))
+            /* ESC must win over the menu: BBS menus report ESC as "handled" (they use it to leave a
+             * sub-panel) but in 26.3 nothing closes the Screen for us, so the screen became
+             * unescapable. Close first, let the menu see everything else. */
+            if (input.key() == BBSKeys.GLFW_KEY_ESCAPE || input.keycode() == BBSKeys.GLFW_KEY_ESCAPE)
             {
                 this.onClose();
                 return true;
             }
+
+            boolean handled = this.menu.handleKey(input.key(), input.keycode(), BBSRendering.lastAction, input.modifiers());
 
             return handled;
         }
