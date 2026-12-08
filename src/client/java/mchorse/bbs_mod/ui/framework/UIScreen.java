@@ -38,6 +38,9 @@ import java.util.List;
 public class UIScreen extends Screen implements IFileDropListener
 {
     private UIBaseMenu menu;
+
+    /* TEMP(debug): 首帧后只打印一次元素树。 */
+    private static boolean TREE_DUMPED;
     private UIRenderingContext context;
 
     public static void open(UIBaseMenu menu)
@@ -371,6 +374,16 @@ public class UIScreen extends Screen implements IFileDropListener
             /* TODO(26.3): this.menu.context.setTransition(tick instanceof DeltaTrackerAccessor accessor ? accessor.bbs$getTickDelta() : tick.getTickProgress(false)); */
             this.menu.renderMenu(this.context, mouseX, mouseY);
             this.menu.context.render.executeRunnables();
+
+            /* TEMP(debug): 首帧渲染之后才有真实布局（init 时全 0x0 是时序问题，不是没布局）。 */
+            if (!TREE_DUMPED)
+            {
+                TREE_DUMPED = true;
+
+                System.out.println("[BBS-TREE2] post-layout main=" + countElements(this.menu.main)
+                    + " overlay=" + countElements(this.menu.overlay));
+                dumpTree(this.menu.main, "  post", 0, 12);
+            }
         }
         finally
         {
