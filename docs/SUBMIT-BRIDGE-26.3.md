@@ -133,6 +133,34 @@ collector.submitCustomGeometry(stack, layer, (pose, consumer) -> {
 3. **`Color` 是 4×8bit UNORM**（1.20.5+ 起），要 `/255f` 还原成 float 再交给 `setColor(float,float,float,float)`。
 4. **`built.clone()`/`close()` 生命周期**：`MeshData` 背后是 `ByteBufferBuilder` 的切片，`submitCustomGeometry` 的 lambda 是**稍后**执行的；回放必须发生在 `built.close()` 之前，或者先把 buffer 拷进自己的 `byte[]`（推荐后者，19 处调用点的语义不需改动）。
 
+## 附录（2026-12-08）：剩下 18 处的实际成本比预想低一个数量级
+
+原先的估计是「每处都要把 `SubmitNodeCollector` 从渲染器一层层传下来」（`BillboardFormRenderer` 就是按这个做的，改了签名 + 3 个调用点才通）。
+核对 `forms/QueueDispatch.java` 之后发现这个估计错了：
+
+```java
+:81  public static SubmitNodeCollector queue()   // 当前帧的提交入口，静态可取
+// 注释原文：26.3 renamed the concept — SubmitNodeStorage implements SubmitNodeCollector,
+//           so it *is* the queue; the dispatcher only renders it.
+```
+
+也就是说，凡位于 `prepare` / `record` 相位、拿不到 `RenderPass` 的绘制点（`FormTranslucentQueue:245` 那段长注释描述的就是这种），
+**不需要自造 pass、也不需要穿参**，直接：
+
+```java
+MeshReplay.submit(QueueDispatch.queue(), <stack>, <layer>, built);
+```
+
+`MeshReplay.submit` 对 `collector == null` 已经是静默返回，所以该相位若 `queue()` 尚未建立上下文也不会抛。
+
+| 情形 | 改法 |
+|---|---|
+| 表单渲染器内（`StructureFormRenderer:289`、`LabelFormRenderer:75/83`、`TrailFormRenderer:97/106`、`FormOverlay:285`） | `MeshReplay.submit(QueueDispatch.queue(), …)` |
+| 已有 context 的（`BillboardFormRenderer`，已完成） | 已接；后续可简化为 `queue()`，不必穿参 |
+| 队列收尾（`FormTranslucentQueue:209/245`） | 同上 |
+| `ModelInstance:668` / `BOBJModelVAO:389` | 世界侧 `queue()`；GUI 侧走 `GuiRenderState` |
+| `Recorder:167`（录像线程，不在渲染相位） | 唯一仍需单独处理的点 |
+
 ## 相关文档
 
 - `docs/GUI-SUBMIT-TODO-26.3.md` —— GUI 侧提交缺口与已用的绕法
