@@ -78,6 +78,61 @@ collector.submitCustomGeometry(poseStack, layer, (pose, consumer) -> {
 3. GUI 侧单独一轮：`GuiRenderState` 的提交口 + 现有 `texturedBox(int glId, ...)` 路径
 4. `Recorder`（录像）最后，它不阻塞游玩
 
+## 关键发现：`MeshData` 可以被"回放"，所以 19 处能用一个通用桥一次改完
+
+原以为必须把每个调用点的"攒顶点"代码搬进 lambda（19 次重构）。`javap` 之后发现不必：
+
+```java
+public class MeshData implements AutoCloseable {
+    public ByteBuffer vertexBuffer();                    // 原始顶点字节
+    public ByteBuffer indexBuffer();                     // 原始索引
+    public MeshData$DrawState drawState();
+}
+
+public final class MeshData$DrawState extends Record {
+    public com.mojang.renderpearl.api.vertex.VertexFormat format();
+    public int vertexCount();
+    public int indexCount();
+    public PrimitiveTopology primitiveTopology();
+    public IndexType indexType();
+}
+
+public class com.mojang.renderpearl.api.vertex.VertexFormat {
+    public int getVertexSize();
+    public java.util.List<VertexFormatElement> getElements();
+    public VertexFormatElement getElement(String name);
+    public boolean contains(String name);
+}
+
+public final class VertexFormatElement extends Record {
+    public String name();      // "Position" / "Color" / "UV0" / "UV1" / "UV2" / "Normal" …
+    public int offset();       // 该元素在顶点内的字节偏移
+    public GpuFormat format(); // R8_UNORM / RGBA8_UNORM / RG16_UNORM / …（8/16/32 位，1–4 通道）
+}
+```
+
+也就是说：**顶点布局是自描述的**（元素名 + 偏移 + 通道格式），可以写一个解码器把 `vertexBuffer()` 按 `drawState.format()` 拆成
+`(x,y,z) / rgba / uv0 / overlay / light / normal`，再逐顶点写进 `submitCustomGeometry` 给的 `VertexConsumer`。
+
+于是统一形状是：
+
+```java
+// 一处实现，19 个调用点都只改成这一行
+BBSRendering.submitBuilt(collector, poseStack, layer, built);
+
+// 内部
+collector.submitCustomGeometry(stack, layer, (pose, consumer) -> {
+    replay(built, pose, consumer);   // 按 drawState 解码 → addVertex(pose,x,y,z)…setUv/setOverlay/setLight/setNormal
+});
+```
+
+必须处理的四件事：
+
+1. **索引**：`indexType()` 可能是 `SHORT`/`INT`；`indexBuffer()` 为空时按顺序顶点处理（非索引绘制）。
+2. **元素缺失**：并非每个布局都有 `UV1`(overlay)/`UV2`(light)/`Normal`；缺就写默认（overlay 0、light `0xF000F0`、normal 来自 `pose`）。
+3. **`Color` 是 4×8bit UNORM**（1.20.5+ 起），要 `/255f` 还原成 float 再交给 `setColor(float,float,float,float)`。
+4. **`built.clone()`/`close()` 生命周期**：`MeshData` 背后是 `ByteBufferBuilder` 的切片，`submitCustomGeometry` 的 lambda 是**稍后**执行的；回放必须发生在 `built.close()` 之前，或者先把 buffer 拷进自己的 `byte[]`（推荐后者，19 处调用点的语义不需改动）。
+
 ## 相关文档
 
 - `docs/GUI-SUBMIT-TODO-26.3.md` —— GUI 侧提交缺口与已用的绕法
