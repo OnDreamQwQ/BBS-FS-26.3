@@ -70,6 +70,9 @@ public final class AdoptedTexture extends AbstractTexture
     {
         if (texture == null || !texture.isValid())
         {
+            /* TEMP(debug): 图标不显示时先看这行——null 表示 BBS 贴图还没 GL id / 已 delete。 */
+            System.out.println("[BBS-ADOPT] invalid texture " + (texture == null ? "null" : ("id=" + texture.id + " " + texture.width + "x" + texture.height)));
+
             return null;
         }
 

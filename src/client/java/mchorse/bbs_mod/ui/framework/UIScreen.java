@@ -172,6 +172,11 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         super.init();
 
+        /* TEMP(debug): 分辨"界面尺寸不对"是坐标单位问题还是缩放被套了两层。 */
+        System.out.println("[BBS-UI] screen=" + this.width + "x" + this.height
+            + " scaled=" + this.minecraft.getWindow().getGuiScaledWidth() + "x" + this.minecraft.getWindow().getGuiScaledHeight()
+            + " guiScale=" + this.minecraft.getWindow().getGuiScale());
+
         this.menu.resize(this.width, this.height);
     }
 

@@ -82,6 +82,9 @@ public class Batcher2D
     private static FontRenderer fontRenderer = new FontRenderer();
 
     private GuiGraphicsExtractor context;
+
+/* TEMP(debug): 一次性打印前 8 次贴图提交，用来分辨"没提交"和"提交了但画不出来"。 */
+private static int DEBUG_BLIT;
     private FontRenderer font;
 
     public static FontRenderer getDefaultTextRenderer()
@@ -729,6 +732,15 @@ public class Batcher2D
     public void texturedBox(Texture texture, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
     {
         Identifier id = AdoptedTexture.identifier(texture);
+
+        if (DEBUG_BLIT < 8)
+        {
+            DEBUG_BLIT++;
+            System.out.println("[BBS-BLIT] id=" + id + " tex=" + (texture == null ? "null" : texture.width + "x" + texture.height)
+                + " rect=(" + x + "," + y + "," + w + "," + h + ") uv=(" + u1 + "," + v1 + "," + u2 + "," + v2 + ")"
+                + " texWH=" + textureW + "x" + textureH + " color=" + Integer.toHexString(color)
+                + " pipeline=" + texturedPipeline(texture));
+        }
 
         if (id == null)
         {
