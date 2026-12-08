@@ -271,7 +271,6 @@ public class UIScreen extends Screen implements IFileDropListener
      * render(...) hook no longer exists on Screen, so overriding it was silently dead code. */
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
     {
-    {
         /* Component is drawn with vanilla's programs, which are shared with the
          * world's text, so the pixel art ones are only allowed for the span
          * where BBS's UI is what's being drawn */
