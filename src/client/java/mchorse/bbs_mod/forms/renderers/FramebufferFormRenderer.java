@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -91,6 +92,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
     /** Whatever the parts inside want to ask about the entity wearing the form; a cell has none. */
     private final IEntity entity = new StubEntity();
+
+    private static final PoseStack IDENTITY = new PoseStack();
 
     public FramebufferFormRenderer(FramebufferForm form)
     {
@@ -531,13 +534,13 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
                 RenderType opaque = BBSShaders.getModelLayer(new BBSShaders.ModelVariant(
                     FormTranslucentQueue.PASS_OPAQUE, true, true), identifier);
 
-                /* TODO(26.3): opaque.draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, opaque, built);
 
                 FormTranslucentQueue.add(new FormTranslucentQueue.BufferCommand(deferred, captured, origin));
             }
             else
             {
-                /* TODO(26.3): layer.draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, layer, built);
             }
         }
     }
