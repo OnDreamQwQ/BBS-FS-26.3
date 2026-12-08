@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -105,6 +106,8 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     {
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
     }
+
+    private static final PoseStack IDENTITY = new PoseStack();
 
     public TrailFormRenderer(TrailForm form)
     {
@@ -381,7 +384,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
             }
             else
             {
-                /* TODO(26.3): BBSShaders.getBoundBillboardLayer().draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, BBSShaders.getBoundBillboardLayer(), built);
             }
         }
 
