@@ -78,6 +78,10 @@ public class ModelPreviewRenderer
      * preview branches in ModelInstance / BOBJModelVAO submit through this instead of GuiSubmitStub. */
     public static net.minecraft.client.renderer.SubmitNodeCollector COLLECTOR = null;
 
+    /* The pose of the picture-in-picture frame that owns COLLECTOR. Preview geometry may have been built
+     * without a camera fold, so it is submitted against this instead of a bare identity. */
+    public static com.mojang.blaze3d.vertex.PoseStack PREVIEW_POSE = null;
+
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("bbs_model_preview");
 
     /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */

@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic;
+import mchorse.bbs_mod.client.render.MeshReplay;
 
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -666,7 +667,12 @@ public class ModelInstance implements IModelInstance
                          * alpha fades the preview exactly like the world; same entity vertex format, and the
                          * layer keyed on the SAME adopted texture the cutout branch used. */
                         /* TODO(26.3): FormOverlay.withOverlay(BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), tinted).draw(built); */
-                        GuiSubmitStub.noop("model preview draw");
+                        if (ModelPreviewRenderer.COLLECTOR != null)
+                        {
+                            MeshReplay.submit(ModelPreviewRenderer.COLLECTOR,
+                                ModelPreviewRenderer.PREVIEW_POSE == null ? new com.mojang.blaze3d.vertex.PoseStack() : ModelPreviewRenderer.PREVIEW_POSE,
+                                BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), built);
+                        }
                     }
                     else
                     {
