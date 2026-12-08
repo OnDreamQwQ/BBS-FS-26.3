@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.graphics;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -112,6 +113,8 @@ public class Draw
      * {@code BufferRenderer.drawWithGlobalProgram} flush used by immediate-mode line geometry (e.g. the
      * model-preview ground grid). No-op on an empty buffer.
      */
+    private static final PoseStack IDENTITY = new PoseStack();
+
     public static void flushLines(BufferBuilder builder)
     {
         flush(builder, getPositionColorLinesLayer());
@@ -159,7 +162,9 @@ public class Draw
         {
             /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the
              * layer pipeline; previously this was BufferRenderer.drawWithGlobalProgram. */
-            /* TODO(26.3): layer.draw(built); */
+            /* 26.3 dropped RenderType#draw(MeshData). These builders already bake the pose into the
+             * vertices, so the collector submission only needs an identity pose (docs/SUBMIT-BRIDGE-26.3.md). */
+            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, layer, built);
         }
     }
 
