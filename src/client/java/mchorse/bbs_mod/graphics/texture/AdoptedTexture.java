@@ -39,8 +39,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  */
 public final class AdoptedTexture extends AbstractTexture
 {
-    /* Sampling-only usage; the GUI textured pipeline binds the texture to a sampler slot. */
-    private static final int USAGE = GpuTexture.USAGE_TEXTURE_BINDING;
+    /* Usage flags: exactly what the reference build uses (it passes the literal 12, i.e. binding |
+     * render attachment). Sampling alone would need only the binding bit, but the reference admits
+     * adopted textures as FBO attachments (colour-overlay swatches), so keep parity. */
+    private static final int USAGE = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT;
 
     /* 26.3: GlTexture/GlTextureView take the device's FrameBufferCache. Adopted textures are never
      * used as FBO attachments, so one private cache is enough; it only logs bookkeeping that never
