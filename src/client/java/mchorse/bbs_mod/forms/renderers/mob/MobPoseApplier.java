@@ -89,23 +89,27 @@ public class MobPoseApplier
 
             SavedTransform transform = new SavedTransform();
 
-            /* TODO(26.3): transform.hidden = part.hidden; */
-            /* TODO(26.3): part.hidden |= !poseTransform.visible; */
+            /* 26.3 spells the two states as one positive flag: the part carries `visible`,
+             * so BBS's "hidden" is its negation rather than a field of its own. */
+            transform.hidden = !part.visible;
+            part.visible &= poseTransform.visible;
 
-            /* TODO(26.3): transform.translate.set(part.originX, part.originY, part.originZ); */
-            /* TODO(26.3): transform.rotate.set(part.pitch, part.yaw, part.roll); */
+            /* ModelPart names: origin -> x/y/z (added on top of the cube pivots),
+             * pitch/yaw/roll -> xRot/yRot/zRot, in radians on both sides. */
+            transform.translate.set(part.x, part.y, part.z);
+            transform.rotate.set(part.xRot, part.yRot, part.zRot);
             transform.scale.set(part.xScale, part.yScale, part.zScale);
 
             /* Vanilla ModelPart holds euler pitch/yaw/roll only, so a quaternion pose bone is
              * decomposed to its euler equivalent here instead of reading the stale rotate triple. */
             Vector3f rotation = poseTransform.getEulerRotation(new Vector3f());
 
-            /* TODO(26.3): part.originX += poseTransform.translate.x; */
-            /* TODO(26.3): part.originY += poseTransform.translate.y; */
-            /* TODO(26.3): part.originZ += poseTransform.translate.z; */
-            /* TODO(26.3): part.pitch += rotation.x; */
-            /* TODO(26.3): part.yaw += rotation.y; */
-            /* TODO(26.3): part.roll += rotation.z; */
+            part.x += poseTransform.translate.x;
+            part.y += poseTransform.translate.y;
+            part.z += poseTransform.translate.z;
+            part.xRot += rotation.x;
+            part.yRot += rotation.y;
+            part.zRot += rotation.z;
             part.xScale += poseTransform.scale.x - 1F;
             part.yScale += poseTransform.scale.y - 1F;
             part.zScale += poseTransform.scale.z - 1F;
@@ -123,15 +127,15 @@ public class MobPoseApplier
 
             if (transform instanceof SavedTransform original)
             {
-                /* TODO(26.3): part.hidden = original.hidden; */
+                part.visible = !original.hidden;
             }
 
-            /* TODO(26.3): part.originX = transform.translate.x; */
-            /* TODO(26.3): part.originY = transform.translate.y; */
-            /* TODO(26.3): part.originZ = transform.translate.z; */
-            /* TODO(26.3): part.pitch = transform.rotate.x; */
-            /* TODO(26.3): part.yaw = transform.rotate.y; */
-            /* TODO(26.3): part.roll = transform.rotate.z; */
+            part.x = transform.translate.x;
+            part.y = transform.translate.y;
+            part.z = transform.translate.z;
+            part.xRot = transform.rotate.x;
+            part.yRot = transform.rotate.y;
+            part.zRot = transform.rotate.z;
             part.xScale = transform.scale.x;
             part.yScale = transform.scale.y;
             part.zScale = transform.scale.z;
