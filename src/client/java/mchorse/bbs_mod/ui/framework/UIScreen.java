@@ -41,6 +41,9 @@ public class UIScreen extends Screen implements IFileDropListener
 
     /* TEMP(debug): 首帧后只打印一次元素树。 */
     private static boolean TREE_DUMPED;
+
+    /* 26.3: onOpen() has to be driven from init(), and init() also runs on resize - run it once. */
+    private boolean displayed;
     private UIRenderingContext context;
 
     public static void open(UIBaseMenu menu)
@@ -192,6 +195,16 @@ public class UIScreen extends Screen implements IFileDropListener
         dumpTree(this.menu.main, "  main", 0, 12);
 
         this.menu.resize(this.width, this.height);
+
+        /* 26.3: nothing calls our onDisplayed() any more (the vanilla hook it used to ride on is gone),
+         * and onDisplayed() is what runs menu.onOpen(null) - i.e. panels.open() + setPanel(). Without
+         * it the dashboard opened with its chrome (bottom bar) and an empty body, and the panels'
+         * onOpen() callbacks never fired. Run it once per screen instance, not on every resize. */
+        if (!this.displayed)
+        {
+            this.displayed = true;
+            this.onDisplayed();
+        }
     }
 
     @Override
