@@ -352,6 +352,13 @@ public class UIScreen extends Screen implements IFileDropListener
     public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta)
     {}
 
+    /* 26.3 belt-and-braces for ESC: even if our keyPressed override never sees the press, vanilla
+     * asks this before closing a screen - answering true guarantees ESC always leaves the dashboard. */
+    public boolean shouldCloseOnEsc()
+    {
+        return true;
+    }
+
     
     /* 26.3: Screen's draw entry point is extractRenderState(GuiGraphicsExtractor,int,int,float); the old
      * render(...) hook no longer exists on Screen, so overriding it was silently dead code. */

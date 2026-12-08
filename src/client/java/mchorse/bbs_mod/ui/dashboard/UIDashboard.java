@@ -251,6 +251,13 @@ public class UIDashboard extends UIBaseMenu
 
         if (oldMenu != this)
         {
+            /* 26.3: the panels are queued by registerPanels() and normally drained by
+             * DashboardWarmup while the player is still in the world. In this build that drain
+             * never happens (no "Dashboard panel ... built" line ever appears), so the dashboard
+             * opened with an empty panel bar - only the pinned icons and the bottom bar showed.
+             * Flush the queue here: the first open pays the build cost, every later one is free. */
+            this.finishBuilding();
+
             this.panels.open();
 
             /* Which panel is up is a question about the screen being opened, not about it being
