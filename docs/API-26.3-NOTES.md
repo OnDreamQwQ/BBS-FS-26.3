@@ -1,0 +1,77 @@
+# 26.3 API notes (harvested, not guessed)
+
+Every line here comes from a real 26.3 artifact on disk, not from memory. When a
+class name or signature is in doubt, check this file before reaching for the
+compiler-error loop.
+
+Sources:
+
+| artifact | what it is |
+|---|---|
+| `cml30.jar` (`D:\Minecraft\_packs\bbs\cml30.jar`) | bbs `3.0-beta-10-26.3`, `fabric.mod.json` minecraft `["26.3"]`, 4239 `bbs_mod` classes |
+| `bbs-2.4.4-26.3-sources.jar` (`D:\Minecraft\_packs\bbs\ci\`) | **sources** of a working 26.3 build (fork with extra mixins) |
+| `fs-2.7-1.21.11.jar` (`D:\Minecraft\_packs\bbs\`) | the 2.7 generation, one MC step back — same feature set as our target |
+| `BBSFS26.3Test.jar` (client 26.3) | the truth for "does this class exist" |
+
+## Mapping situation
+
+26.x has **no Yarn** (meta.fabricmc.net: `yarn/1.21.11` = 6 builds, `yarn/26.0…26.4` = 0).
+Intermediary still exists (`intermediary/26.3` = 1 entry). The 26.3 client jar ships
+**one namings set**, mixing what used to be Yarn and Mojang names:
+
+```
+net/minecraft/resources/Identifier.class          (no ResourceLocation)
+com/mojang/blaze3d/vertex/PoseStack.class         (no MatrixStack)
+net/minecraft/client/Minecraft.class              (no MinecraftClient)
+```
+
+So a rename in our port is a *version rename*, never a mapping switch. Do not look
+for a 26.3 Yarn table.
+
+## Rendering / GUI
+
+- `Screen`: `init(int,int)` / `init()`, `added()`, `removed()`, `keyPressed(KeyEvent)`,
+  `shouldCloseOnEsc()`, `isPauseScreen()`, `onClose()`. **`added()` is the hook that
+  fires when the screen becomes current** — bbs 3.0 drives `menu.onOpen(null)` from
+  `added()` (bytecode: `scale.open` → `super.added()` → `menu.onOpen(null)` → `hudHidden`).
+- `GuiGraphics` → `GuiGraphicsExtractor` (`extractBackground`, `extractRenderState`,
+  `extractWidgetRenderState` …); `draw*` helpers become `extract*`.
+- `RenderType` → `net.minecraft.client.renderer.rendertype.RenderTypes`.
+- GUI submit path uses `SubmitNodeCollector` / `OrderedSubmitNodeCollector`
+  (`net.minecraft.client.renderer`).
+- Colors: `net.minecraft.util.ARGB` (`ARGB.color(a,r,g,b)`, `ARGB.red(...)` …).
+- Textures: `net.minecraft.client.resources.palette.PalettedTextureManager`.
+- `Texture.uploadTexture(...)` in the reference calls `glTexImage2D` **without a
+  preceding bind** — a missing `bind()` is therefore *not* an explanation for icon
+  corruption (our 0330173 patch is harmless but was not the cause).
+
+## World / time
+
+- `ClientLevel.ClientLevelData.getDayTime()` **no longer exists** (`getGameTime()` only).
+  Day time moved to the clock system (`net.minecraft.world.clock`);
+  `Level.getDefaultClockTime()` (returns `long`) is where a client-side day-time
+  override injects (2.4.4-26.3 `ClientWorldPropertiesMixin`, `@At("HEAD")`,
+  `CallbackInfoReturnable<Long>`).
+- Mixin cannot inject into a method a class merely *inherits* — target the declaring
+  class (the fork learned this the hard way with `ClientLevel` vs `Level`).
+- `net.minecraft.client.DeltaTracker.Timer` (not `RenderTickCounter`) holds
+  `deltaTickResidual`, `deltaTicks`, `lastMs`. 26.2 split `advanceTime(long, boolean)`
+  into **`advanceGameTime(long)`** (returns `int`, game time — video export overrides
+  this) and `advanceRealTime(long)` (wall clock). The boolean is gone; the method name
+  says which clock.
+
+## Items / equipment
+
+- `DataComponents`, `DyedItemColor`, `Equippable`, `net.minecraft.world.item.equipment.*`
+  (`EquipmentAsset`, `EquipmentClientInfo` via `EquipmentAssetManager`), trim
+  `net.minecraft.world.item.equipment.trim.ArmorTrim`.
+- `armor` rendering goes through `SubmitNodeCollector`, not the old immediate
+  `MultiBufferSource` chain.
+
+## Port discipline (what this file exists to prevent)
+
+The port was repaired by "compile → read error → rename → repeat". That converges on
+**code that compiles and does nothing**: 299 empty method bodies, 13 classes whose
+method sets are a strict subset of the reference, 21 classes missing outright.
+`tools/classdiff.py` is the counterweight: diff the built jar against a reference build
+and fix what is *absent*, not what the compiler complains about.
