@@ -7,11 +7,14 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.renderer.DeathPose;
 import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.cubic.render.vanilla.ArmorRenderer;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 
@@ -42,9 +45,25 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         public float tickDelta;
     }
 
+    /**
+     * Armor on an actor is drawn by the same class the vanilla humanoid renderer uses. It needs
+     * the actor's model set, which only the renderer context carries, so it is built once here
+     * and handed to {@code ModelFormRenderer.renderArmor()} through this static (the reference
+     * build does exactly the same, bytecode-verified: {@code new ArmorRenderer(new HumanoidModel(
+     * ctx.bakeLayer(ModelLayers.PLAYER_ARMOR.legs())), new HumanoidModel(ctx.bakeLayer(
+     * ModelLayers.PLAYER_ARMOR.chest())), ctx)}).
+     */
+    public static ArmorRenderer armorRenderer;
+
     public ActorEntityRenderer(EntityRendererProvider.Context ctx)
     {
         super(ctx);
+
+        armorRenderer = new ArmorRenderer(
+            new HumanoidModel(ctx.bakeLayer(ModelLayers.PLAYER_ARMOR.legs())),
+            new HumanoidModel(ctx.bakeLayer(ModelLayers.PLAYER_ARMOR.chest())),
+            ctx
+        );
 
 
         /* The film draws an actor's shadow itself, sized and offset by the replay. A vanilla shadow
@@ -120,7 +139,8 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         {
             FormUtilsClient.render(form, new FormRenderingContext()
                 .set(FormRenderType.ENTITY, entity.getFormEntity(), matrices, state.lightCoords, overlay, state.tickDelta)
-                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
+                .camera(Minecraft.getInstance().gameRenderer.mainCamera())
+                .collector(queue));
         }
         finally
         {

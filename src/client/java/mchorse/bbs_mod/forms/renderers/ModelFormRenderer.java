@@ -672,6 +672,26 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         if (matrix != null)
         {
+            /* 26.3 draws armor as submitted geometry: ArmorRenderer#renderArmorSlot takes the
+             * frame's SubmitNodeCollector, not a MultiBufferSource. Anything reaching here from
+             * an entity renderer has one (ActorEntityRenderer hands it over on the context);
+             * the UI preview and the picking pass do not, and armor has nowhere to go there. */
+            SubmitNodeCollector collector = FormRenderingContext.current == null ? null : FormRenderingContext.current.collector;
+
+            if (collector != null && ActorEntityRenderer.armorRenderer != null)
+            {
+                stack.pushPose();
+                MatrixStackUtils.scale(stack, matrix);
+                MatrixStackUtils.applyTransform(stack, armorSlot.transform);
+                stack.mulPose(Axis.POSITIVE_X.rotationDegrees(180F));
+
+                ActorEntityRenderer.armorRenderer.renderArmorSlot(stack, collector, target, type.slot, type, light);
+
+                stack.popPose();
+
+                return;
+            }
+
             CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
             stack.pushPose();

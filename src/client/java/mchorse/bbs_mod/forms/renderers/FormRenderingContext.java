@@ -6,6 +6,7 @@ import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
@@ -22,6 +23,11 @@ public class FormRenderingContext
     public StencilMap stencilMap;
     public boolean ui;
     public int color;
+    /* 26.3 submits model geometry through the frame's node collector, which is not part of the
+     * legacy MultiBufferSource path this context was built around. Entity renderers hand it in;
+     * null means "no node pipeline here" (UI preview, picking pass), and anything that can only
+     * be submitted (armor) then has nowhere to go. */
+    public SubmitNodeCollector collector;
     public boolean modelRenderer;
     public long modelRendererTick;
 
@@ -125,6 +131,24 @@ public class FormRenderingContext
     {
         this.modelRenderer = true;
         this.modelRendererTick = tick;
+
+        return this;
+    }
+
+    /**
+     * The one render in flight on the render thread, published by
+     * {@link mchorse.bbs_mod.forms.FormUtilsClient#render(Form, FormRenderingContext)}.
+     *
+     * <p>Armor is drawn from inside a model's bone loop, several call levels below the entity
+     * renderer that owns the collector. Threading it down would have changed half a dozen
+     * signatures for one leaf; a frame-scoped static on the render thread is the same trade the
+     * legacy {@code FormUtilsClient#getProvider()} already makes.
+     */
+    public static FormRenderingContext current;
+
+    public FormRenderingContext collector(SubmitNodeCollector collector)
+    {
+        this.collector = collector;
 
         return this;
     }

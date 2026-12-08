@@ -276,6 +276,9 @@ public class FormUtilsClient
         {
             currentForm.push(form);
 
+            FormRenderingContext previous = FormRenderingContext.current;
+            FormRenderingContext.current = context;
+
             FormRenderEvents.BEFORE.invoker().onFormRender(form, context);
 
             try
@@ -290,6 +293,8 @@ public class FormUtilsClient
             /* After the catch, so a listener that pushed something in BEFORE still gets to
              * pop it when the form's own renderer threw. */
             FormRenderEvents.AFTER.invoker().onFormRender(form, context);
+
+            FormRenderingContext.current = previous;
 
             currentForm.pop();
         }
