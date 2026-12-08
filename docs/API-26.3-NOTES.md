@@ -84,3 +84,23 @@ and fix what is *absent*, not what the compiler complains about.
 
 The 2.4.4-26.3 source jar still contains the pre-rename spellings in a few files, so a
 straight lift out of it can fail even though the class compiled there.
+
+
+## Adopting a raw GL texture (26.3)
+
+`GlTexture`'s constructor has **nine** parameters and the two ints that look alike are far apart:
+
+    (int usage, String label, GpuFormat format, int width, int height,
+     int depthOrLayers, int mipLevels, int glId, FrameBufferCache cache)
+
+`usage` is a bitmask (`USAGE_TEXTURE_BINDING` = 4, `USAGE_RENDER_ATTACHMENT` = 8; the reference
+build passes 12, i.e. both), and `glId` is the **eighth** argument. Passing the adopted id first and
+the constant eighth still produces a perfectly valid wrapper -- it just samples whatever the driver
+has in texture #12, which reads as noise or black icons rather than as an error. Symptom-to-cause:
+"my dynamically registered texture draws garbage" is almost always a wrong id, not a wrong pipeline.
+
+Recipe to copy (from `AdoptedTexture` in 3.0-beta-10-26.3): build a `GlTexture` over the existing id,
+expose it as `texture` / `textureView`, set `sampler` from `RenderSystem.getSamplerCache()` with
+CLAMP_TO_EDGE, register through `Minecraft.getInstance().getTextureManager().register(id, wrapper)`,
+and draw with `context.blit(RenderPipelines.GUI_TEXTURED, id, ...)`. `close()` must stay a no-op --
+BBS owns the id.
