@@ -73,6 +73,11 @@ public class ModelPreviewRenderer
     /** Adopted {@link net.minecraft.resources.Identifier} of the current model texture (set by {@code ModelFormRenderer}). */
     public static net.minecraft.resources.Identifier TEXTURE = null;
 
+    /* The node collector of the frame that is currently painting an in-panel preview. Picture-in-picture
+     * renderers receive one in renderToTexture(), and the GUI itself has no custom-geometry entry, so the
+     * preview branches in ModelInstance / BOBJModelVAO submit through this instead of GuiSubmitStub. */
+    public static net.minecraft.client.renderer.SubmitNodeCollector COLLECTOR = null;
+
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("bbs_model_preview");
 
     /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */

@@ -115,6 +115,8 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         boolean prevActive = ModelPreviewRenderer.ACTIVE;
 
         ModelPreviewRenderer.ACTIVE = true;
+        net.minecraft.client.renderer.SubmitNodeCollector prevCollector = ModelPreviewRenderer.COLLECTOR;
+        ModelPreviewRenderer.COLLECTOR = collector;
 
         try
         {
@@ -132,6 +134,7 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         finally
         {
             ModelPreviewRenderer.TEXTURE = null;
+            ModelPreviewRenderer.COLLECTOR = prevCollector;
             ModelPreviewRenderer.ACTIVE = prevActive;
 
             if (previousLights != null)
