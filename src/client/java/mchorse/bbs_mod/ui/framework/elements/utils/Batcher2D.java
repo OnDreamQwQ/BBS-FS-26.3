@@ -83,7 +83,9 @@ public class Batcher2D
 
     private GuiGraphicsExtractor context;
 
-/* TEMP(debug): 一次性打印前 8 次贴图提交，用来分辨"没提交"和"提交了但画不出来"。 */
+/* TEMP(debug): 一次性打印前 8 次贴图提交，用来分辨"没提交"和"提交了但画不出来"。
+     * 默认关闭，排查时加 JVM 参数 -Dbbs.debug=true。 */
+private static final boolean DEBUG = Boolean.getBoolean("bbs.debug");
 private static int DEBUG_BLIT;
 
 /* TEMP(debug): 前 6 次纯色网格提交（底栏/面板底），用来分辨"元素没建"和"建了但画在屏幕外"。 */
@@ -194,7 +196,7 @@ private static int DEBUG_QUAD;
             mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
             scissor, bounds));
 
-        if (DEBUG_QUAD < 6)
+        if (DEBUG && DEBUG_QUAD < 6)
         {
             DEBUG_QUAD++;
 
@@ -751,7 +753,7 @@ private static int DEBUG_QUAD;
     {
         Identifier id = AdoptedTexture.identifier(texture);
 
-        if (DEBUG_BLIT < 8)
+        if (DEBUG && DEBUG_BLIT < 8)
         {
             DEBUG_BLIT++;
             System.out.println("[BBS-BLIT] id=" + id + " tex=" + (texture == null ? "null" : texture.width + "x" + texture.height)
