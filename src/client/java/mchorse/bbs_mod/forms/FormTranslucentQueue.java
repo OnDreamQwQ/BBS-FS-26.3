@@ -450,7 +450,7 @@ public class FormTranslucentQueue
             if (collector != null)
             {
                 collector.submitCustomGeometry(IDENTITY, target,
-                    (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().mode(), consumer));
+                    (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().primitiveTopology(), consumer));
             }
 
 
