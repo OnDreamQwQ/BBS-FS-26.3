@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.client.render;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
@@ -38,12 +39,14 @@ public class OffscreenTarget
     {
         if (this.view != null && this.width == w && this.height == h)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            return this.view;
         }
 
         this.release();
 
-        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） createTexture
+        this.texture = RenderSystem.getDevice().createTexture(this.label,
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC,
+            GpuFormat.RGBA8_UNORM, w, h, 1, 1);
         this.view = RenderSystem.getDevice().createTextureView(this.texture);
 
         this.width = w;
