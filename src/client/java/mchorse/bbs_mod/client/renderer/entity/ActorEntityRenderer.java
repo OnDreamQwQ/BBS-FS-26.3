@@ -78,26 +78,37 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
     }
 
     
-    public void updateRenderState(ActorEntity entity, ActorRenderState state, float tickDelta)
+    /**
+     * 26.3 names the state-filling hook {@code extractRenderState} and the draw hook
+     * {@code submit}. The 1.21.x spellings this file carried ({@code updateRenderState},
+     * {@code render}) override nothing, so the entity system never called them - compiles
+     * clean, draws nothing.
+     */
+    @Override
+    public void extractRenderState(ActorEntity entity, ActorRenderState state, float tickDelta)
     {
-        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
+        super.extractRenderState(entity, state, tickDelta);
 
         state.entity = entity;
         state.tickDelta = tickDelta;
 
-        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.yBodyRot); */
+        /* 26.3's LivingEntityRenderState field is {@code bodyRot}, and the helper is
+         * Mth.rotLerp - there is no lerpAngleDegrees in this version. */
+        state.bodyRot = Mth.rotLerp(tickDelta, entity.yBodyRotO, entity.yBodyRot);
         state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0F;
 
         /* The red damage flash, exactly as LivingEntityRenderer derives it: a blow OR a death. The
          * death half is what keeps the body red for the whole fall - this renderer extends
-         * EntityRenderer and fills the living state itself, so nothing else was setting it. */
-        /* TODO(26.3): state.hurt = entity.hurtTime > 0 || entity.deathTime > 0; */
+         * EntityRenderer and fills the living state itself, so nothing else was setting it.
+         * The field is {@code hasRedOverlay} in 26.3, not {@code hurt}. */
+        state.hasRedOverlay = entity.hurtTime > 0 || entity.deathTime > 0;
         state.pose = entity.getPose();
         state.isInvisible = entity.isInvisible();
     }
 
     
-    public void render(ActorRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    @Override
+    public void submit(ActorRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
         ActorEntity entity = state.entity;
 
@@ -109,7 +120,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
             return;
         }
 
-        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
+        super.submit(state, matrices, queue, cameraState);
 
         if (entity == null || !this.isVisible(state))
         {
@@ -159,7 +170,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
     {
         if (!state.hasPose(Pose.SLEEPING))
         {
-            /* TODO(26.3): matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-state.yBodyRot)); */
+            matrices.rotateDegrees(Axis.YP, -state.bodyRot);
         }
 
         DeathPose.apply(matrices, state.deathTime);

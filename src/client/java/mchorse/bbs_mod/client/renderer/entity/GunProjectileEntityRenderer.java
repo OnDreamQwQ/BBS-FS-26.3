@@ -35,9 +35,14 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
     }
 
     
-    public void updateRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
+    /**
+     * 26.3 hook names: {@code extractRenderState} / {@code submit}. The 1.21.x spellings
+     * ({@code updateRenderState} / {@code render}) are not overrides and are never called.
+     */
+    @Override
+    public void extractRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
     {
-        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
+        super.extractRenderState(entity, state, tickDelta);
 
         GunProperties properties = entity.getProperties();
         int out = properties.lifeSpan - 2;
@@ -50,9 +55,10 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
     }
 
     
-    public void render(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    @Override
+    public void submit(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
-        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
+        super.submit(state, matrices, queue, cameraState);
 
         GunProjectileEntity projectile = state.entity;
 
