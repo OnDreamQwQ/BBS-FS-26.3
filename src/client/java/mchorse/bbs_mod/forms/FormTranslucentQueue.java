@@ -440,11 +440,23 @@ public class FormTranslucentQueue
         {
             this.applyOverlay();
 
-            /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(this.captured.params().mode(), this.captured.params().format()); */
+            /* 26.3 has no RenderType#draw and no Tesselator buffer to rebuild into: the captured bytes go
+             * straight into the collector through a custom-geometry lambda. FormRenderCapture.emit() already
+             * copies vertices from the capture into any VertexConsumer, which is exactly the shape 26.3 wants. */
+            net.minecraft.client.renderer.SubmitNodeCollector collector = QueueDispatch.queue();
+            FormRenderCapture.Captured captured = this.captured;
+            RenderType target = this.layer;
+
+            if (collector != null)
+            {
+                collector.submitCustomGeometry(IDENTITY, target,
+                    (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().mode(), consumer));
+            }
+
 
             /* Same mode in and out, so emit() copies the vertices straight through; it is shared with
              * the item path, which does need the rewrite. */
-            /* TODO(26.3): FormRenderCapture.emit(this.captured, this.captured.params().mode(), builder); */
+
 
             /* 26.3: the captured buffer still has to be rebuilt through the new BufferBuilder/MeshData
              * path (the three TODO lines above). Until that lands this command draws nothing, which is
