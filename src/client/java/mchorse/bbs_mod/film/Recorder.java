@@ -56,6 +56,7 @@ import java.util.List;
 
 public class Recorder extends WorldFilmController
 {
+    private static final com.mojang.blaze3d.vertex.PoseStack CAMERA_PREVIEW_POSE = new com.mojang.blaze3d.vertex.PoseStack();
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
@@ -164,7 +165,18 @@ public class Recorder extends WorldFilmController
         {
             /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the layer
              * pipeline; previously this was RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram. */
-            /* TODO(26.3): getCameraPreviewLayer().draw(built); */
+            net.minecraft.client.renderer.SubmitNodeCollector collector =
+                mchorse.bbs_mod.forms.QueueDispatch.queue();
+
+            if (collector != null)
+            {
+                mchorse.bbs_mod.client.render.MeshReplay.submit(collector, CAMERA_PREVIEW_POSE, getCameraPreviewLayer(), built);
+            }
+            else
+            {
+                /* Off the render phase (recorder thread) there is no collector to submit into. */
+                built.close();
+            }
         }
 
         /* TODO(1.21.11 render): depth-test state now lives in the RenderPipeline/RenderLayer; removed RenderSystem.disableDepthTest() */
