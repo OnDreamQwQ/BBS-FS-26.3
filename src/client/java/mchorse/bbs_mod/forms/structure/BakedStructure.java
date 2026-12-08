@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,6 +16,7 @@ import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -34,16 +36,13 @@ import org.joml.Vector3fc;
  * stride-32 buffer to copy). So instead of copying raw bytes we keep the decoded vertices and
  * re-emit them through a normal {@link VertexConsumer} — same visual result, less bit-twiddling.</p>
  *
- * <p><b>Two deliberate simplifications</b> (both are visible, not silent):
- * <ul>
- *   <li>Everything goes into one {@code entityCutout} layer. Translucent blocks therefore render
- *       without blending instead of being split into a second layer. Splitting per
- *       {@code ChunkSectionLayer} needs the block→layer mapping that 26.3 moved into the model
- *       materials; that is the next step, not this one.</li>
- *   <li>Fluids are not baked yet (2.7 used Fabric's {@code FluidRenderHandlerRegistry}; 26.3 has
- *       {@code FluidStateModelSet}).</li>
- * </ul>
- * </p>
+ * <p>Quads are grouped by {@link BakedQuad.MaterialInfo#layer()}, which is where 26.3 keeps the
+ * block→{@link ChunkSectionLayer} decision that 2.7 read off {@code RenderType}. Solid and cutout
+ * share {@code entityCutout}, translucent gets {@code entityTranslucentCull} so glass and water stay
+ * see-through instead of turning into opaque slabs.</p>
+ *
+ * <p><b>Known gap</b>: fluids are not baked yet (2.7 used Fabric's {@code FluidRenderHandlerRegistry};
+ * 26.3 has {@code FluidStateModelSet}).</p>
  *
  * <p>Coordinates are baked exactly as {@code tesselateBlock} produces them (world-relative to the
  * given {@link BlockPos}), and {@link #render} applies the caller's pose unchanged — this matches
@@ -53,14 +52,26 @@ public class BakedStructure
 {
     private static int globalGeneration;
 
+    /** Layer order is fixed so the translucent pass always goes last. */
+    private static final ChunkSectionLayer[] LAYERS = {
+        ChunkSectionLayer.SOLID,
+        ChunkSectionLayer.CUTOUT,
+        ChunkSectionLayer.TRANSLUCENT
+    };
+
     private final StructureRenderWorld world;
     private final int generation;
-    private final List<Vertex> vertices = new ArrayList<>();
+    private final Map<ChunkSectionLayer, List<Vertex>> byLayer = new EnumMap<>(ChunkSectionLayer.class);
 
     private BakedStructure(StructureRenderWorld world)
     {
         this.world = world;
         this.generation = globalGeneration;
+
+        for (ChunkSectionLayer layer : LAYERS)
+        {
+            this.byLayer.put(layer, new ArrayList<>());
+        }
     }
 
     public static void invalidateAll()
@@ -87,7 +98,7 @@ public class BakedStructure
         BlockStateModelSet models = minecraft.getModelManager().getBlockStateModelSet();
         ModelBlockRenderer renderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
 
-        QuadSink sink = new QuadSink(result.vertices);
+        QuadSink sink = new QuadSink(result.byLayer);
 
         for (Map.Entry<BlockPos, BlockState> entry : blocks.entrySet())
         {
@@ -118,14 +129,6 @@ public class BakedStructure
 
     public void render(PoseStack.Pose entry, CustomVertexConsumerProvider consumers, int contextLight, int tint)
     {
-        if (this.vertices.isEmpty())
-        {
-            return;
-        }
-
-        RenderType layer = RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
-        VertexConsumer out = consumers.getBuffer(layer);
-
         int contextBlock = contextLight & 0xFFFF;
         int contextSky = (contextLight >> 16) & 0xFFFF;
         int tintA = (tint >>> 24) & 0xFF;
@@ -133,24 +136,39 @@ public class BakedStructure
         int tintG = (tint >> 8) & 0xFF;
         int tintB = tint & 0xFF;
 
-        for (Vertex v : this.vertices)
+        for (ChunkSectionLayer layer : LAYERS)
         {
-            int color = v.color();
-            int r = ((color >> 16) & 0xFF) * tintR / 255;
-            int g = ((color >> 8) & 0xFF) * tintG / 255;
-            int b = (color & 0xFF) * tintB / 255;
-            int a = ((color >>> 24) & 0xFF) * tintA / 255;
+            List<Vertex> vertices = this.byLayer.get(layer);
 
-            int light = v.light();
-            int block = Math.max(light & 0xFFFF, contextBlock);
-            int sky = Math.max((light >> 16) & 0xFFFF, contextSky);
+            if (vertices.isEmpty())
+            {
+                continue;
+            }
 
-            out.addVertex(entry, v.x(), v.y(), v.z())
-                .setColor(r, g, b, a)
-                .setUv(v.u(), v.v())
-                .setOverlay(v.overlay())
-                .setLight((block & 0xFFFF) | ((sky & 0xFFFF) << 16))
-                .setNormal(entry, v.nx(), v.ny(), v.nz());
+            RenderType renderType = layer == ChunkSectionLayer.TRANSLUCENT
+                ? RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS)
+                : RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
+            VertexConsumer out = consumers.getBuffer(renderType);
+
+            for (Vertex v : vertices)
+            {
+                int color = v.color();
+                int r = ((color >> 16) & 0xFF) * tintR / 255;
+                int g = ((color >> 8) & 0xFF) * tintG / 255;
+                int b = (color & 0xFF) * tintB / 255;
+                int a = ((color >>> 24) & 0xFF) * tintA / 255;
+
+                int light = v.light();
+                int block = Math.max(light & 0xFFFF, contextBlock);
+                int sky = Math.max((light >> 16) & 0xFFFF, contextSky);
+
+                out.addVertex(entry, v.x(), v.y(), v.z())
+                    .setColor(r, g, b, a)
+                    .setUv(v.u(), v.v())
+                    .setOverlay(v.overlay())
+                    .setLight((block & 0xFFFF) | ((sky & 0xFFFF) << 16))
+                    .setNormal(entry, v.nx(), v.ny(), v.nz());
+            }
         }
     }
 
@@ -160,11 +178,14 @@ public class BakedStructure
     }
 
     /** Decodes the quads 26.3 hands us into plain vertices we can replay later. */
-    private record QuadSink(List<Vertex> out) implements BlockQuadOutput
+    private record QuadSink(Map<ChunkSectionLayer, List<Vertex>> byLayer) implements BlockQuadOutput
     {
         @Override
         public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance)
         {
+            ChunkSectionLayer layer = quad.materialInfo().layer();
+            List<Vertex> out = this.byLayer.get(layer == null ? ChunkSectionLayer.SOLID : layer);
+
             /* 26.3 的 UV 是 float 位模式打包在 long 里（UVPair.pack/unpackU/unpackV）。 */
             Direction direction = quad.direction();
             float nx = direction == Direction.EAST ? 1F : (direction == Direction.WEST ? -1F : 0F);
@@ -179,8 +200,8 @@ public class BakedStructure
                 float u = UVPair.unpackU(packed);
                 float v = UVPair.unpackV(packed);
 
-                this.out.add(new Vertex(
-                    pos.x(), pos.y(), pos.z(), u, v,
+                out.add(new Vertex(
+                    pos.x() + x, pos.y() + y, pos.z() + z, u, v,
                     instance.getColor(i), instance.getLightCoords(i), overlay,
                     nx, ny, nz
                 ));
