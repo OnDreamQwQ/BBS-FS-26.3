@@ -159,7 +159,10 @@ public class UIScreen extends Screen implements IFileDropListener
     }
 
     
-    public boolean shouldPause()
+    /* 26.3 renamed the pause hook: Screen declares `isPauseScreen()`, not `shouldPause()`, so the old
+     * name was a dead override and BBS's menus never paused/hid the world the way they used to. */
+    @Override
+    public boolean isPauseScreen()
     {
         return this.menu.canPause();
     }
@@ -235,7 +238,18 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         try
         {
-            return this.menu.handleKey(input.key(), input.keycode(), BBSRendering.lastAction, input.modifiers());
+            boolean handled = this.menu.handleKey(input.key(), input.keycode(), BBSRendering.lastAction, input.modifiers());
+
+            /* 26.3's Screen no longer closes itself on ESC -- the key handler is expected to call onClose().
+             * BBS's menus only claim ESC while a text field or overlay wants it, so anything unhandled must
+             * fall through here, otherwise the screen becomes impossible to leave without quitting the game. */
+            if (!handled && (input.key() == BBSKeys.GLFW_KEY_ESCAPE || input.keycode() == BBSKeys.GLFW_KEY_ESCAPE))
+            {
+                this.onClose();
+                return true;
+            }
+
+            return handled;
         }
         catch (RuntimeException | Error e)
         {
