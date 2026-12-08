@@ -1,0 +1,85 @@
+# 26.3 提交桥：`layer.draw(built)` → `submitCustomGeometry`
+
+## 为什么这是最大的一个坑
+
+BBS 的渲染流程是「先在 `BufferBuilder` 里攒顶点 → `build()` 成 `MeshData` → `RenderType.draw(built)` 立即提交」。
+26.3 把立即提交整条拿掉了：`RenderType` 现在只剩 `pipeline()` / `primitiveTopology()` / `create(...)`，
+**没有任何 `draw`**（`javap` 实读）。于是全项目 19 处 `layer.draw(built)` 全被注释成 TODO，
+表现就是「编译通过、逻辑也跑、但屏幕上什么都没有」：标签底板、公告牌、GUI 里的模型、拖尾、相机预览都属于这一类。
+
+## 26.3 给的两个入口
+
+```java
+// 26.3 唯一的自定义几何提交口
+public interface SubmitNodeCollector {
+    <S> void submitModel(...);
+    void submitBlockModel(...);
+    void submitShapeOutline(...);
+    void submitCustomGeometry(PoseStack stack, RenderType layer, CustomGeometryRenderer renderer);
+}
+
+public interface SubmitNodeCollector$CustomGeometryRenderer {
+    void render(PoseStack.Pose pose, VertexConsumer consumer);   // ← 顶点在这里写
+}
+```
+
+`SubmitNodeCollector` 从哪来：
+
+| 场景 | 拿法 |
+|---|---|
+| 实体渲染器 | `EntityRenderer.submit(state, PoseStack, SubmitNodeCollector, CameraRenderState)` 的参数（我们已经用 `FormRenderingContext` 把 collector 传进 BBS 的表单渲染） |
+| 区块 / 方块实体 | 同上，`BlockEntityRenderer.submit(...)` 的参数 |
+| GUI | `GuiGraphicsExtractor` 内部持有 `GuiRenderState`；GUI 侧没有 `submitCustomGeometry`，需要走 `GuiRenderState` 的 `submitXxx` 或把几何交给 `texturedBox(int glId, ...)` 那条已有路径（我们已经用它做过 stencil 高亮/离屏合成） |
+
+## 每处的改法（统一配方）
+
+原来的三步：
+
+```java
+BufferBuilder builder = ...;
+// 攒顶点
+MeshData built = builder.build();
+layer.draw(built);            // ← 26.3 没有
+```
+
+改成：
+
+```java
+collector.submitCustomGeometry(poseStack, layer, (pose, consumer) -> {
+    // 把攒顶点那段原样搬进来，只是 addVertex 现在用 pose + 这个 consumer：
+    consumer.addVertex(pose, x, y, z).setColor(r, g, b, a).setUv(u, v).setOverlay(o).setLight(l).setNormal(pose, nx, ny, nz);
+});
+```
+
+要点：
+
+1. **顺序**：提交顺序 = 渲染顺序，`submitCustomGeometry` 按调用顺序排队，所以原来「先画不透明、再画半透明」的次序仍然成立，不需要额外排序。
+2. **`PoseStack` 快照**：`submitCustomGeometry` 接收的是**提交那一刻**的 `PoseStack`，lambda 执行时拿到的 `Pose` 已经是它的快照——所以不要在 lambda 里再读外层 `PoseStack`。
+3. **状态**：`RenderType` 自带 pipeline / 混合 / 深度设定，原来 `layer.draw` 之前的手工 `RenderSystem.setShader*` 调用可以整段删掉。
+4. **光源**：`consumer.addVertex(pose, x, y, z)` 之后仍需 `setLight`；打包口径是 `(block & 0xFFFF) | (sky << 16)`（`VertexConsumer.setLight` 的默认实现就是这么拆的，已 `javap` 确认）。
+5. **不要在 lambda 里做副作用**（读世界、改状态）。lambda 被执行时已经离开当初的调用栈，世界里那块方块可能已经变了。
+
+## 19 个待改点（`git grep -n "draw(built)"`）
+
+| 文件:行 | 内容 | 能否拿到 collector |
+|---|---|---|
+| `cubic/ModelInstance.java:668` | 模型实例（GUI + 世界都走这里） | 世界侧有；GUI 侧要换 GUI 路径 |
+| `cubic/render/vao/BOBJModelVAO.java:389` | BOBJ 模型 VAO 重放 | 同上 |
+| `film/Recorder.java:167` | 相机预览 | 录像线程，需单独目标 |
+| `forms/FormTranslucentQueue.java:209` | 半透明队列收尾 | 由调用方传 |
+| `forms/renderers/BillboardFormRenderer.java:364` | 公告牌 | 有（实体 submit） |
+| `forms/renderers/FramebufferFormRenderer.java:534` | 帧缓冲表单 | 有 |
+| 其余 13 处 | 同类 immediate 绘制 | 逐个人工确认 |
+
+## 建议的落地顺序
+
+1. `FormTranslucentQueue` 与 `BillboardFormRenderer`（调用链最干净，能把「表单在世界里看不见」先救回来）
+2. `ModelInstance` / `BOBJModelVAO`（模型本体，工程量最大，但影响面最广）
+3. GUI 侧单独一轮：`GuiRenderState` 的提交口 + 现有 `texturedBox(int glId, ...)` 路径
+4. `Recorder`（录像）最后，它不阻塞游玩
+
+## 相关文档
+
+- `docs/GUI-SUBMIT-TODO-26.3.md` —— GUI 侧提交缺口与已用的绕法
+- `docs/STATUS-26.3.md` —— 当前可用/不可用清单与 19 处硬桩
+- `docs/API-26.3-NOTES.md` —— 名字对照与签名差异
