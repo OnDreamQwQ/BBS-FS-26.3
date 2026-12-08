@@ -60,6 +60,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
+import mchorse.bbs_mod.client.render.MeshReplay;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -159,6 +160,8 @@ public class Gizmo
     );
 
     private static RenderType gizmoLayer;
+    /** Identity pose for collector submissions: the gizmo bakes the model-view into its vertices. */
+    private static final PoseStack IDENTITY = new PoseStack();
 
     /* ---- Interface (UI) pass state ----
      * While set, the gizmo is being drawn from renderInterface/renderStencilInterface: geometry is
@@ -260,15 +263,22 @@ public class Gizmo
      */
     private static RenderType getGizmoLayer()
     {
-        return null;
+        if (gizmoLayer == null)
+        {
+            /* Same factory path as Draw's own immediate layers: 26.3 has no public RenderType
+             * constructor, and the pipeline has to be registered before the setup is built. */
+            gizmoLayer = mchorse.bbs_mod.graphics.RenderTypeFactory.create(BBSMod.MOD_ID + "_gizmo_position_color",
+                net.minecraft.client.renderer.rendertype.RenderSetup.builder(GIZMO_PIPELINE).createRenderSetup());
+        }
+
+        return gizmoLayer;
     }
 
     /** Begin a POSITION_COLOR triangle batch — the one geometry format every gizmo pass builds into.
      *  Package-private so {@link GizmoPie} submits through the same pipeline the handles do. */
     static BufferBuilder begin()
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return null;
+        return Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
     }
 
     /** Submit visual geometry to the deferred interface target or the current scene layer. */
@@ -292,7 +302,9 @@ public class Gizmo
         }
         else
         {
-            /* TODO(26.3): getGizmoLayer().draw(built); */
+            /* 26.3 dropped RenderType#draw(MeshData); submit through the frame collector instead.
+             * The vertices already carry the model-view, so the submission pose is identity. */
+            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, getGizmoLayer(), built);
         }
     }
 
@@ -1060,7 +1072,7 @@ public class Gizmo
             return;
         }
 
-        /* TODO(26.3): this.mask = mask == null ? HandleMask.ALL : mask; */
+        this.mask = mask == null ? HandleMask.ALL : mask;
 
         stack.pushPose();
         this.removePlacementScale(stack);
@@ -1733,7 +1745,7 @@ public class Gizmo
             {
                 if (handle.index == index)
                 {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                    return handle;
                 }
             }
 
