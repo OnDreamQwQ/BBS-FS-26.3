@@ -100,50 +100,6 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
     }
 
     
-    public void render(BbsFormGuiElementRenderState state, GuiRenderState guiState, int windowScaleFactor)
-    {
-        int w = (state.x2() - state.x1()) * windowScaleFactor;
-        int h = (state.y2() - state.y1()) * windowScaleFactor;
-
-        if (w <= 0 || h <= 0)
-        {
-            return;
-        }
-
-        Target target = this.acquire(state.renderer(), w, h);
-
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = target.colorView; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = target.depthView; */
-        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.color, new org.joml.Vector4f(0F, 0F, 0F, 0F), target.depth, 1.0);
-        this.projection.identity().setOrtho(0F, (float) w, (float) h, 0F, -1000.0F, 1000.0F, false);
-        RenderSystem.setProjectionMatrix(this.projectionBuffer.getBuffer(this.projection), ProjectionType.ORTHOGRAPHIC);
-
-        PoseStack matrices = new PoseStack();
-
-        matrices.translate(w / 2.0F, this.getYOffset(h, windowScaleFactor), 0.0F);
-
-        float f = windowScaleFactor * state.scale();
-
-        matrices.scale(f, f, -f);
-
-        this.renderToTexture(state, matrices, null);
-        /* TODO(26.3): this.vertexConsumers.draw(); */
-
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
-
-        /* Composite THIS form's texture into the cell (V-flipped 0,1,1,0 + premultiplied alpha, exactly like
-         * the base's renderElement). The pose carries the list's scroll translate. addBlitToCurrentLayer
-         * adds directly to the current layer. */
-        guiState.addBlitToCurrentLayer(new BlitRenderState(
-            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-            TextureSetup.singleTexture(target.colorView, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
-            state.pose(),
-            state.x1(), state.y1(), state.x2(), state.y2(),
-            0.0F, 1.0F, 1.0F, 0.0F,
-            -1,
-            state.scissorArea()));
-    }
 
     
     protected void renderToTexture(BbsFormGuiElementRenderState state, PoseStack matrices, net.minecraft.client.renderer.SubmitNodeCollector collector)
@@ -240,7 +196,7 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
     }
 
     
-    protected float getYOffset(int height, int windowScaleFactor)
+    protected float getTranslateY(int height, int windowScaleFactor)
     {
         /* Anchor the model ~85% down the cell (feet near the bottom), matching the original getUIMatrix
          * vertical placement (y1 + 0.85*(y2-y1)). */
