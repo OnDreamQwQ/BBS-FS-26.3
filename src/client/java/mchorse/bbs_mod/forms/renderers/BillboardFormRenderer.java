@@ -364,7 +364,7 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
             {
                 /* 26.3 dropped RenderType#draw(MeshData); replay through the frame's node collector
                  * (docs/SUBMIT-BRIDGE-26.3.md). */
-                MeshReplay.submit(context.collector, stack, layer, built);
+                MeshReplay.submit(context.collector, matrices, layer, built);
             }
         }
 
