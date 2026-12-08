@@ -208,10 +208,18 @@ public final class AdoptedTexture extends AbstractTexture
     {
         private AdoptedGlTexture(int glId, String label, int width, int height)
         {
-            /* 26.3 ctor: (glId, label, GpuFormat, w, h, depthOrLayers, mipLevels, usage, cache).
-             * The GL id is the FIRST argument - it is what makes this an adoption, not an allocation. */
-            super(glId, label, GpuFormat.RGBA8_UNORM,
-                Math.max(1, width), Math.max(1, height), 1, 1, USAGE, FBO_CACHE);
+            /* 26.3 ctor (verified against the 3.0-beta-10-26.3 reference build, which is the only
+             * known-good 26.3 BBS: it passes usage first and the adopted GL id 8th):
+             *   (int usage, String label, GpuFormat, int w, int h, int depth, int mips,
+             *    int glId, FrameBufferCache)
+             *
+             * This port had the two ints SWAPPED - the adopted id was handed to `usage` and the
+             * constant 12 to `glId`, so every adopted BBS texture sampled GL texture #12, i.e.
+             * whatever the driver happened to have there. That is the "icons are noise / black"
+             * symptom: the wrapper was valid, the registration was valid, the sampled id was not.
+             */
+            super(USAGE, label, GpuFormat.RGBA8_UNORM,
+                Math.max(1, width), Math.max(1, height), 1, 1, glId, FBO_CACHE);
         }
 
         @Override
