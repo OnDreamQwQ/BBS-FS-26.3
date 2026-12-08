@@ -1,4 +1,7 @@
 package mchorse.bbs_mod.forms;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import mchorse.bbs_mod.client.render.MeshReplay;
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.commands.Commands;
 
@@ -207,7 +210,13 @@ public class FormTranslucentQueue
             RenderType opaque = layer(variant.withPass(PASS_OPAQUE).withDepthWrite(true), tinted);
 
             /* TODO(26.3): opaque.draw(built) -- immediate RenderType draw removed; see docs/GUI-SUBMIT-TODO-26.3.md */
-            GuiSubmitStub.noop("form opaque draw (immediate)");
+            /* The opaque half is built here, in a phase that can hand out a collector. */
+            net.minecraft.client.renderer.SubmitNodeCollector opaqueCollector = QueueDispatch.queue();
+
+            if (opaqueCollector != null)
+            {
+                MeshReplay.submit(opaqueCollector, IDENTITY, opaque, built);
+            }
             add(new BufferCommand(deferred, captured, origin).setOverlay(overlay));
         }
         else if (needsWholeDefer(stencilMap, alpha))
@@ -361,6 +370,8 @@ public class FormTranslucentQueue
      * camera-space plane normal (cross product of the transformed basis vectors) and a sort key of
      * (n·o)²/|n|². Not ported: submit()/BufferCommand here take an origin only, so a flat form on
      * this branch still sorts by its centre. */
+
+    private static final PoseStack IDENTITY = new PoseStack();
 
     public static abstract class DrawCommand
     {
