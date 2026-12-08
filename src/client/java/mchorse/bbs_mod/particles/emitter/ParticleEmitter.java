@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.particles.emitter;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import net.minecraft.client.renderer.GameRenderer;
@@ -44,6 +45,8 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.rendertype.RenderType;
 public class ParticleEmitter
 {
+    private static final PoseStack IDENTITY = new PoseStack();
+
     public ParticleScheme scheme;
     public List<Particle> particles = new ArrayList<>();
     public Map<String, IExpression> variables;
@@ -475,7 +478,7 @@ public class ParticleEmitter
 
             if (built != null)
             {
-                /* TODO(26.3): BBSShaders.getParticlesLayer().draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, BBSShaders.getParticlesLayer(), built);
             }
         }
     }
@@ -524,7 +527,7 @@ public class ParticleEmitter
 
             if (built != null)
             {
-                /* TODO(26.3): layer.draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, layer, built);
             }
         }
 
