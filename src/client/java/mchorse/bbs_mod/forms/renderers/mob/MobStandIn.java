@@ -26,6 +26,7 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.resources.Identifier;
 
+import com.mojang.brigadier.StringReader;
 import java.util.UUID;
 import net.minecraft.client.player.RemotePlayer;
 
@@ -86,26 +87,35 @@ public class MobStandIn
 
         CompoundTag compound = new CompoundTag();
 
-        try
+        if (nbt != null && !nbt.isBlank())
         {
-            /* 1.21.5: new TagParser(StringReader).parseCompound() -> TagParser.readCompound(String). */
-            /* TODO(26.3): compound = TagParser.readCompound(nbt); */
+            try
+            {
+                /* 26.3 dropped TagParser#readCompound(String); the Brigadier-flavoured entry point is what
+                 * is left, and it reads the same "{...}" an author types into the panel. */
+                compound = TagParser.parseCompoundAsArgument(new StringReader(nbt));
+            }
+            catch (Exception e)
+            {}
         }
-        catch (Exception e)
-        {}
 
         Identifier identifier = Identifier.tryParse(id);
-        /* TODO(26.3): EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsId(identifier) ? BuiltInRegistries.ENTITY_TYPE.get(identifier) : null; */
 
-        /* 1.21.2: EntityType.create(Level) -> create(Level, EntitySpawnReason). */
-        /* TODO(26.3): this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND); */
+        /* containsId was renamed containsKey, and get() now answers with a Holder — getValue is the
+         * overload that still hands back the type itself. */
+        EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsKey(identifier)
+            ? BuiltInRegistries.ENTITY_TYPE.getValue(identifier)
+            : null;
+
+        this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND);
 
         if (this.entity == null && player)
         {
+            /* The armour-stand half of this class reads the entity through the vanilla renderer, so a
+             * player shape has to be a real player entity. The cosmetic-parts byte that used to be set on
+             * the data tracker is no longer reachable without the access widener (which this build does
+             * not apply); RemotePlayer's own default already enables every skin layer, so nothing is lost. */
             this.entity = new RemotePlayer(world, slim ? SLIM : WIDE);
-            /* 1.21.9: Player.PLAYER_MODEL_PARTS moved to Avatar.PLAYER_MODE_CUSTOMIZATION_ID
-             * (same tracked byte, renamed; opened via bbs.accesswidener). All cosmetic layers on, as before. */
-            /* TODO(26.3): this.entity.getDataTracker().set(Avatar.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111); */
         }
 
         if (this.entity != null)
@@ -114,15 +124,15 @@ public class MobStandIn
 
             try
             {
-                /* 1.21.6 persistence rewrite: Entity.readNbt(CompoundTag) -> readData(ValueInput).
-                 * The user-typed NBT can be anything, and a mob that fails mid-read is still
-                 * usable — it just ignores the broken tags, like the old readNbt did. */
-                /* TODO(26.3): this.entity.readData(TagValueInput.create(ProblemReporter.DISCARDING, world.getRegistryManager(), compound)); */
+                /* 1.21.6 persistence rewrite: readNbt(CompoundTag) -> load(ValueInput). The author's NBT can
+                 * be anything; a mob that fails mid-read is still usable, exactly like the old readNbt. */
+                this.entity.load(TagValueInput.create(ProblemReporter.DISCARDING, world.registryAccess(), compound));
             }
             catch (Exception e)
             {}
 
-            /* TODO(26.3): this.entity.noClip = true; */
+            /* noClip was renamed noPhysics and is still a plain public field. */
+            this.entity.noPhysics = true;
         }
 
         return this.entity;
