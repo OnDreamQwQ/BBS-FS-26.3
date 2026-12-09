@@ -168,7 +168,7 @@ public class UIModelIKFormPanel extends UIBoneListFormPanel
         /* The live meaning of the chain length number: the bones the chain
          * actually spans, root to tip — so "0 = up to the root" stops being
          * folklore and the animator sees exactly what the solve will move. */
-        /* TODO(26.3): this.chainPreview = UI.label(IKey.EMPTY, UIConstants.LIST_ITEM_HEIGHT, Colors.LIGHTER_GRAY); */
+        this.chainPreview = UI.label(IKey.EMPTY, UIConstants.LIST_ITEM_HEIGHT, Colors.LIGHTER_GRAY);
         this.chainPreview.labelAnchor(0F, 0.5F);
 
         this.pole = new UIToggle(UIKeys.FORMS_EDITORS_MODEL_IK_POLE, (b) ->

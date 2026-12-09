@@ -205,7 +205,7 @@ public class UIDockLayout extends UIElement
     public UIDockLayout addPanel(String id, UIElement panel, Icon icon, IKey label)
     {
         this.iconById.put(id, icon == null ? Icons.FILE : icon);
-        /* TODO(26.3): this.labelById.put(id, label == null ? IKey.EMPTY : label); */
+        this.labelById.put(id, label == null ? IKey.EMPTY : label);
         this.slotById.put(id, new UIDockSlot(this, id, panel));
 
         return this;

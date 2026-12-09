@@ -112,4 +112,6 @@ public final class BBSKeys
     public static final int GLFW_HAND_CURSOR = 0x00036004;
     public static final int GLFW_HRESIZE_CURSOR = 0x00036005;
     public static final int GLFW_VRESIZE_CURSOR = 0x00036006;
+    public static final int GLFW_RESIZE_NWSE_CURSOR = 0x00036008;
+    public static final int GLFW_RESIZE_NESW_CURSOR = 0x00036009;
 }
