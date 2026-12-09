@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 26.3 delivers typing through several entry points, and our diagnostics need to know which of them actually runs
@@ -51,7 +50,7 @@ public class KeyboardHandlerTextInputMixin
     }
 
     @Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)Z", at = @At("HEAD"), require = 0)
-    private void bbs$charTyped(long window, CharacterEvent event, CallbackInfoReturnable<Boolean> info)
+    private void bbs$charTyped(long window, CharacterEvent event, CallbackInfo info)
     {
         if (bbs$charLogged < 40)
         {
