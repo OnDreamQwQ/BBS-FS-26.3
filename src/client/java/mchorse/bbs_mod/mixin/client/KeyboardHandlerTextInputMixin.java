@@ -141,7 +141,10 @@ public class KeyboardHandlerTextInputMixin
 
         if (screen instanceof UIScreen bbsScreen && !UIScreen.bbs$charPathAlive)
         {
-            System.out.println("[BBS-KEY] textInput fed=" + bbsScreen.bbs$textInput(text));
+            int consumed = bbsScreen.bbs$textInput(text);
+
+            System.out.println("[BBS-KEY] textInput fed=" + consumed
+                + (consumed == 0 ? " (no text box consumed it: nothing has focus)" : ""));
         }
     }
 }

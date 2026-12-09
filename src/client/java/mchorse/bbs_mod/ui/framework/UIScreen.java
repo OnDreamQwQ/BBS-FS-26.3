@@ -404,16 +404,22 @@ public class UIScreen extends Screen implements IFileDropListener
         return true;
     }
 
-    /**
-     * Fallback entry point for {@code KeyboardHandler.textInput}: forwards every code point of a text input
-     * event to the menu as if it had been typed. Returns the number of characters fed.
-     */
     /** Feed one code point produced from a raw key press; true when a text box consumed it. */
     public boolean bbs$feedTyped(int codepoint)
     {
         return this.menu != null && this.menu.bbs$handleTextInputConsumes(codepoint);
     }
 
+    /**
+     * Fallback entry point for {@code KeyboardHandler.textInput}: forwards every code point of a text input
+     * event to the menu as if it had been typed.
+     *
+     * <p>Returns the number of code points a <b>text box actually consumed</b>, not the number offered. The
+     * difference matters twice over: the caller cancels the vanilla dispatch on a non-zero result (offering
+     * without consuming would swallow typing that belongs to somebody else), and the count is the only evidence
+     * that distinguishes "the event never arrived" from "it arrived but no box has focus" — the second is what
+     * a dead text field looks like, and it is silent.</p>
+     */
     public int bbs$textInput(String text)
     {
         if (this.menu == null || text == null || text.isEmpty())
@@ -421,18 +427,21 @@ public class UIScreen extends Screen implements IFileDropListener
             return 0;
         }
 
-        int fed = 0;
+        int consumed = 0;
 
         for (int i = 0; i < text.length(); )
         {
             int codePoint = text.codePointAt(i);
 
-            this.menu.handleTextInput(codePoint);
+            if (this.menu.bbs$handleTextInputConsumes(codePoint))
+            {
+                consumed += 1;
+            }
+
             i += Character.charCount(codePoint);
-            fed += 1;
         }
 
-        return fed;
+        return consumed;
     }
 
     
