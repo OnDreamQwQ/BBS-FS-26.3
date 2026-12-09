@@ -53,6 +53,21 @@ jobs:
           "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderer 2>&1 | grep -iE 'allChanged|needsUpdate|setSection' | head -10
           echo "===== Registry asLookup ====="
           "$JP" -p -cp "$JAR" net.minecraft.core.Registry 2>&1 | grep -iE 'lookup|Holder|getValue|getId' | head -20
+          echo "===== AABB !===="
+          "$JP" -p -cp "$JAR" net.minecraft.world.phys.AABB 2>&1 | grep -E 'public|protected' | head -40
+          echo "===== Registry !="
+          "$JP" -p -cp "$JAR" net.minecraft.core.Registry 2>&1 | grep -iE 'lookup|holder|getValue|getId|getKey' | head -30
+          echo "===== LevelRenderer !="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderer 2>&1 | grep -iE 'changed|update|section|reload' | head -30
+          echo "===== Direction !="
+          "$JP" -p -cp "$JAR" net.minecraft.core.Direction 2>&1 | grep -iE 'static|from' | head -30
+          echo "===== Heightmap !="
+          unzip -l "$JAR" | grep -i 'Heightmap' | head -20
+          echo "===== LevelRenderContext candidates !="
+          "$JP" -p -cp "$JAR" net.fabricmc.fabric.api.client.rendering.v1.LevelRenderContext 2>&1 | head -20
+          "$JP" -p -cp "$JAR" net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -20
+          echo "===== SoundEvents burp/eat !="
+          "$JP" -p -cp "$JAR" net.minecraft.sounds.SoundEvents 2>&1 | grep -iE 'PLAYER_BURP|GENERIC_EAT|BURP' | head -20
           echo "===== GuiGraphicsExtractor ====="
           "$JP" -p -cp "$JAR" net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | grep -E 'public|protected' | head -60
           echo "===== LevelRenderEvents ====="
