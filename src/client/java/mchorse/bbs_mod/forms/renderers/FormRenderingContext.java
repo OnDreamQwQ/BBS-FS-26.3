@@ -54,7 +54,8 @@ public class FormRenderingContext
                 this.world.popPose();
             }
 
-            /* TODO(26.3): this.world.loadIdentity(); */
+            /* 26.3: PoseStack has no loadIdentity(); the loop above already popped every entry,
+             * and last() hands out a fresh identity pose on an empty stack. */
         }
         this.light = light;
         this.overlay = overlay;
@@ -89,9 +90,9 @@ public class FormRenderingContext
     public FormRenderingContext camera(net.minecraft.client.Camera /* NECESSARY */ camera)
     {
         this.camera.position.set(camera.position().x, camera.position().y, camera.position().z);
-        /* TODO(26.3): this.camera.rotation.set(MathUtils.toRad(-camera.getXRot()), MathUtils.toRad(camera.getYRot()), 0F); */
-        /* TODO(26.3): this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue()); */
-        /* TODO(26.3): this.camera.view.identity().rotate(camera.getRotation()); */
+        this.camera.rotation.set(MathUtils.toRad(-camera.xRot()), MathUtils.toRad(camera.yRot()), 0F);
+        this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.fov().get().floatValue());
+        this.camera.view.identity().rotate(camera.rotation());
 
         return this;
     }

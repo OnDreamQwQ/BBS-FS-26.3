@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.dashboard;
-import com.mojang.blaze3d.systems.RenderSystem;
+
+import net.minecraft.world.entity.LivingEntity;import com.mojang.blaze3d.systems.RenderSystem;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -200,12 +201,14 @@ public class UIDashboard extends UIBaseMenu
     public void copyCurrentEntityCamera()
     {
         Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
-        /* TODO(26.3): Vec3 eyePos = cameraEntity.getEyePos(); */
+        Vec3 eyePos = cameraEntity.getEyePosition();
         Camera camera = new Camera();
 
-        /* TODO(26.3): camera.position.set(eyePos.getX(), eyePos.getY(), eyePos.getZ()); */
-        /* TODO(26.3): camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(cameraEntity.getHeadYaw() - 180), 0); */
-        /* TODO(26.3): camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue().floatValue()); */
+        float headYaw = cameraEntity instanceof LivingEntity living ? living.getYHeadRot() : cameraEntity.getYRot();
+
+        camera.position.set(eyePos.x, eyePos.y, eyePos.z);
+        camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(headYaw - 180), 0);
+        camera.fov = MathUtils.toRad(Minecraft.getInstance().options.fov().get().floatValue());
 
         this.orbit.setup(camera);
         this.camera.setup(BBSModClient.getCameraController().camera, 0F);
@@ -245,9 +248,9 @@ public class UIDashboard extends UIBaseMenu
     {
         super.onOpen(oldMenu);
 
-        /* TODO(26.3): this.lastPerspective = Minecraft.getInstance().options.getPerspective(); */
+        this.lastPerspective = Minecraft.getInstance().options.getCameraType();
 
-        /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
+        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
 
         if (oldMenu != this)
         {

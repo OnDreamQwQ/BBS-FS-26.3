@@ -56,7 +56,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
             {
                 for (int x = 0; x < 16; x++)
                 {
-                    /* TODO(26.3): image.setColor(x, y, -1); */
+                    image.setPixel(x, y, -1);
                 }
             }
 
@@ -123,8 +123,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
         PoseStack stack = new PoseStack();
 
         stack.pushPose();
-        /* TODO(26.3): stack.loadIdentity(); */
-        /* TODO(26.3): stack.multiplyPositionMatrix(new Matrix4f(InverseView.get()).invert()); */
+        stack.mulPose(new Matrix4f(InverseView.get()).invert());
 
         /* TODO(1.21.11 render): blend/depth state and the active shader are now encoded in the
          * RenderType's RenderPipeline; the removed RenderSystem.enableBlend/enableDepthTest/
@@ -140,7 +139,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
          * PARTICLE format), blending by the scheme's material as in 1.21.1. */
         RenderType layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
 
-        /* TODO(26.3): this.emitter.render(DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR, layer, stack, OverlayTexture.NO_OVERLAY, context.getTransition()); */
+        this.emitter.render(DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR, layer, stack, OverlayTexture.NO_OVERLAY, context.getTransition());
 
         stack.popPose();
 
@@ -224,7 +223,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
              * exposes the viewport's model-view stack directly. */
             PoseStack stack = new PoseStack();
 
-            /* TODO(26.3): stack.multiplyPositionMatrix(new Matrix4f(InverseView.get()).invert()); */
+            stack.mulPose(new Matrix4f(InverseView.get()).invert());
             Draw.coolerAxes(stack, 1F, 0.005F);
         }
     }

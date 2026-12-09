@@ -681,7 +681,7 @@ public class BBSModClient implements ClientModInitializer
 
             if (mc.gui.screen() instanceof UIScreen)
             {
-                /* TODO(26.3): mc.onResolutionChanged(); */
+                mc.resizeGui();
             }
         });
         BBSSettings.editorSeconds.postCallback((v, f) ->
@@ -863,14 +863,14 @@ public class BBSModClient implements ClientModInitializer
                     Color color = Colors.COLOR.set(fromCurve != null ? fromCurve : BBSSettings.chromaSkyColor.get());
 
                     stack.pushPose();
-                    /* TODO(26.3): stack.last().pose().rotate(camera.getRotation()); */
-                    /* TODO(26.3): stack.last().normal().rotate(camera.getRotation()); */
+                    stack.last().pose().rotate(camera.rotation());
+                    stack.last().normal().rotate(camera.rotation());
                     stack.translate(0F, 0F, -d);
 
                     BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 
-                    /* TODO(26.3): float fov = Minecraft.getInstance().options.getFov().getValue(); */
-                    float dd = 0F;
+                    float fov = Minecraft.getInstance().options.fov().get().floatValue();
+                    float dd = d * (float) Math.pow(fov / 40F, 2F);
 
                     Draw.fillQuad(builder, stack,
                         -dd, -dd, 0,
