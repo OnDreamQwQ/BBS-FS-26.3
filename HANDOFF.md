@@ -123,3 +123,41 @@ deleted (its injection surface no longer exists). Recovery order and per-family 
 1. `SpecialModelRenderers` 已通，下一处同类"注册进错表"的检查面：`ItemModels` 之外还有哪些 `ID_MAPPER` 被 BBS 反射注册。
 2. `Resource.getReader()` 一族（`VanillaParticlePreview` 同源）：26.3 的 `Resource` 改 `open()`/`contents()`，是纯机械改名，可与粒子 carry 解耦单独做。
 3. `Minecraft.particleManager` → `particleEngine`：全局字段改名，可单独一批（不与粒子的 submit 重写混）。
+
+
+---
+
+# 2026-12-09 现行状态（此节之后为准，上面章节是历史）
+
+## 数字
+
+- `compileClientJava` / `compileJava`：0 错；`./gradlew build` 绿；CI `verify.yml` 每次 push 全绿（含 mixin 目标检查）
+- 交付 jar：`mods\bbs-26.3-ci.jar`（`_packs\bbsfs\_tmp\art_z` 里是同一份），安装于 `versions\BBSFS26.3Test\mods`
+- TODO 计数：`TODO(26.3)`/`TODO(1.21.11)` 共 114 处，其中**真桩只有 8 处**（其余是说明性注释）
+
+## 本轮修掉的三类“静默失效”（都有 CI 证据）
+
+1. **表单几何 submitted 到了错的 collector**（`fce10f0`）：物品特殊渲染器有自己的 `SubmitNodeCollector`，而所有 form renderer 都写 `QueueDispatch` 的全局 storage，只有世界 pass 会 replay → 背包图标/手持/掉落物都没有模型。现在 `FormRenderCapture.submitForm` 用 `QueueDispatch.pushQueue(queue)` 把外层 collector 设为 override，`flush()` 在 override 生效时 no-op（外层拥有 pass）。
+2. **`registerSubtitles()` 是 `return null` 桩**（`be87f9c`）：任何字幕绘制都会拿 null pipeline。已按 `core/subtitles` 的 shader 契约建真管线。
+3. **管线缺 `Sampler0` 绑定组**（`be87f9c`/`3f1b77a`）：`selection`、`board`、`picker_*`、`multilink` 的 fsh 全都采样 Sampler0，却只声明了 UBO 组；`PipelineCache.get()` 会**现场编译**，编译失败只返回 null → 运行期一句 “Failed to find or load pipeline”。
+
+## 8 处真桩的位置与性质
+
+| 文件:行 | 内容 | 参考源码 |
+|---|---|---|
+| `client/BBSRendering.java:442/445` | `copyTextureToTexture` 路径 | `_ref/bbs244_sources` 有同名文件 |
+| `client/BBSShaders.java:891` | `pixelArtPipeline(...)` 返回 prototype（像素化贴图退化为普通 GUI 管线） | 参考里没有对应实现 |
+| `forms/renderers/VanillaParticleFormRenderer.java:250/260` | 世界粒子发射 tick 分支 + `emitTick` | 参考文件是另一支线，无 `worldRenderTicks` |
+| `particles/vanilla/VanillaParticlePreview.java:46` | 预览 tick | 参考有，但 26.3 粒子已换成 `QuadParticleRenderState` |
+| `ui/film/controller/FilmStencilPicker.java:418` | 影片描边/拾取 | 无 |
+| `ui/utils/Gizmo.java:337` | **interface pass 的 gizmo 绘制**（编辑器内 gizmo 在 GUI 投影下不可见） | 参考 76KB，可对照 |
+| `client/render/picker/BBSPickerRenderer.java`（整个类） | `draw`/`drawColorId`/`drawHighlight`/`drawGeometryHighlight` 全是空实现 | 无同名类，需按 26.3 GPU 读回重写 |
+
+**最影响手感的一条是最后一行**：拾取器整体是空的，所以 gizmo 手柄/模型方块面板的“点中并拖动”没有实现，只有世界 pass 的可见几何是好的。
+
+## 建议顺序
+
+1. `Gizmo.drawManual`（编辑器 gizmo 可见性）— 参考源码可直接对照；
+2. `BBSPickerRenderer`（点选/拖动）— 需要 `RenderPass` + 读回，工作量最大；
+3. `VanillaParticleFormRenderer` 的发射分支；
+4. 其余 4 处按需。
