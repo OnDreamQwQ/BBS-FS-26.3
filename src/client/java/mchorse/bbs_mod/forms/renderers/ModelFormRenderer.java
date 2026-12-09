@@ -478,7 +478,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         PoseStack newStack = new PoseStack();
 
         MatrixStackUtils.scale(newStack, stack.last().pose());
-        /* TODO(26.3): newStack.last().normal().set(stack.last().getNormalMatrix()); */
+        newStack.last().normal().set(stack.last().normal());
 
         if (ui)
         {
@@ -697,7 +697,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             stack.pushPose();
             MatrixStackUtils.scale(stack, matrix);
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(180F)); */
+            stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(180F));
 
             /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
             CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
@@ -871,7 +871,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             matrices.pushPose();
             matrices.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
-            /* TODO(26.3): MatrixStackUtils.applyTransform(matrices, slot.transform); */
+            MatrixStackUtils.applyTransform(matrices, slot.transform);
 
             BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
@@ -1096,10 +1096,10 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             }
             else
             {
-                /* TODO(26.3): context.stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+                context.stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
                 if (context.world != null)
                 {
-                    /* TODO(26.3): context.world.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+                    context.world.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
                 }
             }
 
