@@ -88,6 +88,7 @@ public class ModelPreviewRenderer
     /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */
     private com.mojang.renderpearl.api.buffers.GpuBufferSlice previousLights;
     private GpuTextureView previousColor;
+    private net.minecraft.client.renderer.SubmitNodeCollector previousFallbackCollector;
     private GpuTextureView previousDepth;
 
     private GpuTexture color;
@@ -182,6 +183,9 @@ public class ModelPreviewRenderer
 
         /* TODO(26.3): Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI); */
 
+        this.previousFallbackCollector = mchorse.bbs_mod.forms.renderers.FormRenderingContext.collectorFallback;
+        mchorse.bbs_mod.forms.renderers.FormRenderingContext.collectorFallback = mchorse.bbs_mod.forms.QueueDispatch.storage();
+
         this.previousColor = mchorse.bbs_mod.forms.QueueDispatch.colorOverride;
         this.previousDepth = mchorse.bbs_mod.forms.QueueDispatch.depthOverride;
         mchorse.bbs_mod.forms.QueueDispatch.colorOverride = this.colorView;
@@ -194,6 +198,8 @@ public class ModelPreviewRenderer
         mchorse.bbs_mod.forms.QueueDispatch.flush();
         mchorse.bbs_mod.forms.QueueDispatch.colorOverride = this.previousColor;
         mchorse.bbs_mod.forms.QueueDispatch.depthOverride = this.previousDepth;
+        mchorse.bbs_mod.forms.renderers.FormRenderingContext.collectorFallback = this.previousFallbackCollector;
+        this.previousFallbackCollector = null;
 
         PROJECTION = null;
 

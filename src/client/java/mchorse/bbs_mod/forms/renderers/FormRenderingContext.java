@@ -27,7 +27,15 @@ public class FormRenderingContext
      * legacy MultiBufferSource path this context was built around. Entity renderers hand it in;
      * null means "no node pipeline here" (UI preview, picking pass), and anything that can only
      * be submitted (armor) then has nowhere to go. */
-    public SubmitNodeCollector collector;
+    /**
+     * Collector used by contexts that do not carry one explicitly. {@code ModelPreviewRenderer.begin()}
+     * installs the queue it is about to flush into its own framebuffer, so an in-panel preview submits
+     * through the same path as the world instead of falling into every "no collector -> skip" branch.
+     * Those branches are why editor previews stayed blank while the code read as correct.
+     */
+    public static SubmitNodeCollector collectorFallback;
+
+    public SubmitNodeCollector collector = collectorFallback;
     public boolean modelRenderer;
     public long modelRendererTick;
 

@@ -121,6 +121,7 @@ public abstract class UIModelRenderer extends UIElement
     /* Off-screen preview texture rendered during the world phase (renderModelToTexture), blitted during
      * the GUI phase (renderModel). previewGlId < 0 means "nothing rendered this frame -> skip blit". */
     private int previewGlId = -1;
+    private static long previewLogCounter;
     private int previewVw;
     private int previewVh;
 
@@ -428,6 +429,12 @@ public abstract class UIModelRenderer extends UIElement
             }
 
             this.previewGlId = this.preview.getColorGlId();
+
+            if ((previewLogCounter++ % 120) == 0)
+            {
+                System.out.println("[BBS-PREVIEW] toTex vw=" + vw + " vh=" + vh + " glId=" + this.previewGlId
+                    + " mode=" + (this.previewGlId >= 0 ? "ok" : "no-texture"));
+            }
             this.previewVw = vw;
             this.previewVh = vh;
         }
