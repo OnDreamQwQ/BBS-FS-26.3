@@ -22,53 +22,18 @@ jobs:
         run: |
           JP="$(dirname "$(readlink -f "$(which java)")")/javap"
           JAR=$(find "$HOME/.gradle" -name 'minecraft-client.jar' | head -1)
-          echo "===== Minecraft item/font ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.Minecraft 2>&1 | grep -iE 'item|font|resolver' | head -40
-          echo "===== ItemModelResolver ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.item.ItemModelResolver 2>&1 | head -40
-          echo "===== ItemStackRenderState ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.item.ItemStackRenderState 2>&1 | head -40
-          echo "===== Font ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.gui.Font 2>&1 | head -60
-          echo "===== Mth angle/lerp ====="
-          "$JP" -p -cp "$JAR" net.minecraft.util.Mth 2>&1 | grep -iE 'lerp|rot' | head -20
-          echo "===== SoundEvents burp ====="
-          "$JP" -p -cp "$JAR" net.minecraft.sounds.SoundEvents 2>&1 | grep -iE 'burp|eat|drink' | head -20
-          echo "===== LevelRenderContext ====="
-          "$JP" -p -cp "$JAR" net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -40
-          echo "===== Player YBodyRot ====="
-          "$JP" -p -cp "$JAR" net.minecraft.world.entity.player.Player 2>&1 | grep -iE 'BodyRot|HeadRot' | head -20
-          "$JP" -p -cp "$JAR" net.minecraft.world.entity.LivingEntity 2>&1 | grep -iE 'BodyRot|HeadRot' | head -20
-          echo "===== StructureTemplate save ====="
-          "$JP" -p -cp "$JAR" net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate 2>&1 | grep -iE 'save|fillFrom' | head -20
-          echo "===== NbtUtils readBlockState ====="
-          "$JP" -p -cp "$JAR" net.minecraft.nbt.NbtUtils 2>&1 | grep -iE 'BlockState|Palette' | head -20
-          echo "===== Direction from ====="
-          "$JP" -p -cp "$JAR" net.minecraft.core.Direction 2>&1 | grep -iE 'from|Axis' | head -20
-          echo "===== Heightmap ====="
-          unzip -l "$JAR" | grep -iE 'Heightmap' | head -10
-          echo "===== AABB fields ====="
-          "$JP" -p -cp "$JAR" net.minecraft.world.phys.AABB 2>&1 | head -30
-          echo "===== LevelRenderer allChanged ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderer 2>&1 | grep -iE 'allChanged|needsUpdate|setSection' | head -10
-          echo "===== Registry asLookup ====="
-          "$JP" -p -cp "$JAR" net.minecraft.core.Registry 2>&1 | grep -iE 'lookup|Holder|getValue|getId' | head -20
-          echo "===== AABB !===="
-          "$JP" -p -cp "$JAR" net.minecraft.world.phys.AABB 2>&1 | grep -E 'public|protected' | head -40
-          echo "===== Registry !="
-          "$JP" -p -cp "$JAR" net.minecraft.core.Registry 2>&1 | grep -iE 'lookup|holder|getValue|getId|getKey' | head -30
-          echo "===== LevelRenderer !="
-          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderer 2>&1 | grep -iE 'changed|update|section|reload' | head -30
-          echo "===== Direction !="
-          "$JP" -p -cp "$JAR" net.minecraft.core.Direction 2>&1 | grep -iE 'static|from' | head -30
-          echo "===== Heightmap !="
-          unzip -l "$JAR" | grep -i 'Heightmap' | head -20
-          echo "===== LevelRenderContext candidates !="
-          "$JP" -p -cp "$JAR" net.fabricmc.fabric.api.client.rendering.v1.LevelRenderContext 2>&1 | head -20
-          "$JP" -p -cp "$JAR" net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -20
-          echo "===== SoundEvents burp/eat !="
-          "$JP" -p -cp "$JAR" net.minecraft.sounds.SoundEvents 2>&1 | grep -iE 'PLAYER_BURP|GENERIC_EAT|BURP' | head -20
-          echo "===== GuiGraphicsExtractor ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | grep -E 'public|protected' | head -60
-          echo "===== LevelRenderEvents ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderEvents 2>&1 | head -40
+          dump() { echo "===== $1 ====="; "$JP" -p -cp "$JAR" "$1" 2>&1 | head -${2:-60}; }
+          dump net.minecraft.client.KeyboardHandler 40
+          echo "===== KeyboardHandler refs ====="
+          "$JP" -p -c -cp "$JAR" net.minecraft.client.KeyboardHandler 2>&1 | grep -nE 'charTyped|CharacterEvent|KeyEvent|keyPressed' | head -20
+          dump net.minecraft.client.input.KeyEvent 30
+          dump net.minecraft.client.input.CharacterEvent 20
+          echo "===== Screen char/key ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.gui.screens.Screen 2>&1 | grep -iE 'char|key|mouse' | head -24
+          echo "===== EditBox ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.gui.components.EditBox 2>&1 | grep -iE 'char|key|value|focus' | head -20
+          dump net.minecraft.client.renderer.Sheets 40
+          echo "===== RenderTypes item-ish ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.rendertype.RenderTypes 2>&1 | grep -iE 'item|entityCutout|entitySolid|entityTranslucent' | head -30
+          echo "===== GuiGraphicsExtractor item/blit ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | grep -iE 'item|blit|texture' | head -25
