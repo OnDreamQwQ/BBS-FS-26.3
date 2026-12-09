@@ -228,7 +228,14 @@ public class UIScreen extends Screen implements IFileDropListener
         /* TEMP(debug): 分辨"界面尺寸不对"是坐标单位问题还是缩放被套了两层。 */
         System.out.println("[BBS-UI] screen=" + this.width + "x" + this.height
             + " scaled=" + this.minecraft.getWindow().getGuiScaledWidth() + "x" + this.minecraft.getWindow().getGuiScaledHeight()
-            + " guiScale=" + this.minecraft.getWindow().getGuiScale());
+            + " guiScale=" + this.minecraft.getWindow().getGuiScale()
+            /* TEMP(debug): if the window is answering with the film's export size, the interface is laid out at
+             * video resolution on a big screen -- the classic "everything looks tiny / half the panel is off
+             * screen". These three say whether that substitution was active while this screen was created. */
+            + " video=" + BBSRendering.getVideoWidth() + "x" + BBSRendering.getVideoHeight()
+            + " canReplace=" + BBSRendering.canReplaceFramebuffer()
+            + " renderingWorld=" + BBSRendering.isRenderingWorld()
+            + " customSize=" + BBSRendering.isCustomSize());
 
         /* TEMP(debug): 界面只剩底栏时，先看元素树到底建了几层、每层坐标是不是都跑到屏幕外。 */
         StringBuilder dump = new StringBuilder();
