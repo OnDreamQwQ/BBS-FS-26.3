@@ -824,8 +824,12 @@ public class BBSShaders
             .withColorTargetState(new ColorTargetState(BLEND))
             .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            /* multlink.fsh also samples Sampler3 (the second texture); vanilla has no bind-group
+             * constant carrying binding 3, and this pipeline is not dispatched yet (the editor routes
+             * its preview through ScreenQuadPass + setUniform), so only Sampler0 is declared here. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build());
 
         return RenderPipelinesAccess.register(builder.build());
