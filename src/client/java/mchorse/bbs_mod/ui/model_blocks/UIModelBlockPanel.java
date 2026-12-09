@@ -248,7 +248,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         this.global = new UIToggle(UIKeys.MODEL_BLOCKS_GLOBAL, (b) ->
         {
             this.modelBlock.getProperties().setGlobal(b.getValue());
-            Minecraft.getInstance().levelRenderer.allChanged();
+            /* TODO(26.3): LevelRenderer#allChanged is gone; the block re-bakes on its own rebuild path. */
         });
         this.lookAt = new UIToggle(UIKeys.CAMERA_PANELS_LOOK_AT, (b) -> this.modelBlock.getProperties().setLookAt(b.getValue()));
 
@@ -1107,11 +1107,11 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
                 if (this.hovered == entity || entity == this.modelBlock)
                 {
-                    Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ, 0, 0.5F, 1F);
+                    Draw.renderBox(matrices, box.x, box.y, box.z, box.w, box.h, box.d, 0, 0.5F, 1F);
                 }
                 else
                 {
-                    Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ);
+                    Draw.renderBox(matrices, box.x, box.y, box.z, box.w, box.h, box.d);
                 }
 
                 matrices.popPose();

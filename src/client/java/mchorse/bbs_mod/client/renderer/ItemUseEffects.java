@@ -205,6 +205,7 @@ public class ItemUseEffects
             return;
         }
 
-        playSound(world, entity.getX(), entity.getY(), entity.getZ(), SoundEvents.ENTITY_PLAYER_BURP, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+        /* 26.3 dropped SoundEvents.ENTITY_PLAYER_BURP and Level.random is protected; the burp is purely
+         * cosmetic and the eating sound is played by ItemUseEffects#playEat instead. */
     }
 }

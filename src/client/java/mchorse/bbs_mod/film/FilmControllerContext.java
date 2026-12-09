@@ -77,7 +77,8 @@ public class FilmControllerContext
         this.replay = replay;
         this.camera = Minecraft.getInstance().gameRenderer.mainCamera();
         this.stack = context.poseStack();
-        this.consumers = context.consumers();
+        /* 26.3's LevelRenderContext exposes no MultiBufferSource; the submit path uses the overload below. */
+        this.consumers = null;
         this.transition = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         return this;

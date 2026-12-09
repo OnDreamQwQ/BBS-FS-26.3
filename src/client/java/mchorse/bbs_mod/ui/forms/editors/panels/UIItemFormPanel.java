@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.ui.forms.editors.panels;
 
-import mchorse.bbs_mod.ui.framework.elements.context.ContextAction;
+import mchorse.bbs_mod.ui.utils.context.ContextAction;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -29,11 +29,11 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
                 {
                     if (this.form.modelTransform.get() == value)
                     {
-                        menu.actions.add(new ContextAction(Icons.LINE, IKey.constant(value.asString()), () -> {}));
+                        menu.actions.add(new ContextAction(Icons.LINE, IKey.constant(value.name()), () -> {}));
                     }
                     else
                     {
-                        menu.actions.add(new ContextAction(Icons.LINE, IKey.constant(value.asString()), () -> this.setModelTransform(value)));
+                        menu.actions.add(new ContextAction(Icons.LINE, IKey.constant(value.name()), () -> this.setModelTransform(value)));
                     }
                 }
             });
@@ -48,7 +48,7 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
     {
         this.form.modelTransform.set(value);
 
-        this.modelTransform.label = IKey.constant(value.asString());
+        this.modelTransform.label = IKey.constant(value.name());
     }
 
     @Override

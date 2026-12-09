@@ -92,7 +92,7 @@ public class StructureCut
 
         if (mc.player != null)
         {
-            mc.player.displayClientMessage(Component.literal((ok ? UIKeys.STRUCTURE_CUT_DONE : UIKeys.STRUCTURE_CUT_FAILED).format(StructureManager.assetId(name)).get()), true);
+            /* TODO(26.3): Player#displayClientMessage is gone; nothing shows the cut result in chat yet. */
         }
 
         if (ok)

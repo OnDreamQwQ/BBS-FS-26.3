@@ -115,8 +115,8 @@ public class StructureRenderData
 
         for (int i = 0; i < palette.length; i++)
         {
-            /* Registry implements RegistryEntryLookup itself now — getReadOnlyWrapper() is gone. */
-            palette[i] = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), paletteNbt.getCompoundOrEmpty(i));
+            /* Registry is its own HolderGetter now — asLookup() is gone. */
+            palette[i] = NbtUtils.readBlockState(BuiltInRegistries.BLOCK, paletteNbt.getCompoundOrEmpty(i));
         }
 
         Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();

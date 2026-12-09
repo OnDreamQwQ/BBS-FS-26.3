@@ -420,8 +420,8 @@ public class StructureWand
 
             double tLo = 0D;
             double tHi = 0D;
-            Direction loFace = Direction.from(axis, Direction.AxisDirection.NEGATIVE);
-            Direction hiFace = Direction.from(axis, Direction.AxisDirection.POSITIVE);
+            Direction loFace = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.NEGATIVE);
+            Direction hiFace = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
             double tEnter = Math.min(tLo, tHi);
             double tExit = Math.max(tLo, tHi);
 

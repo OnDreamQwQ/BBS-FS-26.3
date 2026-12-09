@@ -19,6 +19,7 @@ import net.minecraft.world.level.ColorResolver;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.biome.Biomes;
 /**
  * Virtual world that feeds vanilla block/fluid renderers from a {@link StructureRenderData}:
  * neighbor lookups make smooth AO work, {@link #getColor} resolves grass/foliage/water tint
@@ -56,7 +57,7 @@ public class StructureRenderWorld implements BlockAndTintGetter
 
         if (biome == null)
         {
-            biome = registry.getValue(BiomeKeys.PLAINS);
+            biome = registry.getValue(Biomes.PLAINS);
         }
 
         if (biome == null)
