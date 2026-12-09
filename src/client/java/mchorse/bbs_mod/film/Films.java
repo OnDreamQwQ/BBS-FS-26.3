@@ -457,22 +457,25 @@ public class Films
                     }
                 }
 
-                /* TODO(26.3): int sw = Minecraft.getInstance().getWindow().getScaledWidth(); */
-                /* TODO(26.3): int sh = Minecraft.getInstance().getWindow().getScaledHeight(); */
-                /* TODO(26.3): w = (int) (sw * BBSSettings.audioWaveformWidth.get()); */
-                /* TODO(26.3): x = sw / 2 - w / 2; */
-                /* TODO(26.3): y = sh / 2 + 100; */
+                /* 26.3: the window exposes the scaled (GUI-space) size as getGuiScaled*; the old
+                 * getScaledWidth/getScaledHeight pair is gone. The waveform is laid out in GUI space. */
+                int sw = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+                int sh = Minecraft.getInstance().getWindow().getGuiScaledHeight();
+
+                w = (int) (sw * BBSSettings.audioWaveformWidth.get());
+                x = sw / 2 - w / 2;
+                y = sh / 2 + 100;
 
                 int barH = BBSSettings.audioWaveformHeight.get();
                 float playTick = recorder.getTick() + tickDelta;
 
                 if (BBSSettings.audioWaveformPreviewCombined.get())
                 {
-                    /* TODO(26.3): AudioRenderer.renderPreviewCombined(batcher2D, audioClips, playTick, x, y, w, barH, sw, sh); */
+                    AudioRenderer.renderPreviewCombined(batcher2D, audioClips, playTick, x, y, w, barH, sw, sh);
                 }
                 else
                 {
-                    /* TODO(26.3): AudioRenderer.renderAll(batcher2D, audioClips, playTick, x, y, w, barH, sw, sh); */
+                    AudioRenderer.renderAll(batcher2D, audioClips, playTick, x, y, w, barH, sw, sh);
                 }
             }
         }

@@ -162,7 +162,8 @@ public class GizmoRings
         try
         {
             /* duplicate() resets byte order to BIG_ENDIAN — same note as FormRenderCapture#capture. */
-            /* TODO(26.3): ByteBuffer bytes = built.getBuffer().duplicate().order(ByteOrder.nativeOrder()); */
+            /* 26.3: MeshData#getBuffer() is vertexBuffer(); the bytes are the same packed floats. */
+            ByteBuffer bytes = built.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
             int stride = DefaultVertexFormat.POSITION_COLOR.getVertexSize();
             int base = 0;
             int count = 0;
@@ -172,9 +173,9 @@ public class GizmoRings
             {
                 int at = base + i * stride;
 
-                /* TODO(26.3): out[i * 3] = bytes.getFloat(at); */
-                /* TODO(26.3): out[i * 3 + 1] = bytes.getFloat(at + 4); */
-                /* TODO(26.3): out[i * 3 + 2] = bytes.getFloat(at + 8); */
+                out[i * 3] = bytes.getFloat(at);
+                out[i * 3 + 1] = bytes.getFloat(at + 4);
+                out[i * 3 + 2] = bytes.getFloat(at + 8);
             }
 
             return out;
