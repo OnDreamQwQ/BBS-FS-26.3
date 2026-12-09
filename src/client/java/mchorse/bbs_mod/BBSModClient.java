@@ -1075,8 +1075,8 @@ public class BBSModClient implements ClientModInitializer
          * SpecialModelRenderer. The queue defers every draw, so the renderer captures the
          * form's immediate pipeline (FormRenderCapture, hooked into RenderLayer#draw) and
          * replays it into queue commands — one mechanism for hand, ground and GUI. */
-        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.CODEC);
-        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.CODEC);
+        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.MAP_CODEC);
+        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.MAP_CODEC);
 
         /* Create folders */
         BBSMod.getAudioFolder().mkdirs();

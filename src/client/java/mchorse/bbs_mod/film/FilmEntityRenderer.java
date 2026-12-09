@@ -39,6 +39,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.Camera;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import mchorse.bbs_mod.forms.QueueDispatch;
+import net.minecraft.util.FormattedCharSequence;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.network.chat.Component;
@@ -256,7 +258,7 @@ public class FilmEntityRenderer
             stack.pushPose();
             stack.translate(position.x - cx, position.y - cy, position.z - cz);
 
-            /* TODO(26.3): renderNameTag(entity, Text.literal(StringUtils.processColoredText(context.nameTag)), stack, context.consumers, light); */
+            renderNameTag(entity, Component.literal(StringUtils.processColoredText(context.nameTag)), stack, light);
 
             stack.popPose();
         }
@@ -424,30 +426,45 @@ public class FilmEntityRenderer
         stack.popPose();
     }
 
-    static void renderNameTag(IEntity entity, Component text, PoseStack matrices, MultiBufferSource vertexConsumers, int light)
+    /**
+     * The floating name of a film actor.
+     *
+     * <p>26.3 hands text out as submit nodes: {@code SubmitNodeCollector.submitText} takes the pose,
+     * the baseline offset, the ordered glyphs and the colours, and the renderer batches it into
+     * whatever stratum the frame is in. The old {@code Font#draw(..., MultiBufferSource, ...)}
+     * overload that this used to call is gone, which is why the tag was missing entirely rather
+     * than drawn in the wrong place. The billboard turn now comes off the camera itself
+     * ({@code Camera#rotation()}), the same quaternion the dispatcher used to hand out.</p>
+     */
+    static void renderNameTag(IEntity entity, Component text, PoseStack matrices, int light)
     {
+        SubmitNodeCollector queue = QueueDispatch.queue();
+
+        if (queue == null)
+        {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+        Font font = minecraft.font;
         boolean sneaking = !entity.isSneaking();
         float hitboxH = (float) entity.getPickingHitbox().h + 0.5F;
+        FormattedCharSequence ordered = text.getVisualOrderText();
 
         matrices.pushPose();
         matrices.translate(0F, hitboxH, 0F);
-        /* 1.21.11: EntityRenderManager.getRotation() is gone — the dispatcher carries the camera
-         * itself now, and the camera's rotation is the same billboard turn it used to hand out. */
-        /* TODO(26.3): matrices.scale(Minecraft.getInstance().gameRenderer.mainCamera().getRotation()); */
+        matrices.mulPose(minecraft.gameRenderer.mainCamera().rotation());
         matrices.scale(-0.025F, -0.025F, 0.025F);
 
-        Matrix4f matrix4f = matrices.last().pose();
-        /* TODO(26.3): Font textRenderer = Minecraft.getInstance().textRenderer; */
+        float x = -font.width(ordered) / 2F;
+        float opacity = minecraft.options.getBackgroundOpacity(0.25F);
+        int background = (int) (opacity * 255F) << 24;
 
-        /* TODO(26.3): float opacity = Minecraft.getInstance().options.getTextBackgroundOpacity(0.25F); */
-        /* TODO(26.3): int background = (int) (opacity * 255F) << 24; */
-        /* TODO(26.3): float h = (float) (-textRenderer.getWidth(text) / 2); */
-
-        /* TODO(26.3): textRenderer.draw(text, h, 0, 0x20ffffff, false, matrix4f, vertexConsumers, sneaking ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL, background, light); */
+        queue.submitText(matrices, x, 0F, ordered, false, Font.DisplayMode.SEE_THROUGH, light, 0x20FFFFFF, background, 0);
 
         if (sneaking)
         {
-            /* TODO(26.3): textRenderer.draw(text, h, 0, -1, false, matrix4f, vertexConsumers, Font.DisplayMode.NORMAL, 0, light); */
+            queue.submitText(matrices, x, 0F, ordered, false, Font.DisplayMode.NORMAL, light, -1, 0, 0);
         }
 
         matrices.popPose();
