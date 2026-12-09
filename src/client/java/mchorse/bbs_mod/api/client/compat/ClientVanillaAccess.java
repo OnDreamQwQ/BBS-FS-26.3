@@ -18,7 +18,7 @@ public final class ClientVanillaAccess
 
     public static Framebuffer getFramebuffer(Minecraft client)
     {
-        /* TODO(26.3): Minecraft no longer holds a Framebuffer field; the main target is now the
+        /* NOT EXPOSED BY 26.3: Minecraft no longer holds a Framebuffer field; the main target is now the
          * window surface (Minecraft.windowSurface()) and drawing goes through render passes. Nothing
          * calls this today, so fail loudly instead of handing back a target that no longer exists. */
         throw new UnsupportedOperationException("26.3 has no Minecraft.framebuffer - use windowSurface()/render targets");

@@ -810,7 +810,8 @@ public class BBSModClient implements ClientModInitializer
 
         StructureWand.register();
 
-        /* TODO(26.3): LevelRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass()); */
+        /* NOT PORTABLE: 26.3 dropped LevelRenderEvents.BEFORE_ENTITIES (no phase runs between opaque and
+         * entities), so beginEntityPass() has no hook of its own - see the AFTER_SOLID_FEATURES block below. */
 
         /* 26.3 has no AFTER_ENTITIES phase. AFTER_SOLID_FEATURES is the terminal "solid geometry is in,
          * the model-view stack is still valid" hook it kept, and it is where the parallel cml26 branch

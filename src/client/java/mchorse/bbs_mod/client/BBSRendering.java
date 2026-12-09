@@ -396,11 +396,6 @@ public class BBSRendering
         /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
     }
 
-    private static void reassignFramebuffer(Framebuffer framebuffer)
-    {
-        /* TODO(26.3): Minecraft.getInstance().framebuffer = framebuffer; */
-    }
-
     /**
      * InteractionHand the frame we rendered off-screen back to the client framebuffer, so the game presents it
      * the way it presents any other frame. Only the no-UI recording path needs this: with the film
@@ -640,7 +635,7 @@ public class BBSRendering
         int sourceHeight = 0;
         int sourceId = 0;
 
-        /* 26.3: the world never lands in OUR framebuffer. reassignFramebuffer() cannot redirect the game any
+        /* 26.3: the world never lands in OUR framebuffer. there is no field left to redirect the game with, any
          * more (Minecraft has no framebuffer field - only framebufferSizeChanged()), so this blit was reading
          * an empty attachment: the snapshot stayed black, which is why the film preview's viewport and every
          * recorded/exported frame were black while the rest of the UI worked. Read the game's main render

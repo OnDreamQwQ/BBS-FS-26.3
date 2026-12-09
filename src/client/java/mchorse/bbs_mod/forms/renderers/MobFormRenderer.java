@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import net.minecraft.client.Minecraft;
-import mchorse.bbs_mod.client.render.BBSLight;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -332,7 +331,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         stack.last().normal().getScale(Vectors.EMPTY_3F);
         stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
-        this.renderEntity(stack, transition, BBSLight.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, null);
+        this.renderEntity(stack, transition, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, null);
 
         stack.popPose();
     }

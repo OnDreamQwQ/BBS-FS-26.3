@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.client.renderer;
 import java.util.ArrayList;
+import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.util.RandomSource;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
@@ -12,7 +13,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.render.BBSLight;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.model.View;
@@ -211,14 +211,14 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             /* The form is lit by the block ABOVE the model block, like the 1.21.1 code did with
              * LevelRenderer#getLightColor. 26.3 has no such helper, so pack the two light layers
-             * ourselves (BBSLight keeps the 1.21.1 bit layout). This used to be a hard 0, which the
+             * ourselves (LightTexture delegates to vanilla LightCoordsUtil). This used to be a hard 0, which the
              * model shader multiplies into the texel -> every model block in the world rendered
              * pitch black regardless of the light around it. */
             var level = entity.getLevel();
             BlockPos lightPos = entity.getBlockPos().above();
             int lightAbove = level == null
-                ? BBSLight.FULL_BRIGHT
-                : BBSLight.pack(level.getBrightness(LightLayer.BLOCK, lightPos),
+                ? LightTexture.FULL_BRIGHT
+                : LightTexture.pack(level.getBrightness(LightLayer.BLOCK, lightPos),
                                 level.getBrightness(LightLayer.SKY, lightPos));
             Camera camera = mc.gameRenderer.mainCamera();
 
