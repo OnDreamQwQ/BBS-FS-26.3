@@ -628,12 +628,12 @@ public class ModelInstance implements IModelInstance
                  * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
                  * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
                 BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
-                /* TODO(26.3): CubicRenderer.processRenderModel(renderProcessor, builder, stack, model); */
+                CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
 
                 /* The subdivided welded quads are held back in the renderer's patch buffer during
                  * the walk (so a seam gets both of its sides before it is drawn) and only leave it
                  * here — without this the bent bands are simply not emitted. */
-                /* TODO(26.3): renderProcessor.finish(builder); */
+                renderProcessor.finish(builder);
 
                 MeshData built = builder.buildOrThrow();
 
