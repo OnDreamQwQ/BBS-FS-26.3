@@ -71,8 +71,28 @@ public final class BBSPipelineCache extends PipelineCache
      * cache is left alone. Call it after every shader reload (we do it from the client tick).
      */
     private static boolean reportedMissing;
+    private static boolean reportedInstallFailure;
 
     public static void install()
+    {
+        /* Anything thrown out of here lands on the client tick and kills the game, and the only thing this
+         * method does is an optimisation of where a pipeline gets compiled. It must never be fatal. */
+        try
+        {
+            installOnce();
+        }
+        catch (Throwable t)
+        {
+            if (!reportedInstallFailure)
+            {
+                reportedInstallFailure = true;
+
+                System.out.println("[BBS shaders] could not hook the engine pipeline cache (" + t + ") - compiling on our own");
+            }
+        }
+    }
+
+    private static void installOnce()
     {
         GpuDevice device = RenderSystem.getDevice();
 
