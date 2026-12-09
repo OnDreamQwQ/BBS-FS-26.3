@@ -28,8 +28,12 @@ public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implement
         super(consumer, color);
     }
 
-    
-    /* 26.3 Sodium renamed the intrinsic entry point; the vertex block is still patched here. */
+    /**
+     * Sodium's intrinsic entry point. Its name grew the {@code sodium$} prefix in this release, but the
+     * contract is unchanged: the whole vertex block arrives as raw memory and vanilla
+     * {@link VertexConsumer} calls never happen, so the tint has to be painted into the block.
+     */
+    @Override
     public void sodium$push(MemoryStack memoryStack, long pointer, int count, VertexFormat vertexFormat)
     {
         if (!(this.consumer instanceof VertexBufferWriter writer))
@@ -37,18 +41,28 @@ public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implement
             return;
         }
 
-        int offset = 0;
-
         /* A form with no colour set is the common case and multiplies by one: hand the caller's own
          * block straight on rather than copying every vertex to change nothing. */
-        if (offset < 0 || isNeutral(this.color))
+        if (isNeutral(this.color))
         {
-            /* TODO(26.3): writer.push(memoryStack, pointer, count, vertexFormat); */
+            writer.sodium$push(memoryStack, pointer, count, vertexFormat);
+
+            return;
+        }
+
+        /* The layout is self describing, so the colour slot comes from the format itself instead of a
+         * hard-coded stride offset. A format without a colour element cannot be tinted at all. */
+        VertexFormatElement colorElement = vertexFormat.getElement("Color");
+
+        if (colorElement == null)
+        {
+            writer.sodium$push(memoryStack, pointer, count, vertexFormat);
 
             return;
         }
 
         int stride = vertexFormat.getVertexSize();
+        int colorOffset = colorElement.offset();
 
         /* The pushed block belongs to the caller and may be handed on to other writers, so the
          * tint goes onto a copy taken on a frame of the caller's own stack. */
@@ -60,12 +74,12 @@ public class RecolorVertexSodiumConsumer extends RecolorVertexConsumer implement
 
             for (int i = 0; i < count; i++)
             {
-                long at = 0L;
+                long at = copy + (long) i * stride + colorOffset;
 
                 MemoryUtil.memPutInt(at, tintPackedABGR(MemoryUtil.memGetInt(at), this.color));
             }
 
-            /* TODO(26.3): writer.push(stack, copy, count, vertexFormat); */
+            writer.sodium$push(stack, copy, count, vertexFormat);
         }
     }
 
