@@ -87,6 +87,8 @@ public class ModelPreviewRenderer
 
     /** The diffuse-light slice bound before {@link #begin} took over; {@link #end} restores it. */
     private com.mojang.renderpearl.api.buffers.GpuBufferSlice previousLights;
+    private GpuTextureView previousColor;
+    private GpuTextureView previousDepth;
 
     private GpuTexture color;
     private GpuTexture depth;
@@ -160,15 +162,18 @@ public class ModelPreviewRenderer
 
         /* TODO(26.3): Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI); */
 
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = this.colorView; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = this.depthView; */
+        this.previousColor = mchorse.bbs_mod.forms.QueueDispatch.colorOverride;
+        this.previousDepth = mchorse.bbs_mod.forms.QueueDispatch.depthOverride;
+        mchorse.bbs_mod.forms.QueueDispatch.colorOverride = this.colorView;
+        mchorse.bbs_mod.forms.QueueDispatch.depthOverride = this.depthView;
     }
 
     /** Restore all global render state mutated by {@link #begin}. */
     public void end()
     {
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = null; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = null; */
+        mchorse.bbs_mod.forms.QueueDispatch.flush();
+        mchorse.bbs_mod.forms.QueueDispatch.colorOverride = this.previousColor;
+        mchorse.bbs_mod.forms.QueueDispatch.depthOverride = this.previousDepth;
 
         PROJECTION = null;
 

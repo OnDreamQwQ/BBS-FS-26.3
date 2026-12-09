@@ -21,6 +21,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.forms.FormRenderCapture;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.FormRenderLast;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -240,8 +241,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * own. Both are put back to what they WERE, not to the default: the caller may be drawing
          * off-screen itself — a framebuffer form nested inside another, a form-list thumbnail rendering
          * into its cell — and the default would send the rest of its picture to the screen. */
-        /* TODO(26.3): GpuTextureView previousColor = RenderSystem.outputColorTextureOverride; */
-        /* TODO(26.3): GpuTextureView previousDepth = RenderSystem.outputDepthTextureOverride; */
+        GpuTextureView previousColor = QueueDispatch.colorOverride;
+        GpuTextureView previousDepth = QueueDispatch.depthOverride;
         GpuTextureView previousPickColor = BBSPickerRenderer.getRenderTargetColor();
         GpuTextureView previousPickDepth = BBSPickerRenderer.getRenderTargetDepth();
 
@@ -253,8 +254,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
                  * fully transparent clear this line always meant. */
                 new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), framebuffer.getDepth(), 1.0D);
 
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = framebuffer.getColorView(); */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = framebuffer.getDepthView(); */
+        QueueDispatch.colorOverride = framebuffer.getColorView();
+        QueueDispatch.depthOverride = framebuffer.getDepthView();
         BBSPickerRenderer.setRenderTarget(framebuffer.getColorView(), framebuffer.getDepthView());
 
         RenderSystem.setShaderLights(lights());
@@ -310,6 +311,10 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         try
         {
             BBSRendering.renderOffscreen(() -> super.renderBodyParts(context));
+
+            /* The parts were *submitted*, not drawn: replay them now, while the ortho projection,
+             * the identity model-view and the framebuffer target above are all still in effect. */
+            QueueDispatch.flush();
         }
         finally
         {
@@ -334,8 +339,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
             RenderSystem.setShaderLights(previousLights);
         }
 
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousColor; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousDepth; */
+        QueueDispatch.colorOverride = previousColor;
+        QueueDispatch.depthOverride = previousDepth;
         BBSPickerRenderer.setRenderTarget(previousPickColor, previousPickDepth);
 
         boolean shading = !context.isPicking();
