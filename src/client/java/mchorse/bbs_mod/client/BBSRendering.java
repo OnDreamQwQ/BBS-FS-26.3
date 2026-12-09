@@ -166,6 +166,9 @@ public class BBSRendering
     /** Private draw FBO the snapshot {@link #texture} is attached to for that blit. */
     private static int captureDrawFramebuffer = -1;
 
+    /* TEMP(debug): how many [BBS-SNAP] probes have been printed. */
+    private static int snapshotProbes;
+
     /** Set while a world recording is holding its snapshot back until the interface has been drawn. */
     private static boolean deferredCapture;
 
@@ -719,6 +722,35 @@ public class BBSRendering
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+
+        /* TEMP(debug): the film panel's viewport is a plain texturedBox of this snapshot, so "the preview is
+         * black" can only mean this texture never received the world. Report the source we blitted FROM and
+         * the centre texel we actually wrote, three times, then stay quiet. If src=0 the main render target
+         * had no readable colour texture; if src is sane but rgb is 0,0,0 the source itself was black at this
+         * point in the frame (wrong phase, not wrong attachment). */
+        if (snapshotProbes < 3 && sourceWidth > 0 && sourceHeight > 0)
+        {
+            snapshotProbes++;
+
+            try (MemoryStack stack = MemoryStack.stackPush())
+            {
+                ByteBuffer pixel = stack.malloc(4);
+
+                texture.bind();
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixel);
+                texture.unbind();
+
+                System.out.println("[BBS-SNAP] src=" + sourceId + " " + sourceWidth + "x" + sourceHeight
+                    + " dst=" + w + "x" + h + " centre=" + (pixel.get(0) & 255) + ","
+                    + (pixel.get(1) & 255) + "," + (pixel.get(2) & 255));
+            }
+        }
+        else if (snapshotProbes < 3)
+        {
+            snapshotProbes++;
+            System.out.println("[BBS-SNAP] no source: src=" + sourceId + " " + sourceWidth + "x" + sourceHeight
+                + " dst=" + w + "x" + h);
+        }
     }
 
 
