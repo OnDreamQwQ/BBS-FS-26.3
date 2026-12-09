@@ -39,11 +39,22 @@ jobs:
       # is a ratchet -- the tolerated count only goes down.
       - name: Mixin targets exist in the 26.3 jar
         run: |
-          JAR=$(find "$HOME/.gradle/caches/fabric-loom" -name 'minecraft-client*.jar' -path '*26.3*' | head -1)
+          # Resolve the jar by CONTENT, not by a guessed file name: the loom cache has shipped this file as
+          # minecraft-client.jar, minecraft-clientOnly-*.jar and minecraft-merged-*.jar across loader versions,
+          # and a name-based find silently turned every run red the day the layout changed.
+          JAR=""
+          for candidate in $(find "$HOME/.gradle/caches/fabric-loom" -name '*.jar' -size +20M 2>/dev/null); do
+            if unzip -l "$candidate" 2>/dev/null | grep -q 'net/minecraft/client/Minecraft.class'; then
+              JAR="$candidate"
+              break
+            fi
+          done
           if [ -z "$JAR" ]; then
-            echo "::error::minecraft-client.jar not found in the loom cache"
+            echo "::error::no loom-cache jar contains net/minecraft/client/Minecraft.class"
+            find "$HOME/.gradle/caches/fabric-loom" -name '*.jar' -size +20M 2>/dev/null | head -5
             exit 2
           fi
+          echo "mixin target jar: $JAR"
           python3 tools/check-mixin-targets.py \
             --jar "$JAR" \
             --javap "${JAVA_HOME}/bin/javap" \
