@@ -101,7 +101,7 @@ public class SelectorOwner
 
             if (selectorFor != null)
             {
-                /* TODO(26.3): this.form = FormUtils.copy(selectorFor.form); */
+                this.form = FormUtils.copy(selectorFor.form);
 
                 if (this.form != null)
                 {

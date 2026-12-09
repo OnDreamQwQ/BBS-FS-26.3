@@ -96,7 +96,7 @@ public class UISelectorsOverlayPanel extends UIOverlayPanel
                 }
                 else
                 {
-                    /* TODO(26.3): this.current.nbt = TagParser.readCompound(t); */
+                    this.current.nbt = TagParser.parseCompoundFully(t);
                 }
 
                 BBSModClient.getSelectors().update();

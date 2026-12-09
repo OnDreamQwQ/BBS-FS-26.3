@@ -22,7 +22,7 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.entity.LivingEntity;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -656,9 +656,9 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         {
             Vector3d pos = particle.getGlobalPosition(emitter);
             BlockPos blockPos = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
-            /* TODO(26.3): int lightLevel = LevelRenderer.getLightmapCoordinates(emitter.world, blockPos); */
-
-            /* TODO(26.3): this.light = lightLevel; */
+            this.light = LightTexture.pack(
+                emitter.world.getBrightness(LightLayer.BLOCK, blockPos),
+                emitter.world.getBrightness(LightLayer.SKY, blockPos));
         }
     }
 
