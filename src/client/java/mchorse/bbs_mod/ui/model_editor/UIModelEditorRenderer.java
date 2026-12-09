@@ -829,7 +829,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     {
         if (this.firstPerson)
         {
-            /* TODO(26.3): this.camera.setFov(Minecraft.getInstance().options.getFov().getValue()); */
+            this.camera.setFov(Minecraft.getInstance().options.fov().get());
             this.camera.near = FIRST_PERSON_NEAR;
             this.camera.position.set(0, 0, 0);
             this.camera.rotation.set(0, 0, 0);

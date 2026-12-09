@@ -187,7 +187,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             if (result.getType() == HitResult.Type.BLOCK)
             {
-                /* TODO(26.3): this.panel.replayEditor.moveReplay(result.position().x, result.getPos().y, result.getPos().z); */
+                var hitPos = result.getLocation();
+                this.panel.replayEditor.moveReplay(hitPos.x, hitPos.y, hitPos.z);
             }
         }).active(hasActor).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_RESTART_ACTIONS, this.panel::restartActions).category(category);

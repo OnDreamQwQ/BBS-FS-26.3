@@ -218,9 +218,9 @@ public class FormOverlay
 
         pixels[index] = pixel;
 
-        int uv = 0;
+        int uv = OverlayTexture.pack(index % SIZE, index / SIZE);
 
-        /* TODO(26.3): palette.put(pixel, uv); */
+        palette.put(pixel, uv);
 
         return uv;
     }

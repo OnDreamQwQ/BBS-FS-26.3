@@ -30,7 +30,6 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
         float yBodyRot = MathUtils.toRad(Lerps.lerp(player.yBodyRotO, player.yBodyRot, transition));
 
-        /* TODO(26.3): camera.position.set(player.lastX, player.lastY, player.lastZ); */
         camera.position.lerp(new Vector3d(player.position().x, player.position().y, player.position().z), transition);
         camera.rotation.set(0, yBodyRot, 0);
 
@@ -40,7 +39,7 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
             rotation.mul(2F);
             camera.position.add(rotation.x, rotation.y + 1F, rotation.z);
-            /* TODO(26.3): camera.setFov(Minecraft.getInstance().options.getFov().getValue()); */
+            camera.setFov(Minecraft.getInstance().options.fov().get());
         }
         else
         {
