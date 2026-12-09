@@ -314,11 +314,11 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
         float scale = this.form.uiScale.get();
-        /* TODO(26.3): float width = this.entity.getWidth(); */
-        /* TODO(26.3): float height = this.entity.getHeight(); */
+        float width = this.entity.getBbWidth();
+        float height = this.entity.getBbHeight();
 
         /* Big mobs are normalized into the cell, exactly like the 1.21.1 preview did. */
-        /* TODO(26.3): scale = scale * Math.min(1.8F / Math.max(width, height), 1F); */
+        scale = scale * Math.min(1.8F / Math.max(width, height), 1F);
 
         stack.pushPose();
         MatrixStackUtils.scale(stack, uiMatrix);
@@ -326,13 +326,13 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         if (!this.form.mobID.get().equals("minecraft:ender_dragon"))
         {
-            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+            stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
         }
 
         stack.last().normal().getScale(Vectors.EMPTY_3F);
         stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
-        /* TODO(26.3): this.renderEntity(stack, transition, BBSLight.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, null); */
+        this.renderEntity(stack, transition, BBSLight.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, null);
 
         stack.popPose();
     }
@@ -363,11 +363,11 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         if (this.form.mobID.get().equals("minecraft:ender_dragon"))
         {
-            /* TODO(26.3): context.stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+            context.stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
 
             if (context.world != null)
             {
-                /* TODO(26.3): context.world.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+                context.world.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
             }
         }
 
@@ -447,12 +447,13 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
          * real world put it, but it draws at the stack's origin with the form's light. Labels,
          * vanilla blob shadows and leashes are world-decorations that never made sense on a form. */
         state.x = state.y = state.z = 0;
-        /* TODO(26.3): state.squaredDistanceToCamera = 0; */
-        /* TODO(26.3): state.lightCoords = light; */
-        /* TODO(26.3): state.displayName = null; */
-        /* TODO(26.3): state.nameLabelPos = null; */
+        state.distanceToCameraSq = 0;
+        state.lightCoords = light;
+        state.nameTag = null;
+        state.nameTagAttachment = null;
+        state.shadowRadius = 0F;
         state.shadowPieces.clear();
-        /* TODO(26.3): state.leashDatas = null; */
+        state.leashStates.clear();
         state.outlineColor = 0;
 
         /* Publish the rig and the pose for the length of this flush: the parts take their final
