@@ -310,15 +310,17 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
          * distance from the camera, and a form's block entity always sits at the world origin -
          * a chest form would have stopped opening 64 blocks away from spawn. The state is built
          * by hand instead, and the form's own light replaces the light at that origin. */
-        /* TODO(26.3): BlockEntityRenderState renderState = renderer.createRenderState(); */
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        BlockEntityRenderState renderState = renderer.createRenderState();
 
-        /* TODO(26.3): renderer.updateRenderState(this.blockEntity, renderState, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false), mc.gameRenderer.mainCamera().getCameraPos(), null); */
-
-        /* TODO(26.3): renderState.lightmapCoordinates = light; */
+        /* 26.3: updateRenderState -> extractRenderState(T, S, partialTick, cameraPos, crumblingOverlay),
+         * and the light lives on the state as lightCoords (0-15 per layer, already packed). */
+        renderer.extractRenderState(this.blockEntity, renderState, partialTick, mc.gameRenderer.mainCamera().position(), null);
+        renderState.lightCoords = light;
 
         /* Block entity renderers only submit commands since 1.21.2, so they go through the BBS
          * queue and are flushed right here - the same path the mob form's entity takes. */
-        /* TODO(26.3): manager.render(renderState, matrices, QueueDispatch.queue(), QueueDispatch.cameraState()); */
+        renderer.submit(renderState, matrices, QueueDispatch.queue(), QueueDispatch.cameraState());
         QueueDispatch.flush();
         consumers.draw();
 
