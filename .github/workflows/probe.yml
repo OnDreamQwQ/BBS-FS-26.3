@@ -22,10 +22,7 @@ jobs:
         run: |
           JP="$(dirname "$(readlink -f "$(which java)")")/javap"
           JAR=$(find "$HOME/.gradle" -name 'minecraft-client.jar' | head -1)
-          probe() { echo "===== $1 ====="; "$JP" -p -cp "$JAR" "$1" 2>&1 | head -70; }
-          probe net.minecraft.client.renderer.entity.state.LivingEntityRenderState
-          probe net.minecraft.client.renderer.entity.state.EntityRenderState
-          probe net.minecraft.client.model.EntityModel
-          echo "===== RenderTypes entity ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.rendertype.RenderTypes | grep -iE 'entity' | head -25
-          probe com.mojang.renderpearl.api.commands.RenderPass
+          echo "===== LivingEntityRenderer ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.entity.LivingEntityRenderer 2>&1 | head -60
+          echo "===== HumanoidModel ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.model.HumanoidModel 2>&1 | head -30
