@@ -648,7 +648,7 @@ public class BBSShaders
             builder.withShaderDefine("PASS_MODE", variant.pass());
         }
 
-        RenderPipeline pipeline = builder.build();
+        RenderPipeline pipeline = RenderPipelinesAccess.register(builder.build());
 
         if (world)
         {
@@ -715,7 +715,7 @@ public class BBSShaders
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build());
 
-        return builder.build();
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**
@@ -753,7 +753,7 @@ public class BBSShaders
             builder.withUnusedColorTargetState(0);
         }
 
-        RenderPipeline pipeline = builder.build();
+        RenderPipeline pipeline = RenderPipelinesAccess.register(builder.build());
 
         if (world)
         {
@@ -791,7 +791,7 @@ public class BBSShaders
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build());
 
-        return builder.build();
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**
@@ -831,7 +831,7 @@ public class BBSShaders
             /* SelectionInfo (Phase, Scale) is the BBS-specific block the fragment shader imports. */
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("SelectionInfo", UniformType.UNIFORM_BUFFER).build());
 
-        return builder.build();
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**
@@ -884,7 +884,7 @@ public class BBSShaders
              * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
             .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build());
 
-        return builder.build();
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**

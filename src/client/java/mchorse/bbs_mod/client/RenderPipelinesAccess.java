@@ -46,4 +46,34 @@ public final class RenderPipelinesAccess
                 + " — RenderPipelinesAccess needs updating", e);
         }
     }
+
+    /**
+     * Register a custom pipeline with vanilla's pipeline cache.
+     *
+     * <p>26.3 resolves every {@code RenderType} through {@code RenderSystem.getCompiledPipeline(pipeline)}, which
+     * looks the pipeline up in {@code RenderPipelines}' cache and throws {@code Failed to find or load pipeline
+     * bbs:pipeline/model} for anything that was only {@code build()} and never registered. Reference builds (CML 3.0,
+     * BBS 2.4.4) wrap every custom pipeline in {@code RenderPipelines.register(...)} for exactly this reason; the
+     * method is private, so it goes through reflection here - same lever as {@link #DEBUG_FILLED_SNIPPET}.</p>
+     */
+    public static RenderPipeline register(RenderPipeline pipeline)
+    {
+        try
+        {
+            if (REGISTER == null)
+            {
+                REGISTER = RenderPipelines.class.getDeclaredMethod("register", RenderPipeline.class);
+                REGISTER.setAccessible(true);
+            }
+
+            return (RenderPipeline) REGISTER.invoke(null, pipeline);
+        }
+        catch (ReflectiveOperationException e)
+        {
+            throw new IllegalStateException("BBS: 26.3 moved or renamed RenderPipelines.register(RenderPipeline) - "
+                + "custom bbs:pipeline/* layers cannot be created without it", e);
+        }
+    }
+
+    private static java.lang.reflect.Method REGISTER;
 }
