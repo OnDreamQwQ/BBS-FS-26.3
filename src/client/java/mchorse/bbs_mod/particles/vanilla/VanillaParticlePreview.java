@@ -43,7 +43,19 @@ public class VanillaParticlePreview
 
         if (texture instanceof TextureAtlas atlas)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            /* Current UVs every time: sprites do not survive an atlas reload. The sprite hands out
+             * normalised UVs while blit wants texels, so scale by the atlas texture's own size. */
+            TextureAtlasSprite sprite = atlas.getSprite(preview.sprite());
+            com.mojang.renderpearl.api.textures.GpuTexture atlasTexture = atlas.getTexture();
+            int atlasW = atlasTexture.getWidth(0);
+            int atlasH = atlasTexture.getHeight(0);
+
+            context.batcher.texturedBox(() -> net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                atlas.location(), preview.color(),
+                x, y, size, size,
+                sprite.getU0() * atlasW, sprite.getV0() * atlasH,
+                sprite.getU1() * atlasW, sprite.getV1() * atlasH,
+                atlasW, atlasH);
         }
         else
         {

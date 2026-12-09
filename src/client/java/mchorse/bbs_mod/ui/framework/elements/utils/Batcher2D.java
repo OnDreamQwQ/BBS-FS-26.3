@@ -784,6 +784,30 @@ private static int DEBUG_QUAD;
     }
 
     /**
+     * Identifier-keyed textured box: the caller owns the texture (atlas sprites, where the identifier
+     * is the atlas' own {@code location()}) and passes UVs already scaled into texture texels.
+     *
+     * <p>Same {@code blit} contract as the {@link Texture} overload - {@code (u,v)} are texels and the
+     * sampled span is {@code (u2-u1, v2-v1)} - which is why the sprite path multiplies the normalised
+     * {@code getU0()..getV1()} by the atlas size before calling in.</p>
+     */
+    public void texturedBox(Supplier<RenderPipeline> shader, Identifier identifier, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        if (identifier == null || textureW <= 0 || textureH <= 0)
+        {
+            return;
+        }
+
+        if (Colors.getA(color) <= 0F)
+        {
+            color = Colors.opaque(color);
+        }
+
+        this.context.blit(shader.get(), identifier, (int) x, (int) y, u1, v1, (int) w, (int) h,
+            (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
+    }
+
+    /**
      * Raw-GL-id overload: the callers (film / picker / model-block in-panel previews) hand us a
      * framebuffer color-attachment GL id directly. Bridged through {@link AdoptedTexture} (zero-copy)
      * and drawn via the same two-phase {@code context.drawTexture} path as the {@link Texture} overload.
