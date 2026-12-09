@@ -137,10 +137,10 @@ public class FilmEntityRenderer
             targetWorld = pairWorld.a != null ? pairWorld.a : defaultWorldMatrix;
         }
 
-        /* TODO(26.3): BlockPos pos = BlockPos.ofFloored(position.x, position.y + 0.5D, position.z); */
-        /* TODO(26.3): int sky = entity.level().getLightLevel(LightLayer.SKY, pos); */
-        /* TODO(26.3): int torch = entity.level().getLightLevel(LightLayer.BLOCK, pos); */
-        int light = 0;
+        BlockPos pos = BlockPos.containing(position.x, position.y + 0.5D, position.z);
+        int sky = entity.level().getBrightness(LightLayer.SKY, pos);
+        int torch = entity.level().getBrightness(LightLayer.BLOCK, pos);
+        int light = LightTexture.pack(torch, sky);
         int overlay = 0;
 
         FormRenderingContext formContext = new FormRenderingContext()
