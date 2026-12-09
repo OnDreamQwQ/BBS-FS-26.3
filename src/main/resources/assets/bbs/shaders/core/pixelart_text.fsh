@@ -1,8 +1,9 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:fog.glsl>
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <bbs:bbs_pixelart.glsl>
+#include <minecraft:fog.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <bbs:bbs_pixelart.glsl>
 
 // Vanilla's rendertype_text.fsh with two changes: the atlas is sampled through bbs_pixelart (the seam
 // between texels compressed into one screen pixel), and the discard threshold drops from 0.1 to 0.01 —
@@ -11,12 +12,12 @@
 
 uniform sampler2D Sampler0;
 
-in float sphericalVertexDistance;
-in float cylindricalVertexDistance;
-in vec4 vertexColor;
-in vec2 texCoord0;
+layout(location = 0) in float sphericalVertexDistance;
+layout(location = 1) in float cylindricalVertexDistance;
+layout(location = 2) in vec4 vertexColor;
+layout(location = 3) in vec2 texCoord0;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = bbs_pixelart(Sampler0, texCoord0) * vertexColor * ColorModulator;

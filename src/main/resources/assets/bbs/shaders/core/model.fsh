@@ -1,32 +1,27 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:fog.glsl>
-#moj_import <minecraft:dynamictransforms.glsl>
+#include <minecraft:fog.glsl>
+#include <minecraft:dynamictransforms.glsl>
 
 uniform sampler2D Sampler0;
 
-in float sphericalVertexDistance;
-in float cylindricalVertexDistance;
-in vec4 vertexColor;
-in vec4 lightMapColor;
-in vec4 overlayColor;
-in vec2 texCoord0;
+layout(location = 0) in float sphericalVertexDistance;
+layout(location = 1) in float cylindricalVertexDistance;
+layout(location = 2) in vec4 vertexColor;
+layout(location = 3) in vec4 lightMapColor;
+layout(location = 4) in vec4 overlayColor;
+layout(location = 5) in vec2 texCoord0;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
-/* Two-pass translucency. On 1.21.1 the split rode a mutable `uniform int PassMode`; 1.21.5+ has no
- * mutable GlUniforms, so it is a compile-time define instead and each pass is its own registered
- * RenderPipeline variant (BBSShaders.getModelLayer). Same semantics as 1.21.1: pass 1 keeps only the
- * opaque texels (drawn immediately, writing depth), pass 2 keeps only the semi-transparent ones and
- * is replayed at the end of the frame sorted far-to-near by FormTranslucentQueue. The tests of 1/2
- * use the FINAL alpha, so form/bone colour alpha counts too. 0 = single pass.
- *
- * Passes 3/4 are the same partition made on the TEXTURE's own alpha, before the colour multiplies
- * in: a uniformly faded model (form alpha < 1) replays as this pair so its texture-opaque texels
- * still land first and its shading texels (a skin's second layer) still blend over THEM — one
- * final-alpha pass in buffer order let those texels blend with whatever stood behind the model,
- * and the model's shading visibly jumped the moment alpha left 100%. At form alpha == 1 the
- * partition is identical to 1/2, which is what keeps the boundary seamless. */
+/* Two-pass translucency. On 1.21.1 the split rode a mutable `uniform int PassMode`; 26.3 has no
+ * mutable uniform, so it is a compile-time define instead and each pass is its own registered
+ * RenderPipeline variant (BBSShaders.getModelLayer). Pass 1 keeps only opaque texels (drawn now,
+ * writing depth), pass 2 keeps only the semi-transparent ones and is replayed at end of frame
+ * sorted far-to-near by FormTranslucentQueue. Passes 3/4 are the same partition made on the
+ * TEXTURE's own alpha, so a uniformly faded model still layers internally the way the alpha == 1
+ * split does. 0 = single pass. */
 #ifndef PASS_MODE
 #define PASS_MODE 0
 #endif

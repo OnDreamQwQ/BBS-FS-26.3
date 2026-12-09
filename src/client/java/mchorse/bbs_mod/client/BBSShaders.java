@@ -167,7 +167,13 @@ public class BBSShaders
      * Custom std140 UBO MultilinkInfo: Filters(vec4), Size(vec2) — the BBS-specific pixelate/erase params
      * the 1.21.1 shader set imperatively as loose `uniform`s. No fog/lighting (2D UI shader).
      */
-    private static final RenderPipeline MULTILINK = registerMultilink();
+    /* NOT REGISTERED ON PURPOSE. The multilink shader samples Sampler3, and 26.3 has no bind-group
+     * constant carrying binding 3, so the program cannot compile against the layout we can express.
+     * 26.3 compiles every registered pipeline during the shader reload and a failure aborts the whole
+     * reload - no fonts, no atlases, black screen. Nothing dispatches this pipeline since the editor
+     * moved its preview onto ScreenQuadPass, so it stays unregistered until the shader is rewritten
+     * to sample through a binding the layout can declare. */
+    private static final RenderPipeline MULTILINK = null;
 
     /* ---- subtitles ----
      * VertexFormat: POSITION_TEXTURE_COLOR
@@ -316,6 +322,28 @@ public class BBSShaders
      * TODO(1.21.11 render): verify at runtime that no explicit re-registration is needed after a
      * resource-pack reload; if it is, move the register(...) calls here behind a guard.
      */
+
+    /**
+     * Register one pipeline set, absorbing a compile failure.
+     *
+     * <p>26.3 compiles every registered pipeline while the shader manager reloads, and a single
+     * failing program aborts that reload - which leaves the client with no fonts, no atlases and a
+     * black screen. While the shaders are being migrated, a broken program must therefore cost its
+     * own feature only: log it once, keep the rest of the set alive, and let the client boot so the
+     * failure is visible in the log instead of on an empty window.</p>
+     */
+    private static void safe(String name, Runnable registration)
+    {
+        try
+        {
+            registration.run();
+        }
+        catch (Throwable e)
+        {
+            org.slf4j.LoggerFactory.getLogger("BBS/pipelines").error(
+                "[bbs:pipelines] " + name + " failed to build - that feature will draw nothing this session", e);
+        }
+    }
     public static void setup()
     {
         /* BUILD EVERY PIPELINE WE CAN PICK AT DRAW TIME, NOW - NOT ON FIRST USE.
@@ -332,16 +360,15 @@ public class BBSShaders
          * Keep the matrix below in sync with BBSShaders.ModelVariant usage: pass 0..4 (the
          * translucent queue's five passes) x cull on/off, depth write always on, plus the two
          * world copies the Iris path can select. */
-        getMultilinkProgram();
-        getSubtitlesProgram();
-        getSelectionProgram();
-        getParticlesPipeline();
-        getPickerPreviewProgram();
-        getPickerBillboardProgram();
-        getPickerBillboardNoShadingProgram();
-        getPickerParticlesProgram();
-        getPickerModelsProgram();
-        getPixelArtProgram();
+        safe("getSubtitlesProgram", BBSShaders::getSubtitlesProgram);
+        safe("getSelectionProgram", BBSShaders::getSelectionProgram);
+        safe("getParticlesPipeline", BBSShaders::getParticlesPipeline);
+        safe("getPickerPreviewProgram", BBSShaders::getPickerPreviewProgram);
+        safe("getPickerBillboardProgram", BBSShaders::getPickerBillboardProgram);
+        safe("getPickerBillboardNoShadingProgram", BBSShaders::getPickerBillboardNoShadingProgram);
+        safe("getPickerParticlesProgram", BBSShaders::getPickerParticlesProgram);
+        safe("getPickerModelsProgram", BBSShaders::getPickerModelsProgram);
+        safe("getPixelArtProgram", BBSShaders::getPixelArtProgram);
         getPixelArtTextProgram(RenderPipelines.GUI_TEXT);
         getPixelArtTextProgram(RenderPipelines.GUI_TEXT_GRAYSCALE);
         getBillboardLayer(null);
