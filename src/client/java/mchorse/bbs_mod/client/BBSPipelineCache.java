@@ -80,6 +80,8 @@ public final class BBSPipelineCache extends PipelineCache
      * Puts a wrapper in front of the engine's current and fallback pipeline caches. Idempotent: a wrapped
      * cache is left alone. Call it after every shader reload (we do it from the client tick).
      */
+    private static boolean reportedMissing;
+
     public static void install()
     {
         GpuDevice device = RenderSystem.getDevice();
@@ -90,17 +92,29 @@ public final class BBSPipelineCache extends PipelineCache
         }
 
         PipelineCache fallback = read(FALLBACK, "fallbackPipelineCache");
+        PipelineCache current = read(CURRENT, "currentPipelineCache");
+
+        if (fallback == null && current == null)
+        {
+            if (!reportedMissing)
+            {
+                reportedMissing = true;
+                System.out.println("[BBS shaders] the engine has no pipeline cache yet - BBS keeps compiling on its own");
+            }
+
+            return;
+        }
 
         if (fallback != null && !(fallback instanceof BBSPipelineCache))
         {
             RenderSystem.setFallbackPipelineCache(new BBSPipelineCache(device, fallback));
+            System.out.println("[BBS shaders] wrapped the fallback pipeline cache (" + fallback.getClass().getSimpleName() + ")");
         }
-
-        PipelineCache current = read(CURRENT, "currentPipelineCache");
 
         if (current != null && !(current instanceof BBSPipelineCache))
         {
             RenderSystem.setCurrentPipelineCache(new BBSPipelineCache(device, current));
+            System.out.println("[BBS shaders] wrapped the current pipeline cache (" + current.getClass().getSimpleName() + ")");
         }
     }
 
