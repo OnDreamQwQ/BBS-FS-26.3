@@ -190,27 +190,30 @@ public class MorphRenderer
         float pitch = entity.getXRot();
         float prevPitch = entity.getPrevPitch();
 
-        /* TODO(26.3): float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, yBodyRot, tickDelta) : state.yBodyRot; */
+        float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, yBodyRot, tickDelta) : state.bodyRot;
 
         if (state != null)
         {
-            /* TODO(26.3): float previewHeadYaw = state.yBodyRot + state.relativeHeadYaw; */
+            /* 26.3 keeps three angles on the render state — bodyRot / yRot / xRot — and no separate
+             * relative head yaw: the head tracks yRot. So both the entity's yaw and its head yaw take
+             * yRot, which is what the preview should show. */
+            float previewHeadYaw = state.yRot;
 
             /* No interpolation to do in a preview — prev and current are the same pose. */
-            /* TODO(26.3): entity.setBodyYaw(state.yBodyRot); */
-            /* TODO(26.3): entity.setPrevBodyYaw(state.yBodyRot); */
-            /* TODO(26.3): entity.setYRot(previewHeadYaw); */
-            /* TODO(26.3): entity.setPrevYaw(previewHeadYaw); */
-            /* TODO(26.3): entity.setHeadYaw(previewHeadYaw); */
-            /* TODO(26.3): entity.setPrevHeadYaw(previewHeadYaw); */
-            /* TODO(26.3): entity.setXRot(state.pitch); */
-            /* TODO(26.3): entity.setPrevPitch(state.pitch); */
+            entity.setBodyYaw(state.bodyRot);
+            entity.setPrevBodyYaw(state.bodyRot);
+            entity.setYaw(previewHeadYaw);
+            entity.setPrevYaw(previewHeadYaw);
+            entity.setHeadYaw(previewHeadYaw);
+            entity.setPrevHeadYaw(previewHeadYaw);
+            entity.setPitch(state.xRot);
+            entity.setPrevPitch(state.xRot);
         }
 
         boolean wasActive = FormTranslucentQueue.suspend();
 
         matrices.pushPose();
-        /* TODO(26.3): matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-previewBodyYaw)); */
+        matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-previewBodyYaw));
 
         /* This render replaces LivingEntityRenderer's own transforms, so the fall of a dead body has to
          * be repeated here — the same reason as in renderShadow. */
