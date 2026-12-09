@@ -72,10 +72,7 @@ public class ModelBlockItemRenderer
             return item;
         }
 
-        CompoundTag tag = beComponent.copyTag();
-
-        tag.remove("id");
-        entity.readProperties(tag);
+        entity.readProperties(beComponent.copyTagWithoutId());
 
         return item;
     }
