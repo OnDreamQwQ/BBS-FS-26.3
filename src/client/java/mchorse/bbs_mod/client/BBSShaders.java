@@ -940,6 +940,13 @@ public class BBSShaders
             .withCull(false)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            /* The fragment shader declares the custom std140 block SubtitlesInfo; a shader that
+             * reads a uniform block the pipeline never declares fails to compile, and 26.3 aborts the
+             * whole shader reload on the first failed pipeline - which is exactly how a missing line
+             * here turns into a black screen at boot. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("SubtitlesInfo", UniformType.UNIFORM_BUFFER).build())
+            /* Sampler BEFORE the custom block, matching registerSelection: the vertex stage pulls
+             * DynamicTransforms/Projection first, then the fragment stage's own group. */
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .build();
 
