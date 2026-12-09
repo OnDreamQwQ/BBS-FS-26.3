@@ -1,5 +1,3 @@
-#version 330
-
 /*
  * Sampling of pixel art drawn at a fractional scale.
  *

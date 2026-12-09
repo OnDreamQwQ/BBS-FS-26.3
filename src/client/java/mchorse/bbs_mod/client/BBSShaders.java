@@ -441,6 +441,30 @@ public class BBSShaders
         return PICKER_MODELS;
     }
 
+    /**
+     * Drop the layer/pipeline caches after a resource (or shader) reload.
+     *
+     * <p>26.3 rebuilds the pipeline cache on reload, and a pipeline that fails to compile at that point
+     * is absent from the new cache — but a {@link RenderType} created from it before the reload keeps
+     * pointing at it, so the next draw throws "Failed to find or load pipeline …" inside the engine,
+     * where nothing of ours can catch it. Recreating the layers after the reload makes them look the
+     * pipeline up again. The pixel-art pipeline is also dropped so it re-validates instead of handing
+     * back a handle from the previous cache.</p>
+     */
+    public static void invalidateAfterResourceReload()
+    {
+        pixelArtPipeline = null;
+
+        texturedModelLayers.clear();
+
+        billboardLayer = null;
+        pickerBillboardLayer = null;
+        pickerParticlesLayer = null;
+        particlesLayer = null;
+        particlesOpaqueLayer = null;
+        particlesWorldLayer = null;
+    }
+
     /** Textured UI quads (icons, BBS textures, in-panel previews) with the seam smoothing. */
     public static RenderPipeline getPixelArtProgram()
     {

@@ -585,6 +585,11 @@ public class BBSModClient implements ClientModInitializer
             {
                 reloadFromResourcePacks();
 
+                /* Layers created before this reload point at the previous pipeline cache; the reload
+                 * rebuilds that cache and drops anything that failed to compile, which turns a stale
+                 * layer into a hard "Failed to find or load pipeline" at draw time. */
+                mchorse.bbs_mod.client.BBSShaders.invalidateAfterResourceReload();
+
                 /* 26.3 dropped LevelRenderer#loadEntityOutlinePostProcessor (the outline target is
                  * built in the constructor and the post chain is resolved by id at execute time), so
                  * there is no shader-load callback left to hang the buffer rebuild on. The resource
