@@ -41,31 +41,21 @@ public final class BBSPipelineCache extends PipelineCache
     @Override
     public CompiledRenderPipeline get(RenderPipeline pipeline)
     {
-        /* Ask our own source first for BBS pipelines, and only then the engine. Order matters: the engine
-         * cache never stores the failure, so with the reverse order every drawn frame would throw and catch
-         * a FileNotFoundException for the same pipeline - a stack trace per frame, on the render thread. */
+        /* BBS pipelines are compiled from OUR source and from nothing else: the engine has no copy of the
+         * shader files (that is precisely why it used to fail), and asking it first would throw and be
+         * caught once per drawn frame - a stack trace per frame on the render thread. Its failure is
+         * therefore allowed to propagate for these, with our own message attached. */
         if (isBBS(pipeline))
         {
-            try
-            {
-                return super.get(pipeline);
-            }
-            catch (RuntimeException ignored)
-            {
-                /* our source could not compile it either - let the engine produce the authoritative error */
-            }
+            return super.get(pipeline);
         }
 
+        /* Everything vanilla stays the engine's business. Do not swallow its error and retry against our
+         * source: our source has no vanilla shaders, so the retry can only turn a clear "pipeline X failed"
+         * into an obscure null-source error. */
         if (this.delegate != null)
         {
-            try
-            {
-                return this.delegate.get(pipeline);
-            }
-            catch (RuntimeException ignored)
-            {
-                /* fall through to our own source */
-            }
+            return this.delegate.get(pipeline);
         }
 
         return super.get(pipeline);
