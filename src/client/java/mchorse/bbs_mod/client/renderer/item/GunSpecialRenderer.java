@@ -77,6 +77,13 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
     
     public void render(Key key, ItemDisplayContext displayContext, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
     {
+        /* The item model bakes this renderer with no "context" field (see assets/bbs/items/*.json,
+         * which follow the reference mod), so the view arrives as NONE. BBS still needs one to pick
+         * the form and its transform; GUI is the view that is always defined. */
+        if (displayContext == ItemDisplayContext.NONE)
+        {
+            displayContext = ItemDisplayContext.GUI;
+        }
         if (key == null)
         {
             return;
