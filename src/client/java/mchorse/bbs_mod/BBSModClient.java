@@ -33,6 +33,7 @@ import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.camera.controller.CameraController;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.ItemModelsAccess;
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
@@ -977,6 +978,10 @@ public class BBSModClient implements ClientModInitializer
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {
             Minecraft mc = Minecraft.getInstance();
+
+            /* First tick after the client is up: the device and the shader sources exist now, so this is the
+             * earliest moment a BBS pipeline can be compiled for real (see RenderPipelinesAccess). */
+            RenderPipelinesAccess.validateOnce();
 
             if (mc.gui.screen() instanceof UIScreen screen)
             {

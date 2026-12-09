@@ -44,29 +44,51 @@ public final class RenderPipelinesAccess
      * Register a custom pipeline with vanilla's registry, i.e. the map {@code RenderSystem.getCompiledPipeline}
      * consults. Skipping this is what produced {@code Failed to find or load pipeline bbs:pipeline/model}.
      */
+    /** Pipelines registered so far, validated on the first client tick rather than at registration. */
+    private static final java.util.List<RenderPipeline> REGISTERED = new java.util.ArrayList<>();
+
+    private static boolean validated;
+
     public static RenderPipeline register(RenderPipeline pipeline)
     {
-        RenderPipelines.register(pipeline);
+        REGISTERED.add(pipeline);
 
-        /* 26.3 compiles EVERY registered pipeline during the shader reload, and one failure aborts the whole
-         * reload -- no fonts, no atlases, a black screen with a single stack that points at the engine rather
-         * than at the shader we got wrong. Compiling here as well costs nothing (the cache is keyed by the
-         * pipeline) and turns that into one line naming the pipeline, with the real GLSL error attached.
-         *
-         * <p>Registration is deliberately NOT rolled back on failure: an unregistered pipeline throws
-         * "Failed to find or load pipeline" from inside a frame, which is much harder to attribute. The
-         * caller-side fallbacks (getPixelArtProgram, the model layer getters) are what keep drawing alive. */
-        try
+        return RenderPipelines.register(pipeline);
+    }
+
+    /**
+     * Compile every registered pipeline once the client is up.
+     *
+     * <p>Deliberately NOT done inside {@link #register(RenderPipeline)}: those calls happen during
+     * {@code BBSShaders}' class initialisation, which is earlier than the GPU device and the shader sources
+     * are ready, so compiling there reports a failure for every pipeline whether or not the GLSL is fine.
+     *
+     * <p>Why compile at all: 26.3 compiles every registered pipeline during the shader reload and aborts the
+     * whole reload on the first failure -- no fonts, no atlases, a black screen with a stack that points at
+     * the engine. Doing it here (the cache is keyed by the pipeline, so it costs nothing twice) turns that
+     * into one line naming the pipeline with the real GLSL error attached.
+     */
+    public static void validateOnce()
+    {
+        if (validated)
         {
-            RenderSystem.getCompiledPipeline(pipeline);
-        }
-        catch (Throwable t)
-        {
-            LOGGER.error("[BBS shaders] pipeline {} does not compile; 26.3 will abort the whole shader reload "
-                + "unless it stops being registered (see BBSShaders' registration sites)", pipeline.getLocation(), t);
+            return;
         }
 
-        return pipeline;
+        validated = true;
+
+        for (RenderPipeline pipeline : REGISTERED)
+        {
+            try
+            {
+                RenderSystem.getCompiledPipeline(pipeline);
+            }
+            catch (Throwable t)
+            {
+                LOGGER.error("[BBS shaders] pipeline {} does not compile; the engine would abort the whole "
+                    + "shader reload over it", pipeline.getLocation(), t);
+            }
+        }
     }
 
     private RenderPipelinesAccess()
