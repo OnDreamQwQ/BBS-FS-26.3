@@ -863,8 +863,10 @@ public class BBSShaders
              * the quad and the pass never writes depth, so it neither occludes nor gets occluded. */
             .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            /* Sampler0: selection.fsh samples the checker texture. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             /* SelectionInfo (Phase, Scale) is the BBS-specific block the fragment shader imports. */
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("SelectionInfo", UniformType.UNIFORM_BUFFER).build());
 
@@ -885,10 +887,32 @@ public class BBSShaders
         // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
         return prototype;
     }
+    /**
+     * Subtitles are a blended, unlit overlay drawn into the world pass: {@code bbs:core/subtitles} imports
+     * dynamictransforms/projection in the vertex stage and samples Sampler0 in the fragment stage, so the
+     * pipeline is the same shape as the billboard one with blending on and depth testing off.
+     *
+     * <p>This used to be a stub returning {@code null}, which meant every subtitle draw dereferenced a null
+     * pipeline the moment anyone enabled them.</p>
+     */
     private static RenderPipeline registerSubtitles()
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return null;
+        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/subtitles");
+
+        RenderPipeline pipeline = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/subtitles"))
+            .withVertexShader(shader)
+            .withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withColorTargetState(new ColorTargetState(BLEND))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+            .withCull(false)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .build();
+
+        return RenderPipelinesAccess.register(pipeline);
     }
 
     /**
