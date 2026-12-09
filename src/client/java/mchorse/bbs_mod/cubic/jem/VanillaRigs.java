@@ -4,6 +4,7 @@ import net.minecraft.resources.Identifier;
 
 import mchorse.bbs_mod.forms.renderers.mob.IBBSModelPart;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.EntityModelSet;
@@ -136,16 +137,17 @@ public class VanillaRigs
         {
             String child = entry.getKey();
             ModelPart childPart = entry.getValue();
-            /* TODO(26.3): ModelPart 不再暴露 originX/Y/Z（26.3 只剩 offsetPos/getExtentsForGui），
-             * 子部件的本地原点暂时取不到；先用父 origin 占位，保证本族能编译，语义待替代来源确定后修。 */
-            Vector3f absolute = new Vector3f(origin);
+            /* 26.3 keeps a part's rest pivot in its initial {@link PartPose} instead of the old
+             * originX/Y/Z fields, which were never anything but that pose's offsets. */
+            PartPose initialPose = childPart.getInitialPose();
+            Vector3f absolute = new Vector3f(origin).add(initialPose.x(), initialPose.y(), initialPose.z());
             Vector3f pivot = new Vector3f(-absolute.x, Y_OFFSET - absolute.y, absolute.z);
-            /* TODO(26.3): Vector3f offset = new Vector3f(-childPart.originX, -childPart.originY, childPart.originZ); */
+            Vector3f offset = new Vector3f(-initialPose.x(), -initialPose.y(), initialPose.z());
 
             pivots.putIfAbsent(names.optifine(child), pivot);
             pivots.putIfAbsent(child, pivot);
-            /* TODO(26.3): offsets.putIfAbsent(names.optifine(child), offset); */
-            /* TODO(26.3): offsets.putIfAbsent(child, offset); */
+            offsets.putIfAbsent(names.optifine(child), offset);
+            offsets.putIfAbsent(child, offset);
 
             if (name != null)
             {
@@ -153,7 +155,7 @@ public class VanillaRigs
                 parents.putIfAbsent(child, name);
             }
 
-            /* TODO(26.3): collect(childPart, child, parents, pivots, offsets, names, absolute); */
+            collect(childPart, child, parents, pivots, offsets, names, absolute);
         }
     }
 }

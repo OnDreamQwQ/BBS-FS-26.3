@@ -6,6 +6,7 @@ import mchorse.bbs_mod.mixin.client.LivingEntityRendererInvoker;
 import mchorse.bbs_mod.utils.pose.Pose;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -46,7 +47,9 @@ public class MobRigMatrices
     {
         Matrix4f origin = new Matrix4f(baseInverse).mul(parent);
 
-        /* TODO(26.3): origin.translate(part.originX / 16F, part.originY / 16F, part.originZ / 16F); */
+        PartPose initialPose = part.getInitialPose();
+
+        origin.translate(initialPose.x() / 16F, initialPose.y() / 16F, initialPose.z() / 16F);
 
         Matrix4f matrix = new Matrix4f(origin);
 
@@ -110,10 +113,10 @@ public class MobRigMatrices
             /* Since 1.21.1 the entity carries a scale attribute: vanilla scales the stack by it
              * and hands it to setupTransforms, so the rig has to walk the same chain. The state
              * carries that scale now, and setupTransforms reads the rest off it too. */
-            /* TODO(26.3): float entityScale = state.baseScale; */
+            float entityScale = state.scale;
 
-            /* TODO(26.3): stack.scale(entityScale, entityScale, entityScale); */
-            /* TODO(26.3): invoker.bbs$setupTransforms(state, stack, animationProgress, state.yBodyRot); */
+            stack.scale(entityScale, entityScale, entityScale);
+            invoker.bbs$setupTransforms(state, stack, animationProgress, state.bodyRot);
             stack.scale(-1F, -1F, 1F);
             invoker.bbs$scale(state, stack);
             stack.translate(0F, -1.501F, 0F);
@@ -158,8 +161,7 @@ public class MobRigMatrices
         }
 
         stack.pushPose();
-        /* 1.21.11: ModelPart.rotate(PoseStack) is applyTransform now; rotate() takes a quaternion. */
-        /* TODO(26.3): part.applyTransform(stack); */
+        part.translateAndRotate(stack);
 
         for (ModelPart child : children.values())
         {
