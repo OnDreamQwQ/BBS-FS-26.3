@@ -223,7 +223,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         FontRenderer renderer = font;
         String content = StringUtils.processColoredText(this.form.text.get());
         float transition = context.getTransition();
-        /* TODO(26.3): int w = renderer.getWidth(content) - 1; */
+        int w = renderer.getWidth(content) - 1;
         int h = font.getHeight();
         int x = 0;
         int y = (int) (-h * this.form.anchorY.get());
@@ -270,7 +270,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         consumers.draw();
 
-        /* TODO(26.3): this.renderShadow(context, x, y, w, h); */
+        this.renderShadow(context, x, y, w, h);
     }
 
     private void renderLimitedString(FormRenderingContext context, CustomVertexConsumerProvider consumers, FontRenderer font, int light)
@@ -298,7 +298,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         for (String line : lines)
         {
-            /* TODO(26.3): w = Math.max(renderer.getWidth(line) - 1, w); */
+            w = Math.max(renderer.getWidth(line) - 1, w);
             h += lineHeight;
         }
 

@@ -249,10 +249,10 @@ public class Recorder extends WorldFilmController
         if (this.lastPosition == null)
         {
             this.lastPosition = new Vector3d(player.getX(), player.getY(), player.getZ());
-            /* TODO(26.3): this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getHeadYaw(), player.getBodyYaw()); */
+            this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getYHeadRot(), player.getYBodyRot());
 
             this.hp = player.getHealth();
-            /* TODO(26.3): this.hunger = player.getHungerManager().getFoodLevel(); */
+            this.hunger = player.getFoodData().getFoodLevel();
             this.xpLevel = player.experienceLevel;
             this.xpProgress = player.experienceProgress;
 
