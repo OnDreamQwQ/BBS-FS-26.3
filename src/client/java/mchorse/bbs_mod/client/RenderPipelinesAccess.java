@@ -21,6 +21,15 @@ public final class RenderPipelinesAccess
     public static final RenderPipeline.Snippet DEBUG_FILLED_SNIPPET = RenderPipelines.DEBUG_FILLED_SNIPPET;
 
     /**
+     * {@code RenderPipelines.ENTITY_SNIPPET} — the vanilla entity contract (ENTITY vertex format, QUADS,
+     * lightmap/overlay samplers, DynamicTransforms/Projection/Fog/LightDirections bind groups). BBS's model
+     * shader is written against exactly that contract, so seeding from it is the only way the pipeline can
+     * compile: the hand-built group list it replaced never matched the shader's std140 blocks, which is why
+     * this pipeline came back null from {@code PipelineCache.get} and every form vanished.
+     */
+    public static final RenderPipeline.Snippet ENTITY_SNIPPET = RenderPipelines.ENTITY_SNIPPET;
+
+    /**
      * Register a custom pipeline with vanilla's registry, i.e. the map {@code RenderSystem.getCompiledPipeline}
      * consults. Skipping this is what produced {@code Failed to find or load pipeline bbs:pipeline/model}.
      */

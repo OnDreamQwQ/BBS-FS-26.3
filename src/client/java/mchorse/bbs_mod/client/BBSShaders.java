@@ -666,18 +666,16 @@ public class BBSShaders
 
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/model");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
+        /* Seeded from the vanilla ENTITY snippet, not hand-built. The shader below imports
+         * minecraft:light/dynamictransforms/projection/fog and reads Sampler1/Sampler2, i.e. it is an
+         * entity-level program; the snippet supplies exactly the vertex format, topology, samplers and
+         * bind-group layout that contract requires. Everything it does not cover (location, shaders,
+         * cull, pass define) is still ours. */
+        RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelinesAccess.ENTITY_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/model" + variant.suffix() + (world ? "_world" : "")))
             .withVertexShader(shader)
             .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.ENTITY).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withColorTargetState(new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(variant.cull())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Lighting", UniformType.UNIFORM_BUFFER).build());
+            .withCull(variant.cull());
         /* 26.3: RenderPipeline.Builder 不再有 withSampler（**旧 per-pipeline sampler 已不存在**）——
          * 采样器改由 RenderType/RenderSetup 的 withTexture("SamplerN", ...) 声明，别再按旧写法加回来。 */
 
