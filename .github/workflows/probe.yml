@@ -2,7 +2,6 @@ name: probe
 on:
   push:
     branches: [ wip/verify ]
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -23,16 +22,10 @@ jobs:
         run: |
           JP="$(dirname "$(readlink -f "$(which java)")")/javap"
           JAR=$(find "$HOME/.gradle" -name 'minecraft-client.jar' | head -1)
-          echo "JAR=$JAR"
-          probe() { echo "===== $1 ====="; "$JP" -p -cp "$JAR" "$1" 2>&1 | head -60; }
-          probe net.minecraft.client.model.geom.PartPose
-          probe net.minecraft.client.model.geom.ModelPart
-          probe net.minecraft.client.renderer.state.level.CameraRenderState
-          probe net.minecraft.client.Camera
-          echo "===== ModelPart field grep ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.model.geom.ModelPart | grep -E 'public (float|int|boolean) ' | head -20
-          echo "===== NativeImage set ====="
-          "$JP" -p -cp "$JAR" com.mojang.blaze3d.platform.NativeImage | grep -iE 'setPixel|setColor|setPixelABGR' | head -8
-          echo "===== GpuDevice ====="
-          "$JP" -p -cp "$JAR" com.mojang.renderpearl.api.device.GpuDevice | head -40
-
+          probe() { echo "===== $1 ====="; "$JP" -p -cp "$JAR" "$1" 2>&1 | head -70; }
+          probe net.minecraft.client.renderer.entity.state.LivingEntityRenderState
+          probe net.minecraft.client.renderer.entity.state.EntityRenderState
+          probe net.minecraft.client.model.EntityModel
+          echo "===== RenderTypes entity ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.rendertype.RenderTypes | grep -iE 'entity' | head -25
+          probe com.mojang.renderpearl.api.commands.RenderPass
