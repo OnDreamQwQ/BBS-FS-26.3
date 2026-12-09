@@ -2,6 +2,7 @@ package mchorse.bbs_mod.client.renderer.item;
 import net.minecraft.world.item.ItemStack;
 
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.forms.FormRenderCapture;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -29,7 +30,18 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
 {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/item");
 
-    private boolean contextGapWarned;
+    /* The view this entry was baked for. 26.3's SpecialModelRenderer.submit is NOT handed an
+     * ItemDisplayContext (pose, collector, light, overlay, glint, colour - that is all), and BBS
+     * picks both the form and the transform per view. Vanilla's way through that is
+     * minecraft:select on minecraft:display_context: assets/bbs/items/gun.json names one
+     * minecraft:special per view, each carrying its own "context", so vanilla bakes one instance
+     * of this class per view. Keep this field, it is the only place the view survives. */
+    private final ItemDisplayContext context;
+
+    public GunSpecialRenderer(ItemDisplayContext context)
+    {
+        this.context = context;
+    }
 
     private static int generation;
 
@@ -103,43 +115,28 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
         FormRenderCapture.collectItemBounds(consumer);
     }
 
-    /**
-     * 26.3 的 {@code SpecialModelRenderer.submit} 签名里没有 {@code ItemDisplayContext}
-     * （旧 render(Key, ItemDisplayContext, ...) 的第二个参数没了）。上下文现在只存在于
-     * {@code ItemStackRenderState.displayContext}（包私有），没有传到 renderer 里来。
-     *
-     * <p>本类的 form/transform 都按 context 分支取值，这里若猜一个默认值硬画，
-     * 就是"静默错渲染"（GUI 里画成手持形态之类），比不画更难查。所以 submit 目前
-     * 只把缺口显式记录一次，不做猜测。</p>
-     *
-     * TODO(26.3): 上下文取到后改为
-     * {@code render(key, context, matrices, queue, light, overlay, glint, outlineColor);}
-     */
     @Override
     public void submit(Key key, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
     {
-        if (!this.contextGapWarned)
-        {
-            this.contextGapWarned = true;
-
-            LOGGER.warn("BBS: {} 未接线 —— 26.3 的 SpecialModelRenderer.submit 不携带 ItemDisplayContext，item 暂不绘制", "GunSpecialRenderer");
-        }
+        this.render(key, this.context, matrices, queue, light, overlay, glint, outlineColor);
     }
 
-    public static class Unbaked implements SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>
+    public record Unbaked(ItemDisplayContext context) implements SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>
     {
-        public static final MapCodec<GunSpecialRenderer.Unbaked> CODEC = MapCodec.unit(new GunSpecialRenderer.Unbaked());
+        public static final MapCodec<Unbaked> MAP_CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
+            ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::context)
+        ).apply(instance, Unbaked::new));
 
         @Override
-        public SpecialModelRenderer<GunSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext context)
+        public SpecialModelRenderer<GunSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext bakeContext)
         {
-            return new GunSpecialRenderer();
+            return new GunSpecialRenderer(this.context);
         }
 
-        
-        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>> type()  /* 26.3 接口名：原 getCodec */
+        @Override
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>> type()
         {
-            return CODEC;
+            return MAP_CODEC;
         }
     }
 }
