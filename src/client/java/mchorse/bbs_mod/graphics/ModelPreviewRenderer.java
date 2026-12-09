@@ -188,10 +188,33 @@ public class ModelPreviewRenderer
         RenderSystem.restoreProjectionMatrix();
     }
 
-    /** Raw GL id of the off-screen colour texture, for blitting via {@code Batcher2D.texturedBox(int,...)}. */
+    private static boolean reportedColorId;
+
+    /**
+     * Raw GL id of the off-screen colour texture, for blitting via {@code Batcher2D.texturedBox(int,...)}.
+     *
+     * <p>{@code device.createTexture()} hands back a renderpearl {@code GpuTexture}, and only the OpenGL
+     * backend's implementation is a {@code GlTexture}. The old body cast blindly; an {@code IncompatibleClassChange}
+     * there throws inside the world-phase preview pass, where the caller swallows it as "defensive", so the panel
+     * stayed empty with no line in the log to explain it. Report the real class once instead.</p>
+     */
     public int getColorGlId()
     {
-        return ((GlTexture) this.color).glId();
+        if (this.color instanceof GlTexture texture)
+        {
+            return texture.glId();
+        }
+
+        if (!reportedColorId)
+        {
+            reportedColorId = true;
+            org.slf4j.LoggerFactory.getLogger("BBS/preview").error(
+                "[BBS-PREVIEW] off-screen colour texture is " + (this.color == null ? "null" : this.color.getClass().getName())
+                    + ", not a GlTexture �� the GUI blit cannot address it by GL id");
+
+        }
+
+        return -1;
     }
 
     public int getWidth()

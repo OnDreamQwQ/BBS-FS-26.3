@@ -92,6 +92,20 @@ public class UIScreen extends Screen implements IFileDropListener
         this.menu.update();
     }
 
+    private static long bbs$previewReportAt;
+    private static final java.util.Set<String> bbs$previewFailures = new java.util.HashSet<>();
+
+    /** Capped, de-duplicated reporting for preview-pass failures (see renderInWorld). */
+    private static void bbs$reportPreviewFailure(Exception e)
+    {
+        String key = String.valueOf(e);
+
+        if (bbs$previewFailures.size() < 8 && bbs$previewFailures.add(key))
+        {
+            org.slf4j.LoggerFactory.getLogger("BBS/preview").error("[BBS-PREVIEW] pass failed: " + key, e);
+        }
+    }
+
     public void renderInWorld(LevelRenderContext context)
     {
         this.menu.renderInWorld(context);
@@ -101,7 +115,15 @@ public class UIScreen extends Screen implements IFileDropListener
          * its own GPU render pass, and during Screen.render the GUI colour-write mask has alpha disabled
          * (which would zero the FBO alpha); rendering here avoids both. Screen.render then only RECORDS the
          * cached blit (isolated on its own root layer so it composites correctly). */
-        for (UIModelRenderer renderer : this.menu.getRoot().getChildren(UIModelRenderer.class))
+        java.util.List<UIModelRenderer> previews = this.menu.getRoot().getChildren(UIModelRenderer.class);
+
+        if (!previews.isEmpty() && bbs$previewReportAt != (System.currentTimeMillis() / 4000L))
+        {
+            bbs$previewReportAt = System.currentTimeMillis() / 4000L;
+            org.slf4j.LoggerFactory.getLogger("BBS/preview").info("[BBS-PREVIEW] renderers=" + previews.size());
+        }
+
+        for (UIModelRenderer renderer : previews)
         {
             try
             {
@@ -109,7 +131,10 @@ public class UIScreen extends Screen implements IFileDropListener
             }
             catch (Exception e)
             {
-                /* Defensive: a failure in one preview must not abort the world-render loop or other previews. */
+                /* Defensive: a failure in one preview must not abort the world-render loop or other previews -
+                 * but swallowing it blind is why a blank panel had no explanation in the log. Report the first
+                 * few distinct failures (capped, keyed by message) and keep going. */
+                bbs$reportPreviewFailure(e);
             }
         }
     }
