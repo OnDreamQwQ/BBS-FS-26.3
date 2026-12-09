@@ -49,7 +49,7 @@ public class KeyboardHandlerTextInputMixin
         }
     }
 
-    @Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)Z", at = @At("HEAD"), require = 0)
+    @Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)V", at = @At("HEAD"), require = 0)
     private void bbs$charTyped(long window, CharacterEvent event, CallbackInfo info)
     {
         if (bbs$charLogged < 40)
