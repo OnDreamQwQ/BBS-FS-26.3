@@ -246,9 +246,20 @@ public class FormRenderCapture
         {
             RenderType layer = entry.getKey();
 
+            if (layer == null)
+            {
+                continue;
+            }
+
             for (Captured single : entry.getValue())
             {
-                /* TODO(26.3): queue.submitCustom(matrices, layer, (matricesEntry, consumer) -> emit(single, layer.getDrawMode(), consumer)); */
+                /* 26.3 replaced the immediate draw with a submit node. The vertices were already fully
+                 * transformed at capture time (item display transform + the form's own bone transforms), so
+                 * the queued geometry needs an identity pose - re-applying `matrices` here would place the
+                 * item twice. Skipping this entirely was why model-block and gun items drew as an untextured
+                 * shape: the capture succeeded, nothing ever replayed it. */
+                queue.submitCustomGeometry(new PoseStack(), layer,
+                    (pose, consumer) -> emit(single, layer.primitiveTopology(), consumer));
             }
         }
     }
