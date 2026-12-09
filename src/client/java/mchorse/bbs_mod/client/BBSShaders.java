@@ -1019,6 +1019,10 @@ public class BBSShaders
              * blending it against the transparent-black clear premultiplied it, so the blit multiplied by
              * alpha a SECOND time and any highlight below full opacity came out dark (it looked right only
              * at alpha 1, where the square is a no-op). */
+            /* One colour target with blending off: the picker writes an exact object id into the
+             * colour attachment, so it must not blend, but it must still write (a zero-target
+             * pipeline is only legal in a depth-only pass and throws when a colour pass binds it). */
+            .withColorTargetState(ColorTargetState.DEFAULT)
             .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(false)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
