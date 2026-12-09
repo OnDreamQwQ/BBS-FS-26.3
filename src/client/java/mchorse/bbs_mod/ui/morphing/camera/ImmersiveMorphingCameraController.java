@@ -28,9 +28,19 @@ public class ImmersiveMorphingCameraController implements ICameraController
         UIModelRenderer renderer = this.modelRenderer.get();
         LocalPlayer player = Minecraft.getInstance().player;
 
+        if (player == null)
+        {
+            return;
+        }
+
         float yBodyRot = MathUtils.toRad(Lerps.lerp(player.yBodyRotO, player.yBodyRot, transition));
 
-        camera.position.lerp(new Vector3d(player.position().x, player.position().y, player.position().z), transition);
+        /* Interpolate from the entity's PREVIOUS tick position, exactly like the reference build. Without the
+         * set(xOld..) baseline the lerp starts from whatever the camera held on the previous frame (a world position,
+         * possibly with last frame's orbit offset still folded in), so the preview camera drifted by a varying amount
+         * each time the panel opened - "sometimes fine, sometimes it pulls back a huge distance". */
+        camera.position.set(player.xOld, player.yOld, player.zOld);
+        camera.position.lerp(new Vector3d(player.getX(), player.getY(), player.getZ()), transition);
         camera.rotation.set(0, yBodyRot, 0);
 
         if (renderer == null)
@@ -47,11 +57,9 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
             Camera rendererCamera = renderer.camera;
 
-            /* The preview owns its own orbit camera inside its off-screen target, and that camera is ABSOLUTELY
-             * positioned (setupPosition(): position.set(renderer.pos) + the orbit offset) - while its distance keeps
-             * animating toward the panel's target. Adding any of that to the world camera either teleported the view
-             * out by the player's world coordinates or made the zoom drift at the speed of the panel's smoothing.
-             * The editor only wants the player's eyes plus body yaw here; the orbit belongs to the preview. */
+            Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot);
+
+            camera.position.add(rotate);
             camera.rotation.add(rendererCamera.rotation);
             camera.fov = rendererCamera.fov;
         }
