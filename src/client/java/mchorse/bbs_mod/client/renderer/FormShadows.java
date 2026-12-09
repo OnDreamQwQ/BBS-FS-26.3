@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.client.renderer;
 
+import net.minecraft.util.ARGB;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -174,23 +175,26 @@ public class FormShadows
 
         for (EntityRenderState.ShadowPiece piece : pieces)
         {
-            /* TODO(26.3): AABB box = piece.shapeBelow().getBoundingBox(); */
+            /* 26.3: getBoundingBox() -> bounds(), and the piece already carries the offset it
+             * was built with (relativeX/Y/Z, world-minus-entity) instead of being re-centred here. */
+            AABB box = piece.shapeBelow().bounds();
 
-            float x1 = 0F;
-            float x2 = 0F;
-            /* TODO(26.3): float y1 = piece.relativeY() + (float) box.minY; */
-            float z1 = 0F;
-            float z2 = 0F;
+            float x1 = piece.relativeX() + (float) box.minX;
+            float x2 = piece.relativeX() + (float) box.maxX;
+            float y1 = piece.relativeY() + (float) box.minY;
+            float z1 = piece.relativeZ() + (float) box.minZ;
+            float z2 = piece.relativeZ() + (float) box.maxZ;
             float u1 = -x1 / 2F / radius + 0.5F;
             float u2 = -x2 / 2F / radius + 0.5F;
             float v1 = -z1 / 2F / radius + 0.5F;
             float v2 = -z2 / 2F / radius + 0.5F;
-            /* TODO(26.3): int color = ColorHelper.getWhite(piece.alpha()); */
+            /* 26.3: ColorHelper is gone; ARGB.white(alpha) is the same premultiplied white. */
+            int color = ARGB.white(piece.alpha());
 
-            /* TODO(26.3): vertex(builder, matrix, color, x1, y1, z1, u1, v1); */
-            /* TODO(26.3): vertex(builder, matrix, color, x1, y1, z2, u1, v2); */
-            /* TODO(26.3): vertex(builder, matrix, color, x2, y1, z2, u2, v2); */
-            /* TODO(26.3): vertex(builder, matrix, color, x2, y1, z1, u2, v1); */
+            vertex(builder, matrix, color, x1, y1, z1, u1, v1);
+            vertex(builder, matrix, color, x1, y1, z2, u1, v2);
+            vertex(builder, matrix, color, x2, y1, z2, u2, v2);
+            vertex(builder, matrix, color, x2, y1, z1, u2, v1);
         }
 
         consumers.draw();
@@ -198,6 +202,6 @@ public class FormShadows
 
     private static void vertex(VertexConsumer builder, Matrix4f matrix, int color, float x, float y, float z, float u, float v)
     {
-        /* TODO(26.3): builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(15728880).setNormal(0F, 1F, 0F); */
+        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(15728880).setNormal(0F, 1F, 0F);
     }
 }
