@@ -49,13 +49,40 @@ public class KeyboardHandlerTextInputMixin
         }
     }
 
-    @Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)V", at = @At("HEAD"), require = 0)
+    /**
+     * Feed the code point straight into the BBS menu and cancel the vanilla dispatch.
+     *
+     * <p>26.3's own {@code charTyped} bails out before it ever calls {@code Screen.charTyped} when
+     * {@code gui.overlay() != null} (disassembled), so a screen that keeps an overlay alive gets no typing at all -
+     * exactly the "text boxes are dead" symptom, with no exception anywhere. Handling the event here, ahead of every
+     * gate, makes typing independent of that condition; cancelling keeps the menu from receiving it twice.</p>
+     */
+    @Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void bbs$charTyped(long window, CharacterEvent event, CallbackInfo info)
     {
         if (bbs$charLogged < 40)
         {
             bbs$charLogged += 1;
             System.out.println("[BBS-KEY] charTyped cp=" + event.codepoint() + " screen=" + bbs$tag());
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft == null || minecraft.gui == null)
+        {
+            return;
+        }
+
+        Screen screen = minecraft.gui.screen();
+
+        if (screen instanceof UIScreen bbsScreen)
+        {
+            UIScreen.bbs$charPathAlive = true;
+
+            if (bbsScreen.bbs$textInput(new String(Character.toChars(event.codepoint()))) > 0)
+            {
+                info.cancel();
+            }
         }
     }
 
