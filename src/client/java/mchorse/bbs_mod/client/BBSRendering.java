@@ -378,6 +378,13 @@ public class BBSRendering
         /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
     }
 
+    /**
+     * Set while a BBS menu that hides the vanilla HUD is open (see UIScreen). 26.3 has no
+     * Options#hudHidden, so the HUD is suppressed where it is collected instead of by a flag the
+     * engine reads: {@code InGameHudMixin} cancels the extraction while this is set.
+     */
+    public static boolean hudHiddenByMenu;
+
     public static void resizeFramebuffer(Framebuffer framebuffer)
     {
         /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
@@ -496,7 +503,8 @@ public class BBSRendering
         {
             /* Give back the culling disabled for this ortho frame (see setOrthoDistance);
              * the orbit re-arms the flag next frame from Camera#update if ortho is still on. */
-            /* TODO(26.3): Minecraft.getInstance().chunkCullingEnabled = true; */
+            /* 26.3 renamed this field: chunkCullingEnabled -> smartCull. */
+            Minecraft.getInstance().smartCull = true;
 
             if (sodium)
             {
@@ -853,7 +861,7 @@ public class BBSRendering
         /* Feed the world camera orientation into the holder that replaced RenderSystem's inverse view rotation
          * matrix, so billboards and particles keep facing the camera in world space. The context no longer
          * exposes camera()/positionMatrix(); pull the camera from the game renderer directly. */
-        /* TODO(26.3): InverseView.set(new Matrix3f().rotation(Minecraft.getInstance().gameRenderer.mainCamera().getRotation())); */
+        InverseView.set(new Matrix3f().rotation(Minecraft.getInstance().gameRenderer.mainCamera().rotation()));
 
         /* Draw morph forms collected during the (build-phase) entity render. AFTER_ENTITIES is the only
          * world context where the BBS immediate form pipeline lands correctly (entity queue flushed +
@@ -908,7 +916,8 @@ public class BBSRendering
              * the screen edges. Disable it for the frame (Sodium honours the
              * same flag); the frustum and render distance still cull. Sodium's
              * own point-camera heuristics get the same treatment. */
-            /* TODO(26.3): Minecraft.getInstance().chunkCullingEnabled = false; */
+            /* 26.3 renamed this field: chunkCullingEnabled -> smartCull. */
+        Minecraft.getInstance().smartCull = false;
 
             if (sodium)
             {

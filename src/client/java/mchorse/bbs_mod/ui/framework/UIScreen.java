@@ -117,7 +117,8 @@ public class UIScreen extends Screen implements IFileDropListener
     
     public void onFilesDropped(List<Path> paths)
     {
-        /* TODO(26.3): super.onFilesDropped(paths); */
+        /* 26.3 removed Screen#onFilesDropped: file drag-and-drop no longer reaches screens, so BBS's
+         * drop targets (skin/audio/texture panels) have no event source. Nothing to forward. */
 
         String[] filePaths = new String[paths.size()];
         int i = 0;
@@ -157,7 +158,7 @@ public class UIScreen extends Screen implements IFileDropListener
 
         if (this.menu.canHideHUD())
         {
-            /* TODO(26.3): Minecraft.getInstance().options.hudHidden = false; */
+            BBSRendering.hudHiddenByMenu = false;
         }
     }
 
@@ -174,13 +175,14 @@ public class UIScreen extends Screen implements IFileDropListener
          * all of them, panels and the landing backdrop clip themselves) landed in the top-left quarter. */
         this.minecraft.resizeGui();
 
-        /* TODO(26.3): super.onDisplayed(); */
+        /* 26.3 removed Screen#onDisplayed (Screen declares only added/removed/onClose); our added()
+         * already drives this method, so there is nothing to chain to. */
 
         this.menu.onOpen(null);
 
         if (this.menu.canHideHUD())
         {
-            /* TODO(26.3): Minecraft.getInstance().options.hudHidden = true; */
+            BBSRendering.hudHiddenByMenu = true;
         }
     }
 
@@ -400,9 +402,9 @@ public class UIScreen extends Screen implements IFileDropListener
              * placeholder built in the constructor, or nothing reaches the screen. */
             this.context.setContext(context);
 
-            /* TODO(26.3): DeltaTracker tick = this.client.getDeltaTracker(); */
+            DeltaTracker tick = this.minecraft.getDeltaTracker();
 
-            /* TODO(26.3): this.menu.context.setTransition(tick instanceof DeltaTrackerAccessor accessor ? accessor.bbs$getTickDelta() : tick.getTickProgress(false)); */
+            this.menu.context.setTransition(tick.getGameTimeDeltaPartialTick(false));
             this.menu.renderMenu(this.context, mouseX, mouseY);
             this.menu.context.render.executeRunnables();
 

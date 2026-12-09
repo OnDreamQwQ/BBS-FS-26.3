@@ -27,7 +27,7 @@ public class InGameHudMixin
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
-        if (current instanceof PlayCameraController)
+        if (current instanceof PlayCameraController || BBSRendering.hudHiddenByMenu)
         {
             BBSRendering.onRenderBeforeScreen();
 
