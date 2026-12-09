@@ -295,9 +295,10 @@ public class BBSShaders
      * with only its FRAGMENT shader swapped, so blend, depth, vertex format and uniform blocks stay
      * exactly those of the draw it stands in for — the single difference is how the texture is
      * sampled. Component keeps vanilla's vertex shader too (its varyings are what our fragment reads). */
-    private static final RenderPipeline PIXEL_ART = pixelArtPipeline(RenderPipelines.GUI_TEXTURED, "pixelart");
-    private static final RenderPipeline PIXEL_ART_TEXT = pixelArtPipeline(RenderPipelines.GUI_TEXT, "pixelart_text");
-    private static final RenderPipeline PIXEL_ART_TEXT_INTENSITY = pixelArtPipeline(RenderPipelines.GUI_TEXT_GRAYSCALE, "pixelart_text_intensity");
+    /* Built on FIRST USE, not here: 26.3 aborts the whole shader reload on the first pipeline that
+     * fails to compile, so an eager registration is a boot-time risk for a purely cosmetic effect.
+     * Lazily, a failure degrades to vanilla sampling for that draw and nothing else. */
+    private static RenderPipeline pixelArtPipeline;
 
     /* Lazily-built render layers (one per pipeline). RenderType.of caches nothing itself, so we
      * memoize here to keep a single instance the immediate buffer source can key on.
@@ -368,9 +369,7 @@ public class BBSShaders
         safe("getPickerBillboardNoShadingProgram", BBSShaders::getPickerBillboardNoShadingProgram);
         safe("getPickerParticlesProgram", BBSShaders::getPickerParticlesProgram);
         safe("getPickerModelsProgram", BBSShaders::getPickerModelsProgram);
-        safe("getPixelArtProgram", BBSShaders::getPixelArtProgram);
-        getPixelArtTextProgram(RenderPipelines.GUI_TEXT);
-        getPixelArtTextProgram(RenderPipelines.GUI_TEXT_GRAYSCALE);
+        /* getPixelArtProgram() is deliberately NOT warmed up here - see its field comment. */
         getBillboardLayer(null);
         getParticlesLayer(false);
         getParticlesLayer(true);
@@ -445,22 +444,43 @@ public class BBSShaders
     /** Textured UI quads (icons, BBS textures, in-panel previews) with the seam smoothing. */
     public static RenderPipeline getPixelArtProgram()
     {
-        return PIXEL_ART;
+        RenderPipeline pipeline = pixelArtPipeline;
+
+        if (pipeline == null)
+        {
+            pipeline = pixelArtTexturePipeline("pixelart");
+
+            /* Ask the cache once, right here, instead of discovering it at draw time: a pipeline that
+             * fails to compile makes the draw disappear, and a missing pixel-art pipeline must degrade to
+             * vanilla sampling - not to invisible icons. */
+            try
+            {
+                com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(pipeline);
+            }
+            catch (RuntimeException e)
+            {
+                org.slf4j.LoggerFactory.getLogger("BBS/pipelines").warn("BBS: the pixel-art pipeline did not compile; falling back to vanilla sampling", e);
+                pipeline = null;
+            }
+
+            pixelArtPipeline = pipeline == null ? RenderPipelines.GUI_TEXTURED : pipeline;
+            pipeline = pixelArtPipeline;
+        }
+
+        return pipeline;
     }
 
-    /** The smoothing counterpart of a vanilla GUI text pipeline, or null if that is not one. */
+    /**
+     * The smoothing counterpart of a vanilla GUI text pipeline, or null if that is not one.
+     *
+     * <p>Returns null on purpose: {@code bbs:core/pixelart_text} declares the WORLD-text varyings
+     * (spherical/cylindrical distances at locations 0/1, vertexColor at 2, texCoord0 at 3), while a GUI
+     * text draw carries vertexColor at 0 and texCoord0 at 1. Swapping that fragment shader into a GUI text
+     * pipeline links two interfaces that do not match - which is why this used to be a stub. Restoring text
+     * smoothing needs a GUI-shaped variant of the shader, not a different snippet.</p>
+     */
     public static RenderPipeline getPixelArtTextProgram(RenderPipeline vanilla)
     {
-        if (vanilla == RenderPipelines.GUI_TEXT)
-        {
-            return PIXEL_ART_TEXT;
-        }
-
-        if (vanilla == RenderPipelines.GUI_TEXT_GRAYSCALE)
-        {
-            return PIXEL_ART_TEXT_INTENSITY;
-        }
-
         return null;
     }
 
@@ -913,10 +933,16 @@ public class BBSShaders
      * them by hand means re-deriving that list from vanilla's private snippets and re-deriving it again
      * every time they change; asking the prototype cannot drift.</p>
      */
-    private static RenderPipeline pixelArtPipeline(RenderPipeline prototype, String name)
+    private static RenderPipeline pixelArtTexturePipeline(String name)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
-        return prototype;
+        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/" + name);
+
+        RenderPipeline pipeline = RenderPipeline.builder(RenderPipelinesAccess.GUI_TEXTURED_SNIPPET)
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
+            .withFragmentShader(shader)
+            .build();
+
+        return RenderPipelinesAccess.register(pipeline);
     }
     /**
      * Subtitles are a blended, unlit overlay drawn into the world pass: {@code bbs:core/subtitles} imports

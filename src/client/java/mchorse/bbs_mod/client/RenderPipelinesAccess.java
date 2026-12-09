@@ -32,6 +32,11 @@ public final class RenderPipelinesAccess
     /** {@code ENTITY_SNIPPET} minus the directionally-lit blocks: Position/Color/UV0/UV2, Sampler0+Sampler2. */
     public static final RenderPipeline.Snippet ENTITY_NO_LIGHTMAP_SNIPPET = RenderPipelines.ENTITY_NO_LIGHTMAP_SNIPPET;
 
+    /** {@code RenderPipelines.GUI_TEXTURED_SNIPPET} - vanilla's textured-GUI contract: Position/UV0/Color
+     * vertex format, DynamicTransforms + Projection + Sampler0. BBS's pixel-art layer swaps only the
+     * fragment shader on top of it, so its varyings have to be vanilla's (texCoord0@0, vertexColor@1). */
+    public static final RenderPipeline.Snippet GUI_TEXTURED_SNIPPET = RenderPipelines.GUI_TEXTURED_SNIPPET;
+
     /**
      * Register a custom pipeline with vanilla's registry, i.e. the map {@code RenderSystem.getCompiledPipeline}
      * consults. Skipping this is what produced {@code Failed to find or load pipeline bbs:pipeline/model}.
