@@ -49,9 +49,9 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
 
         state.entity = entity;
         state.tickDelta = tickDelta;
-        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot()); */
-        /* TODO(26.3): state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.lastPitch, entity.getXRot()); */
-        /* TODO(26.3): state.fadeScale = Lerps.envelope(entity.age + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out); */
+        state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.yRotO, entity.getYRot());
+        state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.xRotO, entity.getXRot());
+        state.fadeScale = Lerps.envelope(entity.tickCount + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out);
     }
 
     

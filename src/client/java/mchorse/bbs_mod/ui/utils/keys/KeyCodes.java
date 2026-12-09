@@ -160,7 +160,7 @@ public class KeyCodes
                 return "F" + (keyCode - 289);
             }
 
-            /* TODO(26.3): name = "Key " + keyCode; */
+            name = "Key " + keyCode;
         }
 
         return name.length() == 1 ? name.toUpperCase() : name;

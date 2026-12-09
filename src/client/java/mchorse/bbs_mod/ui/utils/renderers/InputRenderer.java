@@ -321,7 +321,7 @@ public class InputRenderer
         public void setupName(Font font)
         {
             this.name = KeyCodes.getName(this.key);
-            /* TODO(26.3): this.width = font.getWidth(this.name) - 1; */
+            this.width = font.width(this.name) - 1;
         }
 
         public float getFactor()

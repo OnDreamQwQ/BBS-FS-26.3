@@ -56,7 +56,7 @@ public class LivePlayerItemUse
         }
 
         use = active;
-        /* TODO(26.3): hand = activeHand; */
+        hand = activeHand;
         drawing = true;
     }
 
