@@ -148,7 +148,7 @@ public class Gizmo
      * / BufferRenderer.drawWithGlobalProgram / VertexBuffer, so geometry is now built into a BufferBuilder
      * and submitted through this RenderType (same approach as mchorse.bbs_mod.graphics.Draw, whose public
      * fillBox/arc3D/sphere builders this class reuses). Self-contained here to keep the fix isolated. */
-    private static final RenderPipeline GIZMO_PIPELINE = RenderPipelines.register(
+    private static final RenderPipeline GIZMO_PIPELINE = RenderPipelinesAccess.register(
         RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/gizmo_position_color_no_depth"))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
