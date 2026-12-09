@@ -82,8 +82,21 @@ public class BBSPickerRenderer
 
     public static void setSampler0(Texture texture)
     {
-        /* TODO(26.3): sampler0View = texture == null ? null : texture.textureView; */
-        /* TODO(26.3): sampler0 = texture == null ? null : texture.sampler; */
+        /* 26.3 has no Texture.textureView/sampler fields. A BBS texture reaches the GPU through the
+         * AdoptedTexture bridge (that is what Batcher2D already draws with), so resolve the vanilla
+         * AbstractTexture it registered and take its view/sampler from there. */
+        if (texture == null)
+        {
+            sampler0View = null;
+            sampler0 = null;
+
+            return;
+        }
+
+        AbstractTexture adopted = Minecraft.getInstance().getTextureManager().getTexture(mchorse.bbs_mod.graphics.texture.AdoptedTexture.identifier(texture));
+
+        sampler0View = adopted.getTextureView();
+        sampler0 = adopted.getSampler();
     }
 
     public static void setSampler0(Identifier adopted)

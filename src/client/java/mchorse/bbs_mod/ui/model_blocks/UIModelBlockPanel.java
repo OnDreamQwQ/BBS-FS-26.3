@@ -248,7 +248,8 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         this.global = new UIToggle(UIKeys.MODEL_BLOCKS_GLOBAL, (b) ->
         {
             this.modelBlock.getProperties().setGlobal(b.getValue());
-            /* TODO(26.3): LevelRenderer#allChanged is gone; the block re-bakes on its own rebuild path. */
+            /* 26.3: LevelRenderer#allChanged() became resetLevelRenderData(); the model block re-bakes there. */
+            net.minecraft.client.Minecraft.getInstance().levelRenderer.resetLevelRenderData();
         });
         this.lookAt = new UIToggle(UIKeys.CAMERA_PANELS_LOOK_AT, (b) -> this.modelBlock.getProperties().setLookAt(b.getValue()));
 
