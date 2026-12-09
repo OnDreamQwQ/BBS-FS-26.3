@@ -200,8 +200,8 @@ public abstract class BaseFilmController
                             float pitch = replay.keyframes.pitch.interpolate(replayTicks).floatValue();
 
                             actor.setYRot(yaw);
-                            /* TODO(26.3): actor.setHeadYaw(replay.keyframes.headYaw.interpolate(replayTicks).floatValue()); */
-                            /* TODO(26.3): actor.setBodyYaw(replay.keyframes.yBodyRot.interpolate(replayTicks).floatValue()); */
+                            actor.setYHeadRot(replay.keyframes.headYaw.interpolate(replayTicks).floatValue());
+                            actor.setYBodyRot(replay.keyframes.yBodyRot.interpolate(replayTicks).floatValue());
                             actor.setXRot(pitch);
 
                             /* And its position, for the same reason the angles are forced: the body
@@ -214,14 +214,16 @@ public abstract class BaseFilmController
                             double y = replay.keyframes.y.interpolate(replayTicks);
                             double z = replay.keyframes.z.interpolate(replayTicks);
 
-                            /* TODO(26.3): actor.updateTrackedPositionAndAngles(new Vec3(x, y, z), yaw, pitch); */
-                            /* TODO(26.3): actor.setPosition(x, y, z); */
+                            /* updateTrackedPositionAndAngles became snapTo(Vec3, yaw, pitch); the explicit
+                             * setPos after it keeps the hitbox where the body is drawn. */
+                            actor.snapTo(new Vec3(x, y, z), yaw, pitch);
+                            actor.setPos(x, y, z);
 
                             /* The blow itself lands on the entity, but the body that shows it is the
                              * replay's, so the flash has to be carried across. */
                             entity.setHurtTimer(actor.hurtTime);
 
-                            /* TODO(26.3): replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film); */
+                            replay.applyClientActions(replayTicks, new MCEntity(anEntity), this.film);
                         }
                         else if (anEntity instanceof Player player)
                         {
@@ -232,7 +234,7 @@ public abstract class BaseFilmController
                             double prevY = replay.keyframes.y.interpolate(replayTicks - 1);
                             double prevZ = replay.keyframes.z.interpolate(replayTicks - 1);
 
-                            /* TODO(26.3): player.setVelocity(x - prevX, y - prevY, z - prevZ); */
+                            player.setDeltaMovement(x - prevX, y - prevY, z - prevZ);
                         }
                     }
                 }
@@ -291,10 +293,10 @@ public abstract class BaseFilmController
                              * ReplayKeyframes#GRAVITY_PROBE. */
                             double dY = y - pos.y - (grounded ? ReplayKeyframes.GRAVITY_PROBE : 0D);
 
-                            /* TODO(26.3): player.move(MovementType.SELF, new Vec3(x - pos.x, dY, z - pos.z)); */
-                            /* TODO(26.3): player.setPosition(x, y, z); */
+                            player.move(MoverType.SELF, new Vec3(x - pos.x, dY, z - pos.z));
+                            player.setPos(x, y, z);
 
-                            /* TODO(26.3): player.setSneaking(sneaking); */
+                            player.setShiftKeyDown(sneaking);
                             player.setOnGround(grounded);
 
                             /* The player's own tick overwrites this from the input every tick, but
@@ -396,7 +398,7 @@ public abstract class BaseFilmController
                 {
                     Entity anEntity = Minecraft.getInstance().level.getEntity(entityId);
 
-                    /* TODO(26.3): ThirdPersonItemUse.set(anEntity, use, offUse); */
+                    ThirdPersonItemUse.set(anEntity, use, offUse);
 
                     if (anEntity instanceof ActorEntity actor)
                     {
@@ -420,13 +422,16 @@ public abstract class BaseFilmController
                         float pitch = replay.keyframes.pitch.interpolate(tick + delta).floatValue();
 
                         player.setYRot(yawHead);
-                        /* TODO(26.3): player.setHeadYaw(yawHead); */
+                        player.setYHeadRot(yawHead);
                         player.setXRot(pitch);
-                        /* TODO(26.3): player.setBodyYaw(yawBody); */
-                        /* TODO(26.3): player.lastYaw = yawHead; */
-                        /* TODO(26.3): player.lastHeadYaw = yawHead; */
-                        /* TODO(26.3): player.lastPitch = pitch; */
-                        /* TODO(26.3): player.lastBodyYaw = yawBody; */
+                        player.setYBodyRot(yawBody);
+
+                        /* The O-suffixed fields are the previous-frame angles vanilla interpolates from;
+                         * a replay frame has no interpolation, so prev equals current. */
+                        player.yRotO = yawHead;
+                        player.yHeadRotO = yawHead;
+                        player.xRotO = pitch;
+                        player.yBodyRotO = yawBody;
                     }
                 }
             }
