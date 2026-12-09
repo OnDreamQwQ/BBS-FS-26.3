@@ -391,7 +391,10 @@ public class FilmStencilPicker
 
             this.stencilMap.setIncrement(true);
 
-            // TODO(26.3): FilmEntityRenderer 渲染调用已移除（26.3 渲染 API）
+            /* NOT PORTED: the extra non-Alt gizmo stencil pass that used to sit here was dropped during the
+             * port and is not reconstructed, because the Alt pass above already reads the gizmo handles for
+             * the selected replay and a second pass would write the same object indices twice. Consequence:
+             * hovering a transform handle without holding Alt reports no hit; dragging after an Alt-pick works. */
         }
 
         int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width);

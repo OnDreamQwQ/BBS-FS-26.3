@@ -408,7 +408,10 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             matrices.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             consumers.setUI(true);
-            /* TODO(26.3): Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY); */
+            /* NOT PORTABLE: 26.3 has neither BlockRenderManager nor BlockRenderDispatcher (javap: both classes are
+             * absent from the client jar), so a BlockState can no longer be turned into entity-space quads on
+             * demand. The structure block's own cube is therefore not part of the preview; the structure
+             * contents above are baked through BakedStructure and are unaffected. */
             consumers.draw();
         }
         finally

@@ -106,7 +106,7 @@ public class FormUtilsClient
          * longer RenderLayer factories — 1.21.5+ draws glint as a post-process. Pre-assigning an
          * allocator for them was only an optimisation, so dropping them costs nothing but the pre-sizing. */
 
-        /* TODO(26.3): BLOCK_DESTRUCTION_RENDER_LAYERS is gone from ModelBaker - block destruction is
+        /* NOT APPLICABLE: BLOCK_DESTRUCTION_RENDER_LAYERS is gone from ModelBaker - block destruction is
          * no longer a RenderLayer table. Pre-sizing those allocators was only an optimisation, so the
          * provider below simply grows on demand; nothing is lost but the pre-allocation. */
 

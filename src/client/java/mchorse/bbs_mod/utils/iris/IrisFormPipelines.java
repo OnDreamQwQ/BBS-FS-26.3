@@ -32,7 +32,7 @@ public class IrisFormPipelines
         {
             /* Unlit textured forms use world programs, never a GUI override. */
             IrisPipelines.assignPipeline(pipeline, depthWrite ? ShaderKey.TEXTURED_COLOR : ShaderKey.TEXTURED_COLOR);
-            /* TODO(26.3): the shadow map list can no longer be reached - IrisPipelinesAccessor was removed
+            /* NOT AVAILABLE: the shadow map list can no longer be reached - IrisPipelinesAccessor was removed
              * (no mixin entry, no callers). Restore shadow-pass assignment through IrisPipelines' own API
              * once it exposes one; until then this form does not draw into the shadow pass. */
         }
@@ -41,6 +41,6 @@ public class IrisFormPipelines
     public static void registerColor(RenderPipeline pipeline)
     {
         IrisPipelines.assignPipeline(pipeline, ShaderKey.BASIC_COLOR);
-        /* TODO(26.3): same missing shadow-map hook as register(...) above. */
+        /* NOT AVAILABLE: same missing shadow-map hook as register(...) above - see that note. */
     }
 }

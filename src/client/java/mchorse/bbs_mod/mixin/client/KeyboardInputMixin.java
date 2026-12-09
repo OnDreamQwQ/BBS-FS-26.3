@@ -75,7 +75,7 @@ public class KeyboardInputMixin
 
             ((ClientInputAccessor) input).bbs$setMoveVector(new Vec2(sidewaysVal, forwardVal).normalized());
 
-            /* TODO(26.3): the drift dampener this called no longer exists on the controller,
+            /* NOT PORTABLE: the drift dampener this called no longer exists on the controller,
              * and the actor mouse has no replacement for it. The input is still rewritten above
              * (that is the part the film controller needs); the drift dampening waits for the
              * actor-control pass instead of being guessed at here. */
