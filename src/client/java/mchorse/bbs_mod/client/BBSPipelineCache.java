@@ -97,14 +97,47 @@ public final class BBSPipelineCache extends PipelineCache
 
         if (fallback != null && !(fallback instanceof BBSPipelineCache))
         {
-            RenderSystem.setFallbackPipelineCache(new BBSPipelineCache(device, fallback));
-            System.out.println("[BBS shaders] wrapped the fallback pipeline cache (" + fallback.getClass().getSimpleName() + ")");
+            /* Write the field, do not call setFallbackPipelineCache: that setter rejects a second call
+             * ("Fallback pipeline cache already set") and the engine has already installed its own cache
+             * during the shader reload - so the guarded setter can NEVER be used to wrap an existing one. */
+            if (write(FALLBACK, "fallbackPipelineCache", new BBSPipelineCache(device, fallback)))
+            {
+                System.out.println("[BBS shaders] wrapped the fallback pipeline cache (" + fallback.getClass().getSimpleName() + ")");
+            }
         }
 
         if (current != null && !(current instanceof BBSPipelineCache))
         {
-            RenderSystem.setCurrentPipelineCache(new BBSPipelineCache(device, current));
-            System.out.println("[BBS shaders] wrapped the current pipeline cache (" + current.getClass().getSimpleName() + ")");
+            if (write(CURRENT, "currentPipelineCache", new BBSPipelineCache(device, current)))
+            {
+                System.out.println("[BBS shaders] wrapped the current pipeline cache (" + current.getClass().getSimpleName() + ")");
+            }
+        }
+    }
+
+    /** Writes a private static cache field. Returns false (with one line) when the field moved. */
+    private static boolean write(Field field, String name, PipelineCache value)
+    {
+        Field target = field != null ? field : resolve(name);
+
+        if (target == null)
+        {
+            System.out.println("[BBS shaders] cannot reach RenderSystem." + name + " - BBS compiles on its own");
+
+            return false;
+        }
+
+        try
+        {
+            target.set(null, value);
+
+            return true;
+        }
+        catch (ReflectiveOperationException e)
+        {
+            System.out.println("[BBS shaders] cannot write RenderSystem." + name + ": " + e);
+
+            return false;
         }
     }
 
