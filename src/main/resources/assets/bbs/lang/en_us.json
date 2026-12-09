@@ -36,5 +36,7 @@
   "item.bbs.chroma_red": "Red chroma",
   "item.bbs.model": "Model block",
   "item.bbs.chroma_white": "White chroma",
-  "item.bbs.chroma_blue": "Blue chroma"
+  "item.bbs.chroma_blue": "Blue chroma",
+  "bbs.ui.structure_cut.done": "Structure saved: %s",
+  "bbs.ui.structure_cut.failed": "Could not save the structure: %s"
 }

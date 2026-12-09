@@ -36,5 +36,7 @@
   "item.bbs.chroma_red": "红色色度方块",
   "item.bbs.model": "模型方块",
   "item.bbs.chroma_white": "白色色度方块",
-  "item.bbs.chroma_blue": "蓝色色度方块"
+  "item.bbs.chroma_blue": "蓝色色度方块",
+  "bbs.ui.structure_cut.done": "结构已保存：%s",
+  "bbs.ui.structure_cut.failed": "结构保存失败：%s"
 }
