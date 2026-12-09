@@ -408,6 +408,12 @@ public class UIScreen extends Screen implements IFileDropListener
      * Fallback entry point for {@code KeyboardHandler.textInput}: forwards every code point of a text input
      * event to the menu as if it had been typed. Returns the number of characters fed.
      */
+    /** Feed one code point produced from a raw key press; true when a text box consumed it. */
+    public boolean bbs$feedTyped(int codepoint)
+    {
+        return this.menu != null && this.menu.bbs$handleTextInputConsumes(codepoint);
+    }
+
     public int bbs$textInput(String text)
     {
         if (this.menu == null || text == null || text.isEmpty())

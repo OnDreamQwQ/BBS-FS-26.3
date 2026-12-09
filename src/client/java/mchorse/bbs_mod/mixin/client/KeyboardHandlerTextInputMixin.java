@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.ui.framework.UIScreen;
+import mchorse.bbs_mod.ui.utils.keys.SdlInput;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -39,13 +40,47 @@ public class KeyboardHandlerTextInputMixin
         return screen == null ? "null" : screen.getClass().getSimpleName();
     }
 
-    @Inject(method = "keyPress(JILnet/minecraft/client/input/KeyEvent;)V", at = @At("HEAD"), require = 0)
+    @Inject(method = "keyPress(JILnet/minecraft/client/input/KeyEvent;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void bbs$keyPress(long window, int action, KeyEvent event, CallbackInfo info)
     {
         if (bbs$keyLogged < 40)
         {
             bbs$keyLogged += 1;
             System.out.println("[BBS-KEY] keyPress key=" + event.key() + " action=" + action + " screen=" + bbs$tag());
+        }
+
+        /* 26.3 never delivered charTyped/textInput to a BBS screen in any observed session, so typing has to be
+         * derived from the raw key press (SDL scancode + shift state). Only when a text box actually consumed the
+         * character do we cancel, otherwise letters would stop reaching the editor's shortcuts. */
+        if (action == 0)
+        {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft == null || minecraft.gui == null)
+        {
+            return;
+        }
+
+        Screen screen = minecraft.gui.screen();
+
+        if (!(screen instanceof UIScreen bbsScreen))
+        {
+            return;
+        }
+
+        int codepoint = SdlInput.charFromScancode((int) event.key(), (int) event.modifiers());
+
+        if (codepoint == 0)
+        {
+            return;
+        }
+
+        if (bbsScreen.bbs$feedTyped(codepoint))
+        {
+            info.cancel();
         }
     }
 

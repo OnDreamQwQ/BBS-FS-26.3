@@ -178,4 +178,61 @@ public final class SdlInput
         map(231, 347);
         FROM_SDL[SDL_KP_DECIMAL] = 330;
     }
+
+    /** SDL's shift bit covers both shift keys ({@code LEFT|RIGHT} = 0x3). */
+    public static boolean isShift(int modifiers)
+    {
+        return (modifiers & 3) != 0;
+    }
+
+    /**
+     * Translate a raw SDL scancode into the character it types, or {@code 0} when the key does not produce text.
+     *
+     * <p>26.3 never called {@code Screen.charTyped} nor {@code KeyboardHandler.textInput} for a BBS screen in any
+     * observed session (40 {@code keyPress} events, zero of either), so typing has to be derived here: the physical
+     * layout is the SDL one (4..29 = A..Z, 30..39 = 1..0, 44 = space, 45..56 = punctuation), and the shift state comes
+     * from {@code KeyEvent.modifiers()}.</p>
+     */
+    public static int charFromScancode(int scancode, int modifiers)
+    {
+        boolean shift = isShift(modifiers);
+
+        if (scancode >= 4 && scancode <= 29)
+        {
+            char c = (char) ('a' + scancode - 4);
+            return shift ? Character.toUpperCase(c) : c;
+        }
+
+        if (scancode >= 30 && scancode <= 38)
+        {
+            char[] plain = "123456789".toCharArray();
+            char[] shifted = "!@#$%^&*(".toCharArray();
+
+            return shift ? shifted[scancode - 30] : plain[scancode - 30];
+        }
+
+        if (scancode == 39) return shift ? ')' : '0';
+
+        switch (scancode)
+        {
+            case 44: return ' ';
+            case 45: return shift ? '_' : '-';
+            case 46: return shift ? '+' : '=';
+            case 47: return shift ? '{' : '[';
+            case 48: return shift ? '}' : ']';
+            case 49: return shift ? '|' : '\\';
+            case 51: return shift ? ':' : ';';
+            case 52: return shift ? '"' : '\'';
+            case 53: return shift ? '~' : '`';
+            case 54: return shift ? '<' : ',';
+            case 55: return shift ? '>' : '.';
+            case 56: return shift ? '?' : '/';
+            default: break;
+        }
+
+        if (scancode >= 89 && scancode <= 97) return (char) ('1' + scancode - 89);
+        if (scancode == 98) return '0';
+
+        return 0;
+    }
 }
