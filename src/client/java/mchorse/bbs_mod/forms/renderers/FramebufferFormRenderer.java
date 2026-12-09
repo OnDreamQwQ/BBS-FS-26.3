@@ -383,8 +383,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * PICKER's target — a layer draw follows RenderSystem's, which during the pick pass still points
          * at the screen. Pointed at the picking target for the one draw and put back after: the ids stay
          * per nested part, exactly as on 1.21.1, instead of the whole form picking as one object. */
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousPickColor == null ? previousColor : previousPickColor; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousPickColor == null ? previousDepth : previousPickDepth; */
+        QueueDispatch.colorOverride = previousPickColor == null ? previousColor : previousPickColor;
+        QueueDispatch.depthOverride = previousPickColor == null ? previousDepth : previousPickDepth;
 
         try
         {
@@ -393,8 +393,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         }
         finally
         {
-            /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousColor; */
-            /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousDepth; */
+            QueueDispatch.colorOverride = previousColor;
+            QueueDispatch.depthOverride = previousDepth;
         }
     }
 
@@ -424,7 +424,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
                 /* usage 136 = UNIFORM | COPY_DST, mirroring Lighting's own Lighting UBO. */
                 lightsBuffer = RenderSystem.getDevice().createBuffer(() -> "BBS framebuffer form lights UBO", 136, data);
-                /* TODO(26.3): lights = lightsBuffer.slice(0, DiffuseLighting.UBO_SIZE); */
+                lights = lightsBuffer.slice(0L, Lighting.UBO_SIZE);
             }
         }
 

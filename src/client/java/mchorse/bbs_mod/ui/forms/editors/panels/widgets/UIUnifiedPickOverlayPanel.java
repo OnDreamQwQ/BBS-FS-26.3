@@ -497,7 +497,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 if (this.itemStack.has(DataComponents.CUSTOM_NAME))
                 {
-                    /* TODO(26.3): selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getName()); */
+                    selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getHoverName());
                 }
             }
 
@@ -678,8 +678,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             if (UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM)
             {
-                /* TODO(26.3): UIUnifiedPickOverlayPanel.this.acceptItem(stack); */
-                /* TODO(26.3): UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()); */
+                UIUnifiedPickOverlayPanel.this.acceptItem(stack);
+                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             }
             else if (stack.getItem() instanceof BlockItem blockItem)
             {
@@ -727,8 +727,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                     matrices.pushMatrix();
                     consumers.setUI(true);
-                    /* TODO(26.3): context.batcher.getContext().item(stack, x + 2, y + 2); */
-                    /* TODO(26.3): context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2); */
+                    context.batcher.getContext().item(stack, x + 2, y + 2);
+                    context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2);
                     consumers.setUI(false);
                     matrices.popMatrix();
                 }
