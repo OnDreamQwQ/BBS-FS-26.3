@@ -64,6 +64,9 @@ public final class AdoptedTexture extends AbstractTexture
     private static final Map<Integer, Long> GLID_STAMP = new WeakHashMap<>();
     private static int counter;
 
+    /** Budget for the "invalid texture" diagnostic - see identifier(Texture). */
+    private static int ADOPT_DEBUG;
+
     /**
      * Return (registering on first use) the vanilla {@link Identifier} that resolves to a wrapper of
      * the given BBS texture. Returns {@code null} if the texture is not valid yet.
@@ -72,8 +75,15 @@ public final class AdoptedTexture extends AbstractTexture
     {
         if (texture == null || !texture.isValid())
         {
-            /* TEMP(debug): 图标不显示时先看这行——null 表示 BBS 贴图还没 GL id / 已 delete。 */
-            System.out.println("[BBS-ADOPT] invalid texture " + (texture == null ? "null" : ("id=" + texture.id + " " + texture.width + "x" + texture.height)));
+            /* Not a warning on its own: callers legitimately probe textures that are still being
+             * uploaded, and the film preview asks every frame. Print a handful of times, otherwise a
+             * single missing texture would bury the log. */
+            if (ADOPT_DEBUG < 8)
+            {
+                ADOPT_DEBUG++;
+
+                System.out.println("[BBS-ADOPT] invalid texture " + (texture == null ? "null" : ("id=" + texture.id + " " + texture.width + "x" + texture.height)));
+            }
 
             return null;
         }
