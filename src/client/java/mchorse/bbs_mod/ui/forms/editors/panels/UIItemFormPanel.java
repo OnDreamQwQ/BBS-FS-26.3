@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.forms.editors.panels;
 
+import mchorse.bbs_mod.ui.framework.elements.context.ContextAction;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -28,11 +29,11 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
                 {
                     if (this.form.modelTransform.get() == value)
                     {
-                        /* TODO(26.3): menu.action(Icons.LINE, IKey.constant(value.asString()), true, () -> {}); */
+                        menu.actions.add(new ContextAction(Icons.LINE, IKey.constant(value.asString()), () -> {}));
                     }
                     else
                     {
-                        /* TODO(26.3): menu.action(Icons.LINE, IKey.constant(value.asString()), () -> this.setModelTransform(value)); */
+                        menu.actions.add(new ContextAction(Icons.LINE, IKey.constant(value.asString()), () -> this.setModelTransform(value)));
                     }
                 }
             });
@@ -47,7 +48,7 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
     {
         this.form.modelTransform.set(value);
 
-        /* TODO(26.3): this.modelTransform.label = IKey.constant(value.asString()); */
+        this.modelTransform.label = IKey.constant(value.asString());
     }
 
     @Override
@@ -55,7 +56,7 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
     {
         super.startEdit(form);
 
-        /* TODO(26.3): this.modelTransform.label = IKey.constant(form.modelTransform.get().asString()); */
+        this.modelTransform.label = IKey.constant(form.modelTransform.get().asString());
         this.itemStackEditor.setStack(form.stack.get());
     }
 }
