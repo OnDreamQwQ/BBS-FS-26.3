@@ -215,3 +215,24 @@ submit 阶段 `buildLayer(...)` + `submit(...)`。这是一次渲染层重写，
 2. 用 `gh run watch <id> --exit-status` 而不是自己轮询，退出码即结论；
 3. 分支名/commit sha 一并核对（`gh run view <id> --json headSha,headBranch`），防止看错分支；
 4. 一次验证没绑 id，就当没验证过——改动可以提交，但不能据此宣称“通过”。
+
+## 六个未决运行时症状：日志 → 结论对照表（2026-12-09）
+
+移植到这一步，剩下的问题都只能在客户端里暴露，靠读代码无法判定。为避免每次重新推导，把「哪一行日志
+对应哪一条结论、下一步改哪里」固定下来。诊断代码都在包里，会自己打印，不需要额外开关。
+
+| 症状 | 关键日志 | 结论与下一步 |
+|---|---|---|
+| 影片界面那块视口黑 | `[BBS-SNAP] src=0 …` | 主渲染目标的颜色纹理不是 GL 纹理（`GameRenderer.mainRenderTarget().getColorTexture()` 不是 `GlTexture`），或它还没被创建。下一步：改走 `RenderTarget#blitAndBlendToTexture(dstColorView, depthView)`（javap 确认它把 **this** 的颜色画进第一个参数的目标，并用 `ENTITY_OUTLINE_BLIT` 全屏四边形，天然处理格式/采样差异），为此需要一个把 BBS 裸 GL id 包成 `GpuTextureView` 的入口。 |
+| 同上 | `src` 正常但 `glerr != 0` | GL 拒绝了 attach/blit：多重采样纹理不能按 `GL_TEXTURE_2D` 附着。同上改走引擎 blit。 |
+| 同上 | `src` 正常、`glerr=0`、`centre=0,0,0` | 拷贝本身成功，但这一相位源就是黑的 —— 相位错（拷早了/拷晚了），不是附件错。改 `GameRendererMixin` 的挂钩位置，而不是改 blit。 |
+| 伪装界面看不到模型 | `[BBS-PREVIEW] … active=false` | 没人把 `ModelPreviewRenderer.ACTIVE` 置真：检查该面板走的是 PiP（`BbsFormGuiElementRenderer`）还是世界相位（`UIModelRenderer.renderModelToTexture`）。 |
+| 同上 | `active=true texture=null` | `ModelFormRenderer.render3D` 没跑（模型没有贴图或 form 没走 3D 路径）。 |
+| 同上 | `collector=none` | 既没有 PiP collector，也没有 `QueueDispatch.queue()`：说明绘制发生在两套提交相位之外。 |
+| 同上 | `vertices=0` | 几何根本没生成（不是排序/裁剪问题）。往 `CubicRenderer.processRenderModel` 里查。 |
+| 文本输入框打不进字 | 日志里没有 `[BBS-TEXT] charTyped` | `Screen.charTyped` 没被调用：SDL 的文本输入走的不是这条（26.3 的 `KeyboardHandler` 另有 `textInput(long, String)`）。已挂 `[BBS-KEY] textInput` 探针，看它有没有来。 |
+| 同上 | 有 `charTyped`、无 `[BBS-TEXT] textbox dropped` | 字符到了菜单却没进输入框：焦点在包装元素而非 `Textbox`（`subTextInput` 需要 `UITextbox.isFocused()` **和** 内层 `Textbox.focused` 同时为真）。 |
+| 同上 | `textbox dropped … focused=false` | 输入框没拿到焦点：`UITextbox.subMouseClicked` 里 `textbox.mouseClicked` 没把它置真（点击坐标或区域计算错）。 |
+
+判定顺序固定为：先看有没有那一行 → 再看该行的字段 → 只有三者都正常才怀疑渲染后端。这样任何一次实测都不
+会浪费在「猜是哪一层」上。
