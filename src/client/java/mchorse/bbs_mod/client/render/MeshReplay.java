@@ -166,7 +166,7 @@ public final class MeshReplay
      * int yields 0 or 1 - i.e. every replayed mesh came out with light≈0 (dark) and overlay≈0.
      * Multiplying back by the same 65535 the reader divided by restores the original bits.</p>
      */
-    static int pack(float u, float v)
+    public static int pack(float u, float v)
     {
         return (Math.round(u * 65535F) & 0xFFFF) | ((Math.round(v * 65535F) & 0xFFFF) << 16);
     }
