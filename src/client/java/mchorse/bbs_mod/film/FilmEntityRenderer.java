@@ -453,7 +453,7 @@ public class FilmEntityRenderer
 
         matrices.pushPose();
         matrices.translate(0F, hitboxH, 0F);
-        matrices.mulPose(minecraft.gameRenderer.mainCamera().rotation());
+        matrices.rotate(minecraft.gameRenderer.mainCamera().rotation());
         matrices.scale(-0.025F, -0.025F, 0.025F);
 
         float x = -font.width(ordered) / 2F;
