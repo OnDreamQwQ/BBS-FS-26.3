@@ -47,6 +47,14 @@ public class QueueDispatch
     private static boolean flushedWarning;
 
     /**
+     * True from LevelRenderer.render() HEAD to RETURN. 26.3 runs the whole world inside one
+     * FrameGraph pass, and a CommandEncoder refuses a second createRenderPass while one is open
+     * ("Close the existing render pass before creating a new one!"). Form renderers call flush()
+     * from inside that pass, so the call only parks the nodes; the pass is opened once on RETURN.
+     */
+    private static boolean inLevelPass;
+
+    /**
      * Where {@link #flush()} draws, when a caller wants an off-screen image (a framebuffer form's own
      * target, an editor preview, a film stencil). 26.3 has no RenderSystem.outputColorTextureOverride;
      * the pass BBS creates in flush() is the only place that choice still exists. Null = the client's
@@ -110,8 +118,24 @@ public class QueueDispatch
      * owns the provider's {@code draw()} (this only replays commands into it), matching how the
      * other form renderers batch-then-draw.
      */
+    public static void beginLevelPass()
+    {
+        inLevelPass = true;
+    }
+
+    public static void endLevelPass()
+    {
+        inLevelPass = false;
+    }
+
     public static void flush()
     {
+        if (inLevelPass)
+        {
+            /* Deferred: the level owns the only pass this frame until LevelRenderer.render() returns. */
+            return;
+        }
+
         SubmitNodeStorage nodes = storage();
         Minecraft mc = Minecraft.getInstance();
         RenderTarget target = mc.gameRenderer == null ? null : mc.gameRenderer.mainRenderTarget();

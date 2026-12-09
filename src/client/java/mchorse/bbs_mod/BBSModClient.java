@@ -894,10 +894,9 @@ public class BBSModClient implements ClientModInitializer
             FormTranslucentQueue.flush();
 
             /* Every submit-node draw of this frame is in the private queue by now (world forms,
-             * structure wand lines, particles, trails). 26.3 has no "render the queue" call on the
-             * dispatcher, so the frame is prepared and replayed here into a pass BBS owns -
-             * QueueDispatch.flush() is the only place that happens for the world phase. */
-            QueueDispatch.flush();
+             * structure wand lines, particles, trails). The replay cannot happen here: this callback
+             * runs inside the level's own render pass, and a CommandEncoder refuses to open a second
+             * one. WorldRendererMixin flushes on LevelRenderer.render() RETURN instead. */
         });
 
         /* The procedural animator poses actor arms from the film's use state

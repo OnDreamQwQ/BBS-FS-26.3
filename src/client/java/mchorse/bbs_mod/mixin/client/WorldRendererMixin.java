@@ -25,6 +25,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import mchorse.bbs_mod.graphics.Framebuffer;
+import mchorse.bbs_mod.forms.QueueDispatch;
 
 @Mixin(LevelRenderer.class)
 public class WorldRendererMixin
@@ -44,6 +45,10 @@ public class WorldRendererMixin
         FormTranslucentQueue.begin();
         FramebufferDebug.newFrame();
 
+        /* Nothing may create a render pass while this one is open (26.3's level renders inside a
+         * single FrameGraph pass), so QueueDispatch parks its nodes until the RETURN below. */
+        QueueDispatch.beginLevelPass();
+
         /* The GUI entity span is closed on RETURN of that draw, which a throw inside it would skip —
          * and a stuck flag would make every world morph draw in the build phase, i.e. vanish. The world
          * is the one place that can state the truth unconditionally: we are not in the GUI here. */
@@ -54,6 +59,10 @@ public class WorldRendererMixin
     public void onRenderWorldEnd(CallbackInfo info)
     {
         FormTranslucentQueue.flush();
+
+        /* The level's pass is closed by now, so this is the first moment a BBS pass may be created. */
+        QueueDispatch.endLevelPass();
+        QueueDispatch.flush();
     }
 
     /**
