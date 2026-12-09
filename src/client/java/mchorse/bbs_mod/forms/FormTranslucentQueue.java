@@ -209,7 +209,6 @@ public class FormTranslucentQueue
              * the replay. */
             RenderType opaque = layer(variant.withPass(PASS_OPAQUE).withDepthWrite(true), tinted);
 
-            /* TODO(26.3): opaque.draw(built) -- immediate RenderType draw removed; see docs/GUI-SUBMIT-TODO-26.3.md */
             /* The opaque half is built here, in a phase that can hand out a collector. */
             net.minecraft.client.renderer.SubmitNodeCollector opaqueCollector = QueueDispatch.queue();
 

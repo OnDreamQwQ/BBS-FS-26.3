@@ -321,6 +321,13 @@ public class Gizmo
         }
     }
 
+    /** Interface-pass projection ring: the gizmo binds its own orthographic projection instead of
+     *  the world one. One ring is enough because the interface pass is single-threaded. */
+    private static MappableRingBuffer gizmoProjectionRing;
+
+    /** Vertex buffers of recent interface-pass batches; kept alive until the GPU is done with them. */
+    private static final java.util.ArrayDeque<GpuBuffer> gizmoInterfaceScratch = new java.util.ArrayDeque<>();
+
     /**
      * Draw one batch through a render pass of the gizmo's own, binding {@code projection} as the pass'
      * {@code Projection} uniform instead of the one the engine has bound.
@@ -334,7 +341,68 @@ public class Gizmo
      */
     private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
+        if (buffer == null || color == null || projection == null)
+        {
+            return;
+        }
+
+        GpuDevice device = RenderSystem.getDevice();
+        CommandEncoder encoder = device.createCommandEncoder();
+
+        if (gizmoProjectionRing == null)
+        {
+            gizmoProjectionRing = new MappableRingBuffer(() -> "bbs:gizmo_interface_projection",
+                GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
+        }
+
+        gizmoProjectionRing.rotate();
+
+        GpuBuffer ringBuffer = gizmoProjectionRing.currentBuffer();
+
+        /* Writing the Projection UBO rotates a MappableRingBuffer, which issues a GPU fence. Do it
+         * before the pass is opened: the encoder rejects commands while a pass is active. */
+        try (GpuBufferSlice.MappedView view = ringBuffer.slice().map(false, true))
+        {
+            Std140Builder.intoBuffer(view.data()).putMat4f(projection);
+        }
+
+        MeshData.DrawState state = buffer.drawState();
+        GpuBuffer vertices = device.createBuffer(() -> "bbs:gizmo_interface_vertices", GpuBuffer.USAGE_VERTEX, buffer.vertexBuffer());
+        RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(state.primitiveTopology());
+        GpuBuffer indices = sequential.getBuffer(state.indexCount());
+        IndexType indexType = sequential.type();
+
+        gizmoInterfaceScratch.addLast(vertices);
+
+        while (gizmoInterfaceScratch.size() > 32)
+        {
+            gizmoInterfaceScratch.removeFirst().close();
+        }
+
+        java.util.Optional<org.joml.Vector4fc> clearColor = clear.isPresent()
+            ? java.util.Optional.<org.joml.Vector4fc>of(unpackInterfaceColor(clear.getAsInt()))
+            : java.util.Optional.<org.joml.Vector4fc>empty();
+
+        try (RenderPass pass = depth == null
+            ? encoder.createRenderPass(() -> "bbs:gizmo_interface", color, clearColor)
+            : encoder.createRenderPass(() -> "bbs:gizmo_interface", color, clearColor, depth,
+                clear.isPresent() ? OptionalDouble.of(1D) : OptionalDouble.empty()))
+        {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(GIZMO_PIPELINE));
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("Projection", ringBuffer.slice(0L, 64L));
+
+            pass.setVertexBuffer(0, vertices.slice());
+            pass.setIndexBuffer(indices, indexType);
+            pass.drawIndexed(state.indexCount(), 1, 0, 0, 0);
+        }
+    }
+
+    /** ARGB (as used by {@link OptionalInt} clear colours here) to the engine's Vector4fc. */
+    private static Vector4f unpackInterfaceColor(int argb)
+    {
+        return new Vector4f(((argb >> 16) & 0xFF) / 255F, ((argb >> 8) & 0xFF) / 255F,
+            (argb & 0xFF) / 255F, ((argb >>> 24) & 0xFF) / 255F);
     }
     public boolean computeWorldOrigin(Camera camera, Vector3d out)
     {
