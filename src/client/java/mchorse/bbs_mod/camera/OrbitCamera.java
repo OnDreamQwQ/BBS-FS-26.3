@@ -398,7 +398,12 @@ public class OrbitCamera
         {
             float lastFrameDuration = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks() * 5F;
 
-            // TODO(26.3): velocity position 更新已移除
+            /* Ported verbatim from the 2.4.4 reference (camera/OrbitCamera.java): the arrow/WASD
+             * flight keys write into `velocityPosition`, and this is the only place that turns it
+             * into motion. Dropping it made the fly keys dead - the camera only ever moved by mouse. */
+            this.targetPosition.add(this.rotateVector(this.velocityPosition.x, 0, this.velocityPosition.z)
+                .add(0, this.velocityPosition.y, 0)
+                .mul(this.getSpeed() * lastFrameDuration));
 
             changed = true;
         }
