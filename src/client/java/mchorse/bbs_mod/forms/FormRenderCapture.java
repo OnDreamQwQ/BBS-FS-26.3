@@ -216,6 +216,12 @@ public class FormRenderCapture
         boolean worldDraw = displayContext != ItemDisplayContext.GUI;
         boolean prevWorldForms = worldDraw && BBSRendering.beginWorldForms();
 
+        /* Route the renderers' submits into the collector the caller handed us. Without this every form
+         * renderer writes into QueueDispatch's global storage, which only the level pass replays: an item
+         * drawn by vanilla's special-model pipeline would submit its geometry into the world queue (wrong
+         * target, wrong frame) and the inventory would show nothing at all. */
+        SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(queue);
+
         try
         {
             FormUtilsClient.render(form, new FormRenderingContext()
@@ -228,6 +234,8 @@ public class FormRenderCapture
             {
                 BBSRendering.endWorldForms(prevWorldForms);
             }
+
+            QueueDispatch.popQueue(previousQueue);
 
             matrices.popPose();
 

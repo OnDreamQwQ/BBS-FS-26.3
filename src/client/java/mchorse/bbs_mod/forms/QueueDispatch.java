@@ -120,9 +120,33 @@ public class QueueDispatch
         return storage;
     }
 
+    /**
+     * When an outer caller already owns a submit pass, geometry has to land in *that* collector instead of
+     * the global storage: an item drawn by vanilla's special-model pipeline runs inside its own collector,
+     * and nodes parked in the global storage are only ever replayed by the level pass, so they either show
+     * up somewhere else or not at all. Set by {@code FormRenderCapture.submitForm} for the duration of a
+     * special-renderer draw and restored afterwards (nested form-in-form keeps the outer one).
+     */
+    private static SubmitNodeCollector override;
+
     public static SubmitNodeCollector queue()
     {
-        return storage();
+        return override != null ? override : storage();
+    }
+
+    /** Route every {@code queue()} submit to {@code collector} until {@link #popQueue}. Returns the previous. */
+    public static SubmitNodeCollector pushQueue(SubmitNodeCollector collector)
+    {
+        SubmitNodeCollector previous = override;
+
+        override = collector;
+
+        return previous;
+    }
+
+    public static void popQueue(SubmitNodeCollector previous)
+    {
+        override = previous;
     }
 
     /** The dispatcher itself — {@code ImmediateGui} builds its private GuiRenderer over it. */
@@ -148,6 +172,14 @@ public class QueueDispatch
 
     public static void flush()
     {
+        if (override != null)
+        {
+            /* The outer caller owns the submit pass (item special renderer, PiP preview). Nodes were written
+             * straight into its collector, so replaying them here would draw a second copy - and opening a
+             * pass while vanilla has one open throws ("Close the existing render pass..."). No-op instead. */
+            return;
+        }
+
         if (inLevelPass)
         {
             /* The level owns the only pass this frame until LevelRenderer.render() returns. Park the
