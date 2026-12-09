@@ -118,8 +118,6 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         ModelPreviewRenderer.ACTIVE = true;
         net.minecraft.client.renderer.SubmitNodeCollector prevCollector = ModelPreviewRenderer.COLLECTOR;
         ModelPreviewRenderer.COLLECTOR = collector;
-        com.mojang.blaze3d.vertex.PoseStack prevPose = ModelPreviewRenderer.PREVIEW_POSE;
-        ModelPreviewRenderer.PREVIEW_POSE = matrices;
 
         try
         {
@@ -137,7 +135,6 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         finally
         {
             ModelPreviewRenderer.TEXTURE = null;
-            ModelPreviewRenderer.PREVIEW_POSE = prevPose;
             ModelPreviewRenderer.COLLECTOR = prevCollector;
             ModelPreviewRenderer.ACTIVE = prevActive;
 

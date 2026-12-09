@@ -12,7 +12,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
 import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -79,9 +78,11 @@ public class ModelPreviewRenderer
      * preview branches in ModelInstance / BOBJModelVAO submit through this instead of GuiSubmitStub. */
     public static net.minecraft.client.renderer.SubmitNodeCollector COLLECTOR = null;
 
-    /* The pose of the picture-in-picture frame that owns COLLECTOR. Preview geometry may have been built
-     * without a camera fold, so it is submitted against this instead of a bare identity. */
-    public static com.mojang.blaze3d.vertex.PoseStack PREVIEW_POSE = null;
+    /* Preview geometry is built with the PiP stack ALREADY folded into the vertices (CubicRenderer and
+     * BOBJModelVAO both transform while they write). Submitting it against that same stack applies the
+     * base matrix twice: the model lands scaled and offset outside its cell, which reads as an empty
+     * panel. Everything preview-related therefore submits against this identity. */
+    public static final com.mojang.blaze3d.vertex.PoseStack IDENTITY = new com.mojang.blaze3d.vertex.PoseStack();
 
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("bbs_model_preview");
 
@@ -139,12 +140,6 @@ public class ModelPreviewRenderer
     public static net.minecraft.client.renderer.SubmitNodeCollector collector()
     {
         return COLLECTOR != null ? COLLECTOR : mchorse.bbs_mod.forms.QueueDispatch.queue();
-    }
-
-    /** The pose the preview draws with; the world-phase path passes the stack it is already inside. */
-    public static com.mojang.blaze3d.vertex.PoseStack pose(com.mojang.blaze3d.vertex.PoseStack fallback)
-    {
-        return PREVIEW_POSE != null ? PREVIEW_POSE : fallback;
     }
 
     public void begin(int w, int h, Matrix4f projectionMatrix)

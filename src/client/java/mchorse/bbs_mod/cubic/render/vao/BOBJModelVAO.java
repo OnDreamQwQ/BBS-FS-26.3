@@ -390,7 +390,7 @@ public class BOBJModelVAO
                 if (ModelPreviewRenderer.TEXTURE != null)
                 {
                     MeshReplay.submit(ModelPreviewRenderer.collector(),
-                        ModelPreviewRenderer.PREVIEW_POSE == null ? new com.mojang.blaze3d.vertex.PoseStack() : ModelPreviewRenderer.PREVIEW_POSE,
+                        ModelPreviewRenderer.IDENTITY,
                         BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(cull)), built);
                 }
             }
