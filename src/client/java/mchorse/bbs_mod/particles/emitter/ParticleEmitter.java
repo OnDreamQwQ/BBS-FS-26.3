@@ -471,7 +471,7 @@ public class ParticleEmitter
 
             for (IComponentParticleRender render : list)
             {
-                /* TODO(26.3): render.renderUI(this.uiParticle, builder, matrix, transition); */
+                render.renderUI(this.uiParticle, builder, matrix, transition);
             }
 
             MeshData built = builder.buildOrThrow();

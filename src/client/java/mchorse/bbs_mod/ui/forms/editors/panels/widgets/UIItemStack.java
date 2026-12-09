@@ -189,7 +189,7 @@ public class UIItemStack extends UIElement
 
         if (customData != null && !customData.isEmpty())
         {
-            /* TODO(26.3): command.append("[minecraft:custom_data=").append(customData.copyNbt()).append(']'); */
+            command.append("[minecraft:custom_data=").append(customData.copyTag()).append(']');
         }
 
         command.append(' ').append(stack.getCount());
