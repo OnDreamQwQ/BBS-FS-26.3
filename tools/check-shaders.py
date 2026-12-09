@@ -17,8 +17,11 @@ for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
     if not os.path.exists(f): continue
     vs,vb=scan(v); fs,fb=scan(f)
     base=os.path.basename(v)
-    for s in vs:
-        fail.append(f"{base}: sampler {s} declared in the VERTEX stage (26.3 reflects fragment only)")
+    # A sampler belongs to whichever stage owns it: vanilla's entity.vsh samples Sampler1 (overlay)
+    # and Sampler2 (lightmap) and ships the results to the fragment stage. Sampling in the vertex
+    # stage is therefore legal - what is NOT legal is declaring the same sampler in both stages.
+    for s in sorted(set(vs) & set(fs)):
+        fail.append(f"{base}: sampler {s} declared in BOTH stages (the program will not link)")
     for b in vb+fb:
         if b not in declared:
             fail.append(f"{base}: std140 block {b} has no withUniform(bind group) in BBSShaders.java")

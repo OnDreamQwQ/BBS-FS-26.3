@@ -3,21 +3,17 @@
 
 #include <minecraft:fog.glsl>
 #include <minecraft:dynamictransforms.glsl>
-#include <minecraft:sample_lightmap.glsl>
 
-/* All three samplers are read here, in the fragment stage, because that is the stage 26.3 reconciles
- * the pipeline's bind group against (see model.vsh). Sampler0 = model texture, Sampler1 = overlay
- * (hurt/creeper flash), Sampler2 = lightmap. */
+/* Only Sampler0 lives in this stage: the overlay (Sampler1) and lightmap (Sampler2) fetches happen in
+ * model.vsh, exactly as vanilla's entity pair splits them, and arrive here as varyings. */
 uniform sampler2D Sampler0;
-uniform sampler2D Sampler1;
-uniform sampler2D Sampler2;
 
 layout(location = 0) in float sphericalVertexDistance;
 layout(location = 1) in float cylindricalVertexDistance;
 layout(location = 2) in vec4 vertexColor;
 layout(location = 3) in vec2 texCoord0;
-layout(location = 4) flat in ivec2 overlayUV;
-layout(location = 5) flat in ivec2 lightUV;
+layout(location = 4) in vec4 overlayColor;
+layout(location = 5) in vec4 lightMapColor;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -66,9 +62,6 @@ void main()
         discard;
     }
 #endif
-
-    vec4 overlayColor = texelFetch(Sampler1, overlayUV, 0);
-    vec4 lightMapColor = sample_lightmap(Sampler2, lightUV);
 
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color *= lightMapColor;

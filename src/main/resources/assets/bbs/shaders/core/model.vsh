@@ -6,16 +6,14 @@
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>
 
-/* 26.3 moved the shader preprocessor from Fabric's `#moj_import` to vanilla's `#include`, and it
- * compiles with SPIR-V, so every stage input/output needs an explicit location. The locations here
- * are positional within the pipeline's single vertex binding (see BBSShaders modelPipeline), so they
- * follow the VertexFormat element order, not the semantic names.
- *
- * No samplers in this stage. PipelineBuilder reconciles the pipeline's declared samplers against the
- * FRAGMENT program's reflection, so a sampler that only the vertex stage reads reports as
- * "Unable to find shader defined uniform (Sampler1)" and the whole pipeline fails to compile - which
- * is what left every form black. The overlay and lightmap fetches therefore live in the fragment
- * shader, fed by the flat UV1/UV2 pass-throughs below. */
+/* Sampler1 (overlay) and Sampler2 (lightmap) belong to the VERTEX stage here: the entity bind group
+ * puts them on that stage and vanilla's entity.vsh samples both, shipping the results to the fragment
+ * stage as varyings. Declaring/sampling them in the fragment stage instead makes PipelineBuilder
+ * report "Unable to find shader defined uniform (Sampler1)" and the whole pipeline fail to compile,
+ * which is what left every form black. 26.3 compiles with SPIR-V, so every stage in/out needs an
+ * explicit location; the input locations follow the VertexFormat element order. */
+uniform sampler2D Sampler1;
+uniform sampler2D Sampler2;
 
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec4 Color;
@@ -28,8 +26,8 @@ layout(location = 0) out float sphericalVertexDistance;
 layout(location = 1) out float cylindricalVertexDistance;
 layout(location = 2) out vec4 vertexColor;
 layout(location = 3) out vec2 texCoord0;
-layout(location = 4) flat out ivec2 overlayUV;
-layout(location = 5) flat out ivec2 lightUV;
+layout(location = 4) out vec4 overlayColor;
+layout(location = 5) out vec4 lightMapColor;
 
 void main()
 {
@@ -40,6 +38,6 @@ void main()
 
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, Normal, Color);
     texCoord0 = UV0;
-    overlayUV = UV1;
-    lightUV = UV2;
+    overlayColor = texelFetch(Sampler1, UV1, 0);
+    lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
 }
