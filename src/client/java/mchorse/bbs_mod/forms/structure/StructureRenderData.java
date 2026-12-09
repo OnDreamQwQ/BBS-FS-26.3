@@ -49,8 +49,8 @@ public class StructureRenderData
     {
         Map<BlockPos, BlockState> blockCopy = new LinkedHashMap<>();
         Map<BlockPos, CompoundTag> entityCopy = new LinkedHashMap<>();
-        /* TODO(26.3): blocks.forEach((pos, state) -> blockCopy.put(pos.toImmutable(), state)); */
-        /* TODO(26.3): entities.forEach((pos, nbt) -> entityCopy.put(pos.toImmutable(), nbt.copy())); */
+        blocks.forEach((pos, state) -> blockCopy.put(pos.immutable(), state));
+        entities.forEach((pos, nbt) -> entityCopy.put(pos.immutable(), nbt.copy()));
         return new StructureRenderData(id, new Vec3i(size.getX(), size.getY(), size.getZ()), blockCopy, entityCopy);
     }
 
