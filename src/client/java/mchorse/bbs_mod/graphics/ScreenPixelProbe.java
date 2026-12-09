@@ -80,15 +80,23 @@ public class ScreenPixelProbe
 
         if (fbo < 0)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        if (fbo < 0)
+        {
+            fbo = GL30.glGenFramebuffers();
+        }
         }
 
         int previous = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fbo);
-        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, */
-            // TODO(26.3): ((GlTexture) framebuffer.getColorAttachment()).glId(), 0);
-        /* TODO(26.3): 语句已移除（26.3 API 不存在） */
+        com.mojang.renderpearl.api.textures.GpuTexture color = Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture();
+
+        if (!(color instanceof GlTexture gl))
+        {
+            return;
+        }
+
+        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.glId(), 0);
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
         try (MemoryStack stack = MemoryStack.stackPush(); PixelPackState pack = PixelPackState.push())

@@ -123,7 +123,7 @@ public class SelectorOwner
         {
             TagValueOutput view = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
 
-            /* TODO(26.3): this.mcEntity.saveData(view); */
+            this.mcEntity.saveWithoutId(view);
 
             return view.buildResult();
         }

@@ -576,7 +576,7 @@ public class ClientNetwork
 
     public static void sendTeleport(Player entity, double x, double y, double z)
     {
-        /* TODO(26.3): sendTeleport(x, y, z, entity.getHeadYaw(), entity.getHeadYaw(), entity.getXRot()); */
+        sendTeleport(x, y, z, entity.getYHeadRot(), entity.getYHeadRot(), entity.getXRot());
     }
 
     public static void sendTeleport(double x, double y, double z, float yaw, float yBodyRot, float pitch)

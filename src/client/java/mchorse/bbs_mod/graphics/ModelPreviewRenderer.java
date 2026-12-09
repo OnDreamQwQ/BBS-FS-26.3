@@ -181,7 +181,7 @@ public class ModelPreviewRenderer
          * good" value: the enclosing phase owns the choice, we only borrow the binding. */
         this.previousLights = RenderSystem.getShaderLights();
 
-        /* TODO(26.3): Minecraft.getInstance().gameRenderer.getDiffuseLighting().setShaderLights(Lighting.Type.ENTITY_IN_UI); */
+        Minecraft.getInstance().gameRenderer.lighting().setupFor(com.mojang.blaze3d.platform.Lighting.Entry.ENTITY_IN_UI);
 
         this.previousFallbackCollector = mchorse.bbs_mod.forms.renderers.FormRenderingContext.collectorFallback;
         mchorse.bbs_mod.forms.renderers.FormRenderingContext.collectorFallback = mchorse.bbs_mod.forms.QueueDispatch.storage();

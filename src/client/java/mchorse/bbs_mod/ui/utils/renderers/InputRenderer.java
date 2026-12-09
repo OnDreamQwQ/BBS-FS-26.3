@@ -283,7 +283,7 @@ public class InputRenderer
         int x = last == null ? 0 : last.x + last.width + 18;
         PressedKey newKey = new PressedKey(key, x);
 
-        /* TODO(26.3): newKey.setupName(Minecraft.getInstance().textRenderer); */
+        newKey.setupName(Minecraft.getInstance().font);
 
         if (newKey.x + newKey.width + offset > context.menu.width - offset * 2)
         {

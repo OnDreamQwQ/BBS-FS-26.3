@@ -74,7 +74,7 @@ public class MinecraftSoundCapture implements SoundEventListener
         this.frames.clear();
         this.active = true;
 
-        /* TODO(26.3): Minecraft.getInstance().getSoundManager().registerListener(this); */
+        Minecraft.getInstance().getSoundManager().addListener(this);
     }
 
     /**
@@ -90,7 +90,7 @@ public class MinecraftSoundCapture implements SoundEventListener
 
         this.active = false;
 
-        /* TODO(26.3): Minecraft.getInstance().getSoundManager().unregisterListener(this); */
+        Minecraft.getInstance().getSoundManager().removeListener(this);
 
         /* Loops still playing keep endFrame == -1 (audible until the recording's end) */
         for (CapturedSound loop : this.playingLoops)

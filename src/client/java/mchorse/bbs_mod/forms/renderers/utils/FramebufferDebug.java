@@ -359,7 +359,7 @@ public class FramebufferDebug
         try
         {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readback);
-            /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.glId(), mipLevel); */
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.glId(), mipLevel);
             GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
             if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) == GL30.GL_FRAMEBUFFER_COMPLETE)
