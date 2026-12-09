@@ -51,9 +51,14 @@ public final class RenderPipelinesAccess
 
     public static RenderPipeline register(RenderPipeline pipeline)
     {
+        /* Only record it: RenderPipelines.register itself needs the fallback pipeline cache, and the calls
+         * arrive from BBSShaders' class initialisation, i.e. long before the device exists. Registering
+         * there threw "Fallback pipeline cache not yet set" for every single pipeline, so none of them
+         * reached the registry and the first draw of a form died with "Failed to find or load pipeline".
+         * validateOnce() (first client tick) does the real registration. */
         REGISTERED.add(pipeline);
 
-        return RenderPipelines.register(pipeline);
+        return pipeline;
     }
 
     /**
@@ -81,6 +86,8 @@ public final class RenderPipelinesAccess
         {
             try
             {
+                RenderPipelines.register(pipeline);
+
                 RenderSystem.getCompiledPipeline(pipeline);
             }
             catch (Throwable t)
