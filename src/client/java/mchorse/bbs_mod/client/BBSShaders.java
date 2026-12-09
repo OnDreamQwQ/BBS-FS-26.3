@@ -129,6 +129,8 @@ public class BBSShaders
      * @param depthWrite solid geometry keeps writing depth so it self-occludes; flat single-quad forms don't
      * @param cull       the model's own culling flag (see MODEL_CULLED)
      */
+    private static int DEBUG_TEXTURE_LAYERS;
+
     public record ModelVariant(int pass, boolean depthWrite, boolean cull)
     {
         public static final ModelVariant SINGLE = new ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, false);
@@ -543,6 +545,16 @@ public class BBSShaders
             if (key.texture() != null)
             {
                 setup.withTexture("Sampler0", key.texture());
+            }
+
+            /* TEMP(debug): the first few model layers say which texture they resolved. A null here means Sampler0
+             * is left to the driver, i.e. the model samples whatever unit 0 happened to hold -- "the form renders
+             * but its texture is wrong/absent" starts by checking this line, not the shader. */
+            if (DEBUG_TEXTURE_LAYERS < 8)
+            {
+                DEBUG_TEXTURE_LAYERS++;
+                System.out.println("[BBS-TEX] model layer pass=" + key.variant().pass() + " cull=" + key.variant().cull()
+                    + " world=" + key.world() + " texture=" + (key.texture() == null ? "null" : key.texture()));
             }
 
             return RenderType.create(BBSMod.MOD_ID + "_model" + key.variant().suffix() + (key.world() ? "_world" : "")
