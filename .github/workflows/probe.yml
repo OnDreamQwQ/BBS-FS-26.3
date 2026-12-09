@@ -22,6 +22,14 @@ jobs:
         run: |
           JP="$(dirname "$(readlink -f "$(which java)")")/javap"
           JAR=$(find "$HOME/.gradle" -name 'minecraft-client.jar' | head -1)
+          echo "===== Minecraft item/font ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.Minecraft 2>&1 | grep -iE 'item|font|resolver' | head -40
+          echo "===== ItemModelResolver ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.item.ItemModelResolver 2>&1 | head -40
+          echo "===== ItemStackRenderState ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.item.ItemStackRenderState 2>&1 | head -40
+          echo "===== Font ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.gui.Font 2>&1 | head -60
           echo "===== GuiGraphicsExtractor ====="
           "$JP" -p -cp "$JAR" net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | grep -E 'public|protected' | head -60
           echo "===== LevelRenderEvents ====="
