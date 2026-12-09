@@ -212,14 +212,17 @@ public class QueueDispatch
         /* 26.3 deleted FeatureRenderDispatcher#render(): a frame is prepared from the queue and then
          * replayed into a RenderPass the caller owns. BBS owns one here, which is also why the
          * off-screen targets above work at all - the engine never sees this pass. */
-        FeatureRenderDispatcher.PreparedFrame frame = get().prepareFrame(nodes);
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-
-        try (RenderPass pass = depth != null
+        /* PreparedFrame is a single reusable instance that refuses a second begin() until it is
+         * closed ("PreparedFrame already in use"), and this method runs once per target, so the
+         * frame has to be released with the pass. */
+        try (FeatureRenderDispatcher.PreparedFrame frame = get().prepareFrame(nodes);
+             RenderPass pass = depth != null
             ? encoder.createRenderPass(() -> "bbs_submit", color, Optional.empty(), depth, OptionalDouble.empty())
             : encoder.createRenderPass(() -> "bbs_submit", color, Optional.empty()))
         {
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+
         }
 
     }
