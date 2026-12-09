@@ -32,6 +32,7 @@ import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.client.BBSPipelineCache;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.client.BBSShaders;
@@ -981,6 +982,10 @@ public class BBSModClient implements ClientModInitializer
 
             /* First tick after the client is up: the device and the shader sources exist now, so this is the
              * earliest moment a BBS pipeline can be compiled for real (see RenderPipelinesAccess). */
+            /* Re-asserted every tick: a shader reload rebuilds the engine's pipeline cache from scratch,
+             * which drops the wrapper that lets BBS pipelines compile from the mod jar. Two field reads. */
+            BBSPipelineCache.install();
+
             RenderPipelinesAccess.validateOnce();
 
             if (mc.gui.screen() instanceof UIScreen screen)
