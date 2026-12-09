@@ -113,8 +113,13 @@ public final class RenderPipelinesAccess
         {
             try
             {
-                RenderPipelines.register(pipeline);
-
+                /* Deliberately NOT RenderPipelines.register(pipeline): that map is what the engine walks at
+                 * every shader reload, and it compiles each entry with ITS shader source, which cannot read
+                 * bbs:shaders/core/*. The reload then aborts on the first failure - no fonts, no atlases, a
+                 * black screen - and prints 42 "Couldn't preload shader" lines we cannot fix from here.
+                 * Nothing in the draw path needs the registry entry: RenderTypeFactory owns the pipeline
+                 * object, and RenderSystem.getCompiledPipeline only consults the two PipelineCaches (see
+                 * BBSPipelineCache.getCompiledPipelineNullable). */
                 RenderSystem.getCompiledPipeline(pipeline);
             }
             catch (Throwable t)
