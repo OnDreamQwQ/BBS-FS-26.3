@@ -67,6 +67,9 @@ public class FormRenderCapture
     private static Map<RenderType, List<Captured>> active;
     private static int depth;
 
+    /* TEMP(debug): how many [BBS-ITEM] probes have been printed. */
+    private static int ITEM_PROBES;
+
     /** Draw-mode pairs already complained about, so the per-frame path logs each one once. */
     private static final Set<String> reported = new HashSet<>();
 
@@ -257,6 +260,34 @@ public class FormRenderCapture
             if (layer == null)
             {
                 continue;
+            }
+
+            /* TEMP(debug): the item path (gun / model block in a hand, hotbar, GUI) replayed geometry but the
+             * textures were missing. This says whether the captured layer even carries Sampler0: a null here
+             * means the form drew through a layer without a texture binding, and no amount of replay fixes it. */
+            if (ITEM_PROBES < 8)
+            {
+                ITEM_PROBES++;
+
+                String sampler = "none";
+
+                try
+                {
+                    for (Object texture : layer.prepare().textures())
+                    {
+                        sampler = texture.toString();
+
+                        break;
+                    }
+                }
+                catch (Throwable t)
+                {
+                    sampler = "error:" + t.getClass().getSimpleName();
+                }
+
+                System.out.println("[BBS-ITEM] layer=" + layer.pipeline()
+                    + " samplers=" + sampler + " captured=" + captured.size()
+                    + " vertices=" + entry.getValue().size());
             }
 
             for (Captured single : entry.getValue())
