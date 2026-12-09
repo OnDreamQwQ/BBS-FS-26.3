@@ -434,15 +434,19 @@ public class BBSRendering
         /* The two normally match (the world export sizes the window to the export resolution, and
          * without that it exports at the window size), but the export size is rounded to even pixels,
          * so a copy of the shared region is what is always defined. */
-        int w = 0;
-        int h = 0;
+        Texture source = framebuffer.getMainTexture();
+        Texture destination = client.getMainTexture();
+        int w = Math.min(source.width, destination.width);
+        int h = Math.min(source.height, destination.height);
 
         if (w <= 0 || h <= 0)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            return;
         }
 
-        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） copyTextureToTexture
+        /* 26.3 dropped the copyTextureToTexture helper; a same-format colour blit through two
+         * throw-away FBOs is the direct equivalent (same technique as blitIntoSnapshot). */
+        blitTextures(source, destination, w, h);
     }
 
 
@@ -722,7 +726,53 @@ public class BBSRendering
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
     }
 
+
+    /* 26.3 has no blit helper; the two capture FBOs this class already owns are reused so the
+     * composition path costs no allocation after the first frame. */
+    private static void blitTextures(Texture source, Texture destination, int w, int h)
+    {
+        if (captureReadFramebuffer == -1)
+        {
+            captureReadFramebuffer = GL30.glGenFramebuffers();
+            captureDrawFramebuffer = GL30.glGenFramebuffers();
+        }
+
+        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, captureReadFramebuffer);
+        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, source.id, 0);
+        GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
+
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
+        GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, destination.id, 0);
+        GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
+
+        boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+        boolean[] mask = readColorMask();
+
+        if (scissor)
+        {
+            GlStateManager._disableScissorTest();
+        }
+
+        GlStateManager._colorMask(15);
+
+        GlStateManager._glBlitFrameBuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+
+        GlStateManager._colorMask((mask[0] ? 1 : 0) | (mask[1] ? 2 : 0) | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0));
+
+        if (scissor)
+        {
+            GlStateManager._enableScissorTest();
+        }
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+    }
+
     private static boolean[] readColorMask()
+
     {
         try (MemoryStack stack = MemoryStack.stackPush())
         {
