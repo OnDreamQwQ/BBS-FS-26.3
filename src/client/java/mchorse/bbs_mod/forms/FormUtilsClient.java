@@ -1,6 +1,9 @@
 package mchorse.bbs_mod.forms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.resources.model.ModelBaker;
 
@@ -76,23 +79,29 @@ public class FormUtilsClient
     {
         SequencedMap<RenderType, ByteBufferBuilder> layers = new Object2ObjectLinkedOpenHashMap<>();
 
-        /* TODO(26.3): assignAllocator(layers, Sheets.getEntitySolid()); */
-        /* TODO(26.3): assignAllocator(layers, Sheets.getEntityCutout()); */
-        /* TODO(26.3): assignAllocator(layers, Sheets.getBannerPatterns()); */
+        /* 26.3: Sheets no longer hands out RenderTypes - it only carries the atlas Identifiers
+         * (SHULKER_SHEET / BANNER_SHEET / SHIELD_SHEET / CHEST_SHEET) and RenderTypes holds the
+         * factories. Same layer, same atlas, just through the two halves it was split into. */
+        assignAllocator(layers, RenderTypes.entitySolid(TextureAtlas.LOCATION_BLOCKS));
+        assignAllocator(layers, RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS));
+        assignAllocator(layers, RenderTypes.entitySolid(Sheets.BANNER_SHEET));
         /* TODO(1.21.11 render): the terrain layers are no longer RenderType factories —
          * RenderType.getSolid/getCutout/getCutoutMipped are gone and chunk terrain draws through
          * the ChunkSectionLayer enum's RenderPipelines instead. Forms that render real blocks (the
          * structure form) therefore fall through to the shared fallback buffer here, which flushes
          * on every layer switch and can lose depth between opaque layers. Pre-assignment was an
          * optimisation, so this only costs the pre-sizing until the terrain path is ported. */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getItemTranslucentCull()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getBlockTranslucentCull()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getShieldPatterns()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getBeds()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getShulkerBoxes()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getSign()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getHangingSign()); */
-        /* TODO(26.3): assignAllocator(layers, TexturedRenderLayers.getChest()); */
+        /* 26.3 dropped TexturedRenderLayers entirely. Each of these was the same
+         * (factory, atlas) pair it used to wrap; beds / signs share the block atlas because 26.3
+         * stopped giving them atlases of their own. */
+        assignAllocator(layers, RenderTypes.itemTranslucent(TextureAtlas.LOCATION_ITEMS));
+        assignAllocator(layers, RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS));
+        assignAllocator(layers, RenderTypes.entitySolid(Sheets.SHIELD_SHEET));
+        assignAllocator(layers, RenderTypes.entitySolid(TextureAtlas.LOCATION_BLOCKS));
+        assignAllocator(layers, RenderTypes.entityCutout(Sheets.SHULKER_SHEET));
+        assignAllocator(layers, RenderTypes.entitySolid(TextureAtlas.LOCATION_BLOCKS));
+        assignAllocator(layers, RenderTypes.entitySolid(TextureAtlas.LOCATION_BLOCKS));
+        assignAllocator(layers, RenderTypes.entitySolid(Sheets.CHEST_SHEET));
         /* TODO(1.21.11 render): the glint layers (armor/item/entity/direct) and the water mask are no
          * longer RenderLayer factories — 1.21.5+ draws glint as a post-process. Pre-assigning an
          * allocator for them was only an optimisation, so dropping them costs nothing but the pre-sizing. */
@@ -167,7 +176,17 @@ public class FormUtilsClient
 
     private static void assign(SequencedMap<RenderType, ByteBufferBuilder> layers, RenderType layer)
     {
-        /* TODO(26.3): layers.put(layer, new ByteBufferBuilder(layer.getExpectedBufferSize())); */
+        if (layer == null || layers.containsKey(layer))
+        {
+            return;
+        }
+
+        /* 26.3: RenderType no longer knows its own expected buffer size (that moved to the
+         * pipeline / RenderBuffers side), so this pre-sizes with the engine's small buffer and
+         * lets ByteBufferBuilder grow. Keeping the map populated matters more than the exact
+         * size: the insertion order of this SequencedMap decides the flush order, and a missing
+         * opaque layer used to let translucent geometry flush first. */
+        layers.put(layer, new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE));
     }
 
     public static <T extends Form> void register(Class<T> clazz, IFormRendererFactory<T> function)
