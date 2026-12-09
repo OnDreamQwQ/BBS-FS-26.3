@@ -27,6 +27,16 @@ public class InGameHudMixin
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
+        /* The cancellation must NEVER run while a Screen is current: in 26.3 Gui#extractRenderState
+         * is the single entry that also extracts the active screen (that is why the dashboard went
+         * completely blank -- not even its background -- once hudHiddenByMenu was set on open, and
+         * why no UIScreen#extractRenderState call appeared in the log at all). Vanilla already
+         * suppresses the HUD while a screen is up, so the menu case needs no cancellation. */
+        if (net.minecraft.client.Minecraft.getInstance().screen != null)
+        {
+            return;
+        }
+
         if (current instanceof PlayCameraController || BBSRendering.hudHiddenByMenu)
         {
             BBSRendering.onRenderBeforeScreen();
