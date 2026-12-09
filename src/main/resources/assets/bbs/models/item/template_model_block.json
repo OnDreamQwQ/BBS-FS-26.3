@@ -1,3 +1,10 @@
 {
+    "_comment": [
+        "Empty base model of the model block item. The geometry is drawn by the special renderer",
+        "named in assets/bbs/items/model.json.",
+        "No parent and no display block on purpose: minecraft:builtin/entity is gone in 26.3,",
+        "and BBS applies its own per-context transform (ModelProperties.getTransform) - a",
+        "display entry here would apply on top of it."
+    ],
     "gui_light": "front"
 }
