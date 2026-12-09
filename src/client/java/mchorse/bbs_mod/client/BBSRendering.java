@@ -637,6 +637,7 @@ public class BBSRendering
         int sourceWidth = 0;
         int sourceHeight = 0;
         int sourceId = 0;
+        String sourceClass = "none";
 
         /* 26.3: the world never lands in OUR framebuffer. there is no field left to redirect the game with, any
          * more (Minecraft has no framebuffer field - only framebufferSizeChanged()), so this blit was reading
@@ -649,11 +650,15 @@ public class BBSRendering
         {
             com.mojang.blaze3d.pipeline.RenderTarget target = minecraft.gameRenderer.mainRenderTarget();
 
+            /* TEMP(debug): the concrete GpuTexture class says whether the main target is multisampled
+             * (a Wrapped/Gl texture with samples > 1 cannot be attached as GL_TEXTURE_2D). */
+
             if (target != null && target.getColorTexture() instanceof GlTexture glTexture)
             {
                 sourceId = glTexture.glId();
                 sourceWidth = glTexture.getWidth(0);
                 sourceHeight = glTexture.getHeight(0);
+                sourceClass = glTexture.getClass().getSimpleName();
             }
         }
 
@@ -664,6 +669,7 @@ public class BBSRendering
             sourceWidth = source == null ? 0 : source.width;
             sourceHeight = source == null ? 0 : source.height;
             sourceId = source == null ? 0 : source.id;
+            sourceClass = source == null ? "none" : "bbs-framebuffer";
         }
 
         if (captureReadFramebuffer == -1)
@@ -723,6 +729,8 @@ public class BBSRendering
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
 
+        int snapshotGlError = GL11.glGetError();
+
         /* TEMP(debug): the film panel's viewport is a plain texturedBox of this snapshot, so "the preview is
          * black" can only mean this texture never received the world. Report the source we blitted FROM and
          * the centre texel we actually wrote, three times, then stay quiet. If src=0 the main render target
@@ -741,7 +749,8 @@ public class BBSRendering
                 texture.unbind();
 
                 System.out.println("[BBS-SNAP] src=" + sourceId + " " + sourceWidth + "x" + sourceHeight
-                    + " dst=" + w + "x" + h + " centre=" + (pixel.get(0) & 255) + ","
+                    + " via=" + sourceClass + " dst=" + w + "x" + h + " glerr=" + snapshotGlError
+                    + " centre=" + (pixel.get(0) & 255) + ","
                     + (pixel.get(1) & 255) + "," + (pixel.get(2) & 255));
             }
         }
@@ -749,7 +758,8 @@ public class BBSRendering
         {
             snapshotProbes++;
             System.out.println("[BBS-SNAP] no source: src=" + sourceId + " " + sourceWidth + "x" + sourceHeight
-                + " dst=" + w + "x" + h);
+                + " via=" + sourceClass + " dst=" + w + "x" + h + " glerr=" + snapshotGlError
+                + " (main target=" + (minecraft.gameRenderer.mainRenderTarget() == null ? "null" : "present") + ")");
         }
     }
 
