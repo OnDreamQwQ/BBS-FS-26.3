@@ -190,6 +190,9 @@ public class ScreenQuadPass
         }
     }
 
+    /** Vertex/index buffers of the last few quads; the device copies on create, the GPU reads later. */
+    private static final java.util.ArrayDeque<GpuBuffer> scratch = new java.util.ArrayDeque<>();
+
     public static boolean draw(String name, Quad quad)
     {
         if (quad.target == null || quad.targetWidth <= 0 || quad.targetHeight <= 0)
@@ -200,9 +203,6 @@ public class ScreenQuadPass
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
 
-        /* Identity model-view, neutral ColorModulator; the vertex colour carries any tint. */
-        GpuBufferSlice dynamicTransforms = null;
-
         if (projectionRing == null)
         {
             projectionRing = new MappableRingBuffer(() -> "bbs:screen_quad_projection", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
@@ -210,7 +210,9 @@ public class ScreenQuadPass
 
         projectionRing.rotate();
 
-        GpuBuffer projection = null;
+        /* The ring buffer used to be built from a null GpuBuffer ("projection.slice()" on null), so
+         * every screen effect NPE'd the first time it was used. */
+        GpuBuffer projection = projectionRing.currentBuffer();
 
         try (GpuBufferSlice.MappedView view = projection.slice().map(false, true))
         {
@@ -232,11 +234,19 @@ public class ScreenQuadPass
             return false;
         }
 
-        /* TODO(26.3): VertexFormat format = quad.pipeline.getVertexFormat(); */
-        /* TODO(26.3): GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer()); */
-        /* TODO(26.3): RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.drawState().mode()); */
-        /* TODO(26.3): GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.drawState().indexCount()); */
-        /* TODO(26.3): VertexFormat.IndexType indexType = sequential.getIndexType(); */
+        MeshData.DrawState state = buffer.drawState();
+        /* createBuffer(ByteBuffer) copies immediately, so the mesh can be closed in finally(). */
+        GpuBuffer vertices = device.createBuffer(() -> "bbs:screen_quad_vertices", GpuBuffer.USAGE_VERTEX, buffer.vertexBuffer());
+        RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(state.primitiveTopology());
+        GpuBuffer indices = sequential.getBuffer(state.indexCount());
+        IndexType indexType = sequential.type();
+
+        scratch.addLast(vertices);
+
+        while (scratch.size() > 32)
+        {
+            scratch.removeFirst().close();
+        }
 
         try (RenderPass pass = encoder.createRenderPass(() -> name, quad.target,
             quad.clear ? Optional.<org.joml.Vector4fc>of(new Vector4f(0F, 0F, 0F, 0F)) : Optional.<org.joml.Vector4fc>empty()))
@@ -244,7 +254,6 @@ public class ScreenQuadPass
             pass.setPipeline(RenderSystem.getCompiledPipeline(quad.pipeline));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("Projection", projection.slice(0L, 64));
-            pass.setUniform("DynamicTransforms", dynamicTransforms);
 
             if (quad.ubo != null)
             {
@@ -253,17 +262,18 @@ public class ScreenQuadPass
 
             if (quad.sampler0 != null)
             {
-                /* TODO(26.3): pass.bindTexture("Sampler0", quad.sampler0, quad.sampler0Sampler == null ? nearest() : quad.sampler0Sampler); */
+                /* 26.3 binds samplers as a uniform pair instead of bindTexture(). */
+                pass.setUniform("Sampler0", quad.sampler0, quad.sampler0Sampler == null ? nearest() : quad.sampler0Sampler);
             }
 
             if (quad.sampler3 != null)
             {
-                /* TODO(26.3): pass.bindTexture(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler); */
+                pass.setUniform(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler);
             }
 
-            /* TODO(26.3): pass.setVertexBuffer(0, vertexBuffer); */
-            /* TODO(26.3): pass.setIndexBuffer(indexBuffer, indexType); */
-            pass.drawIndexed(buffer.drawState().indexCount(), 1, 0, 0, 0);
+            pass.setVertexBuffer(0, vertices.slice());
+            pass.setIndexBuffer(indices, indexType);
+            pass.drawIndexed(state.indexCount(), 1, 0, 0, 0);
         }
         finally
         {
