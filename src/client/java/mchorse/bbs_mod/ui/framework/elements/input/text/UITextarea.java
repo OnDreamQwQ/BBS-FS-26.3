@@ -1223,7 +1223,7 @@ public class UITextarea <T extends TextLine> extends UIElement implements IFocus
 
             this.deleteSelection();
             this.deselect();
-            /* TODO(26.3): this.writeUTF(pasted); */
+            this.writeString(pasted);
 
             undo.ready().post(pasted, this.cursor, this.selection);
             this.playSound("paste");

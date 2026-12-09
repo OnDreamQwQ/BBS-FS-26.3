@@ -187,7 +187,7 @@ public class UITextEditor extends UITextarea<HighlightedTextLine>
 
         String margin = this.createIndent(indent);
 
-        /* TODO(26.3): this.writeUTF(margin); */
+        this.writeString(margin);
         this.cursor.offset = indent;
 
         undo.postText += margin;
@@ -198,7 +198,7 @@ public class UITextEditor extends UITextarea<HighlightedTextLine>
 
             margin = this.createIndent(indent - 4);
 
-            /* TODO(26.3): this.writeUTF(margin); */
+            this.writeString(margin);
             this.cursor.line -= 1;
             this.cursor.offset = indent;
 
@@ -266,7 +266,7 @@ public class UITextEditor extends UITextarea<HighlightedTextLine>
 
             temp.copy(min);
             this.deleteSelection();
-            /* TODO(26.3): this.writeUTF(result); */
+            this.writeString(result);
             this.getMin().set(min.line, splits.get(splits.size() - 1).length());
             min.copy(temp);
 
@@ -283,7 +283,7 @@ public class UITextEditor extends UITextarea<HighlightedTextLine>
 
             this.deleteSelection();
             this.deselect();
-            /* TODO(26.3): this.writeUTF(undo.postText); */
+            this.writeString(undo.postText);
         }
     }
 
