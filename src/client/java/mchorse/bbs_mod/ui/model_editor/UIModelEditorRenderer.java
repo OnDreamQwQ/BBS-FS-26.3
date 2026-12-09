@@ -1000,7 +1000,9 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
 
         stack.pushPose();
         ModelFormRenderer.applyFirstPersonArm(stack, mainHand);
-        /* TODO(26.3): this.firstPersonShown = renderer.renderFirstPersonHand(stack, BBSLight.FULL_BRIGHT, mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND); */
+        /* 26.3 kept ModelFormRenderer#renderFirstPersonHand; the imports it needs are already on this
+         * file, so the editor preview draws the same hand the game does instead of staying empty. */
+        this.firstPersonShown = renderer.renderFirstPersonHand(stack, BBSLight.FULL_BRIGHT, mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
         stack.popPose();
 
         this.captureFirstPersonBones(renderer);
