@@ -11,6 +11,13 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import java.util.Optional;
+import java.util.OptionalDouble;
 /**
  * BBS's own command queue + flusher for drawing vanilla-rendered things (entities, their held
  * items, name-tag text, fire) OUTSIDE the world's entity pass — in the film's form pass and in
@@ -38,6 +45,15 @@ public class QueueDispatch
     private static FeatureRenderDispatcher dispatcher;
     private static SubmitNodeStorage storage;
     private static boolean flushedWarning;
+
+    /**
+     * Where {@link #flush()} draws, when a caller wants an off-screen image (a framebuffer form's own
+     * target, an editor preview, a film stencil). 26.3 has no RenderSystem.outputColorTextureOverride;
+     * the pass BBS creates in flush() is the only place that choice still exists. Null = the client's
+     * main render target.
+     */
+    public static GpuTextureView colorOverride;
+    public static GpuTextureView depthOverride;
 
     /**
      * 26.3 的 {@code FeatureRenderDispatcher} 不再是一个"队列"：构造参数变成
@@ -96,17 +112,42 @@ public class QueueDispatch
      */
     public static void flush()
     {
-        /* TODO(26.3): get().render() 已不存在。26.3 的等价路径是
-         * get().prepareFrame(storage()) -> PreparedFrame，再 renderAllFeatures(RenderPass, PreparedFrame)，
-         * 而 RenderPass 必须由"拥有整趟 pass"的人给出（见 docs/26.3-submit-adapter-design.md 的 PassScope）。
-         * 在 PassScope 落地前，这里只能不画 —— 所以先把它变成可观测的一次性告警，别让 mob/block 形态
-         * 的 form 静默地"提交了但永远不出现"。 */
-        if (!flushedWarning)
+        SubmitNodeStorage nodes = storage();
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget target = mc.gameRenderer == null ? null : mc.gameRenderer.mainRenderTarget();
+        GpuTextureView color = colorOverride != null ? colorOverride : (target == null ? null : target.getColorTextureView());
+        GpuTextureView depth = depthOverride != null ? depthOverride : (target == null ? null : target.getDepthTextureView());
+
+        if (color == null)
         {
-            flushedWarning = true;
-            org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
-                "[queue-dispatch] flush() is a no-op until PassScope exists: submit nodes were collected into SubmitNodeStorage but never rendered");
+            if (!flushedWarning)
+            {
+                flushedWarning = true;
+                org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
+                    "[queue-dispatch] flush() has no target to draw into: no override and no client main render target");
+            }
+
+            storage = new SubmitNodeStorage();
+
+            return;
         }
+
+        /* 26.3 deleted FeatureRenderDispatcher#render(): a frame is prepared from the queue and then
+         * replayed into a RenderPass the caller owns. BBS owns one here, which is also why the
+         * off-screen targets above work at all - the engine never sees this pass. */
+        FeatureRenderDispatcher.PreparedFrame frame = get().prepareFrame(nodes);
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+
+        try (RenderPass pass = depth != null
+            ? encoder.createRenderPass(() -> "bbs_submit", color, Optional.empty(), depth, OptionalDouble.empty())
+            : encoder.createRenderPass(() -> "bbs_submit", color, Optional.empty()))
+        {
+            FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+        }
+
+        /* The queue is shared by every form renderer of the frame, and prepareFrame has taken these
+         * nodes: a fresh storage keeps the next cycle from replaying them. */
+        storage = new SubmitNodeStorage();
     }
 
     /**
@@ -120,9 +161,10 @@ public class QueueDispatch
 
         state.initialized = true;
         state.pos = pos;
-        /* TODO(26.3): state.entityPos = pos; */
         state.blockPos = camera.blockPosition();
-        /* TODO(26.3): state.orientation = new Quaternionf(camera.getRotation()); */
+        state.orientation = new Quaternionf(camera.rotation());
+        state.xRot = camera.xRot();
+        state.yRot = camera.yRot();
 
         return state;
     }
