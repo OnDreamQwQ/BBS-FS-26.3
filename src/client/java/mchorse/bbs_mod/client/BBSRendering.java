@@ -237,13 +237,20 @@ public class BBSRendering
 
     public static boolean canReplaceFramebuffer()
     {
-        /* The world always renders at the export size. The interface (HUD) is drawn after the
-         * world but still into our export framebuffer — toggleFramebuffer stays on until the blit —
-         * so it must use the export size too. Otherwise it renders at the real window size and, when
-         * the window can't physically reach the requested resolution, comes out stretched in the
-         * file. Excluded while a BBS editor is open so the film panel's own UI keeps rendering at the
-         * real window size. */
-        return customSize && (renderingWorld || (toggleFramebuffer && UIScreen.getCurrentMenu() == null));
+        /* 26.3: there is no framebuffer substitution. {@link #toggleFramebuffer(boolean)} is a documented
+         * no-op because the client framebuffer is no longer a swappable object in the GpuTexture/RenderPass
+         * model, so "the window answers with the export size" has nothing to switch it back.
+         *
+         * <p>Answering true here was actively harmful: the Window hooks in {@code WindowMixin} then report the
+         * film's export size ({@code videoWidth*scale}) from {@code queryFramebufferSize}, which the window
+         * CACHES as its framebuffer size. From that moment the whole interface is laid out at video resolution
+         * on a normal-sized screen -- observed in the field as {@code [BBS-UI] screen=427x240} while a
+         * 504x248 film was open, i.e. every panel a fraction of its intended size with most of it off screen.
+         *
+         * <p>The film pipeline does not depend on this: the panel preview reads the snapshot texture and the
+         * recorder draws into its own target, both of which work off the main render target instead.
+         * Re-enable only together with a real {@code toggleFramebuffer} implementation. */
+        return false;
     }
 
     public static boolean isCustomSize()
