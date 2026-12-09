@@ -92,7 +92,11 @@ public class Recorder extends WorldFilmController
     {
         if (cameraPreviewLayer == null)
         {
-            /* TODO(26.3): cameraPreviewLayer = RenderType.create(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build()); */
+            /* Same shape the label/trail layers already use: no public RenderType constructor exists in
+             * 26.3, and builder(...).build() became createRenderSetup(). */
+            cameraPreviewLayer = mchorse.bbs_mod.graphics.RenderTypeFactory.create(
+                BBSMod.MOD_ID + "_recorder_camera_preview",
+                net.minecraft.client.renderer.rendertype.RenderSetup.builder(POSITION_COLOR_TRIS).createRenderSetup());
         }
 
         return cameraPreviewLayer;

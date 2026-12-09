@@ -865,7 +865,8 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
             float age = this.entity.getAge();
             float speed = this.proceduralPreview == 1 || this.proceduralPreview == 4 ? 1F : 0F;
             this.entity.getLimbAnimator().setSpeed(speed);
-            /* TODO(26.3): this.entity.getLimbAnimator().updateLimbs(speed, 1F, 1F); */
+            /* 26.3: LimbAnimator.updateLimbs(a,b,c) became WalkAnimationState.update(speed, scale, factor). */
+            this.entity.getLimbAnimator().update(speed, 1F, 1F);
             this.entity.setHeadYaw(this.proceduralPreview == 2 ? (float) Math.sin(age * 0.05F) * 60F : 0F);
             this.entity.setXRot(this.proceduralPreview == 2 ? (float) Math.sin(age * 0.08F) * 30F : 0F);
             this.entity.setSwimming(this.proceduralPreview == 4);
