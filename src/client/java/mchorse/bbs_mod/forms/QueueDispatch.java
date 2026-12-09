@@ -54,6 +54,23 @@ public class QueueDispatch
      */
     private static boolean inLevelPass;
 
+    /** One deferred flush: nodes plus the off-screen target they were recorded for. */
+    private static final class Pending
+    {
+        private final SubmitNodeStorage nodes;
+        private final GpuTextureView color;
+        private final GpuTextureView depth;
+
+        private Pending(SubmitNodeStorage nodes, GpuTextureView color, GpuTextureView depth)
+        {
+            this.nodes = nodes;
+            this.color = color;
+            this.depth = depth;
+        }
+    }
+
+    private static final java.util.List<Pending> pending = new java.util.ArrayList<>();
+
     /**
      * Where {@link #flush()} draws, when a caller wants an off-screen image (a framebuffer form's own
      * target, an editor preview, a film stencil). 26.3 has no RenderSystem.outputColorTextureOverride;
@@ -132,11 +149,49 @@ public class QueueDispatch
     {
         if (inLevelPass)
         {
-            /* Deferred: the level owns the only pass this frame until LevelRenderer.render() returns. */
+            /* The level owns the only pass this frame until LevelRenderer.render() returns. Park the
+             * nodes; a scoped off-screen target (framebuffer form, editor preview) must be parked with
+             * them, or its draws would land on the screen instead of into its own image. */
+            if (colorOverride != null || depthOverride != null)
+            {
+                pending.add(new Pending(storage(), colorOverride, depthOverride));
+                storage = new SubmitNodeStorage();
+            }
+
             return;
         }
 
+        flushNow(storage(), colorOverride, depthOverride);
+        storage = new SubmitNodeStorage();
+    }
+
+    /** Replay everything parked while the level's pass was open, then the main-target nodes. */
+    public static void drainPending()
+    {
+        if (inLevelPass)
+        {
+            return;
+        }
+
+        for (Pending entry : pending)
+        {
+            flushNow(entry.nodes, entry.color, entry.depth);
+        }
+
+        pending.clear();
+
         SubmitNodeStorage nodes = storage();
+
+        if (nodes != null)
+        {
+            flushNow(nodes, null, null);
+        }
+
+        storage = new SubmitNodeStorage();
+    }
+
+    private static void flushNow(SubmitNodeStorage nodes, GpuTextureView colorOverride, GpuTextureView depthOverride)
+    {
         Minecraft mc = Minecraft.getInstance();
         RenderTarget target = mc.gameRenderer == null ? null : mc.gameRenderer.mainRenderTarget();
         GpuTextureView color = colorOverride != null ? colorOverride : (target == null ? null : target.getColorTextureView());
@@ -150,8 +205,6 @@ public class QueueDispatch
                 org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
                     "[queue-dispatch] flush() has no target to draw into: no override and no client main render target");
             }
-
-            storage = new SubmitNodeStorage();
 
             return;
         }
@@ -169,9 +222,6 @@ public class QueueDispatch
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
         }
 
-        /* The queue is shared by every form renderer of the frame, and prepareFrame has taken these
-         * nodes: a fresh storage keeps the next cycle from replaying them. */
-        storage = new SubmitNodeStorage();
     }
 
     /**

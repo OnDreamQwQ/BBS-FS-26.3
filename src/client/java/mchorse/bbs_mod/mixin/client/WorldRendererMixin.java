@@ -60,9 +60,10 @@ public class WorldRendererMixin
     {
         FormTranslucentQueue.flush();
 
-        /* The level's pass is closed by now, so this is the first moment a BBS pass may be created. */
+        /* The level's pass is closed by now, so this is the first moment a BBS pass may be created:
+         * replay the parked off-screen flushes, then the frame's main-target nodes. */
         QueueDispatch.endLevelPass();
-        QueueDispatch.flush();
+        QueueDispatch.drainPending();
     }
 
     /**
