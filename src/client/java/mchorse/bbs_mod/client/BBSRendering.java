@@ -698,6 +698,21 @@ public class BBSRendering
 
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
+        /* TEMP(debug): sample the SOURCE, not the destination. A black destination only says the copy was
+         * black; this separates "the target really is black at this point in the frame" from "the copy or the
+         * read-back is wrong". */
+        if (snapshotProbes <= 3 && sourceWidth > 0 && sourceHeight > 0)
+        {
+            try (MemoryStack stack = MemoryStack.stackPush())
+            {
+                ByteBuffer pixel = stack.malloc(3);
+
+                GL11.glReadPixels(sourceWidth / 2, sourceHeight / 2, 1, 1, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixel);
+
+                sourceCentre = (pixel.get(0) & 255) + "," + (pixel.get(1) & 255) + "," + (pixel.get(2) & 255);
+            }
+        }
+
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
         GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture.id, 0);
         GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
@@ -790,20 +805,6 @@ public class BBSRendering
         GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, source.id, 0);
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
-        /* TEMP(debug): sample the SOURCE, not the destination. A black destination only says the copy was
-         * black; this separates "the target really is black at this point in the frame" from "the copy or the
-         * read-back is wrong". */
-        if (snapshotProbes <= 3 && sourceWidth > 0 && sourceHeight > 0)
-        {
-            try (MemoryStack stack = MemoryStack.stackPush())
-            {
-                ByteBuffer pixel = stack.malloc(3);
-
-                GL11.glReadPixels(sourceWidth / 2, sourceHeight / 2, 1, 1, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixel);
-
-                sourceCentre = (pixel.get(0) & 255) + "," + (pixel.get(1) & 255) + "," + (pixel.get(2) & 255);
-            }
-        }
 
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
         GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, destination.id, 0);
