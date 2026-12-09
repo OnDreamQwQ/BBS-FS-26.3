@@ -29,6 +29,9 @@ public final class RenderPipelinesAccess
      */
     public static final RenderPipeline.Snippet ENTITY_SNIPPET = RenderPipelines.ENTITY_SNIPPET;
 
+    /** {@code ENTITY_SNIPPET} minus the directionally-lit blocks: Position/Color/UV0/UV2, Sampler0+Sampler2. */
+    public static final RenderPipeline.Snippet ENTITY_NO_LIGHTMAP_SNIPPET = RenderPipelines.ENTITY_NO_LIGHTMAP_SNIPPET;
+
     /**
      * Register a custom pipeline with vanilla's registry, i.e. the map {@code RenderSystem.getCompiledPipeline}
      * consults. Skipping this is what produced {@code Failed to find or load pipeline bbs:pipeline/model}.

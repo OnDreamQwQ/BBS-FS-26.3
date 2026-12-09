@@ -769,16 +769,15 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/particles");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
+        /* Seeded from ENTITY_NO_LIGHTMAP_SNIPPET: bbs:core/particles imports dynamictransforms/
+         * projection/fog and reads Sampler0 (albedo) + Sampler2 (lightmap), which is precisely that
+         * vanilla contract. The hand-built group list had no sampler groups and collided on binding
+         * indices, so the pipeline could not compile and every particle draw was dropped. */
+        RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelinesAccess.ENTITY_NO_LIGHTMAP_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/particles" + (world ? "_world" : "") + (blend ? "" : "_opaque")))
             .withVertexShader(shader)
             .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.PARTICLE).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build());
+            .withCull(false);
 
         if (blend)
         {
