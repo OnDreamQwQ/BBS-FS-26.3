@@ -247,17 +247,23 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
         if (this.worldRenderTicks > 0)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            /* A world frame drew the form inside the grace window, so the render path placed the
+             * emitter already (its matrix carries the bone the form hangs on). Only let the grace
+             * expire here; overwriting pos/rot from the entity would snap the burst off the bone. */
+            this.worldRenderTicks -= 1;
         }
         else
         {
-            /* TODO(26.3): this.updateFromEntity(entity); */
+            /* Nothing drew the form (first person hides the player's own model, or the form is
+             * used as an emitter without being rendered): rebuild the placement from the entity. */
+            this.updateFromEntity(entity);
         }
 
-        /* 1.21.x: Level.addParticle(effect, alwaysSpawn, x..., v...) -> addParticleClient
-         * which split the old alwaysSpawn flag into (alwaysSpawn, important/force). Keep
-         * alwaysSpawn=true and force=false to match the prior 8-arg behaviour. */
-        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） emitTick
+        /* 26.3 split the old addParticle(effect, alwaysSpawn, x, y, z, vx, vy, vz) into
+         * (force, decreased): keep force=true and decreased=false, which is what vanilla's own
+         * 6-argument overload does (false, false) plus the spawn-outside-view behaviour BBS had. */
+        this.emitTick((effect, x, y, z, velocityX, velocityY, velocityZ) ->
+            world.addParticle(effect, true, false, x, y, z, velocityX, velocityY, velocityZ));
     }
 
     /**
