@@ -114,7 +114,7 @@ public final class MeshReplay
                 switch (slot.name)
                 {
                     case "Position" -> position = slot.read(vertexBuffer, base);
-                    case "Color" -> color = slot.read(vertexBuffer, base);
+                    case "Color" -> color = slot.readNormalized(vertexBuffer, base);
                     case "UV0" -> uv0 = slot.read(vertexBuffer, base);
                     case "UV1" -> uv1 = slot.read(vertexBuffer, base);
                     case "UV2" -> uv2 = slot.read(vertexBuffer, base);
@@ -168,7 +168,7 @@ public final class MeshReplay
      */
     public static int pack(float u, float v)
     {
-        return (Math.round(u * 65535F) & 0xFFFF) | ((Math.round(v * 65535F) & 0xFFFF) << 16);
+        return ((int) u & 0xFFFF) | (((int) v & 0xFFFF) << 16);
     }
 
     /**
@@ -189,7 +189,16 @@ public final class MeshReplay
         return null;
     }
 
-    /** 一个顶点元素：名字 + 偏移 + 通道格式（从 GpuFormat 名字里解析通道数与位宽）。 */
+    /**
+     * One vertex element: name, byte offset and the channel layout parsed out of the GpuFormat name.
+     *
+     * <p>The name shows up in two shapes and the old parser only survived one of them by accident:
+     * Vulkan-style stacked components ({@code R8G8B8A8_UNORM}, {@code R32G32B32_SFLOAT}) and
+     * shorthand ({@code FLOAT3}, {@code USHORT2}, {@code RGBA8}). Counting trailing digits as the bit
+     * width - which is what the previous version did - turns {@code USHORT2} into "one byte per
+     * channel", so every 16-bit overlay/light coordinate read as ~0. That is a silent dark mesh, not
+     * a compile error, so the parser now recognises both shapes explicitly.</p>
+     */
     private static final class Slot
     {
         public final String name;
@@ -204,24 +213,69 @@ public final class MeshReplay
             this.offset = element.offset();
 
             String format = String.valueOf(element.format());
-            int underscore = format.indexOf('_');
-            String layout = underscore >= 0 ? format.substring(0, underscore) : format;
+            String layout = format.contains("_") ? format.substring(0, format.indexOf('_')) : format;
 
-            int digits = 0;
+            this.floating = format.contains("FLOAT");
 
-            while (digits < layout.length() && Character.isDigit(layout.charAt(layout.length() - 1 - digits)))
+            int stackedChannels = 0;
+            int stackedBits = 0;
+
+            java.util.regex.Matcher stacked = java.util.regex.Pattern.compile("([RGBAX])(\\d+)").matcher(layout);
+
+            while (stacked.find())
             {
-                digits++;
+                stackedChannels++;
+                stackedBits = Integer.parseInt(stacked.group(2));
             }
 
-            int bits = digits > 0 ? Integer.parseInt(layout.substring(layout.length() - digits)) : 32;
-            String prefix = layout.substring(0, layout.length() - digits);
+            int trailing = 0;
+            int cut = layout.length();
 
-            this.channels = prefix.length();
-            this.bytesPerChannel = Math.max(1, bits / 8);
-            this.floating = format.contains("FLOAT");
+            while (cut > 0 && Character.isDigit(layout.charAt(cut - 1)))
+            {
+                cut--;
+            }
+
+            if (cut < layout.length())
+            {
+                trailing = Integer.parseInt(layout.substring(cut));
+            }
+
+            String word = layout.substring(0, cut);
+
+            if (cut == 0 && stackedChannels > 0)
+            {
+                /* Whole layout is stacked components: R8G8B8A8, R32G32B32_SFLOAT. */
+                this.channels = stackedChannels;
+                this.bytesPerChannel = Math.max(1, stackedBits / 8);
+            }
+            else if (word.chars().allMatch(c -> "RGBAX".indexOf(c) >= 0) && !word.isEmpty())
+            {
+                /* RGBA8, RGB32 - component letters then one shared bit width. */
+                this.channels = word.length();
+                this.bytesPerChannel = Math.max(1, (trailing > 0 ? trailing : 8) / 8);
+            }
+            else
+            {
+                /* FLOAT3, USHORT2, UBYTE4 - name then channel count. */
+                this.channels = trailing > 0 ? trailing : 1;
+
+                int bits = 32;
+
+                if (word.endsWith("UBYTE") || word.endsWith("BYTE"))
+                {
+                    bits = 8;
+                }
+                else if (word.endsWith("USHORT") || word.endsWith("SHORT"))
+                {
+                    bits = 16;
+                }
+
+                this.bytesPerChannel = Math.max(1, bits / 8);
+            }
         }
 
+        /** Raw channel values: integers stay in their storage range (0..255, 0..65535). */
         public float[] read(ByteBuffer buffer, int base)
         {
             float[] out = new float[this.channels];
@@ -238,20 +292,41 @@ public final class MeshReplay
 
                 if (this.floating)
                 {
-                    FloatBuffer floats = buffer.asFloatBuffer();
-                    out[i] = floats.get(at / 4);
+                    if (at + 4 > buffer.capacity())
+                    {
+                        break;
+                    }
+
+                    out[i] = buffer.asFloatBuffer().get(at / 4);
                 }
                 else if (this.bytesPerChannel == 1)
                 {
-                    out[i] = (buffer.get(at) & 0xFF) / 255F;
+                    out[i] = buffer.get(at) & 0xFF;
                 }
                 else if (this.bytesPerChannel == 2)
                 {
-                    out[i] = (buffer.getShort(at) & 0xFFFF) / 65535F;
+                    out[i] = buffer.getShort(at) & 0xFFFF;
                 }
                 else
                 {
                     out[i] = buffer.getFloat(at);
+                }
+            }
+
+            return out;
+        }
+
+        /** Raw values scaled to 0..1 - only meaningful for colour, where every channel is normalised. */
+        public float[] readNormalized(ByteBuffer buffer, int base)
+        {
+            float[] out = this.read(buffer, base);
+            float max = this.bytesPerChannel == 1 ? 255F : (this.bytesPerChannel == 2 ? 65535F : 1F);
+
+            if (!this.floating && max > 1F)
+            {
+                for (int i = 0; i < out.length; i++)
+                {
+                    out[i] /= max;
                 }
             }
 
