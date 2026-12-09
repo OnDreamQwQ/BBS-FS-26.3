@@ -32,7 +32,7 @@ public class InGameHudMixin
          * completely blank -- not even its background -- once hudHiddenByMenu was set on open, and
          * why no UIScreen#extractRenderState call appeared in the log at all). Vanilla already
          * suppresses the HUD while a screen is up, so the menu case needs no cancellation. */
-        if (net.minecraft.client.Minecraft.getInstance().screen != null)
+        if (net.minecraft.client.Minecraft.getInstance().gui.screen() != null)
         {
             return;
         }
