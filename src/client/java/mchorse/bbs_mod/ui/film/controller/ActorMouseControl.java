@@ -98,23 +98,24 @@ public class ActorMouseControl
      */
     public void trackCursor(boolean driving, boolean onModdedServer)
     {
-        /* TODO(26.3): MouseHandler mouse = Minecraft.getInstance().mouse; */
-        /* TODO(26.3): int x = (int) mouse.getX(); */
-        /* TODO(26.3): int y = (int) mouse.getY(); */
+        Minecraft mc = Minecraft.getInstance();
+        MouseHandler mouse = mc.mouseHandler;
+        int x = (int) mouse.getScaledXPos(mc.getWindow());
+        int y = (int) mouse.getScaledYPos(mc.getWindow());
 
         if (driving)
         {
             if (this.isLookMode() && onModdedServer)
             {
-                /* TODO(26.3): float cursorDeltaX = (x - this.lastMouse.x) / 2F; */
-                /* TODO(26.3): float cursorDeltaY = (y - this.lastMouse.y) / 2F; */
+                float cursorDeltaX = (x - this.lastMouse.x) / 2F;
+                float cursorDeltaY = (y - this.lastMouse.y) / 2F;
 
-                /* TODO(26.3): Minecraft.getInstance().player.changeLookDirection(cursorDeltaX, cursorDeltaY); */
+                mc.player.turn(cursorDeltaX, cursorDeltaY);
             }
             else
             {
-                float xx = 0F;
-                float yy = 0F;
+                float xx = (y - this.lastMouse.y) / STICK_SENSITIVITY;
+                float yy = (x - this.lastMouse.x) / STICK_SENSITIVITY;
 
                 this.stick.add(xx, yy);
                 this.stick.x = MathUtils.clamp(this.stick.x, -1F, 1F);
@@ -122,7 +123,7 @@ public class ActorMouseControl
             }
         }
 
-        /* TODO(26.3): this.lastMouse.set(x, y); */
+        this.lastMouse.set(x, y);
     }
 
     /** Hides the cursor while driving, so the mouse can travel without hitting the screen edge. */
