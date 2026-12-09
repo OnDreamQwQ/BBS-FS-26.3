@@ -1,0 +1,35 @@
+name: probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Populate loom cache
+        run: |
+          chmod +x ./gradlew
+          ./gradlew compileClientJava --no-daemon --console=plain -q || true
+      - name: javap probe
+        run: |
+          JP="$(dirname "$(readlink -f "$(which java)")")/javap"
+          JAR=$(find "$HOME/.gradle" -name 'minecraft-client.jar' | head -1)
+          echo "JAR=$JAR"
+          probe() { echo "===== $1 ====="; "$JP" -p -cp "$JAR" "$1" 2>&1 | head -60; }
+          probe net.minecraft.client.model.geom.PartPose
+          probe net.minecraft.client.model.geom.ModelPart
+          probe net.minecraft.client.renderer.state.level.CameraRenderState
+          probe net.minecraft.client.Camera
+          echo "===== ModelPart field grep ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.model.geom.ModelPart | grep -E 'public (float|int|boolean) ' | head -20
+          echo "===== NativeImage set ====="
+          "$JP" -p -cp "$JAR" com.mojang.blaze3d.platform.NativeImage | grep -iE 'setPixel|setColor|setPixelABGR' | head -8
+          echo "===== GpuDevice ====="
+          "$JP" -p -cp "$JAR" com.mojang.renderpearl.api.device.GpuDevice | head -40
