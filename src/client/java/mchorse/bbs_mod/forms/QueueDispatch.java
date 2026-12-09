@@ -45,6 +45,7 @@ public class QueueDispatch
     private static FeatureRenderDispatcher dispatcher;
     private static SubmitNodeStorage storage;
     private static boolean flushedWarning;
+    private static boolean pendingOverflow;
 
     /**
      * True from LevelRenderer.render() HEAD to RETURN. 26.3 runs the whole world inside one
@@ -154,7 +155,25 @@ public class QueueDispatch
              * them, or its draws would land on the screen instead of into its own image. */
             if (colorOverride != null || depthOverride != null)
             {
-                pending.add(new Pending(storage(), colorOverride, depthOverride));
+                /* Bounded on purpose. If LevelRenderer's RETURN never runs (an exception thrown between the HEAD and
+                 * RETURN injections leaves inLevelPass stuck), every preview would park one more Pending per frame
+                 * and drainPending would bail out on the same flag: memory climbs until the client freezes, and the
+                 * log shows nothing. Drop past the cap instead, and say so once. */
+                if (pending.size() >= 64)
+                {
+                    if (!pendingOverflow)
+                    {
+                        pendingOverflow = true;
+                        org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
+                            "[queue-dispatch] 64 deferred flushes parked and LevelRenderer has not returned - "
+                                + "dropping the newest instead of growing without bound (look for a failed level pass)");
+                    }
+                }
+                else
+                {
+                    pending.add(new Pending(storage(), colorOverride, depthOverride));
+                }
+
                 storage = new SubmitNodeStorage();
             }
 
