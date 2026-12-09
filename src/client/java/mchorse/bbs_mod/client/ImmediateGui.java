@@ -50,8 +50,7 @@ public class ImmediateGui
     /** Render everything recorded since {@link #begin()} right now. */
     public static void end()
     {
-        /* TODO(26.3): renderer.incrementFrame(); */
+        /* 26.3's GuiRenderer.render() advances the frame and clears the state itself. */
         renderer.render();
-        /* TODO(26.3): state.clear(); */
     }
 }

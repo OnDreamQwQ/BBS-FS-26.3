@@ -666,7 +666,6 @@ public class ModelInstance implements IModelInstance
                          * the bottom of the alpha slider). The BBS model layer blends, so the form's colour
                          * alpha fades the preview exactly like the world; same entity vertex format, and the
                          * layer keyed on the SAME adopted texture the cutout branch used. */
-                        /* TODO(26.3): FormOverlay.withOverlay(BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), tinted).draw(built); */
                         if (ModelPreviewRenderer.COLLECTOR != null)
                         {
                             MeshReplay.submit(ModelPreviewRenderer.COLLECTOR,
