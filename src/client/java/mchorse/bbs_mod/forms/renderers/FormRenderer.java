@@ -171,7 +171,7 @@ public abstract class FormRenderer <T extends Form>
         /* Snapshot, not a live reference: the deferred GUI composites this quad after the frame's 2D
          * matrix has moved on, and a live stack would drag every thumbnail to wherever the last
          * widget left the matrix. */
-        Matrix3x2f pose = new Matrix3x2f(dc.getMatrices());
+        Matrix3x2f pose = new Matrix3x2f(dc.pose());
 
         /* The live GUI scissor (set by the caller's batcher.clip — UIReplayList clips the preview to the
          * row's square) rides along as the composite quad's scissorArea; without it the model renders
@@ -189,7 +189,9 @@ public abstract class FormRenderer <T extends Form>
         dc.guiRenderState.addPicturesInPictureState(new mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState(
             this,
             angle,
-            transition,
+            /* A list cell previews a single form, not a morph between two: 1F is "fully this
+             * form", which is what the old renderUI drew. */
+            1F,
             pose,
             x1, y1, x2, y2,
             Math.max(1F, (float) Minecraft.getInstance().getWindow().getGuiScale()),
