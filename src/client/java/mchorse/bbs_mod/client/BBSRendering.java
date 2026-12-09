@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.render.GuiRenderer;
@@ -631,10 +632,37 @@ public class BBSRendering
          * of it. An FBO with no attachment is incomplete, so that was one GL_INVALID_FRAMEBUFFER_OPERATION per
          * frame (60/s, measured) for as long as customSize stayed on, and nothing was ever copied. Source is
          * our own render target's colour attachment, and its size is the real source size. */
-        Texture source = framebuffer != null && !framebuffer.textures.isEmpty() ? framebuffer.getMainTexture() : null;
-        int sourceWidth = source == null ? 0 : source.width;
-        int sourceHeight = source == null ? 0 : source.height;
-        int sourceId = source == null ? 0 : source.id;
+        int sourceWidth = 0;
+        int sourceHeight = 0;
+        int sourceId = 0;
+
+        /* 26.3: the world never lands in OUR framebuffer. reassignFramebuffer() cannot redirect the game any
+         * more (Minecraft has no framebuffer field - only framebufferSizeChanged()), so this blit was reading
+         * an empty attachment: the snapshot stayed black, which is why the film preview's viewport and every
+         * recorded/exported frame were black while the rest of the UI worked. Read the game's main render
+         * target instead; fall back to our own colour attachment for the passes that still render there. */
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft != null && minecraft.gameRenderer != null)
+        {
+            com.mojang.blaze3d.pipeline.RenderTarget target = minecraft.gameRenderer.mainRenderTarget();
+
+            if (target != null && target.getColorTexture() instanceof GlTexture glTexture)
+            {
+                sourceId = glTexture.glId();
+                sourceWidth = glTexture.getWidth(0);
+                sourceHeight = glTexture.getHeight(0);
+            }
+        }
+
+        if (sourceId == 0)
+        {
+            Texture source = framebuffer != null && !framebuffer.textures.isEmpty() ? framebuffer.getMainTexture() : null;
+
+            sourceWidth = source == null ? 0 : source.width;
+            sourceHeight = source == null ? 0 : source.height;
+            sourceId = source == null ? 0 : source.id;
+        }
 
         if (captureReadFramebuffer == -1)
         {

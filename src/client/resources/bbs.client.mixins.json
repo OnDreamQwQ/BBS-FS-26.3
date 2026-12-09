@@ -39,6 +39,7 @@
         "WorldRendererMixin",
         "FogRendererAccessor",
         "CameraInvoker",
+        "KeyboardHandlerTextInputMixin",
         "ParticleManagerInvoker",
         "ParticleMixin",
         "GlyphGuiElementRenderStateMixin",

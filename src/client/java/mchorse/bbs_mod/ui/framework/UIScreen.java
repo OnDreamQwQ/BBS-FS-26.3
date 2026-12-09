@@ -358,12 +358,51 @@ public class UIScreen extends Screen implements IFileDropListener
     }
 
     @Override
+    /**
+     * Whether vanilla actually reaches {@link #charTyped(CharacterEvent)}. 26.3 routes typing through
+     * {@code KeyboardHandler.textInput(long, String)} for composed/IME input and through {@code charTyped}
+     * otherwise; diagnostics showed the latter never firing, so the mixin on {@code textInput} feeds the
+     * text here - but only while this flag is still false, so a platform that does call charTyped never
+     * receives the same character twice.
+     */
+    public static boolean bbs$charPathAlive;
+
+    @Override
     public boolean charTyped(CharacterEvent input)
     {
-        System.out.println("[BBS-TEXT] charTyped cp=" + input.codepoint() + " menu=" + (this.menu == null ? "null" : this.menu.getClass().getSimpleName()));
-        this.menu.handleTextInput(input.codepoint());
+        bbs$charPathAlive = true;
+
+        if (this.menu != null)
+        {
+            this.menu.handleTextInput(input.codepoint());
+        }
 
         return true;
+    }
+
+    /**
+     * Fallback entry point for {@code KeyboardHandler.textInput}: forwards every code point of a text input
+     * event to the menu as if it had been typed. Returns the number of characters fed.
+     */
+    public int bbs$textInput(String text)
+    {
+        if (this.menu == null || text == null || text.isEmpty())
+        {
+            return 0;
+        }
+
+        int fed = 0;
+
+        for (int i = 0; i < text.length(); )
+        {
+            int codePoint = text.codePointAt(i);
+
+            this.menu.handleTextInput(codePoint);
+            i += Character.charCount(codePoint);
+            fed += 1;
+        }
+
+        return fed;
     }
 
     

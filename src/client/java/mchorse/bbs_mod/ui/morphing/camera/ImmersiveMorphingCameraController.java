@@ -47,7 +47,17 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
             Camera rendererCamera = renderer.camera;
 
-            Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot);
+            /* The renderer camera is positioned ABSOLUTELY (setupPosition() does position.set(renderer.pos) plus the
+             * orbit offset), so adding it to the player position teleported the camera out by whatever world
+             * coordinates the player stood at - near spawn it looked right, further out it drifted away frame after
+             * frame (the lerp only partially pulled it back). Only the orbit offset belongs here. */
+            Vector3f offset = new Vector3f(
+                (float) (rendererCamera.position.x - renderer.pos.x),
+                (float) (rendererCamera.position.y - renderer.pos.y),
+                (float) (rendererCamera.position.z - renderer.pos.z)
+            );
+
+            Vector3f rotate = Matrices.rotate(offset, 0F, -yBodyRot);
 
             camera.position.add(rotate);
             camera.rotation.add(rendererCamera.rotation);
