@@ -364,22 +364,22 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
                 }
 
                 /* Front (two triangles of the 1-2-3-4 quad) */
-                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz); */
+                this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz);
+                this.fill(format, builder, m, x2, y2, z2, u1, 1F, nx, ny, nz);
+                this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz);
 
-                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, nx, ny, nz); */
+                this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz);
+                this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz);
+                this.fill(format, builder, m, x4, y4, z4, u2, 0F, nx, ny, nz);
 
                 /* Back (reversed winding, reversed normal; culling keeps the side facing the viewer) */
-                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz); */
+                this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x3, y3, z3, u2, 1F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz);
 
-                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, -nx, -ny, -nz); */
+                this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x1, y1, z1, u1, 0F, -nx, -ny, -nz);
             }
             else
             {
