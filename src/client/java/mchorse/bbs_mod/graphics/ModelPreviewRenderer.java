@@ -126,6 +126,26 @@ public class ModelPreviewRenderer
      * Set up the off-screen 3D state and bind it as the active render target. Caller then draws the model
      * (cubic geometry routed through {@code RenderLayers.entityCutoutNoCull}) and finally calls {@link #end()}.
      */
+    /**
+     * Where the previewed geometry must be submitted.
+     *
+     * <p>Two callers drive previews: the dashboard/film PiP renderer, which hands over its own collector, and the
+     * world-phase editor preview ({@code UIModelRenderer#renderModelToTexture}), which records into
+     * {@link mchorse.bbs_mod.forms.QueueDispatch}'s queue while {@link #begin} has parked that queue's target on the
+     * off-screen texture. Requiring {@link #COLLECTOR} alone made the world-phase path drop every vertex: the model
+     * simply never reached the queue, and the panel stayed empty with nothing to log.</p>
+     */
+    public static net.minecraft.client.renderer.SubmitNodeCollector collector()
+    {
+        return COLLECTOR != null ? COLLECTOR : mchorse.bbs_mod.forms.QueueDispatch.queue();
+    }
+
+    /** The pose the preview draws with; the world-phase path passes the stack it is already inside. */
+    public static com.mojang.blaze3d.vertex.PoseStack pose(com.mojang.blaze3d.vertex.PoseStack fallback)
+    {
+        return PREVIEW_POSE != null ? PREVIEW_POSE : fallback;
+    }
+
     public void begin(int w, int h, Matrix4f projectionMatrix)
     {
         this.resize(w, h);

@@ -666,9 +666,9 @@ public class ModelInstance implements IModelInstance
                          * the bottom of the alpha slider). The BBS model layer blends, so the form's colour
                          * alpha fades the preview exactly like the world; same entity vertex format, and the
                          * layer keyed on the SAME adopted texture the cutout branch used. */
-                        if (ModelPreviewRenderer.COLLECTOR != null)
+                        if (ModelPreviewRenderer.TEXTURE != null)
                         {
-                            MeshReplay.submit(ModelPreviewRenderer.COLLECTOR,
+                            MeshReplay.submit(ModelPreviewRenderer.collector(),
                                 ModelPreviewRenderer.PREVIEW_POSE == null ? new com.mojang.blaze3d.vertex.PoseStack() : ModelPreviewRenderer.PREVIEW_POSE,
                                 BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), built);
                         }
