@@ -1,4 +1,21 @@
-# 26.3 移植现状（2026-12-08 夜）
+# 26.3 移植现状
+
+> **2026-12-09 上午：验证循环曾经是坏的，已修正并全量复查。**
+>
+> 之前几批“CI 绿”的消息是**误报**：轮询逻辑取的是 `gh run list -L 1`，有时拿到的是上一次已完成的
+> run，于是若干批次其实**从未真正编译过**。今天把 `fs-line` 整棵树重新编译，暴露 **43 条真实错误**
+> （`Mth.lerpAngleDegrees`、`Direction.from`、`StructureTemplate.saveFromWorld`、`AABB` 字段、
+> `LevelRenderer.allChanged`、`Heightmap` 包名、`ContextAction` 包名、`IKey.asString` 等），
+> 已全部按 26.3 真名修好；现在 `verify.yml` 在确切 run id 上为 `success`，jar 也重新构建并安装。
+>
+> 结论：**今天之前“绿”的批次只能算“改动已提交”，不代表编译通过**；从今天起每次验证都绑定
+> 从 `gh workflow run` 输出里解析出的 run id（教训写进 `PORTING-NOTES §11`）。
+
+当前：`fs-line` head 见 `git log`，编译 0 error，`TODO(26.3)` 剩余 **83** 处（多为渲染细节），
+jar `bbs-26.3-ci.jar` 9,155,129 B（sha256 `9BE9DD34…`）已装进 `BBSFS26.3Test`。
+
+## 2026-12-08 夜 记录（历史，仍有效）
+
 
 分支 `fs-line`，head 随 CI 走；构建 `BUILD SUCCESSFUL`，jar 装到
 `%APPDATA%\.minecraft\versions\BBSFS26.3Test\mods\bbs-26.3-ci.jar`（备份同目录 `.bak_*`）。

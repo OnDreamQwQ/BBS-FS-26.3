@@ -202,3 +202,16 @@ submit 阶段 `buildLayer(...)` + `submit(...)`。这是一次渲染层重写，
 `ClientTickEvents.END_CLIENT_TICK`（或 `ServerLifecycleEvents` 的对应阶段）之后，并允许重试。**
 现在的实现是静态 `pendingStickDefault` 标志 + 每 tick try/catch 重试，成功才清标志——这样即使将来
 绑定更晚也不会崩，且失败会被日志看到（不是静默 no-op）。
+
+## 验证循环必须绑定确切的 run id（事故记录）
+
+症状：连续几批都报“CI 绿”，但整树重编后一次暴露 43 条错误。
+
+根因：`gh run list -L 1` 取最新一条记录，而 `gh workflow run` 之后 GitHub 需要几秒才创建 run；轮询时
+拿到的往往是**上一次已经 completed 的 run**，于是“成功”是上一次的成功。
+
+规则：
+1. `gh workflow run` 的输出里就带 URL（`.../actions/runs/<id>`），**从它解析 id**，之后只盯这个 id；
+2. 用 `gh run watch <id> --exit-status` 而不是自己轮询，退出码即结论；
+3. 分支名/commit sha 一并核对（`gh run view <id> --json headSha,headBranch`），防止看错分支；
+4. 一次验证没绑 id，就当没验证过——改动可以提交，但不能据此宣称“通过”。
