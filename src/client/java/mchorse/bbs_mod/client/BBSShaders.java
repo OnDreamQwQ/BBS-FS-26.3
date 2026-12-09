@@ -24,6 +24,7 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -749,7 +750,8 @@ public class BBSShaders
             .withCull(true)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build());
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0);
 
         return RenderPipelinesAccess.register(builder.build());
     }
@@ -918,6 +920,10 @@ public class BBSShaders
             /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
              * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
             .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build());
+            /* Sampler0: every picker fragment shader samples the form texture, so the sampler binding has to be
+             * part of the pipeline contract - a shader that reads a sampler the pipeline never declares is a
+             * compile error, and the pipeline then comes back null from the cache. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0);
 
         return RenderPipelinesAccess.register(builder.build());
     }
