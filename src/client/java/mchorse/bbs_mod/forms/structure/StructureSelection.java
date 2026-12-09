@@ -149,15 +149,15 @@ public class StructureSelection
         }
 
         Direction.Axis axis = face.getAxis();
-        boolean positive = false;
-        /* TODO(26.3): int av = a.getComponentAlongAxis(axis); */
-        /* TODO(26.3): int bv = b.getComponentAlongAxis(axis); */
+        boolean positive = face.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+        int av = component(a, axis);
+        int bv = component(b, axis);
 
         /* The corner on that face; when the box is one block thin there, B is the one that goes */
-        boolean moveA = false;
-        int corner = 0;
-        int other = 0;
-        int moved = 0;
+        boolean moveA = positive ? av > bv : av < bv;
+        int corner = moveA ? av : bv;
+        int other = moveA ? bv : av;
+        int moved = corner + (positive ? amount : -amount);
 
         if (positive ? moved < other : moved > other)
         {
@@ -194,6 +194,17 @@ public class StructureSelection
         b = b.relative(face, amount);
 
         return true;
+    }
+
+    /** {@code Vec3i.getComponentAlongAxis} is gone in 26.3; the axis enum is still there. */
+    private static int component(BlockPos pos, Direction.Axis axis)
+    {
+        return switch (axis)
+        {
+            case X -> pos.getX();
+            case Y -> pos.getY();
+            case Z -> pos.getZ();
+        };
     }
 
     private static BlockPos withAxis(BlockPos pos, Direction.Axis axis, int value)

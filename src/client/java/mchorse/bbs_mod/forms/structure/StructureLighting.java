@@ -86,7 +86,7 @@ public class StructureLighting
 
         for (Map.Entry<BlockPos, BlockState> entry : data.getBlocks().entrySet())
         {
-            int luminance = 0;
+            int luminance = entry.getValue().getLightEmission();
 
             if (luminance <= 0)
             {
@@ -95,8 +95,8 @@ public class StructureLighting
 
             long packed = entry.getKey().asLong();
 
-            /* TODO(26.3): levels.put(packed, (byte) luminance); */
-            /* TODO(26.3): queue(pending, luminance).add(packed); */
+            levels.put(packed, (byte) luminance);
+            queue(pending, luminance).add(packed);
         }
 
         /* Structures with nothing that glows are the common case — they cost a scan and no more */
