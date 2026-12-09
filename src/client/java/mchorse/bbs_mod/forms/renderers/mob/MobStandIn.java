@@ -24,6 +24,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.resources.Identifier;
 
 import com.mojang.brigadier.StringReader;
@@ -148,15 +150,15 @@ public class MobStandIn
 
         this.entity.tick();
 
-        /* 1.21.9: Entity prevPitch/prevYaw -> lastPitch/lastYaw; LivingEntity prevHeadYaw/
-         * prevBodyYaw -> lastHeadYaw/lastBodyYaw. */
-        /* TODO(26.3): this.entity.lastPitch = this.prevPitch; */
-        /* TODO(26.3): this.entity.lastYaw = 0F; */
+        /* 26.3 spells the previous-angle fields with the O suffix: yRotO/xRotO on Entity,
+         * yHeadRotO/yBodyRotO on LivingEntity. */
+        this.entity.xRotO = this.prevPitch;
+        this.entity.yRotO = 0F;
 
         if (this.entity instanceof LivingEntity livingEntity)
         {
-            /* TODO(26.3): livingEntity.lastHeadYaw = this.prevYawHead; */
-            /* TODO(26.3): livingEntity.lastBodyYaw = 0F; */
+            livingEntity.yHeadRotO = this.prevYawHead;
+            livingEntity.yBodyRotO = 0F;
 
             /* Limb swing is so ugly - but 26.3 removed LimbAnimator outright: LivingEntity has no
              * limbAnimator field any more and the class is gone from the jar. The transplant below
@@ -174,20 +176,20 @@ public class MobStandIn
 
             if (handSwingProgress > 0 && this.prevHandSwing == 0)
             {
-                /* TODO(26.3): livingEntity.swingHand(InteractionHand.MAIN_HAND); */
+                livingEntity.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
             }
 
             this.prevHandSwing = handSwingProgress;
         }
 
         this.entity.setYRot(0F);
-        /* TODO(26.3): this.entity.setHeadYaw(source.getHeadYaw() - source.getBodyYaw()); */
+        this.entity.setYHeadRot(source.getHeadYaw() - source.getBodyYaw());
         this.entity.setXRot(source.getXRot());
-        /* TODO(26.3): this.entity.setBodyYaw(0F); */
+        this.entity.setYBodyRot(0F);
 
         this.entity.setPos(source.getX(), source.getY(), source.getZ());
         this.entity.setOnGround(source.isOnGround());
-        /* TODO(26.3): this.entity.setSneaking(source.isSneaking()); */
+        this.entity.setShiftKeyDown(source.isSneaking());
         this.entity.setSprinting(source.isSprinting());
         this.entity.setSwimming(source.isSwimming());
         ((EntityInvoker) this.entity).bbs$setFlag(EntityState.FALL_FLYING_FLAG, source.isFallFlying());
@@ -196,16 +198,19 @@ public class MobStandIn
         /* Since 1.21.1 equipStack belongs to LivingEntity, not Entity */
         if (this.entity instanceof LivingEntity living)
         {
-            /* TODO(26.3): living.equipStack(EquipmentSlot.MAINHAND, source.getEquipmentStack(EquipmentSlot.MAINHAND)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.OFFHAND, source.getEquipmentStack(EquipmentSlot.OFFHAND)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.HEAD, source.getEquipmentStack(EquipmentSlot.HEAD)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.CHEST, source.getEquipmentStack(EquipmentSlot.CHEST)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.LEGS, source.getEquipmentStack(EquipmentSlot.LEGS)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.FEET, source.getEquipmentStack(EquipmentSlot.FEET)); */
+            /* equipStack is setItemSlot now; the ItemStack comes from the actor, so the morph carries
+             * whatever the recorded entity was holding. */
+            for (EquipmentSlot slot : EquipmentSlot.values())
+            {
+                ItemStack stack = source.getEquipmentStack(slot);
+
+                /* BBS only knows the six worn slots; anything else stays empty rather than null. */
+                living.setItemSlot(slot, stack == null ? ItemStack.EMPTY : stack);
+            }
         }
 
-        /* TODO(26.3): this.entity.age = source.getAge(); */
-        /* TODO(26.3): this.entity.noClip = true; */
+        this.entity.tickCount = source.getAge();
+        this.entity.noPhysics = true;
 
         this.prevYawHead = source.getHeadYaw() - source.getBodyYaw();
         this.prevPitch = source.getXRot();
