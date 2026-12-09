@@ -95,6 +95,14 @@ public final class RenderPipelinesAccess
 
             System.out.println("[BBS-RES] model.vsh present=" + rm.getResource(probe).isPresent()
                 + " bbsShaders=" + found.size() + " sample=" + found.keySet().stream().findFirst().orElse(null));
+
+            StringBuilder packs = new StringBuilder();
+            for (net.minecraft.server.packs.PackResources pack : rm.listPacks().toList())
+            {
+                if (packs.length() > 0) packs.append(", ");
+                packs.append(pack.packId());
+            }
+            System.out.println("[BBS-RES] packs=" + packs);
         }
         catch (Throwable t)
         {
