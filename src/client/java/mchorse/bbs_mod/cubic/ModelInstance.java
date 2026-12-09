@@ -668,6 +668,7 @@ public class ModelInstance implements IModelInstance
                          * layer keyed on the SAME adopted texture the cutout branch used. */
                         if (ModelPreviewRenderer.TEXTURE != null)
                         {
+                            ModelPreviewRenderer.trace("ModelInstance", built.drawState().vertexCount());
                             MeshReplay.submit(ModelPreviewRenderer.collector(),
                                 ModelPreviewRenderer.IDENTITY,
                                 BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), built);

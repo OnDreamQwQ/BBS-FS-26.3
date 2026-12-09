@@ -137,6 +137,29 @@ public class ModelPreviewRenderer
      * off-screen texture. Requiring {@link #COLLECTOR} alone made the world-phase path drop every vertex: the model
      * simply never reached the queue, and the panel stayed empty with nothing to log.</p>
      */
+    private static int previewTraces;
+
+    /**
+     * One line per preview submission, capped: the in-panel preview has three independent gates
+     * ({@link #ACTIVE} set by the PiP renderer, {@link #TEXTURE} set by {@code ModelFormRenderer.render3D},
+     * and a non-null {@link #collector()}) plus the geometry itself, and "panel stays empty" looks the same
+     * whichever one is false. Printing the real values once removes the guesswork.
+     */
+    public static void trace(String where, int vertices)
+    {
+        if (previewTraces >= 6)
+        {
+            return;
+        }
+
+        previewTraces++;
+
+        org.slf4j.LoggerFactory.getLogger("BBS/preview").info(
+            "[BBS-PREVIEW] " + where + " active=" + ACTIVE + " texture=" + TEXTURE
+                + " collector=" + (COLLECTOR != null ? "pip" : (mchorse.bbs_mod.forms.QueueDispatch.queue() != null ? "queue" : "none"))
+                + " vertices=" + vertices);
+    }
+
     public static net.minecraft.client.renderer.SubmitNodeCollector collector()
     {
         return COLLECTOR != null ? COLLECTOR : mchorse.bbs_mod.forms.QueueDispatch.queue();
@@ -231,7 +254,7 @@ public class ModelPreviewRenderer
             reportedColorId = true;
             org.slf4j.LoggerFactory.getLogger("BBS/preview").error(
                 "[BBS-PREVIEW] off-screen colour texture is " + (this.color == null ? "null" : this.color.getClass().getName())
-                    + ", not a GlTexture �� the GUI blit cannot address it by GL id");
+                    + ", not a GlTexture, so the GUI blit cannot address it by GL id");
 
         }
 

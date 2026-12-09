@@ -389,6 +389,7 @@ public class BOBJModelVAO
                  * into invisibility at the 0.1 discard — see the matching branch in ModelInstance.render. */
                 if (ModelPreviewRenderer.TEXTURE != null)
                 {
+                    ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
                     MeshReplay.submit(ModelPreviewRenderer.collector(),
                         ModelPreviewRenderer.IDENTITY,
                         BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(cull)), built);
