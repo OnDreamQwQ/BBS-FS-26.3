@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.world.entity.Pose;
 /**
@@ -56,7 +57,15 @@ public class VanillaPose
             return null;
         }
 
-        /* TODO(26.3): renderer.getModel().setAngles(state); */
+        /* 26.3 dropped LivingEntityRenderer#setAngles: the renderer now poses its model from the
+         * render state through Model#setupAnim, which is literally the call its own submit makes
+         * before it draws (verified in the bytecode of LivingEntityRenderer#submit). Doing the same
+         * here keeps the offline rig and the real render on one code path instead of a second,
+         * hand-built approximation of the 1.21.1 argument list. */
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        EntityModel model = renderer.getModel();
+
+        model.setupAnim(state);
 
         return state;
     }
