@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import mchorse.bbs_mod.forms.structure.BakedStructure;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.Sheets;
@@ -220,19 +221,14 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         RenderShape type = state.getRenderShape();
         FluidState fluidState = state.getFluidState();
 
-        /* Not only water and lava: this is also where a waterlogged block gets its water,
-         * on top of its own model below. */
-        if (!fluidState.isEmpty())
+        /* 26.3: Minecraft has no BlockRenderManager to ask any more - geometry now leaves
+         * ModelBlockRenderer as quads and fluids as raw vertices. BakedStructure.renderBlock()
+         * runs both halves through the same capture a structure uses, so a waterlogged block
+         * still gets its water on top of its own model, and the block entity renderers below
+         * keep working on top of that. */
+        if (type != RenderShape.INVISIBLE || !fluidState.isEmpty())
         {
-            /* TODO(26.3): RenderType layer = Sheets.getEntityBlockLayer(fluidState.getBlockState()); */
-            /* TODO(26.3): FluidVertexConsumer consumer = new FluidVertexConsumer(consumers.getBuffer(layer), matrices.last(), overlay); */
-
-            /* TODO(26.3): mc.getBlockRenderManager().renderFluid(BlockPos.ZERO, this.fluidView.set(state, light), consumer, state, fluidState); */
-        }
-
-        if (type != RenderShape.INVISIBLE)
-        {
-            /* TODO(26.3): mc.getBlockRenderManager().renderBlockAsEntity(state, matrices, consumers, light, overlay); */
+            BakedStructure.renderBlock(consumers, matrices.last(), this.fluidView.set(state, light), BlockPos.ZERO, state, light);
         }
 
         if (picking)

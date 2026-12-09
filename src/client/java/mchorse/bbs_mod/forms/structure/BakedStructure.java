@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -186,6 +187,48 @@ public class BakedStructure
                     .setNormal(entry, v.nx(), v.ny(), v.nz());
             }
         }
+    }
+
+    /**
+     * One block, and the fluid it holds, drawn straight into the given provider — the path a
+     * block form needs. Same tesselate/capture pair as a structure, but the mesh is built and
+     * thrown away per call instead of being cached, because a form holds a single state that the
+     * user can change at any moment.
+     *
+     * <p>Tesselation happens at the origin, so the caller's {@code pose} is the only transform:
+     * that keeps a block form's geometry in the same 0..1 space as its {@code BlockPos.ZERO}
+     * counterpart and lets {@link #render} apply the pose unchanged.</p>
+     */
+    public static void renderBlock(CustomVertexConsumerProvider consumers, PoseStack.Pose pose,
+                                   BlockAndTintGetter world, BlockPos pos, BlockState state, int light)
+    {
+        if (state.isAir())
+        {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+        BakedStructure mesh = new BakedStructure(null);
+        BlockStateModel model = minecraft.getModelManager().getBlockStateModelSet().get(state);
+
+        if (model != null)
+        {
+            ModelBlockRenderer renderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
+
+            renderer.tesselateBlock(new QuadSink(mesh.byLayer), 0F, 0F, 0F, world, pos, state, model, pos.asLong());
+        }
+
+        FluidState fluid = state.getFluidState();
+
+        if (!fluid.isEmpty())
+        {
+            FluidSink sink = new FluidSink(mesh.byLayer);
+
+            new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet()).tesselate(world, pos, sink, state, fluid);
+            sink.flush();
+        }
+
+        mesh.render(pose, consumers, light, -1);
     }
 
     /**
