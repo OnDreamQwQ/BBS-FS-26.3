@@ -919,7 +919,7 @@ public class BBSShaders
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
             /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
              * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build());
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build())
             /* Sampler0: every picker fragment shader samples the form texture, so the sampler binding has to be
              * part of the pipeline contract - a shader that reads a sampler the pipeline never declares is a
              * compile error, and the pipeline then comes back null from the cache. */
