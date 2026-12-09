@@ -235,10 +235,19 @@ public class QueueDispatch
         /* PreparedFrame is a single reusable instance that refuses a second begin() until it is
          * closed ("PreparedFrame already in use"), and this method runs once per target, so the
          * frame has to be released with the pass. */
+        /* An off-screen target (editor preview, framebuffer form) must start empty: clearing it with a
+         * separate clearColorAndDepthTextures() call while the level's pass is still open throws
+         * "Close the existing render pass before creating a new one", and the caller swallowed that as
+         * "the panel is empty". Expressing the clear as the pass load-op instead does it inside the pass
+         * we own. The main target must NOT be cleared - that would erase the world. */
+        boolean clear = colorOverride != null;
+        Optional<org.joml.Vector4fc> clearColor = clear ? Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)) : Optional.empty();
+        OptionalDouble clearDepth = clear ? OptionalDouble.of(1D) : OptionalDouble.empty();
+
         try (FeatureRenderDispatcher.PreparedFrame frame = get().prepareFrame(nodes);
              RenderPass pass = depth != null
-            ? encoder.createRenderPass(() -> "bbs_submit", color, Optional.empty(), depth, OptionalDouble.empty())
-            : encoder.createRenderPass(() -> "bbs_submit", color, Optional.empty()))
+            ? encoder.createRenderPass(() -> "bbs_submit", color, clearColor, depth, clearDepth)
+            : encoder.createRenderPass(() -> "bbs_submit", color, clearColor))
         {
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
 

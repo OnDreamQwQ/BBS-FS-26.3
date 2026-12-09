@@ -151,11 +151,11 @@ public class ModelPreviewRenderer
     {
         this.resize(w, h);
 
-        /* Clear the FBO to fully transparent (RGBA 0) so only the model's own pixels carry alpha; the
-         * GUI_TEXTURED blit (texel.a * vertex.a) then composites the model over the panel with the empty
-         * area transparent. The model draws opaque via entityCutoutNoCull, so its silhouette stays alpha=1. */
-        RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(this.color, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depth, 1.0D);
+        /* The clear is NOT issued here: begin() runs during the world phase, where the level's render pass
+         * is still open, and creating a clear command at that point throws "Close the existing render pass
+         * before creating a new one". The off-screen target is cleared by the pass that QueueDispatch.flushNow
+         * opens for it (clear colour 0 => fully transparent, so only the model's own pixels carry alpha and
+         * the GUI_TEXTURED blit composites it over the panel). */
 
         RenderSystem.backupProjectionMatrix();
         /* 26.3: ProjectionMatrixBuffer is upload-on-demand and hands back a GpuBufferSlice; the old
