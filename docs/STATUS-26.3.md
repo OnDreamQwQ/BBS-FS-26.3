@@ -84,3 +84,43 @@ prepare/record 相位，拿不到 `RenderPass`（客户端没有“取当前 pas
   `gh run download <id> -R OnDreamQwQ/BBS-FS-26.3 -D <dir>`。
 - 参考实现 `D:\Minecraft\_packs\bbs\cml30.jar`（bbs 3.0-beta-10-26.3）当 oracle，`javap` 逐类比对；
   **注意 `D:\Minecraft\_packs\bbs\bbs-cml-3.0-beta-10-26.3.jar` 是截断的坏包（10,187,449 B，无 EOCD）**。
+
+## 2026-12-09 16:50（head `4d908e8`，CI run 48264368979 success）
+
+### 本次落地
+- `e55dd69` **BBS 帧 → 客户端帧合成**恢复：26.3 没有 `RenderSystem.copyTextureToTexture`，
+  改为复用本类已有的两个 capture FBO 做同格式颜色 blit（与 `blitIntoSnapshot` 同法）。
+  注意：调用侧 `setupFramebuffer/reassignFramebuffer` 在本移植里仍是停用状态，
+  所以这段要等自定义分辨率录制重新接回才生效。
+- `4d908e8` **结构切割结果重新有反馈**：`displayClientMessage` → `sendSystemMessage`，
+  文案走原版 lang（`bbs.ui.structure_cut.done/.failed`，中英各一份）。
+- 客户端包 `9,193,685 B`，sha256 `A31C10728DFFA8BB1002E4ED2B48566A231B9B1BD2020027F68945F0D1411FD9`，
+  已装进 `versions\BBSFS26.3Test\mods\bbs-26.3-ci.jar`（旧件留 `.bak_20261209_1650`）。
+
+### 剩余 `TODO(26.3)`：24 处 / 18 文件（全部是架构级，不是“漏改名”）
+| 位置 | 条数 | 卡点 |
+|---|---|---|
+| `client/render/picker/BBSPickerRenderer` | 整类 | 颜色 ID 拾取：26.3 无 `VertexBuffer`（javap 实测），任意 `MeshData` 不能自建 VAO 直画；参考版改走「离屏 → Bildfilter 高亮 → GUI 合成」，属另一套架构 |
+| `ui/film/controller/FilmStencilPicker` | 4 | 同上（模板拾取 + 读回），`needsRepick` 桩 |
+| `forms/renderers/VanillaParticleFormRenderer` | 3 | 原版粒子 → BBS 粒子采集（`updateFromEntity` / `emitTick`）|
+| `forms/renderers/utils/RecolorVertexSodiumConsumer` | 2 | Sodium `VertexBufferWriter.push` 新签名 |
+| `forms/FormTranslucentQueue` | 2 | 帧内无 pass 可取（已按 `SubmitNodeCollector` 提交，注释保留原因）|
+| `utils/iris/IrisFormPipelines` | 2 | Iris 阴影 pass 表不可达（accessor 已删）|
+| `client/BBSShaders.pixelArtPipeline` | 1 | 缺 `core/pixelart` 着色器资源；当前直接返回 prototype |
+| `ui/utils/Gizmo.drawManual` | 1 | 需要 picker/后处理通道（同拾取器）|
+| `ui/model_editor/UIModelEditorRenderer` | 1 | `renderFirstPersonHand` 换代，需与第一人称手渲染一并接 |
+| `forms/renderers/StructureFormRenderer` | 1 | `renderBlockAsEntity`（结构方块示意）在 26.3 无对应 |
+| `forms/renderers/VanillaParticlePreview` | 1 | 图集 sprite 取值（`TextureAtlas` + `SpriteId`）|
+| `client/BBSRendering.reassignFramebuffer` | 1 | `Minecraft.framebuffer` 字段已无（见上）|
+| `mixin/client/KeyboardInputMixin` | 1 | 控制器漂移阻尼在 26.3 无对应入口 |
+| `forms/renderers/mob/VanillaPose` | 1 | `EntityModel#setAngles` 不存在（javap 无 `setupAnim/setAngles`）|
+| `forms/FormUtilsClient` | 1 | `BLOCK_DESTRUCTION_RENDER_LAYERS` 表已删（仅预分配优化）|
+| `api/client/compat/ClientVanillaAccess.getFramebuffer` | 1 | 故意抛 `UnsupportedOperationException`（无调用方）|
+| `cubic/render/vao/BOBJModelVAO` | 1 | 预览 overlay 需要 picker 通道 |
+| `BBSModClient` | 1 | `LevelRenderEvents.BEFORE_ENTITIES` 已无（等价钩子已在用）|
+
+### 仍在等一次实机确认的
+- 物品（模型方块 / BBS 枪）**贴图**：世界内模型层按 `AdoptTexture + getModelLayer(withTexture)` 绑定，
+  代码路径完整；若物品仍无贴图，需要一张截图区分「全白 / 缺贴图紫黑 / 错贴图」，否则无法定位是
+  采样器未绑定还是 `AdoptTexture` 在该 pass 里没上传。
+
