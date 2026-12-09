@@ -93,7 +93,7 @@ public class BBSPickerRenderer
             return;
         }
 
-        AbstractTexture adopted = Minecraft.getInstance().getTextureManager().getTexture(mchorse.bbs_mod.graphics.texture.AdoptedTexture.identifier(texture));
+        net.minecraft.client.renderer.texture.AbstractTexture adopted = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(mchorse.bbs_mod.graphics.texture.AdoptedTexture.identifier(texture));
 
         sampler0View = adopted.getTextureView();
         sampler0 = adopted.getSampler();
