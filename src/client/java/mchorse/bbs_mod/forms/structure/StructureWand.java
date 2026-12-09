@@ -420,21 +420,21 @@ public class StructureWand
 
             double tLo = 0D;
             double tHi = 0D;
-            /* TODO(26.3): Direction loFace = Direction.from(axis, Direction.AxisDirection.NEGATIVE); */
-            /* TODO(26.3): Direction hiFace = Direction.from(axis, Direction.AxisDirection.POSITIVE); */
+            Direction loFace = Direction.from(axis, Direction.AxisDirection.NEGATIVE);
+            Direction hiFace = Direction.from(axis, Direction.AxisDirection.POSITIVE);
             double tEnter = Math.min(tLo, tHi);
             double tExit = Math.max(tLo, tHi);
 
             if (tEnter > tNear)
             {
                 tNear = tEnter;
-                /* TODO(26.3): near = tLo < tHi ? loFace : hiFace; */
+                near = tLo < tHi ? loFace : hiFace;
             }
 
             if (tExit < tFar)
             {
                 tFar = tExit;
-                /* TODO(26.3): far = tLo < tHi ? hiFace : loFace; */
+                far = tLo < tHi ? hiFace : loFace;
             }
         }
 

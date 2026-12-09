@@ -2,6 +2,7 @@ package mchorse.bbs_mod.client.render.special;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
@@ -191,9 +192,9 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
 
         target = new Target();
         /* usage 12 = RENDER_ATTACHMENT | TEXTURE_BINDING (render target + sampled); depth 8 = RENDER_ATTACHMENT. */
-        /* TODO(26.3): target.color = device.createTexture(() -> "BBS form thumbnail", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, w, h, 1, 1); */
+        target.color = device.createTexture(() -> "BBS form thumbnail", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING, GpuFormat.RGBA8_UNORM, w, h, 1, 1);
         target.colorView = device.createTextureView(target.color);
-        /* TODO(26.3): target.depth = device.createTexture(() -> "BBS form thumbnail depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, w, h, 1, 1); */
+        target.depth = device.createTexture(() -> "BBS form thumbnail depth", GpuTexture.USAGE_RENDER_ATTACHMENT, GpuFormat.D32_FLOAT, w, h, 1, 1);
         target.depthView = device.createTextureView(target.depth);
 
         this.targets.put(id, target);
@@ -218,7 +219,7 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
     
     public void close()
     {
-        /* TODO(26.3): super.close(); */
+        super.close();
 
         for (Target target : this.targets.values())
         {
@@ -230,7 +231,6 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
 
         this.targets.clear();
         this.projectionBuffer.close();
-        /* TODO(26.3): this.projection.close(); */
 
         if (this.lightsBuffer != null)
         {

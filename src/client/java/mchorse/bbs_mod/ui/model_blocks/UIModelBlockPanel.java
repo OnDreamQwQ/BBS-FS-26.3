@@ -248,7 +248,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         this.global = new UIToggle(UIKeys.MODEL_BLOCKS_GLOBAL, (b) ->
         {
             this.modelBlock.getProperties().setGlobal(b.getValue());
-            /* TODO(26.3): Minecraft.getInstance().levelRenderer.reload(); */
+            Minecraft.getInstance().levelRenderer.allChanged();
         });
         this.lookAt = new UIToggle(UIKeys.CAMERA_PANELS_LOOK_AT, (b) -> this.modelBlock.getProperties().setLookAt(b.getValue()));
 
@@ -866,7 +866,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         this.solid.setValue(body.isSolid());
         this.cameraCollision.setValue(body.isCameraCollision());
         this.hardness.setValue(body.getHardness());
-        /* TODO(26.3): this.lightLevel.setValue(body.getLightEmission()); */
+        this.lightLevel.setValue(body.getLightLevel());
         this.sound.setValue(body.getSound().ordinal());
         this.updateHitboxManualVisibility();
 
@@ -1107,11 +1107,11 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
                 if (this.hovered == entity || entity == this.modelBlock)
                 {
-                    /* TODO(26.3): Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ, 0, 0.5F, 1F); */
+                    Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ, 0, 0.5F, 1F);
                 }
                 else
                 {
-                    /* TODO(26.3): Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ); */
+                    Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ);
                 }
 
                 matrices.popPose();
