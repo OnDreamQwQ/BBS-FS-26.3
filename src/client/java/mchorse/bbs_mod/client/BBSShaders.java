@@ -715,15 +715,25 @@ public class BBSShaders
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/model");
 
         /* Seeded from the vanilla ENTITY snippet, not hand-built. The shader below imports
-         * minecraft:light/dynamictransforms/projection/fog and reads Sampler1/Sampler2, i.e. it is an
-         * entity-level program; the snippet supplies exactly the vertex format, topology, samplers and
-         * bind-group layout that contract requires. Everything it does not cover (location, shaders,
-         * cull, pass define) is still ours. */
+         * minecraft:light/dynamictransforms/projection/fog and reads Sampler0/Sampler1/Sampler2, i.e. it is
+         * an entity-level program; the snippet supplies the vertex format, topology, Sampler0/Sampler2 and
+         * the matrices/fog/lighting bind groups that contract requires. Everything it does not cover
+         * (location, shaders, cull, pass define, the overlay sampler) is still ours. */
         RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelinesAccess.ENTITY_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/model" + variant.suffix() + (world ? "_world" : "")))
             .withVertexShader(shader)
             .withFragmentShader(shader)
             .withCull(variant.cull());
+        /* ENTITY_SNIPPET does NOT contain Sampler1 — 26.3 adds the overlay sampler per pipeline that
+         * samples it (RenderPipelines builds ENTITY_SOLID as builder(ENTITY_SNIPPET) +
+         * BindGroupLayouts.SAMPLER1, and the entity pipelines that never read the overlay pass a
+         * NO_OVERLAY define instead). model.vsh samples Sampler1 for the overlay colour and every model
+         * RenderType here calls RenderSetup#useOverlay, so the binding belongs in this pipeline's
+         * contract: PipelineBuilder#generateBackendCreateInfo resolves each SPIR-V descriptor name
+         * against the flattened bind-group layouts and fails the compile with "Unable to find shader
+         * defined uniform (Sampler1)" when the layout has no such uniform. Without this line the
+         * pipeline comes back null and the whole model/lit/textured family silently stops drawing. */
+        builder.withBindGroupLayout(BindGroupLayouts.SAMPLER1);
         /* 26.3: RenderPipeline.Builder 不再有 withSampler（**旧 per-pipeline sampler 已不存在**）——
          * 采样器改由 RenderType/RenderSetup 的 withTexture("SamplerN", ...) 声明，别再按旧写法加回来。 */
 

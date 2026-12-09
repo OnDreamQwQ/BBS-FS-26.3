@@ -6,12 +6,17 @@
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>
 
-/* Sampler1 (overlay) and Sampler2 (lightmap) belong to the VERTEX stage here: the entity bind group
- * puts them on that stage and vanilla's entity.vsh samples both, shipping the results to the fragment
- * stage as varyings. Declaring/sampling them in the fragment stage instead makes PipelineBuilder
- * report "Unable to find shader defined uniform (Sampler1)" and the whole pipeline fail to compile,
- * which is what left every form black. 26.3 compiles with SPIR-V, so every stage in/out needs an
- * explicit location; the input locations follow the VertexFormat element order. */
+/* Sampler1 (overlay) and Sampler2 (lightmap) are sampled HERE, in the vertex stage, exactly like
+ * vanilla's entity pair: entity.vsh samples both and ships the results to the fragment stage as
+ * varyings, entity.fsh then declares only Sampler0. The stage split alone does not make the pipeline
+ * compile, though — samplers are not owned by a stage as far as the engine is concerned. What matters
+ * is that every SPIR-V descriptor name is present in the pipeline's bind-group layouts, and
+ * ENTITY_SNIPPET only carries Sampler0 and Sampler2, so BBSShaders#modelPipeline has to add
+ * BindGroupLayouts.SAMPLER1 explicitly (26.3 does this per pipeline, the way RenderPipelines builds
+ * ENTITY_SOLID). A Sampler1 the layout does not declare is what produced "Unable to find shader
+ * defined uniform (Sampler1)" and left every form black.
+ * 26.3 compiles with SPIR-V, so every stage in/out needs an explicit location; the input locations
+ * follow the VertexFormat element order. */
 uniform sampler2D Sampler1;
 uniform sampler2D Sampler2;
 
