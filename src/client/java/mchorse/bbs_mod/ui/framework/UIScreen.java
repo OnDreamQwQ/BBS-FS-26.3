@@ -375,7 +375,19 @@ public class UIScreen extends Screen implements IFileDropListener
              * instead of 256, so neither the menu's isPressed(ESCAPE) nor the old shortcut here
              * ever matched and the dashboard could not be closed. ESC now travels the normal path:
              * UIBaseMenu.handleKey -> isPressed(ESCAPE) -> closeMenu(). */
-            return this.menu.handleKey(SdlInput.toKey(input.key()), input.key(), BBSRendering.lastAction, SdlInput.toModifiers(input.modifiers()));
+            int key = SdlInput.toKey(input.key());
+
+            /* Last-resort typing path. 26.3 delivers characters through KeyboardHandler.charTyped only on some
+             * input paths (see bbs$charPathAlive), and the mixin that feeds typing from keyPress is a separate
+             * injection that can fail to apply on its own. When the character path has never fired, derive the
+             * character from the translated key and let the menu decide whether a text box takes it - a box only
+             * reports consumption while it holds focus, so shortcuts keep working whenever nothing is focused. */
+            if (!bbs$charPathAlive && this.bbs$typeFromKey(input, key))
+            {
+                return true;
+            }
+
+            return this.menu.handleKey(key, input.key(), BBSRendering.lastAction, SdlInput.toModifiers(input.modifiers()));
         }
         catch (RuntimeException | Error e)
         {
@@ -387,6 +399,59 @@ public class UIScreen extends Screen implements IFileDropListener
     public boolean keyReleased(KeyEvent input)
     {
         return this.menu.handleKey(SdlInput.toKey(input.key()), input.key(), BBSKeys.GLFW_RELEASE, SdlInput.toModifiers(input.modifiers()));
+    }
+
+    /**
+     * Feed one character derived from a key press into the open menu. Returns true when a text box consumed it,
+     * which is the only case where the key press must not also act as a BBS shortcut.
+     *
+     * <p>Control/alt/super mean the user is invoking a shortcut rather than typing, so those pass through
+     * untouched. Shift is folded into the character instead, because that is what a text box expects
+     * ("A" rather than "a" with shift held).</p>
+     */
+    private boolean bbs$typeFromKey(KeyEvent input, int glfwKey)
+    {
+        if (this.menu == null)
+        {
+            return false;
+        }
+
+        int modifiers = input.modifiers();
+
+        /* 1 = shift, 2 = control, 4 = alt, 8 = super (the GLFW bit values; BBSKeys keeps keys, not modifiers). */
+        if ((modifiers & (2 | 4 | 8)) != 0)
+        {
+            return false;
+        }
+
+        int character = bbs$characterForKey(glfwKey, (modifiers & 1) != 0);
+
+        return character != 0 && this.menu.bbs$handleTextInputConsumes(character);
+    }
+
+    /** The character a key produces, or 0 when it produces none (arrows, F-keys, modifiers, ...). */
+    private static int bbs$characterForKey(int key, boolean shift)
+    {
+        if (key >= BBSKeys.GLFW_KEY_A && key <= BBSKeys.GLFW_KEY_Z)
+        {
+            return (shift ? 'A' : 'a') + (key - BBSKeys.GLFW_KEY_A);
+        }
+
+        if (key >= BBSKeys.GLFW_KEY_0 && key <= 57)
+        {
+            return shift ? ")!@#$%^&*(".charAt(key - BBSKeys.GLFW_KEY_0) : key;
+        }
+
+        switch (key)
+        {
+            case BBSKeys.GLFW_KEY_SPACE: return ' ';
+            case BBSKeys.GLFW_KEY_COMMA: return shift ? '<' : ',';
+            case BBSKeys.GLFW_KEY_PERIOD: return shift ? '>' : '.';
+            case BBSKeys.GLFW_KEY_SLASH: return shift ? '?' : '/';
+            case BBSKeys.GLFW_KEY_MINUS: return shift ? '_' : '-';
+            case BBSKeys.GLFW_KEY_EQUAL: return shift ? '+' : '=';
+            default: return 0;
+        }
     }
 
     /**
