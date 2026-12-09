@@ -357,7 +357,6 @@ public class UIScreen extends Screen implements IFileDropListener
         return this.menu.handleKey(SdlInput.toKey(input.key()), input.key(), BBSKeys.GLFW_RELEASE, SdlInput.toModifiers(input.modifiers()));
     }
 
-    @Override
     /**
      * Whether vanilla actually reaches {@link #charTyped(CharacterEvent)}. 26.3 routes typing through
      * {@code KeyboardHandler.textInput(long, String)} for composed/IME input and through {@code charTyped}
