@@ -844,7 +844,13 @@ public class BBSShaders
         }
         else
         {
-            builder.withUnusedColorTargetState(0);
+            /* 26.3: a pipeline with zero colour targets is only legal inside a depth-only pass. This
+             * layer writes pixels into the colour attachment and merely does not blend, so it has to
+             * declare one target: ColorTargetState.DEFAULT = (no blend, RGBA8_UNORM, WRITE_ALL).
+             * Declaring it as withUnusedColorTargetState(0) made the engine throw
+             * "Render pass color attachment count must match pipeline color target state count"
+             * the moment any single-attachment pass (e.g. the hand pass) drew this layer. */
+            builder.withColorTargetState(ColorTargetState.DEFAULT);
         }
 
         RenderPipeline pipeline = RenderPipelinesAccess.register(builder.build());
@@ -918,7 +924,9 @@ public class BBSShaders
             .withFragmentShader(shader)
             .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
             /* Blend off: the fragment shader discards or writes an opaque checker texel (see the javadoc). */
-            .withUnusedColorTargetState(0)
+            /* Same reasoning as registerParticles(false): "no blend but still write colour" is one
+             * colour target with the write mask full, not zero targets. */
+            .withColorTargetState(ColorTargetState.DEFAULT)
             /* No depth: this is a flat overlay into its own target. ALWAYS_PASS + writeDepth=false is the
              * 26.3 spelling of "disabled" (there is no NO_DEPTH_TEST constant): the test never rejects
              * the quad and the pass never writes depth, so it neither occludes nor gets occluded. */
