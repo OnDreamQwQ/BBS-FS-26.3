@@ -124,3 +124,30 @@ prepare/record 相位，拿不到 `RenderPass`（客户端没有“取当前 pas
   代码路径完整；若物品仍无贴图，需要一张截图区分「全白 / 缺贴图紫黑 / 错贴图」，否则无法定位是
   采样器未绑定还是 `AdoptTexture` 在该 pass 里没上传。
 
+## 2026-12-09 17:10 (head 50189d5)
+
+### 落地
+
+| commit | 内容 |
+|---|---|
+| `e55dd69` | `BBSRendering.composeIntoClientFramebuffer()` 的尺寸桩改为读两张主纹理的 `width/height`，新增 `blitTextures(source, destination, w, h)`（复用 `captureReadFramebuffer`/`captureDrawFramebuffer`，`_glBlitFrameBuffer` + `_colorMask(15)` 后按 `readColorMask()` 还原）。**调用侧 `setupFramebuffer/reassignFramebuffer` 仍停用（`clientFramebuffer` 从未赋值），这段目前不可达**，只备将来恢复自定义分辨率录制 |
+| `4d908e8` | `StructureCut.onCut` 恢复聊天反馈：`Player#sendSystemMessage(Component.translatable("bbs.ui.structure_cut.done"/".failed", name))`（26.3 无 `displayClientMessage`），中英语言文件各补两键 |
+| `1f6b5b4` | `docs/STATUS-26.3.md`、`docs/HANDOFF-26.3.md`（后者从 `D:\Minecraft\_packs\bbsfs\HANDOFF-26.3.md` 复制进仓） |
+| `e49aa6f`+`2755634` | `VanillaParticleFormRenderer.tick` 世界分支恢复：`worldRenderTicks>0` 只自减，否则 `updateFromEntity`；末尾用 9 参 `Level#addParticle(ParticleOptions, boolean, boolean, double×3, double×3)` 发射（6 参版等于 (false,false)）。首次 CI 失败原因是方法 javadoc 以 `}` 结尾把方法挤到类外，已修 |
+| `5ffa8a3` | 粒子缩略图：`Batcher2D` 新增 Identifier 版 `texturedBox(...)`；`VanillaParticlePreview` 用 `atlas.getSprite()` + `atlas.getTexture().getWidth(0)` 取图集尺寸，把归一化 UV 乘成 texel 后交给 `blit` |
+| `50189d5` | `RecolorVertexSodiumConsumer`：两处 `writer.push` TODO 改为 `writer.sodium$push(...)`（接口实测签名 `sodium$push(MemoryStack, long, int, VertexFormat)`），并修掉「每顶点都写偏移 0」的坏循环——颜色槽现在来自 `vertexFormat.getElement("Color").offset()`；`isNeutral` 时直接转发调用方块 |
+
+### 剩余 TODO（按阻塞原因）
+
+| 原因 | 站点 |
+|---|---|
+| 需要「渲染到 BBS 自己的 FBO」的整条 pass（26.3 的 pass 由 `LevelRenderer` 持有，BBS 拿不到） | `BBSRendering.reassignFramebuffer`、`FormTranslucentQueue`×2 |
+| 需要自建 VAO/缓冲直画（26.3 无 `blaze3d.vertex.VertexBuffer`） | `Gizmo.drawManual`、`BOBJModelVAO` 预览分支 |
+| 需要 stencil 拾取整条流水线（参考实现是 `StencilFormFramebuffer` 全家桶 + `UIFilmControllerStencilThrottle`，本仓 `FilmStencilPicker` 只剩骨架） | `FilmStencilPicker`×4 |
+| 需要 Iris 管线对象 | `IrisFormPipelines`×2 |
+| 26.3 已移除/改用数据驱动，属「已决降级」 | `StructureFormRenderer`（方块图标）、`UIModelEditorRenderer`（第一人称手）、`BBSShaders.pixelArtPipeline`（像素风 shader 未被使用）、`ClientVanillaAccess`、`KeyboardInputMixin`、`VanillaPose`、`FormUtilsClient`、`BBSModClient` |
+
+### 备注
+
+- 每个 commit 都跑 `verify.yml`（编译门禁 + mixin 目标检查 + 打包），下载 artifact 后覆盖实例 `mods/bbs-26.3-ci.jar`；本轮最后一次安装：`9,194,970 B`，sha256 `E4096E7770E1B00D27090D842AD27C5734A87B1BE7CB2A7B6C5EEE12407EEB50`。
+- 参考实现（`_tmp/_ref/bbs244_sources`，BBS 2.4.4-26.3）**没有** `FilmStencilPicker`/`IrisFormPipelines`/`FormTranslucentQueue`；它的拾取走「离屏涂 ID + `Bildfilter.kennstHervorheben` 合成」，与我们的 stencil 方案不同。因此这三块不能照抄，需要按 26.3 的 pass 模型重写。
