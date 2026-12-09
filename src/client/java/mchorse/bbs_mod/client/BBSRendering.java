@@ -388,17 +388,63 @@ public class BBSRendering
 
     public static void resizeFramebuffer(Framebuffer framebuffer)
     {
-        /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
+        if (framebuffer == null || framebuffer.getMainTexture() == null)
+        {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+        int w = Math.max(1, minecraft.getWindow().getWidth());
+        int h = Math.max(1, minecraft.getWindow().getHeight());
+
+        if (framebuffer.getMainTexture().width != w || framebuffer.getMainTexture().height != h)
+        {
+            framebuffer.resize(w, h);
+
+            /* The wrapper names one GL id; a resize may re-create it, so re-adopt. */
+            if (toggleFramebuffer)
+            {
+                reassignFramebuffer(framebuffer);
+            }
+        }
     }
 
     public static void toggleFramebuffer(boolean toggleFramebuffer)
     {
-        /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
+        /* 26.3 cannot swap Minecraft#framebuffer (the field is gone). The engine's own redirection points
+         * are RenderSystem.outputColorTextureOverride / outputDepthTextureOverride: every draw that does
+         * not name an explicit target lands where they point, which is what the old field swap bought.
+         * Ported from the 2.4.4 reference (client/BBSRendering.java#reassignFramebuffer). */
+        BBSRendering.toggleFramebuffer = toggleFramebuffer;
+
+        reassignFramebuffer(toggleFramebuffer ? framebuffer : null);
     }
 
     private static void reassignFramebuffer(Framebuffer framebuffer)
     {
-        /* TODO(26.3): Minecraft.getInstance().framebuffer = framebuffer; */
+        if (framebuffer == null || framebuffer.getMainTexture() == null)
+        {
+            RenderSystem.outputColorTextureOverride = null;
+            RenderSystem.outputDepthTextureOverride = null;
+
+            return;
+        }
+
+        Texture color = framebuffer.getMainTexture();
+
+        /* Zero-copy adoption: AdoptedTexture wraps the very same GL id into a GpuTexture/GpuTextureView
+         * pair (USAGE includes RENDER_ATTACHMENT, matching the reference build), so the override really
+         * points at BBS' colour attachment instead of a copy. */
+        net.minecraft.client.renderer.texture.AbstractTexture adopted = Minecraft.getInstance().getTextureManager()
+            .getTexture(mchorse.bbs_mod.graphics.texture.AdoptedTexture.identifier(color));
+
+        RenderSystem.outputColorTextureOverride = adopted == null ? null : adopted.getTextureView();
+
+        /* The reference is emphatic that colour and depth are two independent redirections and that a
+         * half-set pair builds a target out of two different surfaces ("Depth texture: size does not
+         * match expected attachment size"). BBS' depth attachment is a renderbuffer, not a texture, so
+         * there is nothing to point at - leave it null so the destination keeps its own depth. */
+        RenderSystem.outputDepthTextureOverride = null;
     }
 
     /**
@@ -643,7 +689,19 @@ public class BBSRendering
          * target instead; fall back to our own colour attachment for the passes that still render there. */
         Minecraft minecraft = Minecraft.getInstance();
 
-        if (minecraft != null && minecraft.gameRenderer != null)
+        /* With the overrides above the world draws INTO our framebuffer, so that is the correct source
+         * while a custom size / recording is active. Otherwise (dashboard preview) read the game's own
+         * main target, which is where the frame really went. */
+        if (customSize && framebuffer != null && framebuffer.getMainTexture() != null)
+        {
+            Texture own = framebuffer.getMainTexture();
+
+            sourceId = own.id;
+            sourceWidth = own.width;
+            sourceHeight = own.height;
+        }
+
+        if (sourceId == 0 && minecraft != null && minecraft.gameRenderer != null)
         {
             com.mojang.blaze3d.pipeline.RenderTarget target = minecraft.gameRenderer.mainRenderTarget();
 
