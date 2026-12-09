@@ -411,12 +411,31 @@ public class FilmStencilPicker
      * the heartbeat expires. Doubt resolves toward repicking: a spare pass costs what every
      * frame used to cost, a missed one costs a stale highlight.
      */
-    /* TODO(26.3) extra-close */
-    /* TODO(26.3) extra-close */
     private boolean needsRepick(UIContext context, boolean altPressed)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return false;
+        boolean moved = context.mouseX != this.lastPickMouseX || context.mouseY != this.lastPickMouseY;
+        boolean altChanged = altPressed != this.lastPickAlt;
+        boolean stale = this.framesSincePick >= PICK_HEARTBEAT;
+
+        if (!moved && !altChanged && !stale)
+        {
+            this.framesSincePick += 1;
+
+            return false;
+        }
+
+        /* Commit the inputs of the pass that is about to run. Everything this key does not name
+         * (a selection change, an undo from the keyboard, physics settling) is covered by the
+         * heartbeat above, which is exactly the bound the class comment promises. Note that this
+         * method used to return false unconditionally, which meant renderPreview() bailed out
+         * before drawing the stencil at all: hovering the film preview never produced a pick, so
+         * bone/gizmo/replay hover in the editor was dead rather than merely stale. */
+        this.lastPickMouseX = context.mouseX;
+        this.lastPickMouseY = context.mouseY;
+        this.lastPickAlt = altPressed;
+        this.framesSincePick = 0;
+
+        return true;
     }
 
     private void ensureFramebuffer()
