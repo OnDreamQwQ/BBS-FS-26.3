@@ -541,6 +541,11 @@ public class BBSModClient implements ClientModInitializer
     @Override
     public void onInitializeClient()
     {
+        /* Before anything can draw: register our own render pipelines with the vanilla registry so
+         * the shader-manager reload compiles them. See BBSShaders.setup() - a pipeline built lazily
+         * on first draw is never in the cache and blows up in PreparedRenderType.draw. */
+        BBSShaders.setup();
+
         /* The client's own registries, for the vanilla codecs BBS serializes data with (see
          * GameRegistries). Taken from the play connection, and NOT interchangeable with an
          * integrated server's: the client builds its own copy of the dynamic registries, so a

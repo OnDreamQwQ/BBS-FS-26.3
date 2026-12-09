@@ -317,6 +317,44 @@ public class BBSShaders
      */
     public static void setup()
     {
+        /* BUILD EVERY PIPELINE WE CAN PICK AT DRAW TIME, NOW - NOT ON FIRST USE.
+         *
+         * 26.3 compiles exactly the pipelines the vanilla registry knows about when the shader
+         * manager reloads (ShaderManager -> PipelineCache), and RenderSystem.getCompiledPipeline
+         * looks the result up by pipeline object. A pipeline built later - which is what our
+         * memoised builders did - is never in that cache, so PreparedRenderType.draw dies with
+         * "Failed to find or load pipeline bbs:pipeline/model" the moment a model is submitted.
+         * That is exactly what the film editor hit.
+         *
+         * So this must run from the client initialiser (before the first shader reload), and it
+         * has to touch every variant our renderers can ask for, not just the two static fields.
+         * Keep the matrix below in sync with BBSShaders.ModelVariant usage: pass 0..4 (the
+         * translucent queue's five passes) x cull on/off, depth write always on, plus the two
+         * world copies the Iris path can select. */
+        getMultilinkProgram();
+        getSubtitlesProgram();
+        getSelectionProgram();
+        getParticlesPipeline();
+        getPickerPreviewProgram();
+        getPickerBillboardProgram();
+        getPickerBillboardNoShadingProgram();
+        getPickerParticlesProgram();
+        getPickerModelsProgram();
+        getPixelArtProgram();
+        getPixelArtTextProgram(RenderPipelines.GUI_TEXT);
+        getPixelArtTextProgram(RenderPipelines.GUI_TEXT_GRAYSCALE);
+        getBillboardLayer(null);
+        getParticlesLayer(false);
+        getParticlesLayer(true);
+
+        for (int pass = FormTranslucentQueue.PASS_SINGLE; pass <= FormTranslucentQueue.PASS_TEX_TRANSLUCENT; pass++)
+        {
+            modelPipeline(new ModelVariant(pass, true, false), false);
+            modelPipeline(new ModelVariant(pass, true, true), false);
+        }
+
+        modelPipeline(new ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, false), true);
+        modelPipeline(new ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, true), true);
     }
 
     /* ----------------------------------------------------------------------------------------
