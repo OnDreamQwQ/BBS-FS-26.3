@@ -78,6 +78,7 @@ import mchorse.bbs_mod.film.WorldVideoExportSession;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.structure.BakedStructure;
@@ -891,6 +892,12 @@ public class BBSModClient implements ClientModInitializer
              * flushed it. WorldRendererMixin keeps a flush on render RETURN as a safety net for
              * anything that draws a form after this point; the second call is a no-op. */
             FormTranslucentQueue.flush();
+
+            /* Every submit-node draw of this frame is in the private queue by now (world forms,
+             * structure wand lines, particles, trails). 26.3 has no "render the queue" call on the
+             * dispatcher, so the frame is prepared and replayed here into a pass BBS owns -
+             * QueueDispatch.flush() is the only place that happens for the world phase. */
+            QueueDispatch.flush();
         });
 
         /* The procedural animator poses actor arms from the film's use state
