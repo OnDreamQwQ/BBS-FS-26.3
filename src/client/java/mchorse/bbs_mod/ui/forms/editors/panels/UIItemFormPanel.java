@@ -56,7 +56,7 @@ public class UIItemFormPanel extends UIFormPanel<ItemForm>
     {
         super.startEdit(form);
 
-        this.modelTransform.label = IKey.constant(form.modelTransform.get().asString());
+        this.modelTransform.label = IKey.constant(form.modelTransform.get().name());
         this.itemStackEditor.setStack(form.stack.get());
     }
 }

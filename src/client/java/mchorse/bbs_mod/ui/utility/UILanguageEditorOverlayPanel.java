@@ -285,15 +285,8 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         String string = DataToString.toString(translated, true);
         byte[] bytes = string.getBytes(StandardCharsets.UTF_8);
 
-        ByteBuffer buffer = MemoryUtil.memAlloc(bytes.length + 1);
-
-        buffer.put(bytes);
-        buffer.put((byte) '\0');
-        buffer.flip();
-
-        Minecraft.getInstance().keyboardHandler.setClipboard(buffer);
-
-        MemoryUtil.memFree(buffer);
+        /* 26.3's keyboard handler takes a String, not a NUL-terminated ByteBuffer. */
+        Minecraft.getInstance().keyboardHandler.setClipboard(string);
     }
 
     private void paste()
