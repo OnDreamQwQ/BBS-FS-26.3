@@ -200,6 +200,19 @@ private void onWorldRenderEnd(CallbackInfo callbackInfo)
      * snapshot back until here so the hotbar and the rest of the HUD end up in the file, the way they did on
      * 1.21.1 when Gui.render still drew instead of recording into a GuiRenderState.
      */
+    /**
+     * The only moment in a 26.3 frame that is "world finished, interface not composited yet". 26.3 records the
+     * GUI during {@code Gui.extractRenderState} and composites it later in {@code GuiRenderer.render()}, into the
+     * same target - so capturing at the extractor's RETURN sampled a target that still carried the PREVIOUS
+     * frame's interface. That is what turned the film preview into a feedback mirror (snapshot contains the panel,
+     * panel draws the snapshot). Capture right before the composite instead.
+     */
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.BEFORE), require = 0)
+    private void bbs$beforeInterfaceComposite(CallbackInfo info)
+    {
+        BBSRendering.onRenderBeforeScreen();
+    }
+
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.AFTER))
     private void onAfterInterfaceRendering(CallbackInfo info)
     {

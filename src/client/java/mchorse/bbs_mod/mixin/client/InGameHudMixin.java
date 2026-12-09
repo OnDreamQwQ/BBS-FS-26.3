@@ -45,9 +45,8 @@ public class InGameHudMixin
         }
     }
 
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V", at = @At("RETURN"))
-    public void onRenderEnd(DeltaTracker tickCounter, boolean bl, boolean bl2, CallbackInfo info)
-    {
-        BBSRendering.onRenderBeforeScreen();
-    }
+    /* Capturing here used to run at the extractor's RETURN. On 26.3 that is still inside the recording phase:
+     * the interface is composited later by GuiRenderer.render(), so the target this sampled belonged to the
+     * previous frame - the film preview then showed the panel inside itself. The capture now sits immediately
+     * before the composite (GameRendererMixin#bbs$beforeInterfaceComposite). */
 }
