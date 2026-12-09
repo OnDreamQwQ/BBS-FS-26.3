@@ -82,6 +82,25 @@ public final class RenderPipelinesAccess
 
         validated = true;
 
+        /* TEMP(debug): the engine compiles a registered pipeline through GameRenderer's shader source, which
+         * looks the GLSL up as "<namespace>:shaders/core/<name>.vsh" in the reload's resource manager. Every
+         * bbs pipeline came back with FileNotFoundException for a file that IS in the mod jar, so this says
+         * whether the pack exposes our namespace to that manager at all. */
+        try
+        {
+            net.minecraft.server.packs.resources.ResourceManager rm = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+            net.minecraft.resources.Identifier probe = net.minecraft.resources.Identifier.fromNamespaceAndPath("bbs", "shaders/core/model.vsh");
+            java.util.Map<net.minecraft.resources.Identifier, ?> found = rm.listResources("shaders/core",
+                id -> id.getNamespace().equals("bbs"));
+
+            System.out.println("[BBS-RES] model.vsh present=" + rm.getResource(probe).isPresent()
+                + " bbsShaders=" + found.size() + " sample=" + found.keySet().stream().findFirst().orElse(null));
+        }
+        catch (Throwable t)
+        {
+            System.out.println("[BBS-RES] probe failed: " + t);
+        }
+
         for (RenderPipeline pipeline : REGISTERED)
         {
             try
