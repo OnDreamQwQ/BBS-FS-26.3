@@ -68,7 +68,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     private static final BlendFunction BLEND = BlendFunction.TRANSLUCENT;
 
     /* POSITION_COLOR / TRIANGLES, no depth test (the axes path did RenderSystem.disableDepthTest()). */
-    private static final RenderPipeline AXES_PIPELINE = RenderPipelines.register(
+    private static final RenderPipeline AXES_PIPELINE = RenderPipelinesAccess.register(
         RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/trail_axes"))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)

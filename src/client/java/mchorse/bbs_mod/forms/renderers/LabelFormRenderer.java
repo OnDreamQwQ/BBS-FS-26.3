@@ -58,7 +58,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
      * RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram (both removed). It is now drawn
      * through a BBS-owned POSITION_COLOR pipeline wrapped in a RenderType.
      * ---------------------------------------------------------------------------------------- */
-    private static final RenderPipeline SHADOW_PIPELINE = RenderPipelines.register(
+    private static final RenderPipeline SHADOW_PIPELINE = RenderPipelinesAccess.register(
         RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/label_shadow"))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)

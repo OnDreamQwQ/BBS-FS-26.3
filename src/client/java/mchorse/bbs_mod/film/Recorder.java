@@ -77,7 +77,7 @@ public class Recorder extends WorldFilmController
     /* BBS-owned 3D POSITION_COLOR triangles pipeline/layer for the camera-frustum preview.
      * 1.21.5 removed RenderSystem.setShader(GameRenderer::getPositionColorProgram) +
      * BufferRenderer.drawWithGlobalProgram(); finished BufferBuilders go through a RenderType. */
-    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.register(
+    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelinesAccess.register(
         RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
