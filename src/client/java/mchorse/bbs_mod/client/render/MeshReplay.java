@@ -158,9 +158,35 @@ public final class MeshReplay
         }
     }
 
-    private static int pack(float u, float v)
+    /**
+     * Re-pack UV1/UV2 back to the raw 16-bit pair the consumer expects.
+     *
+     * <p>{@link Slot#read} normalises integer channels to 0..1, which is right for colour and wrong
+     * for the overlay/light coordinates: those are 16-bit RENDER values, and truncating 0..1 to an
+     * int yields 0 or 1 - i.e. every replayed mesh came out with light≈0 (dark) and overlay≈0.
+     * Multiplying back by the same 65535 the reader divided by restores the original bits.</p>
+     */
+    static int pack(float u, float v)
     {
-        return ((int) u & 0xFFFF) | (((int) v & 0xFFFF) << 16);
+        return (Math.round(u * 65535F) & 0xFFFF) | ((Math.round(v * 65535F) & 0xFFFF) << 16);
+    }
+
+    /**
+     * Read one named element of one vertex out of a captured buffer. Public so the picker replay can
+     * decode the same self-describing layout instead of keeping its own copy of the element table.
+     * Returns null when the format has no such element.
+     */
+    public static float[] element(VertexFormat format, ByteBuffer buffer, int base, String name)
+    {
+        for (VertexFormatElement element : format.getElements())
+        {
+            if (name.equals(element.name()))
+            {
+                return new Slot(element).read(buffer, base);
+            }
+        }
+
+        return null;
     }
 
     /** 一个顶点元素：名字 + 偏移 + 通道格式（从 GpuFormat 名字里解析通道数与位宽）。 */

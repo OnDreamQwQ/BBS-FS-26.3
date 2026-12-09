@@ -155,14 +155,22 @@ public class PickingReplay
         int overlay = 0;
         int light = 0;
 
-        for (VertexFormatElement element : format.getElements())
-        {
-            /* TODO(26.3): int offset = base + format.getOffset(element); */
+        /* 26.3's VertexFormatElement is a (name, offset, GpuFormat) record with no usage() enum, so
+         * the old per-usage switch became a per-name lookup. MeshReplay owns that decode; reusing it
+         * keeps one element table in the project instead of two that can drift apart. */
+        float[] position = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "Position");
+        float[] lightmap = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "UV2");
 
-            /* TODO(26.3): 顶点解码待重写——VertexFormatElement 现在是 (name, offset, format) record，
-             * 没有 usage() 枚举；元素按 String 名取（format.getElement(String)），偏移是 element.offset()。
-             * 真实解码接上之前，位置/UV/光照保持默认值。 */
-            continue;
+        if (position != null && position.length >= 3)
+        {
+            x = position[0];
+            y = position[1];
+            z = position[2];
+        }
+
+        if (lightmap != null && lightmap.length >= 2)
+        {
+            light = mchorse.bbs_mod.client.render.MeshReplay.pack(lightmap[0], lightmap[1]);
         }
 
         /* Colour is replaced by the picker's Target index in the shader; light.x carries the
