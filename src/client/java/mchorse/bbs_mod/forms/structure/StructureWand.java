@@ -130,7 +130,7 @@ public class StructureWand
             {
                 for (String line : TOOLTIP)
                 {
-                    /* TODO(26.3): lines.add(Text.translatable(line).formatted(ChatFormatting.GRAY)); */
+                    lines.add(net.minecraft.network.chat.Component.translatable(line).withStyle(net.minecraft.ChatFormatting.GRAY));
                 }
             }
         });
@@ -157,7 +157,7 @@ public class StructureWand
             StructureSelection.setA(pick(mc));
         }
 
-        /* TODO(26.3): mc.player.swingHand(getHand(mc.player)); */
+        mc.player.swing(getHand(mc.player), net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
 
         return true;
     }
@@ -182,7 +182,7 @@ public class StructureWand
         else
         {
             StructureSelection.setB(pick(mc));
-            /* TODO(26.3): mc.player.swingHand(getHand(mc.player)); */
+            mc.player.swing(getHand(mc.player), net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
         }
 
         return true;
@@ -308,7 +308,7 @@ public class StructureWand
 
         if (mc.player != null)
         {
-            /* TODO(26.3): mc.player.sendMessage(Component.literal((ok ? UIKeys.STRUCTURE_WAND_SAVED : UIKeys.STRUCTURE_WAND_SAVE_FAILED).format(name).get()), true); */
+            mc.player.sendOverlayMessage(Component.literal((ok ? UIKeys.STRUCTURE_WAND_SAVED : UIKeys.STRUCTURE_WAND_SAVE_FAILED).format(name).get()));
         }
 
         if (ok && name.equals(pendingRecent))
@@ -351,11 +351,11 @@ public class StructureWand
         }
 
         float tickDelta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        /* TODO(26.3): Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(); */
+        Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
         AABB box = StructureSelection.getBox();
 
         pick = pick(mc);
-        /* TODO(26.3): face = box == null ? null : findFace(mc.player.getEyePosition(tickDelta), mc.player.getViewVector(tickDelta), box); */
+        face = box == null ? null : findFace(mc.player.getEyePosition(tickDelta), mc.player.getViewVector(tickDelta), box);
 
         PoseStack stack = context.poseStack();
 
@@ -366,7 +366,7 @@ public class StructureWand
 
         if (box != null)
         {
-            /* TODO(26.3): renderBox(builder, stack, camera, box); */
+            renderBox(builder, stack, camera, box);
         }
 
         BlockPos a = StructureSelection.getA();
@@ -374,17 +374,17 @@ public class StructureWand
 
         if (a != null)
         {
-            /* TODO(26.3): renderCorner(builder, stack, camera, a, COLOR_A); */
+            renderCorner(builder, stack, camera, a, COLOR_A);
         }
 
         if (b != null)
         {
-            /* TODO(26.3): renderCorner(builder, stack, camera, b, COLOR_B); */
+            renderCorner(builder, stack, camera, b, COLOR_B);
         }
 
         if (!pick.equals(a) && !pick.equals(b))
         {
-            /* TODO(26.3): renderGhost(builder, stack, camera, pick); */
+            renderGhost(builder, stack, camera, pick);
         }
 
         Draw.flushTrianglesNoDepth(builder);
@@ -448,9 +448,9 @@ public class StructureWand
 
     private static void renderBox(BufferBuilder builder, PoseStack stack, Vec3 camera, AABB box)
     {
-        /* TODO(26.3): float w = (float) box.getLengthX(); */
-        /* TODO(26.3): float h = (float) box.getLengthY(); */
-        float d = 0F;
+        float w = (float) box.getXsize();
+        float h = (float) box.getYsize();
+        float d = (float) box.getZsize();
 
         COLOR.set(BBSSettings.primaryColor.get());
 
@@ -461,21 +461,21 @@ public class StructureWand
          * makes the one filled face unmistakable */
         if (face != null)
         {
-            /* TODO(26.3): fillFace(builder, stack, face, w, h, d, COLOR.r, COLOR.g, COLOR.b, FACE_HOVER); */
+            fillFace(builder, stack, face, w, h, d, COLOR.r, COLOR.g, COLOR.b, FACE_HOVER);
         }
 
-        /* TODO(26.3): Draw.renderBox(builder, stack, 0, 0, 0, w, h, d, COLOR.r, COLOR.g, COLOR.b, 1F); */
+        Draw.renderBox(builder, stack, 0, 0, 0, w, h, d, COLOR.r, COLOR.g, COLOR.b, 1F);
 
         /* The face the wheel would push gets a white rim: a flat box, its thickness along the normal zero */
         if (face != null)
         {
-            /* TODO(26.3): boolean positive = face.getDirection() == Direction.AxisDirection.POSITIVE; */
+            boolean positive = face.getAxisDirection() == Direction.AxisDirection.POSITIVE;
             Direction.Axis axis = face.getAxis();
-            float x = 0F;
-            float y = 0F;
-            /* TODO(26.3): float z = axis == Direction.Axis.Z && positive ? d : 0; */
+            float x = axis == Direction.Axis.X && positive ? w : 0;
+            float y = axis == Direction.Axis.Y && positive ? h : 0;
+            float z = axis == Direction.Axis.Z && positive ? d : 0;
 
-            /* TODO(26.3): Draw.renderBox(builder, stack, x, y, z, axis == Direction.Axis.X ? 0 : w, axis == Direction.Axis.Y ? 0 : h, axis == Direction.Axis.Z ? 0 : d, 1F, 1F, 1F, 0.9F); */
+            Draw.renderBox(builder, stack, x, y, z, axis == Direction.Axis.X ? 0 : w, axis == Direction.Axis.Y ? 0 : h, axis == Direction.Axis.Z ? 0 : d, 1F, 1F, 1F, 0.9F);
         }
 
         stack.popPose();
@@ -632,14 +632,14 @@ public class StructureWand
         int total = leftWidth + (rightWidth == 0 ? 0 : COLUMN_GAP + rightWidth);
         int rows = Math.max(plain.size(), alt.size());
 
-        /* TODO(26.3): int width = mc.getWindow().getScaledWidth(); */
-        /* TODO(26.3): int height = mc.getWindow().getScaledHeight(); */
+        int width = mc.getWindow().getGuiScaledWidth();
+        int height = mc.getWindow().getGuiScaledHeight();
 
         /* Bottom edge clear of the hotbar and the health rows; the block grows upwards */
-        int y = 0;
-        int x = 0;
+        int y = height - 54 - rows * ROW;
+        int x = (width - total) / 2;
 
-        /* TODO(26.3): renderStatus(batcher, font, ready, width, y - 13); */
+        renderStatus(batcher, font, ready, width, y - 13);
 
         for (int i = 0; i < rows; i++)
         {
