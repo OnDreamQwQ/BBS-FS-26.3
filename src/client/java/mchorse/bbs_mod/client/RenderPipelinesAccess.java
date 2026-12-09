@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.RenderPipelines;
 
@@ -17,6 +18,8 @@ import net.minecraft.client.renderer.RenderPipelines;
  */
 public final class RenderPipelinesAccess
 {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/shaders");
+
     /** {@code RenderPipelines.DEBUG_FILLED_SNIPPET} — private in 26.3, widened by the access widener. */
     public static final RenderPipeline.Snippet DEBUG_FILLED_SNIPPET = RenderPipelines.DEBUG_FILLED_SNIPPET;
 
@@ -43,7 +46,27 @@ public final class RenderPipelinesAccess
      */
     public static RenderPipeline register(RenderPipeline pipeline)
     {
-        return RenderPipelines.register(pipeline);
+        RenderPipelines.register(pipeline);
+
+        /* 26.3 compiles EVERY registered pipeline during the shader reload, and one failure aborts the whole
+         * reload -- no fonts, no atlases, a black screen with a single stack that points at the engine rather
+         * than at the shader we got wrong. Compiling here as well costs nothing (the cache is keyed by the
+         * pipeline) and turns that into one line naming the pipeline, with the real GLSL error attached.
+         *
+         * <p>Registration is deliberately NOT rolled back on failure: an unregistered pipeline throws
+         * "Failed to find or load pipeline" from inside a frame, which is much harder to attribute. The
+         * caller-side fallbacks (getPixelArtProgram, the model layer getters) are what keep drawing alive. */
+        try
+        {
+            RenderSystem.getCompiledPipeline(pipeline);
+        }
+        catch (Throwable t)
+        {
+            LOGGER.error("[BBS shaders] pipeline {} does not compile; 26.3 will abort the whole shader reload "
+                + "unless it stops being registered (see BBSShaders' registration sites)", pipeline.getLocation(), t);
+        }
+
+        return pipeline;
     }
 
     private RenderPipelinesAccess()
