@@ -289,8 +289,8 @@ public class Draw
         stack.pushPose();
 
         stack.translate(x1, y1, z1);
-        /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotationDegrees(angle.yaw)); */
-        /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(angle.pitch)); */
+        stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(angle.yaw));
+        stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(angle.pitch));
 
         fillBox(builder, stack, -thickness / 2, -thickness / 2, 0, thickness / 2, thickness / 2, (float) distance, r, g, b, a);
 

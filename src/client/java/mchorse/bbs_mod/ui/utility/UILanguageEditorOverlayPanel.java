@@ -290,7 +290,7 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         buffer.put((byte) '\0');
         buffer.flip();
 
-        /* TODO(26.3): GLFW.glfwSetClipboardString(Window.getWindow(), buffer); */
+        Minecraft.getInstance().keyboardHandler.setClipboard(buffer);
 
         MemoryUtil.memFree(buffer);
     }

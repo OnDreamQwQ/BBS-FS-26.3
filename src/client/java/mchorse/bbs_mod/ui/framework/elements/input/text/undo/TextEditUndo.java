@@ -182,7 +182,7 @@ public class TextEditUndo implements IUndo<UITextarea>
                 element.selection.copy(this.postSelection);
             }
 
-            /* TODO(26.3): element.writeUtf(this.text); */
+            element.writeString(this.text);
         }
 
         element.cursor.copy(this.cursor);
@@ -227,7 +227,7 @@ public class TextEditUndo implements IUndo<UITextarea>
 
         if (type == UndoType.REPLACE || type == UndoType.INSERT)
         {
-            /* TODO(26.3): element.writeUtf(this.postText); */
+            element.writeString(this.postText);
         }
 
         element.cursor.copy(this.postCursor);

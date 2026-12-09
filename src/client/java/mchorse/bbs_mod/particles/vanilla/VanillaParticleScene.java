@@ -140,7 +140,7 @@ public class VanillaParticleScene
                 /* A particle that throws is dropped rather than taken to the
                  * whole editor. The effect is visible (it disappears), so this
                  * is not a silent failure */
-                /* TODO(26.3): particle.markDead(); */
+                particle.remove();
             }
 
             if (!particle.isAlive())

@@ -206,7 +206,7 @@ public class UIUtilityOverlayPanel extends UIOverlayPanel
 
         for (String command : commands)
         {
-            /* TODO(26.3): Minecraft.getInstance().player.networkHandler.sendChatCommand(command); */
+            Minecraft.getInstance().player.connection.sendCommand(command);
         }
     }
 
