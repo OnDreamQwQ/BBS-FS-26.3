@@ -304,7 +304,7 @@ public abstract class OrbitViewportController implements ICameraController
             return;
         }
 
-        /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
+        float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
         float factor = 0F;
 
         this.rotation.lerp(this.targetRotation, factor);

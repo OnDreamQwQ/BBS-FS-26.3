@@ -55,7 +55,7 @@ public class UISubtitleRenderer
          * single scale on the 2D stack instead. */
         float width = UIImageRenderer.getUnitWidth();
         float height = Placement.HEIGHT;
-        /* TODO(26.3): float unitScale = mc.getWindow().getScaledHeight() / height; */
+        float unitScale = mc.getWindow().getGuiScaledHeight() / height;
 
         for (Subtitle subtitle : subtitles)
         {
@@ -139,7 +139,7 @@ public class UISubtitleRenderer
             Matrix3x2fStack matrices = batcher.getContext().pose();
 
             matrices.pushMatrix();
-            /* TODO(26.3): matrices.scale(unitScale, unitScale); */
+            matrices.scale(unitScale, unitScale);
             matrices.translate(x + transform.translate.x, y + transform.translate.y);
 
             if (transform.rotate.z != 0)

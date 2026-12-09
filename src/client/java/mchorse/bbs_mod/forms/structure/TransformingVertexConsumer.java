@@ -70,7 +70,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     
     public VertexConsumer overlay(int u, int v)
     {
-        /* TODO(26.3): this.delegate.setOverlay(u, v); */
+        this.delegate.setOverlay((u & 0xFFFF) | (v << 16));
 
         return this;
     }
@@ -89,7 +89,7 @@ public class TransformingVertexConsumer implements VertexConsumer
     {
         this.normal.set(x, y, z);
         this.normalMatrix.transform(this.normal);
-        /* TODO(26.3): this.delegate.normal(this.normal.x, this.normal.y, this.normal.z); */
+        this.delegate.setNormal(this.normal.x, this.normal.y, this.normal.z);
 
         return this;
     }

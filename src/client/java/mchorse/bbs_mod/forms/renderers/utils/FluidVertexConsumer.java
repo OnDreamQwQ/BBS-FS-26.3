@@ -69,7 +69,7 @@ public class FluidVertexConsumer implements VertexConsumer
     public VertexConsumer texture(float u, float v)
     {
         this.consumer.setUv(u, v);
-        /* TODO(26.3): this.consumer.setOverlay(this.overlay & 0xFFFF, this.overlay >> 16 & 0xFFFF); */
+        this.consumer.setOverlay(this.overlay);
 
         return this;
     }

@@ -92,7 +92,7 @@ public class StructureCut
 
         if (mc.player != null)
         {
-            /* TODO(26.3): mc.player.sendMessage(Component.literal((ok ? UIKeys.STRUCTURE_CUT_DONE : UIKeys.STRUCTURE_CUT_FAILED).format(StructureManager.assetId(name)).get()), true); */
+            mc.player.displayClientMessage(Component.literal((ok ? UIKeys.STRUCTURE_CUT_DONE : UIKeys.STRUCTURE_CUT_FAILED).format(StructureManager.assetId(name)).get()), true);
         }
 
         if (ok)

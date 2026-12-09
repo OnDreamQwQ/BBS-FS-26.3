@@ -1418,7 +1418,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         Camera camera = new Camera();
         Minecraft mc = Minecraft.getInstance();
 
-        /* TODO(26.3): camera.set(mc.player, MathUtils.toRad(mc.options.getFov().getValue())); */
+        camera.set(mc.player, MathUtils.toRad(mc.options.fov().get()));
 
         clip.layer.set(8);
         clip.duration.set(BBSSettings.getDefaultDuration());

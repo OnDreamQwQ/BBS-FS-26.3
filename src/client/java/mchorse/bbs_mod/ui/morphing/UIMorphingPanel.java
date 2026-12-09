@@ -81,7 +81,7 @@ public class UIMorphingPanel extends UIDashboardPanel
         this.palette.setSelected(morph.getForm());
 
         BBSModClient.getCameraController().add(this.controller);
-        /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.THIRD_PERSON_BACK); */
+        Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK);
 
         if (BBSSettings.morphingFocusSearch.get())
         {
@@ -92,7 +92,7 @@ public class UIMorphingPanel extends UIDashboardPanel
     private void leaveMorphing()
     {
         BBSModClient.getCameraController().remove(this.controller);
-        /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
+        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
     }
 
     private void setForm(Form form)

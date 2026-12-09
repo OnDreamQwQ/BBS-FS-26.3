@@ -115,7 +115,7 @@ public class StructureManager
 
         if (server != lastServer)
         {
-            /* TODO(26.3): lastServer = server; */
+            lastServer = server;
 
             invalidate();
         }

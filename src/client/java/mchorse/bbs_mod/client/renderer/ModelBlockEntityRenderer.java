@@ -262,7 +262,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
                     matrices.pushPose();
                     matrices.translate(tx, ty, tz);
 
-                    /* TODO(26.3): queue.submitShadowPieces(matrices, 0.5F, pieces); */
+                    queue.submitShadow(matrices, 0.5F, pieces);
 
                     matrices.popPose();
                 }
