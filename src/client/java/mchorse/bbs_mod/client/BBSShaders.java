@@ -723,7 +723,18 @@ public class BBSShaders
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/model" + variant.suffix() + (world ? "_world" : "")))
             .withVertexShader(shader)
             .withFragmentShader(shader)
-            .withCull(variant.cull());
+            .withCull(variant.cull())
+            /* 26.3: a snippet only carries the geometry + bind-group contract - colour targets are
+             * declared per pipeline. Vanilla's ENTITY_CUTOUT appends ColorTargetState.DEFAULT and
+             * ENTITY_TRANSLUCENT appends new ColorTargetState(BlendFunction.TRANSLUCENT), precisely
+             * because ENTITY_SNIPPET declares none. Seeding from the snippet and building straight away
+             * therefore produced a zero-target pipeline, and the engine threw "Render pass color
+             * attachment count must match pipeline color target state count" the first time this layer
+             * was drawn in a single-attachment pass (the first-person hand pass, i.e. simply holding a
+             * BBS item). Blending follows the pass: the translucent passes need it, the rest do not. */
+            .withColorTargetState(variant.pass() == FormTranslucentQueue.PASS_TRANSLUCENT
+                || variant.pass() == FormTranslucentQueue.PASS_TEX_TRANSLUCENT
+                ? new ColorTargetState(BLEND) : ColorTargetState.DEFAULT);
         /* ENTITY_SNIPPET does NOT contain Sampler1 — 26.3 adds the overlay sampler per pipeline that
          * samples it (RenderPipelines builds ENTITY_SOLID as builder(ENTITY_SNIPPET) +
          * BindGroupLayouts.SAMPLER1, and the entity pipelines that never read the overlay pass a
@@ -958,6 +969,10 @@ public class BBSShaders
         RenderPipeline pipeline = RenderPipeline.builder(RenderPipelinesAccess.GUI_TEXTURED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
             .withFragmentShader(shader)
+            /* Same contract as above: GUI_TEXTURED_SNIPPET carries no colour target of its own, so the
+             * pipeline has to declare one or the first draw into a colour pass throws. Pixel-art
+             * textures are drawn as blended GUI quads, hence TRANSLUCENT rather than DEFAULT. */
+            .withColorTargetState(new ColorTargetState(BLEND))
             .build();
 
         return RenderPipelinesAccess.register(pipeline);
