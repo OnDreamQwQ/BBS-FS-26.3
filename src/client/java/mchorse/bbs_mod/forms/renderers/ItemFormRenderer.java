@@ -39,6 +39,7 @@ import java.util.Map;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
+import mchorse.bbs_mod.forms.QueueDispatch;
 public class ItemFormRenderer extends FormRenderer<ItemForm>
 {
     /* Reused per render to avoid per-frame allocation; the form renderers run single-threaded on the
@@ -205,17 +206,32 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
             return;
         }
 
-        /* TODO(26.3): ItemModelResolver modelManager = Minecraft.getInstance().getItemModelManager(); */
+        ItemModelResolver resolver = Minecraft.getInstance().getItemModelResolver();
 
         /* Resolve the item into baked per-layer geometry (replaces 1.21.1's implicit model resolution inside
          * the old renderItem). Without a holder this is what updateForNonLivingEntity passes for a
          * free-standing item: no HeldItemContext and seed 0. */
-        /* TODO(26.3): modelManager.clearAndUpdate(renderState, stack, displayContext, world, holder, holder == null ? 0 : holder.getId() + displayContext.ordinal()); */
+        ItemStackRenderState renderState = new ItemStackRenderState();
 
-        /* TODO(26.3): item-form preview parked -- 26.3 replaced the immediate ordered command queue with
-         * SubmitNodeCollector. Original replay (kept here for the restore pass): build OrderedRenderCommandQueueImpl,
-         * renderState.render(matrices, queue, light, overlay, 0), then replay ItemCommand/CustomCommand from
-         * queue.getBatchingQueues(). Draws nothing rather than half an item. See docs/GUI-SUBMIT-TODO-26.3.md */
-        GuiSubmitStub.noop("item form preview draw");
+        if (holder != null)
+        {
+            /* The holder answers vanilla's model predicates (a bow bends, a shield blocks). */
+            resolver.updateForLiving(renderState, stack, displayContext, holder);
+        }
+        else
+        {
+            resolver.updateForNonLiving(renderState, stack, displayContext, null);
+        }
+
+        /* 26.3 has no immediate ordered command queue: the resolved state submits itself into a
+         * SubmitNodeCollector. The BBS recolor hook (which substituted the old MultiBufferSource) cannot
+         * intercept that path, so items render with their own colours -- tinting an item form is a no-op
+         * rather than a missing item. */
+        SubmitNodeCollector collector = QueueDispatch.queue();
+
+        if (collector != null)
+        {
+            renderState.submit(matrices, collector, light, overlay, 0);
+        }
     }
 }

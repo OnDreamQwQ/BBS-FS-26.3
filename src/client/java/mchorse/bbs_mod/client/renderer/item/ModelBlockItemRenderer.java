@@ -17,6 +17,7 @@ import net.minecraft.world.entity.LivingEntity;
 import java.util.WeakHashMap;
 import java.util.Iterator;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * Holder for the model-block item's per-stack render state (properties + form entity +
