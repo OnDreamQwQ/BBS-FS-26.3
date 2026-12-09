@@ -22,9 +22,7 @@ jobs:
         run: |
           JP="$(dirname "$(readlink -f "$(which java)")")/javap"
           JAR=$(find "$HOME/.gradle" -name 'minecraft-client.jar' | head -1)
-          echo "===== Camera public ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.Camera 2>&1 | grep -E 'public' | head -30
-          echo "===== Options fov/perspective ====="
-          "$JP" -p -cp "$JAR" net.minecraft.client.Options 2>&1 | grep -iE 'fov|perspective|cameraType|textBackground|chatOpacity|gamma' | head -20
-          echo "===== Entity eye ====="
-          "$JP" -p -cp "$JAR" net.minecraft.world.entity.Entity 2>&1 | grep -iE 'getEyePosition|getEyeHeight|getNameTag|getName\(' | head -12
+          echo "===== GuiGraphicsExtractor ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | grep -E 'public|protected' | head -60
+          echo "===== LevelRenderEvents ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderEvents 2>&1 | head -40
