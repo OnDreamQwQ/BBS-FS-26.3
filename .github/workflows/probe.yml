@@ -30,6 +30,29 @@ jobs:
           "$JP" -p -cp "$JAR" net.minecraft.client.renderer.item.ItemStackRenderState 2>&1 | head -40
           echo "===== Font ====="
           "$JP" -p -cp "$JAR" net.minecraft.client.gui.Font 2>&1 | head -60
+          echo "===== Mth angle/lerp ====="
+          "$JP" -p -cp "$JAR" net.minecraft.util.Mth 2>&1 | grep -iE 'lerp|rot' | head -20
+          echo "===== SoundEvents burp ====="
+          "$JP" -p -cp "$JAR" net.minecraft.sounds.SoundEvents 2>&1 | grep -iE 'burp|eat|drink' | head -20
+          echo "===== LevelRenderContext ====="
+          "$JP" -p -cp "$JAR" net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -40
+          echo "===== Player YBodyRot ====="
+          "$JP" -p -cp "$JAR" net.minecraft.world.entity.player.Player 2>&1 | grep -iE 'BodyRot|HeadRot' | head -20
+          "$JP" -p -cp "$JAR" net.minecraft.world.entity.LivingEntity 2>&1 | grep -iE 'BodyRot|HeadRot' | head -20
+          echo "===== StructureTemplate save ====="
+          "$JP" -p -cp "$JAR" net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate 2>&1 | grep -iE 'save|fillFrom' | head -20
+          echo "===== NbtUtils readBlockState ====="
+          "$JP" -p -cp "$JAR" net.minecraft.nbt.NbtUtils 2>&1 | grep -iE 'BlockState|Palette' | head -20
+          echo "===== Direction from ====="
+          "$JP" -p -cp "$JAR" net.minecraft.core.Direction 2>&1 | grep -iE 'from|Axis' | head -20
+          echo "===== Heightmap ====="
+          unzip -l "$JAR" | grep -iE 'Heightmap' | head -10
+          echo "===== AABB fields ====="
+          "$JP" -p -cp "$JAR" net.minecraft.world.phys.AABB 2>&1 | head -30
+          echo "===== LevelRenderer allChanged ====="
+          "$JP" -p -cp "$JAR" net.minecraft.client.renderer.LevelRenderer 2>&1 | grep -iE 'allChanged|needsUpdate|setSection' | head -10
+          echo "===== Registry asLookup ====="
+          "$JP" -p -cp "$JAR" net.minecraft.core.Registry 2>&1 | grep -iE 'lookup|Holder|getValue|getId' | head -20
           echo "===== GuiGraphicsExtractor ====="
           "$JP" -p -cp "$JAR" net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | grep -E 'public|protected' | head -60
           echo "===== LevelRenderEvents ====="
