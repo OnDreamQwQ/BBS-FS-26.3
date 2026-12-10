@@ -5,6 +5,7 @@
 #include <minecraft:fog.glsl>
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>
+#include <minecraft:sample_lightmap.glsl>
 
 /* Sampler1 (overlay) and Sampler2 (lightmap) are sampled HERE, in the vertex stage, exactly like
  * vanilla's entity pair: entity.vsh samples both and ships the results to the fragment stage as
@@ -44,5 +45,9 @@ void main()
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, Normal, Color);
     texCoord0 = UV0;
     overlayColor = texelFetch(Sampler1, UV1, 0);
-    lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
+    /* 26.3 samples the lightmap through minecraft:sample_lightmap, exactly like vanilla's entity.vsh and
+ * like the reference mod (bbs:bbs_model.glsl path): the helper clamps the 0..240 packed UV into the
+ * 16x16 lightmap with the half-texel offset. texelFetch(Sampler2, UV2 / 16) used to land on the right
+ * texel on 1.21.1 but bypasses that convention. */
+    lightMapColor = sample_lightmap(Sampler2, UV2);
 }
