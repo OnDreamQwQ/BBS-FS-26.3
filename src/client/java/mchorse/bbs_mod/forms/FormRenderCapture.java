@@ -371,29 +371,89 @@ public class FormRenderCapture
         int base = index * format.getVertexSize();
         /* duplicate() resets byte order to BIG_ENDIAN — see the matching note in capture(). */
         ByteBuffer data = captured.data().duplicate().order(ByteOrder.nativeOrder());
+        java.util.List<VertexFormatElement> elements = format.getElements();
 
-        for (VertexFormatElement element : format.getElements())
+        /* Position opens the vertex: a builder rejects every setter until addVertex() ran, and the
+         * element order is layout specific, so it is located before anything else is written. */
+        for (VertexFormatElement element : elements)
         {
-            /* 26.3: VertexFormatElement is a record (name, offset, GpuFormat) — the usage enum is
-             * gone, and each element carries its own byte offset, so the base offset of the vertex
-             * must be added here. (The 1.21.1 code kept offset = 0, which read every vertex from
-             * vertex 0 — silent garbage; the record API makes the right thing natural.) */
+            if ("position".equals(element.name().toLowerCase(java.util.Locale.ROOT)))
+            {
+                int offset = base + element.offset();
+
+                consumer.addVertex(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));
+
+                break;
+            }
+        }
+
+        boolean color = false, uv0 = false, uv1 = false, uv2 = false, uv3 = false, normal = false;
+
+        for (VertexFormatElement element : elements)
+        {
             int offset = base + element.offset();
             String name = element.name().toLowerCase(java.util.Locale.ROOT);
 
             switch (name)
             {
-                case "position" -> consumer.addVertex(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));
-                case "color" -> consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
-                case "uv0" -> consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4));
-                case "uv1" -> consumer.setUv1(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
-                case "uv2" -> consumer.setUv2(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
-                case "normal" -> consumer.setNormal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);
+                case "color" ->
+                {
+                    consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
+                    color = true;
+                }
+                case "uv0" ->
+                {
+                    consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4));
+                    uv0 = true;
+                }
+                case "uv1" ->
+                {
+                    consumer.setUv1(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                    uv1 = true;
+                }
+                case "uv2" ->
+                {
+                    consumer.setUv2(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                    uv2 = true;
+                }
+                case "uv3" ->
+                {
+                    consumer.setUv3(data.getFloat(offset), data.getFloat(offset + 4));
+                    uv3 = true;
+                }
+                case "normal" ->
+                {
+                    consumer.setNormal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);
+                    normal = true;
+                }
                 default ->
                 {}
             }
         }
+
+        /* The target layer may use a WIDER format than the captured source (a capture taken with
+         * POSITION_COLOR_UV0 is routinely replayed into an ENTITY layer, which also wants UV1/UV2/
+         * UV3/Normal/LineWidth). An unset element is not "zero", it is a hard error in 26.3:
+         * BufferBuilder.endLastVertex() throws "Missing elements in vertex" and takes the frame down.
+         * So every element the source did not carry gets the value that renders identically to
+         * "no data": white, zero UVs, full-bright lightmap, up normal, unit line width. */
+        if (!color) consumer.setColor(255, 255, 255, 255);
+        if (!uv0) consumer.setUv(0F, 0F);
+        if (!uv1) consumer.setUv1(0, 0);
+        if (!uv2) consumer.setUv2(FULL_BRIGHT_LIGHTMAP, FULL_BRIGHT_LIGHTMAP);
+        if (!uv3) consumer.setUv3(0F, 0F);
+        if (!normal) consumer.setNormal(0F, 1F, 0F);
+
+        consumer.setLineWidth(1.0F);
     }
+
+    /**
+     * Lightmap texel centre of a fully lit block face. {@code LightTexture.pack(15, 15)} is
+     * {@code 0xF000F0}; the lightmap atlas is 16x16 texels sampled as {@code (packed & 0xFFFF) / 256}
+     * horizontally and {@code (packed >> 16) / 256} vertically, which lands on texel 240 for both.
+     * Used when a replayed vertex has no UV2 of its own, so a form drawn into a lit layer is not
+     * pitch black. */
+    private static final int FULL_BRIGHT_LIGHTMAP = 240;
 
     /** Rough item-space bounds for item-frame culling / oversized-GUI detection. */
     public static void collectItemBounds(Consumer<Vector3fc> consumer)

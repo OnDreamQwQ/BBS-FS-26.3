@@ -178,9 +178,17 @@ public class ModelPreviewRenderer
         RenderSystem.backupProjectionMatrix();
         /* 26.3: ProjectionMatrixBuffer is upload-on-demand and hands back a GpuBufferSlice; the old
          * set() upload point became getBuffer(Matrix4f). */
-        RenderSystem.setProjectionMatrix(this.projection.getBuffer(projectionMatrix), ProjectionType.PERSPECTIVE);
+        /* 26.2+ renders with reversed-Z (near = 1, far = 0), while BBS' camera.projection is still the
+         * OpenGL-style matrix (near = -1, far = +1). Uploading it unchanged puts the whole scene
+         * outside the depth range — measured on the reference build: a model 1.9 blocks away lands at
+         * 0.9948 and loses every depth test, i.e. the panel preview is empty. The reference fixes
+         * this in Projektion.setzenUndUmkehren(); the matrix form is z' = (w - z) / 2, so m22 = -0.5
+         * and m32 = 0.5, with x, y and w untouched (screen-space picking maths is unaffected). */
+        Matrix4f reversed = new Matrix4f().m22(-0.5F).m32(0.5F).mul(projectionMatrix);
 
-        PROJECTION = new Matrix4f(projectionMatrix);
+        RenderSystem.setProjectionMatrix(this.projection.getBuffer(reversed), ProjectionType.PERSPECTIVE);
+
+        PROJECTION = new Matrix4f(reversed);
 
         /* Keep the GLOBAL model-view identity: the camera model-view is baked into the per-vertex
          * PoseStack (UIModelRenderer.createCameraStack) so positions reach the shader already in view

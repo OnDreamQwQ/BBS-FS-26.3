@@ -260,7 +260,7 @@ public class StencilFormFramebuffer
         this.ensureGpuTargets();
 
         RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(this.colorTexture, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depthTexture, 1.0D);
+            .clearColorAndDepthTextures(this.colorTexture, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depthTexture, 0.0D);
 
         BBSPickerRenderer.setRenderTarget(this.colorView, this.depthView);
     }

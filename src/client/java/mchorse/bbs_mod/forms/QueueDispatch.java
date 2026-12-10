@@ -274,7 +274,7 @@ public class QueueDispatch
          * we own. The main target must NOT be cleared - that would erase the world. */
         boolean clear = colorOverride != null;
         Optional<org.joml.Vector4fc> clearColor = clear ? Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)) : Optional.empty();
-        OptionalDouble clearDepth = clear ? OptionalDouble.of(1D) : OptionalDouble.empty();
+        OptionalDouble clearDepth = clear ? OptionalDouble.of(0D) : OptionalDouble.empty();
 
         try (FeatureRenderDispatcher.PreparedFrame frame = get().prepareFrame(nodes);
              RenderPass pass = depth != null

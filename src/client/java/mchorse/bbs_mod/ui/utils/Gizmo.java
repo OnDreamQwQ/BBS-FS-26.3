@@ -405,7 +405,7 @@ public class Gizmo
         try (RenderPass pass = depth == null
             ? encoder.createRenderPass(() -> "bbs:gizmo_interface", color, clearColor)
             : encoder.createRenderPass(() -> "bbs:gizmo_interface", color, clearColor, depth,
-                clear.isPresent() ? OptionalDouble.of(1D) : OptionalDouble.empty()))
+                clear.isPresent() ? OptionalDouble.of(0D) : OptionalDouble.empty()))
         {
             pass.setPipeline(RenderSystem.getCompiledPipeline(GIZMO_PIPELINE));
             RenderSystem.bindDefaultUniforms(pass);
