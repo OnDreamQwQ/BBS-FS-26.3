@@ -967,6 +967,12 @@ public class BBSModClient implements ClientModInitializer
 
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {
+            /* Before anything draws text: 26.3 uploads a glyph's atlas page when the glyph is first
+             * used, and the command encoder refuses that while a render pass is open - i.e. inside the
+             * GUI pass, which is exactly where the first Chinese label of a fresh screen used to take
+             * the client down. A tick runs with no pass open. */
+            mchorse.bbs_mod.client.FontPrewarm.prewarmIfNeeded();
+
             mchorse.bbs_mod.ui.framework.UIScreen.renderPreviewsOnTick();
             Minecraft mc = Minecraft.getInstance();
 
