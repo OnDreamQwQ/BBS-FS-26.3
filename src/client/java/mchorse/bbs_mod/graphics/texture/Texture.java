@@ -43,6 +43,9 @@ public class Texture implements AutoCloseable
     /** Idempotence latch: our tree calls delete() AND relies on close() (118 / 96 call sites). */
     private boolean bbs$closed;
 
+    /** One-shot notice for bind-before-allocate, which is a legal legacy order. */
+    private boolean bbs$bindWarned;
+
     private AnimatedTexture parent;
     private TextureFormat format = TextureFormat.RGBA_U8;
     private TextureFilter filter = TextureFilter.NEAREST;
@@ -157,8 +160,29 @@ public class Texture implements AutoCloseable
         return !this.closed() && this.texture != null && !this.texture.isClosed();
     }
 
+    /**
+     * Binds the texture's GL name, tolerating an unallocated texture.
+     *
+     * <p>BBS2's {@code bind()} resolved the name off {@link #getTexture()}, which throws while nothing is
+     * allocated. The legacy BBS call order is "bind first, allocate on the first upload"
+     * ({@code UIChalkboard.resize} is one), and binding 0 was a no-op in the GL-era implementation - so an
+     * unallocated bind must stay a no-op instead of turning a harmless order into a crash. Callers that
+     * really need the GPU object still fail, because {@link #getTexture()},
+     * {@link #getTextureView()} and {@link #getSampler()} keep throwing.</p>
+     */
     public void bind()
     {
+        if (!this.isValid())
+        {
+            if (!this.bbs$bindWarned)
+            {
+                this.bbs$bindWarned = true;
+                System.out.println("[BBS texture] bind() before allocation is a no-op (first one logged); it allocates on the first upload");
+            }
+
+            return;
+        }
+
         GlStateManager._bindTexture(OpenGLTextures.getId(this.getTexture()));
     }
 
@@ -196,7 +220,9 @@ public class Texture implements AutoCloseable
 
     public void setFilterMipmap(boolean linear, boolean mipmap)
     {
-        if (mipmap && !this.isMipmap())
+        /* generateMipmap() needs allocated storage; on an unallocated texture the flag is remembered and
+         * updateTexture() builds the chain after it allocates (see its mipmapEnabled branch). */
+        if (mipmap && !this.isMipmap() && this.isValid())
         {
             this.generateMipmap();
         }

@@ -135,3 +135,49 @@ long as the GL backend keeps producing `GlTexture` instances; P2c-1 replaces the
   bug: nothing in the tree produces `List<BBSRenderCommand>` for a form (all ten `renderUIPreview`
   overrides draw immediately), so the first real call site arrives with P3-3. Status: compiled and
   signature-verified, runtime-unverified.
+
+## P2c-0b2 — `Texture.bind()` before allocation is a no-op, not a crash
+
+Crash that forced this (`UIChalkboard.resize:126` through `UIScreen.init` at `END_CLIENT_TICK` when the
+dashboard opens):
+
+```
+IllegalStateException: Texture has no allocated storage
+  at Texture.getTexture(Texture.java:102) -> Texture.bind(Texture.java:162)
+  at UIChalkboard.resize(UIChalkboard.java:126) -> UIElement.resize -> UIScreen.init
+```
+
+The GL-era `bind()` bound a name and binding 0 was a no-op, so "bind first, allocate on the first
+upload" was a legal order in the old tree. P2c-0 routed `bind()` through `getTexture()`, which turns
+that order into a crash. Fixed by classifying the API surface by what the caller actually needs:
+
+| member | unallocated behaviour | why |
+| --- | --- | --- |
+| `bind()`, `bind(int)` | **no-op**, one throttled log line | legacy order; the upload that follows allocates |
+| `unbind()`, `unbind(int)` | no-op (binds 0) | never touched storage |
+| `delete()`, `close()` | idempotent, tolerates null storage | 118 / 96 call sites rely on both |
+| `isValid()` | `false` | it is the predicate callers check first |
+| `setFilter`, `setFilterMipmap`, `setWrap*` | stored; mip chain only built when allocated | pure sampler state |
+| `getTexture()`, `getTextureView()`, `getSampler()`, `getSamplerBinding()`, `generateMipmap()` | **throws** | the caller really needs the GPU object |
+| `setSize`, `updateTexture`, `uploadTexture` | **allocates** (`allocate()` branches to `createTexture` + `createTextureView`) | this is the allocation path |
+
+`updateTexture`/`uploadTexture` were already allocation-safe: `allocate()` short-circuits only when
+`isValid()`, otherwise builds `GpuTexture` + view and re-points `id`, so a bind-then-upload sequence now
+works without reordering any caller.
+
+### `.bind()` call-site audit (21 real sites)
+
+Verified bind-before-allocate order (now legal, no caller changed):
+
+- `utils/resources/MultiLinkThread.java:101` — `createTexture()` then `bind()` then `uploadTexture()`.
+- `ui/utils/UIChalkboard.java:126` — the crash above (`bind()` then `updateTexture()`).
+- `ui/dashboard/textures/UIPixelsEditor.java:553` — `new Texture()` then `bind()` then `updateTexture()`.
+
+Bind sites on textures that are already allocated or merely re-bind an existing name (safe either way):
+`BBSRendering.java:829`, `BillboardFormRenderer.java:261/377`, `FormOverlay.java:310`,
+`Framebuffer.java:171`, `Texture.java:192` (`bind(int)`), `TextureManager.java:163`,
+`TextureLayer.java:115`, `UIImageRenderer.java:96`, `UITextureInfoPanel.java:71/80/126`,
+`UIChalkboard.java:159`, `UIPixelsEditor.java:1340/1346`, `PlayerSkins.java:336`, `VideoPlayer.java:471`.
+
+Residual risk: a bind on a texture whose owning model recreated it elsewhere would bind a stale name -
+unchanged from the legacy behaviour and not observable statically.
