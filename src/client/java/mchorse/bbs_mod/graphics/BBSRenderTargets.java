@@ -48,7 +48,9 @@ implements AutoCloseable {
         GpuFormat color = target.getColorTexture() == null ? null : target.getColorTexture().getFormat();
         GpuFormat gpuFormat = depth = target.getDepthTexture() == null ? null : target.getDepthTexture().getFormat();
         if (replacement == null || replacement.width != width || replacement.height != height || (replacement.getColorTexture() == null ? null : replacement.getColorTexture().getFormat()) != color || (replacement.getDepthTexture() == null ? null : replacement.getDepthTexture().getFormat()) != depth) {
-            RenderTarget created = new RenderTarget("BBS export", color, depth);
+            /* RenderTarget is abstract since 26.x, so BBS2 instantiates it through an empty
+             * anonymous subclass; CFR flattened that into an uninstantiable `new RenderTarget`. */
+            RenderTarget created = new RenderTarget("BBS export", color, depth) {};
             try {
                 created.createBuffers(width, height);
             }
