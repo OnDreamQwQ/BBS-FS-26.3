@@ -2,6 +2,7 @@ package mchorse.bbs_mod.graphics.texture;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import com.mojang.renderpearl.util.TextureViewAndSampler;
 
 
 import mchorse.bbs_mod.utils.resources.Pixels;
@@ -24,6 +25,25 @@ public class Texture
 
     public int width;
     public int height;
+
+    /**
+     * BBS2-compatible sampler binding ("texture view + sampler" pair).
+     *
+     * <p>Our texture is still backed by a raw GL name, so this stays empty until the GPU-backed
+     * upload path (BBS2's {@code Texture}) is swapped in. Everything that only stores the binding
+     * (e.g. {@code BBSRenderContext.State.samplers()}) works with it being {@code null}.</p>
+     */
+    private TextureViewAndSampler samplerBinding;
+
+    public TextureViewAndSampler getSamplerBinding()
+    {
+        return this.samplerBinding;
+    }
+
+    public void setSamplerBinding(TextureViewAndSampler samplerBinding)
+    {
+        this.samplerBinding = samplerBinding;
+    }
 
     private boolean mipmap;
     private boolean clearable;

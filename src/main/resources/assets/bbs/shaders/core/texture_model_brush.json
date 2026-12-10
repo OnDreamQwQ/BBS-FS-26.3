@@ -1,0 +1,102 @@
+{
+    "vertex": "texture_model_brush",
+    "fragment": "texture_model_brush",
+    "attributes": [
+        "Position",
+        "Color",
+        "UV0",
+        "UV1",
+        "UV2",
+        "Normal"
+    ],
+    "samplers": [
+        {
+            "name": "BrushMask"
+        },
+        {
+            "name": "SurfaceDepth"
+        }
+    ],
+    "blend": {
+        "func": "add",
+        "srcrgb": "srcalpha",
+        "dstrgb": "1-srcalpha"
+    },
+    "uniforms": [
+        {
+            "name": "ModelViewMat",
+            "type": "matrix4x4",
+            "count": 16,
+            "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+            ]
+        },
+        {
+            "name": "CameraProjection",
+            "type": "matrix4x4",
+            "count": 16,
+            "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+            ]
+        },
+        {
+            "name": "TextureSize",
+            "type": "float",
+            "count": 2,
+            "values": [
+                1,
+                1
+            ]
+        },
+        {
+            "name": "BrushOrigin",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0,
+                0
+            ]
+        },
+        {
+            "name": "BrushColor",
+            "type": "float",
+            "count": 4,
+            "values": [
+                1,
+                1,
+                1,
+                1
+            ]
+        }
+    ]
+}
