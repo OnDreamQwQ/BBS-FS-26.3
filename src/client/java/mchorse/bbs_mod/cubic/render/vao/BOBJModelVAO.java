@@ -389,10 +389,12 @@ public class BOBJModelVAO
                  * into invisibility at the 0.1 discard — see the matching branch in ModelInstance.render. */
                 if (ModelPreviewRenderer.TEXTURE != null)
                 {
+                    /* Engine layer for the same reason as ModelInstance: a picture-in-picture pass runs the
+                     * engine's feature executor, which cannot execute a BBS pipeline (crash 2026-12-10 21:03:56). */
                     ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
                     MeshReplay.submit(ModelPreviewRenderer.collector(),
                         ModelPreviewRenderer.IDENTITY,
-                        BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(cull)), built);
+                        net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(ModelPreviewRenderer.TEXTURE), built);
                 }
             }
             else

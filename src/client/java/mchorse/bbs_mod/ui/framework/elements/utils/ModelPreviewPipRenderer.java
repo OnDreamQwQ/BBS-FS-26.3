@@ -60,6 +60,23 @@ public class ModelPreviewPipRenderer extends PictureInPictureRenderer<ModelPrevi
      */
     private static final double CLEAR_DEPTH = 0D;
 
+    /** Set once the engine has failed to execute our submission, so the log stays one stack trace. */
+    private static boolean frameFailureReported;
+
+    private static void reportFrameFailure(Throwable t)
+    {
+        if (frameFailureReported)
+        {
+            return;
+        }
+
+        frameFailureReported = true;
+
+        org.slf4j.LoggerFactory.getLogger("BBS/preview").warn(
+            "[BBS-PREVIEW] the engine failed to execute the preview's render features; this frame's preview is "
+                + "dropped and later failures are silent", t);
+    }
+
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("BBS model preview");
     private final SubmitNodeStorage storage = new SubmitNodeStorage();
 
@@ -113,6 +130,8 @@ public class ModelPreviewPipRenderer extends PictureInPictureRenderer<ModelPrevi
         modelView.pushMatrix();
         modelView.identity();
 
+        boolean rendered = false;
+
         try
         {
             this.renderToTexture(state, new PoseStack(), this.storage);
@@ -128,6 +147,15 @@ public class ModelPreviewPipRenderer extends PictureInPictureRenderer<ModelPrevi
                 RenderSystem.bindDefaultUniforms(pass);
                 FeatureRenderDispatcher.renderAllFeatures(pass, frame);
             }
+
+            rendered = true;
+        }
+        catch (Throwable t)
+        {
+            /* The engine draws whatever was submitted, after every method we own has returned, so a bad
+             * submission surfaces here and — without this — inside "Render Frame", killing the game. One frame
+             * of a missing panel is the right trade: warn once with the real cause, then drop this preview. */
+            reportFrameFailure(t);
         }
         finally
         {
@@ -135,6 +163,11 @@ public class ModelPreviewPipRenderer extends PictureInPictureRenderer<ModelPrevi
 
             RenderSystem.setProjectionMatrix(previousProjection, previousType);
             RenderSystem.setShaderLights(previousLights);
+        }
+
+        if (!rendered)
+        {
+            return;
         }
 
         /* 13-argument overload: it derives the element's bounds from the rect (the 14-argument one takes

@@ -44,6 +44,21 @@ public final class MeshReplay
             return;
         }
 
+        /* Everything the GUI draws goes through here, so this is the one place that can keep a pipeline the
+         * engine cannot execute out of the preview's pass. Inside a preview the collector is the engine's own
+         * SubmitNodeStorage, and FeatureRenderDispatcher executes it: a BBS pipeline there dies on a null
+         * uniform buffer, past every catch we own (crash 2026-12-10 21:03:56). Dropping the draw keeps the
+         * frame alive; the model and grid are on engine layers now, so what is lost is the tail of the
+         * preview's chrome until the BBS2 render stack replaces this path. */
+        if (mchorse.bbs_mod.graphics.ModelPreviewRenderer.ACTIVE
+            && !mchorse.bbs_mod.graphics.ModelPreviewRenderer.isEngineLayer(layer))
+        {
+            mchorse.bbs_mod.graphics.ModelPreviewRenderer.skipLayer(
+                layer.pipeline() == null ? String.valueOf(layer) : String.valueOf(layer.pipeline().getLocation()));
+
+            return;
+        }
+
         MeshData.DrawState state = built.drawState();
         VertexFormat format = state.format();
         byte[] vertices = copy(built.vertexBuffer());
