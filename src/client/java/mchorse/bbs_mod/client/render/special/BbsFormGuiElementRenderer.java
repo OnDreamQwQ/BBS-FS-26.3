@@ -119,6 +119,16 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         net.minecraft.client.renderer.SubmitNodeCollector prevCollector = ModelPreviewRenderer.COLLECTOR;
         ModelPreviewRenderer.COLLECTOR = collector;
 
+        /* Route every form submission this cell makes into the picture-in-picture collector that vanilla
+         * handed us - this is the port of the reference build's FormSammler.mitSammler(sammler, ...).
+         * Without it, forms that submit through QueueDispatch.queue() (mobs, players, held items, name
+         * tags: MobFormRenderer#renderEntity is one) recorded into BBS's own storage instead, which is
+         * only flushed at LevelRenderer's RETURN - a completely different frame, and never into this
+         * cell. The panel therefore stayed empty even though the renderer ran and reported its
+         * rectangle. Texts and custom geometry already went through ModelPreviewRenderer.collector(),
+         * which is why those forms drew and the mob ones did not. */
+        net.minecraft.client.renderer.SubmitNodeCollector previousQueue = mchorse.bbs_mod.forms.QueueDispatch.pushQueue(collector);
+
         try
         {
             state.renderer().renderUIPreview(matrices, state.angle(), state.transition(),
@@ -134,6 +144,8 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         }
         finally
         {
+            mchorse.bbs_mod.forms.QueueDispatch.popQueue(previousQueue);
+
             ModelPreviewRenderer.TEXTURE = null;
             ModelPreviewRenderer.COLLECTOR = prevCollector;
             ModelPreviewRenderer.ACTIVE = prevActive;
