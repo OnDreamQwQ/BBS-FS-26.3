@@ -536,29 +536,31 @@ public class BBSShaders
      */
     public static RenderType getModelLayer(ModelVariant variant, net.minecraft.resources.Identifier texture)
     {
-        return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, texture, BBSRendering.isIrisWorldForms()), (key) ->
+        /* Vanilla entity layers instead of a pipeline of our own.
+         *
+         * The custom pipeline was registered by hand and never reached the engine's prepared-frame path, so the
+         * dynamic transforms it needs were never uploaded: the first world form drew with a null buffer view and
+         * took the whole frame with it. The engine's own entity layers are prepared in full (transform, light,
+         * overlay, atlas) whenever they are submitted, so the geometry only has to be correct here.
+         *
+         * A null texture means "the renderer bound nothing", which for block forms is the block atlas. Feeding
+         * LOCATION_BLOCKS there is what turns the white untextured box back into the block's own texture. */
+        net.minecraft.resources.Identifier resolved = texture == null
+            ? net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS
+            : texture;
+
+        return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, resolved, false), (key) ->
         {
-            RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(modelPipeline(key.variant(), key.world()))
-                .useLightmap()
-                .useOverlay();
-
-            if (key.texture() != null)
-            {
-                setup.withTexture("Sampler0", key.texture());
-            }
-
-            /* TEMP(debug): the first few model layers say which texture they resolved. A null here means Sampler0
-             * is left to the driver, i.e. the model samples whatever unit 0 happened to hold -- "the form renders
-             * but its texture is wrong/absent" starts by checking this line, not the shader. */
             if (DEBUG_TEXTURE_LAYERS < 8)
             {
                 DEBUG_TEXTURE_LAYERS++;
-                System.out.println("[BBS-TEX] model layer pass=" + key.variant().pass() + " cull=" + key.variant().cull()
-                    + " world=" + key.world() + " texture=" + (key.texture() == null ? "null" : key.texture()));
+                System.out.println("[BBS-TEX] model layer cull=" + key.variant().cull()
+                    + " texture=" + key.texture() + (texture == null ? " (block atlas fallback)" : ""));
             }
 
-            return RenderType.create(BBSMod.MOD_ID + "_model" + key.variant().suffix() + (key.world() ? "_world" : "")
-                + (key.texture() == null ? "" : "_" + key.texture().getPath()), setup.createRenderSetup());
+            return key.variant().cull()
+                ? net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(key.texture())
+                : net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(key.texture());
         });
     }
 
