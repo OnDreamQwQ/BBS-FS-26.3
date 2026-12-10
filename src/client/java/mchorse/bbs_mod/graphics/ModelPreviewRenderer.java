@@ -221,7 +221,29 @@ public class ModelPreviewRenderer
     /** Restore all global render state mutated by {@link #begin}. */
     public void end()
     {
-        mchorse.bbs_mod.forms.QueueDispatch.flush();
+        /* Replaying through FeatureRenderDispatcher was the wrong vehicle for an off-screen target.
+         *
+         * The engine owns ONE reusable PreparedFrame per frame. Preparing it here (outside the frame,
+         * from a client tick) and then failing inside renderAllFeatures left the encoder believing a
+         * pass was still open - the NEXT frame's GUI extraction then died with "Close the existing
+         * render pass before performing additional commands" the moment any new glyph needed baking.
+         * That is how a preview bug turned into "opening the form palette crashes the client".
+         *
+         * The preview now stays empty (the target is still cleared, the panel still has its 2D
+         * chrome) while the real fix - drawing the captured meshes with our own immediate pipeline
+         * and our own pass, the way the reference draws its gizmos - is being written. No pass is
+         * opened here, so nothing can leak into the next frame. */
+        if (mchorse.bbs_mod.graphics.PreviewFlush.ENABLED)
+        {
+            mchorse.bbs_mod.forms.QueueDispatch.flush();
+        }
+        else if (!mchorse.bbs_mod.graphics.PreviewFlush.reported)
+        {
+            mchorse.bbs_mod.graphics.PreviewFlush.reported = true;
+            org.slf4j.LoggerFactory.getLogger("BBS/preview").warn(
+                "[preview] deferred mesh replay is disabled until the immediate renderer lands - "
+                    + "previews render their background only, no feature dispatcher is touched");
+        }
         mchorse.bbs_mod.forms.QueueDispatch.colorOverride = this.previousColor;
         mchorse.bbs_mod.forms.QueueDispatch.depthOverride = this.previousDepth;
         mchorse.bbs_mod.forms.renderers.FormRenderingContext.collectorFallback = this.previousFallbackCollector;
