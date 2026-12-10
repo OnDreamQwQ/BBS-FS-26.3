@@ -12,6 +12,7 @@
         "IntegratedServerMixin",
         "WindowMixin",
         "WorldRendererAccessor",
+        "RenderTargetAccessor",
         "LanguageManagerMixin",
         "LivingEntityMixin",
         "LivingEntityFilmUseMixin",
