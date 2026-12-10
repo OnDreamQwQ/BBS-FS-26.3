@@ -18,6 +18,10 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.pathfinder.Target;
 import java.util.HashMap;
+import java.util.List;
+
+import mchorse.bbs_mod.graphics.shader.BBSShader;
+import mchorse.bbs_mod.graphics.shader.BBSUniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -1105,5 +1109,45 @@ public class BBSShaders
         }
 
         return RenderType.create(BBSMod.MOD_ID + "_" + name, setup.createRenderSetup());
+    }
+
+    /* ------------------------------------------------------------------ *
+     * BBS2 shader descriptors
+     *
+     * BBSRenderContext.State defaults its shader to BBSShaders.getColor(), so
+     * the descriptor below is copied from BBS2 (name/format/samplers/uniforms)
+     * while the pipeline itself still comes from the RenderType path above.
+     * The wholesale switch to BBS2's BBSShaders happens once the three draw
+     * paths have been moved onto BBSRenderContext.
+     * ------------------------------------------------------------------ */
+
+    private static final float[] IDENTITY_MAT4 = {
+        1F, 0F, 0F, 0F,
+        0F, 1F, 0F, 0F,
+        0F, 0F, 1F, 0F,
+        0F, 0F, 0F, 1F
+    };
+
+    private static final BBSShader COLOR = new BBSShader("color", DefaultVertexFormat.POSITION_COLOR, List.of(), new BBSUniform[] {
+        BBSUniform.matrix("ModelViewMat", IDENTITY_MAT4),
+        BBSUniform.matrix("ProjMat", IDENTITY_MAT4),
+        BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
+    });
+
+    /** Same shape as {@link #COLOR}, but sampling a texture with the RGB channels de-multiplied. */
+    private static final BBSShader UNPREMULTIPLY = new BBSShader("texture_unpremultiply", "texture", DefaultVertexFormat.POSITION_TEX_COLOR, List.of("Sampler0"), List.of("BBS_UNPREMULTIPLY"), new BBSUniform[] {
+        BBSUniform.matrix("ModelViewMat", IDENTITY_MAT4),
+        BBSUniform.matrix("ProjMat", IDENTITY_MAT4),
+        BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
+    });
+
+    public static BBSShader getColor()
+    {
+        return COLOR;
+    }
+
+    public static BBSShader getUnpremultiply()
+    {
+        return UNPREMULTIPLY;
     }
 }
