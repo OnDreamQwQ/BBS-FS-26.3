@@ -84,6 +84,18 @@ public class Window
 
     public static boolean isKeyPressed(int key)
     {
+        /* BBS stores GLFW codes (W = 87), the engine expects the value of its own key constants, which on
+         * 26.3 is an SDL scancode. Try the translated scan code first, then the raw value, so combos saved
+         * before the switch (and any code that already lives in the engine's space) keep working. Without
+         * the first half every BBS shortcut - including the film editor's flight toggle - silently never
+         * matched a physical key. */
+        int scancode = mchorse.bbs_mod.ui.utils.keys.SdlInput.toScancode(key);
+
+        if (scancode != 0 && InputConstants.isKeyDown(scancode))
+        {
+            return true;
+        }
+
         return InputConstants.isKeyDown(key);
     }
 

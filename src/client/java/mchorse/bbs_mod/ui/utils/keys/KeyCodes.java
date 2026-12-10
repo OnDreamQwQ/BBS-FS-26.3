@@ -160,7 +160,12 @@ public class KeyCodes
                 return "F" + (keyCode - 289);
             }
 
-            name = "Key " + keyCode;
+            /* The table is indexed by GLFW code, but a combo can carry an SDL scan code (the value the
+             * engine handed us before the boundary translation existed). Translate once before giving up,
+             * otherwise the controls hint prints "Key 41" instead of "Esc". */
+            int translated = SdlInput.toKey(keyCode);
+
+            name = translated > 0 && translated != keyCode ? getName(translated) : "Key " + keyCode;
         }
 
         return name.length() == 1 ? name.toUpperCase() : name;
