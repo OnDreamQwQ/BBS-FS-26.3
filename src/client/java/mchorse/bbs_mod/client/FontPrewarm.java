@@ -28,7 +28,7 @@ import java.util.Set;
  */
 public final class FontPrewarm
 {
-    private static final Identifier ZH_CN = Identifier.of("bbs", "lang/zh_cn.json");
+    private static final Identifier ZH_CN = Identifier.fromNamespaceAndPath("bbs", "lang/zh_cn.json");
 
     private static boolean done;
 
