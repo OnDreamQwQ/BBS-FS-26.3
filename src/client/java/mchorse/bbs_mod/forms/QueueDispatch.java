@@ -42,6 +42,9 @@ import java.util.OptionalDouble;
  */
 public class QueueDispatch
 {
+
+    /** Distinct flush failures already logged, so a per-frame error cannot flood the log. */
+    private static final java.util.Set<String> reportedFailures = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static FeatureRenderDispatcher dispatcher;
     private static SubmitNodeStorage storage;
     private static boolean flushedWarning;
@@ -276,7 +279,37 @@ public class QueueDispatch
         Optional<org.joml.Vector4fc> clearColor = clear ? Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)) : Optional.empty();
         OptionalDouble clearDepth = clear ? OptionalDouble.of(0D) : OptionalDouble.empty();
 
-        try (FeatureRenderDispatcher.PreparedFrame frame = get().prepareFrame(nodes);
+        FeatureRenderDispatcher dispatcher = get();
+        FeatureRenderDispatcher.PreparedFrame prepared;
+
+        try
+        {
+            prepared = dispatcher.prepareFrame(nodes);
+        }
+        catch (Throwable t)
+        {
+            /* Preparing builds every feature group, so a bad vertex throws HERE - before the frame is
+             * handed out. The dispatcher owns one reusable PreparedFrame and it stays "in use" after a
+             * failed begin, which turned one rendering bug into "PreparedFrame already in use" for every
+             * later frame. Releasing the dispatcher restores a usable state; the failure itself is
+             * reported once per distinct message so the log stays readable. */
+            try
+            {
+                dispatcher.close();
+            }
+            catch (Throwable ignored)
+            {}
+
+            if (reportedFailures.add(t.getClass().getSimpleName() + ": " + t.getMessage()))
+            {
+                org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").error(
+                    "[queue-dispatch] preparing the submit queue failed; releasing the dispatcher", t);
+            }
+
+            return;
+        }
+
+        try (FeatureRenderDispatcher.PreparedFrame frame = prepared;
              RenderPass pass = depth != null
             ? encoder.createRenderPass(() -> "bbs_submit", color, clearColor, depth, clearDepth)
             : encoder.createRenderPass(() -> "bbs_submit", color, clearColor))

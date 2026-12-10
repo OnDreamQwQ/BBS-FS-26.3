@@ -27,6 +27,12 @@ import java.util.List;
  */
 public final class MeshReplay
 {
+
+    /**
+     * {@code LightTexture.pack(15, 15)}: block light 15, sky light 15. Written when a replayed vertex
+     * carries no UV2 of its own, so a form drawn into a lit layer is not pitch black.
+     */
+    private static final int PACKED_FULL_BRIGHT = 0x00F000F0;
     private MeshReplay()
     {}
 
@@ -130,31 +136,24 @@ public final class MeshReplay
 
             com.mojang.blaze3d.vertex.VertexConsumer out = consumer.addVertex(pose, position[0], position[1], position[2]);
 
-            if (color != null)
-            {
-                out.setColor(color.length > 0 ? color[0] : 1F, color.length > 1 ? color[1] : 1F,
-                    color.length > 2 ? color[2] : 1F, color.length > 3 ? color[3] : 1F);
-            }
-
-            if (uv0 != null && uv0.length >= 2)
-            {
-                out.setUv(uv0[0], uv0[1]);
-            }
-
-            if (uv1 != null && uv1.length >= 2)
-            {
-                out.setOverlay(pack(uv1[0], uv1[1]));
-            }
-
-            if (uv2 != null && uv2.length >= 2)
-            {
-                out.setLight(pack(uv2[0], uv2[1]));
-            }
-
-            if (normal != null && normal.length >= 3)
-            {
-                out.setNormal(pose, normal[0], normal[1], normal[2]);
-            }
+            /* The destination layer owns the vertex format, not the captured mesh. Writing only the
+             * elements the source happened to carry leaves the rest unset, and 26.3 treats "unset" as a
+             * hard error: BufferBuilder.endLastVertex() throws "Missing elements in vertex: UV2, UV3,
+             * Normal, LineWidth" and takes the WHOLE frame down (it escapes the preview's own flush and
+             * kills the game while a form is drawn). So every element is written unconditionally, with
+             * the value that means "no data": white, zero UVs, no overlay, full-bright lightmap, up
+             * normal, unit line width. */
+            out.setColor(color == null ? 1F : (color.length > 0 ? color[0] : 1F),
+                color == null ? 1F : (color.length > 1 ? color[1] : 1F),
+                color == null ? 1F : (color.length > 2 ? color[2] : 1F),
+                color == null ? 1F : (color.length > 3 ? color[3] : 1F));
+            out.setUv(uv0 != null && uv0.length >= 2 ? uv0[0] : 0F, uv0 != null && uv0.length >= 2 ? uv0[1] : 0F);
+            out.setOverlay(uv1 != null && uv1.length >= 2 ? pack(uv1[0], uv1[1]) : 0);
+            out.setLight(uv2 != null && uv2.length >= 2 ? pack(uv2[0], uv2[1]) : PACKED_FULL_BRIGHT);
+            out.setNormal(pose, normal != null && normal.length >= 3 ? normal[0] : 0F,
+                normal != null && normal.length >= 3 ? normal[1] : 1F,
+                normal != null && normal.length >= 3 ? normal[2] : 0F);
+            out.setLineWidth(1.0F);
         }
     }
 
