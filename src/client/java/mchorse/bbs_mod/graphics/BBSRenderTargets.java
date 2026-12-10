@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import mchorse.bbs_mod.mixin.client.RenderTargetAccessor;
 
 public final class BBSRenderTargets
@@ -49,12 +48,7 @@ implements AutoCloseable {
         GpuFormat color = target.getColorTexture() == null ? null : target.getColorTexture().getFormat();
         GpuFormat gpuFormat = depth = target.getDepthTexture() == null ? null : target.getDepthTexture().getFormat();
         if (replacement == null || replacement.width != width || replacement.height != height || (replacement.getColorTexture() == null ? null : replacement.getColorTexture().getFormat()) != color || (replacement.getDepthTexture() == null ? null : replacement.getDepthTexture().getFormat()) != depth) {
-            RenderTarget created = new RenderTarget(this, "BBS export", color, depth){
-                {
-                    Objects.requireNonNull(this$0);
-                    super(arg0, arg1, arg2);
-                }
-            };
+            RenderTarget created = new RenderTarget("BBS export", color, depth);
             try {
                 created.createBuffers(width, height);
             }
