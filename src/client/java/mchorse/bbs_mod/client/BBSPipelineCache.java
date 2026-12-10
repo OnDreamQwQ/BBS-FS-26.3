@@ -47,7 +47,26 @@ public final class BBSPipelineCache extends PipelineCache
          * therefore allowed to propagate for these, with our own message attached. */
         if (isBBS(pipeline))
         {
-            return super.get(pipeline);
+            try
+            {
+                CompiledRenderPipeline compiled = super.get(pipeline);
+
+                if (compiled == null && failures ++ < 8)
+                {
+                    System.out.println("[BBS shaders] " + pipeline.getLocation() + " compiled to null (the device rejected it)");
+                }
+
+                return compiled;
+            }
+            catch (Throwable error)
+            {
+                if (failures ++ < 8)
+                {
+                    System.out.println("[BBS shaders] " + pipeline.getLocation() + " failed to compile: " + error);
+                }
+
+                throw error;
+            }
         }
 
         /* Everything vanilla stays the engine's business. Do not swallow its error and retry against our
@@ -70,6 +89,7 @@ public final class BBSPipelineCache extends PipelineCache
      * Puts a wrapper in front of the engine's current and fallback pipeline caches. Idempotent: a wrapped
      * cache is left alone. Call it after every shader reload (we do it from the client tick).
      */
+    private static int failures;
     private static boolean reportedMissing;
     private static boolean reportedInstallFailure;
 

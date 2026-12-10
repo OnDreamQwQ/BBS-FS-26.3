@@ -21,6 +21,9 @@ public final class BBSShaderSource implements ShaderSource
 {
     public static final BBSShaderSource INSTANCE = new BBSShaderSource();
 
+    private static int misses;
+    private static int reads;
+
     private BBSShaderSource()
     {
     }
@@ -52,7 +55,17 @@ public final class BBSShaderSource implements ShaderSource
         {
             if (in == null)
             {
+                if (misses ++ < 8)
+                {
+                    System.out.println("[BBS shaders] no such shader resource: " + path);
+                }
+
                 return null; /* "missing" - exactly what the engine's own source reports */
+            }
+
+            if (reads ++ < 8)
+            {
+                System.out.println("[BBS shaders] read " + path);
             }
 
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
