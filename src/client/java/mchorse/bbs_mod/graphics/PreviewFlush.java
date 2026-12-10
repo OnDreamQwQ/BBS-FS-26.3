@@ -15,7 +15,7 @@ package mchorse.bbs_mod.graphics;
  */
 public final class PreviewFlush
 {
-    public static boolean ENABLED;
+    public static boolean ENABLED = true;
 
     public static boolean reported;
 }
