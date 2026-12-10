@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderer;
+import mchorse.bbs_mod.ui.framework.elements.utils.ModelPreviewPipRenderer;
 import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import net.minecraft.client.Minecraft;
 
@@ -42,7 +43,16 @@ public class GuiRendererMixin
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
     private static List<PictureInPictureRenderer<?>> bbs$addBbsRenderers(List<PictureInPictureRenderer<?>> original)
     {
-        return original;
+        /* A copy, because vanilla builds the registry from an immutable List.of(...) and would throw on
+         * add(). This is the only place a BBS renderer can enter that registry: the engine looks states up
+         * by their class (GuiRenderer.preparePictureInPictureState) and silently skips any state whose class
+         * no renderer claims — which is why the preview rendered nothing at all while this method was a
+         * pass-through, with no error anywhere. */
+        List<PictureInPictureRenderer<?>> renderers = new ArrayList<>(original);
+
+        renderers.add(new ModelPreviewPipRenderer());
+
+        return renderers;
     }
 
     /**

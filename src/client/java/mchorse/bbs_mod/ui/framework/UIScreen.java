@@ -110,11 +110,10 @@ public class UIScreen extends Screen implements IFileDropListener
     {
         this.menu.renderInWorld(context);
 
-        /* Render in-panel 3D model previews into their off-screen textures HERE — during the world phase,
-         * OUTSIDE the two-phase-GUI recording window. The model's immediate entity RenderType.draw opens
-         * its own GPU render pass, and during Screen.render the GUI colour-write mask has alpha disabled
-         * (which would zero the FBO alpha); rendering here avoids both. Screen.render then only RECORDS the
-         * cached blit (isolated on its own root layer so it composites correctly). */
+        /* Nothing draws previews here any more. This used to be the world-phase entry point for them, and
+         * it is exactly the wrong place: the level's render pass is open, so a preview that wants a target
+         * of its own is rejected ("Close the existing render pass before performing additional commands").
+         * The list is still collected for the diagnostic line below. */
         java.util.List<UIModelRenderer> previews = this.menu.getRoot().getChildren(UIModelRenderer.class);
 
         if (!previews.isEmpty() && bbs$previewReportAt != (System.currentTimeMillis() / 4000L))
@@ -123,43 +122,7 @@ public class UIScreen extends Screen implements IFileDropListener
             org.slf4j.LoggerFactory.getLogger("BBS/preview").info("[BBS-PREVIEW] renderers=" + previews.size());
         }
 
-        /* The previews are NOT drawn here any more: renderInWorld runs inside the level's render pass, and
-         * the preview needs a pass of its own (it clears its off-screen target and flushes its own queue).
-         * 26.3 rejects that with "Close the existing render pass before performing additional commands",
-         * which surfaced as an empty model panel with only this line in the log. The reference port renders
-         * previews through a picture-in-picture renderer, i.e. in a phase with no pass open; the equivalent
-         * here is the client tick, see renderPreviewsOnTick(). */
     }
-
-    /**
-     * Draw every open model preview into its off-screen texture.
-     *
-     * <p>Called from {@code ClientTickEvents.END_CLIENT_TICK}: that runs between frames, i.e. with no render
-     * pass open, which is the one thing the preview pass needs. From the world phase it threw every frame and
-     * was swallowed, so the panel showed its 2D chrome and nothing else.</p>
-     */
-    public static void renderPreviewsOnTick()
-    {
-        if (!(net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof UIScreen screen))
-        {
-            return;
-        }
-
-        java.util.List<UIModelRenderer> previews = screen.menu.getRoot().getChildren(UIModelRenderer.class);
-
-        for (UIModelRenderer renderer : previews)
-        {
-            try
-            {
-                renderer.renderModelToTexture(screen.menu.context);
-            }
-            catch (Exception e)
-            {
-                bbs$reportPreviewFailure(e);
-            }
-        }
-    }
-
     
     public void onFilesDropped(List<Path> paths)
     {
