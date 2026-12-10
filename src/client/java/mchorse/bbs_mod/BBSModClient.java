@@ -802,18 +802,7 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterFilmToolsEvent());
 
         /* Keybinds */
-        keyDashboard = this.createKey("dashboard", "key.keyboard.0");
-        keyItemEditor = this.createKey("item_editor", "key.keyboard.home");
-        keyPlayFilm = this.createKey("play_film", "key.keyboard.right.control");
-        keyPauseFilm = this.createKey("pause_film", "key.keyboard.backslash");
-        keyRecordReplay = this.createKey("record_replay", "key.keyboard.right.alt");
-        keyRecordVideo = this.createKey("record_video", "key.keyboard.f4");
-        keyPlayFilmAndRecord = this.createKey("play_film_and_record", "key.keyboard.f6");
-        keyOpenReplays = this.createKey("open_replays", "key.keyboard.right.shift");
-        keyOpenMorphing = this.createKey("open_morphing", "key.keyboard.b");
-        keyDemorph = this.createKey("demorph", "key.keyboard.period");
-        keyTeleport = this.createKey("teleport", "key.keyboard.y");
-        keyZoom = this.createKeyMouse("zoom", 2);
+        this.bbs$createKeybinds();
 
         StructureWand.register();
 
@@ -1073,6 +1062,31 @@ public class BBSModClient implements ClientModInitializer
             }
         });
 
+        this.bbs$registerRuntime();
+    }
+
+    /** Keybinds, created in one place so the startup method stays readable and small enough
+     * for the JIT to compile as one unit (see the class comment on onInitializeClient). */
+    private void bbs$createKeybinds()
+    {
+        keyDashboard = this.createKey("dashboard", "key.keyboard.0");
+        keyItemEditor = this.createKey("item_editor", "key.keyboard.home");
+        keyPlayFilm = this.createKey("play_film", "key.keyboard.right.control");
+        keyPauseFilm = this.createKey("pause_film", "key.keyboard.backslash");
+        keyRecordReplay = this.createKey("record_replay", "key.keyboard.right.alt");
+        keyRecordVideo = this.createKey("record_video", "key.keyboard.f4");
+        keyPlayFilmAndRecord = this.createKey("play_film_and_record", "key.keyboard.f6");
+        keyOpenReplays = this.createKey("open_replays", "key.keyboard.right.shift");
+        keyOpenMorphing = this.createKey("open_morphing", "key.keyboard.b");
+        keyDemorph = this.createKey("demorph", "key.keyboard.period");
+        keyTeleport = this.createKey("teleport", "key.keyboard.y");
+        keyZoom = this.createKeyMouse("zoom", 2);
+    }
+
+    /** Runtime registries: network, entity/block-entity renderers, the item special renderers,
+     * the asset folders and the "client ready" event. Split out for the same reason as above. */
+    private void bbs$registerRuntime()
+    {
         BBSRendering.setup();
 
         /* Network */
