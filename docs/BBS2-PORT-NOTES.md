@@ -47,3 +47,28 @@ java -jar cfr.jar <jar> --outputdir <out> --innerclasses true --comments false -
 - 一批 ≤10 文件、一次 CI；CI 绿才 `--no-ff` 合并回 `fs-line`。
 - 净增错误就整批回滚，换更小的切法。
 - 只做"加面"不改调用点的批次，必须列出对调用点的影响清单（`grep` 统计），不许猜。
+
+## BBS2 的采样集比 GL 窄（`TextureWrap` 只有三档）
+
+BBS 2.3.1 的 `TextureWrap` 只有 `REPEAT(10497)`、`CLAMP_TO_EDGE(33071)`、`CLAMP_TO_BORDER(33069)`；
+`GL_MIRRORED_REPEAT(33648)` 在 26.3 的采样面里没有对应物，`Texture.setWrap(int)` 对它 **抛
+`IllegalArgumentException`**，不做静默降级（降级会让镜像平铺的图变成普通平铺，肉眼几乎看不出，
+但语义已经错了）。将来任何要用镜像平铺的地方，必须显式换成 `REPEAT` + 纹理坐标镜像，或在
+shader 里做 `1-abs(fract(x)*2-1)` 之类的映射。
+
+`setParameter(int,int)` 同理：26.3 没有 `glTexParameteri`，只有 mip 上下界被记住
+（`getMaxLevel()/getBaseLevel()`），其余 GL 参数**有意忽略**——它们在新后端没有等价物，
+记下来比假装成功更安全。
+
+## P2c-1 的两条结构约束
+
+- `FramebufferPool` 的 `create(int,int)` 是 `protected`，`FormFramebufferPool` 只覆写它，于是
+  `(FormFramebuffer) pool.get(w,h)` 这个强转**由构造保证**安全；不要把它改成裸 `Framebuffer`
+  再在别处 `instanceof` 兜底。
+- `Framebuffer.getMainTexture()` 找不到颜色附件时抛 `IllegalStateException`（BBS2 原样），
+  `getDepthTexture()` 找不到返回 `null`（BBS2 原样）。两者故意不一致：颜色附件缺失是调用方
+  配置错误，深度附件缺失是合法的无深度目标。
+- `(GlTexture)` 强转的存量站点（`BBSRendering`/`OffscreenTarget`/`StencilFormFramebuffer`/
+  `FramebufferDebug`/`ScreenPixelProbe`）在 P2c-1 里已随字段迁移消掉；`FormFramebuffer.getIdentifier()`
+  改用我们 `Texture.id`（GL 名字由后端同步），不再强转。今后新增的强转必须 `instanceof` 守卫 +
+  降级日志，裸强转按红点处理。
