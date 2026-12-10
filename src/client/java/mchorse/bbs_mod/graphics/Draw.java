@@ -121,6 +121,17 @@ public class Draw
     }
 
     /**
+     * Same, but through a caller-chosen layer. The in-panel preview has to stay on the engine's pipelines
+     * (see {@link ModelPreviewRenderer#isEngineLayer}); {@code RenderTypes.lines()} is the engine's own
+     * line layer and its format (POSITION_COLOR_NORMAL_LINE_WIDTH) is filled in by MeshReplay's replay,
+     * which writes every destination element unconditionally.
+     */
+    public static void flushLines(BufferBuilder builder, RenderType layer)
+    {
+        flush(builder, layer);
+    }
+
+    /**
      * Submit a TRIANGLES POSITION_COLOR buffer through the BBS depth-tested triangle pipeline.
      * Replacement for the old {@code BufferRenderer.drawWithGlobalProgram} used by immediate-mode
      * world overlays (e.g. the film motion path). No-op on an empty buffer.

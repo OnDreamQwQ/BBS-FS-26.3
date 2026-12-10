@@ -668,10 +668,16 @@ public class ModelInstance implements IModelInstance
                          * layer keyed on the SAME adopted texture the cutout branch used. */
                         if (ModelPreviewRenderer.TEXTURE != null)
                         {
+                            /* Engine layer, not the BBS model layer: inside a picture-in-picture pass the engine
+                             * runs FeatureRenderDispatcher over our collector, and a BBS pipeline there fails on a
+                             * null uniform buffer (crash 2026-12-10 21:03:56). entityCutout is the vanilla pipeline
+                             * whose vertex format (ENTITY) is exactly what this builder writes. Known regression
+                             * until the BBS2 render stack lands: CUTOUT does not blend, so a form colour with alpha
+                             * < 1 gets the 0.1 discard cliff instead of fading. */
                             ModelPreviewRenderer.trace("ModelInstance", built.drawState().vertexCount());
                             MeshReplay.submit(ModelPreviewRenderer.collector(),
                                 ModelPreviewRenderer.IDENTITY,
-                                BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), built);
+                                net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(ModelPreviewRenderer.TEXTURE), built);
                         }
                     }
                     else

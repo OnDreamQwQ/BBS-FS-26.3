@@ -52,6 +52,52 @@ public class ModelPreviewRenderer
     private static int previewTraces;
 
     /**
+     * Pipelines already reported as unusable from the preview, so each one warns once instead of every frame.
+     */
+    private static final java.util.Set<String> skippedLayers = new java.util.HashSet<>();
+
+    /**
+     * Whether {@code layer}'s pipeline is one of the engine's own ({@code minecraft:...}) and can therefore be
+     * executed by {@link net.minecraft.client.renderer.feature.FeatureRenderDispatcher}.
+     *
+     * <p>BBS pipes cannot. The engine's draw path sets a pipeline's uniforms <i>by name</i> — DynamicTransforms,
+     * Projection, Fog, Sampler0 … — against whatever program the submitted RenderType carries, and a BBS shader's
+     * uniform table holds different bindings at those indices. The pass then reaches
+     * {@code GlCommandEncoder.setupDraw} with a UBO slot that nobody filled and dies with
+     * {@code Cannot invoke "GpuBufferSlice.buffer()" because "bufferView" is null} — inside
+     * {@code renderAllFeatures}, i.e. past every try/catch we own, taking the whole frame down
+     * (crash 2026-12-10 21:03:56). BBS's own passes execute those pipelines directly and never go through the
+     * engine's feature executor, which is why the same layers are fine there.</p>
+     */
+    public static boolean isEngineLayer(net.minecraft.client.renderer.rendertype.RenderType layer)
+    {
+        if (layer == null)
+        {
+            return false;
+        }
+
+        com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline = layer.pipeline();
+
+        if (pipeline == null || pipeline.getLocation() == null)
+        {
+            return false;
+        }
+
+        return "minecraft".equals(pipeline.getLocation().getNamespace());
+    }
+
+    /** Report a pipeline dropped from the preview (once per pipeline, capped). */
+    public static void skipLayer(String location)
+    {
+        if (skippedLayers.size() < 12 && skippedLayers.add(location))
+        {
+            org.slf4j.LoggerFactory.getLogger("BBS/preview").warn(
+                "[BBS-PREVIEW] dropped geometry on non-engine pipeline " + location
+                    + " — the engine's feature executor cannot run BBS pipelines (see ModelPreviewRenderer#isEngineLayer)");
+        }
+    }
+
+    /**
      * One line per preview submission, capped: the in-panel preview has three independent gates
      * ({@link #ACTIVE} set by the PiP renderer, {@link #TEXTURE} set by {@code ModelFormRenderer.render3D},
      * and a non-null {@link #collector()}) plus the geometry itself, and "panel stays empty" looks the same

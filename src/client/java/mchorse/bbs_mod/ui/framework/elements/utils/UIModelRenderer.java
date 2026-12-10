@@ -701,6 +701,15 @@ public abstract class UIModelRenderer extends UIElement
             }
         }
 
-        Draw.flushLines(builder);
+        /* Inside the picture-in-picture pass the engine executes our collector, and it can only run its own
+         * pipelines (crash 2026-12-10 21:03:56) — so the grid goes out on the engine's line layer there. */
+        if (ModelPreviewRenderer.ACTIVE)
+        {
+            Draw.flushLines(builder, net.minecraft.client.renderer.rendertype.RenderTypes.lines());
+        }
+        else
+        {
+            Draw.flushLines(builder);
+        }
     }
 }
