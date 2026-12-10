@@ -367,10 +367,29 @@ public class Gizmo
         }
 
         MeshData.DrawState state = buffer.drawState();
+
+        /* An empty batch has nothing to bind: drawIndexed(0, ...) still walks setupDraw, and every
+         * buffer it expects is null. One gizmo frame legitimately produces no handles. */
+        if (state.vertexCount() <= 0 || state.indexCount() <= 0)
+        {
+            return;
+        }
+
         GpuBuffer vertices = device.createBuffer(() -> "bbs:gizmo_interface_vertices", GpuBuffer.USAGE_VERTEX, buffer.vertexBuffer());
         RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(state.primitiveTopology());
+        /* Fetch first, ask the width after: AutoStorageIndexBuffer picks SHORT up to 65535 indices
+         * and INT above it, so querying the type before growing it binds a 16-bit buffer the pass
+         * then reads as 32-bit (the reference port documents this as bug #17b). */
         GpuBuffer indices = sequential.getBuffer(state.indexCount());
         IndexType indexType = sequential.type();
+
+        /* DynamicTransforms is a std140 block the pipeline expects bound. RenderSystem.bindDefaultUniforms
+         * only fills the defaults it owns, and the slice for this block stays unset until someone writes
+         * it - an unset slice is what blew up in GlCommandEncoder.setupDraw ("bufferView is null"), not
+         * the vertex or index buffer. Write it BEFORE the pass is opened: writing rotates a mapped ring
+         * and the encoder rejects commands while a pass is active. */
+        GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(
+            new Matrix4f(), new org.joml.Vector4f(1F, 1F, 1F, 1F));
 
         gizmoInterfaceScratch.addLast(vertices);
 
@@ -390,6 +409,7 @@ public class Gizmo
         {
             pass.setPipeline(RenderSystem.getCompiledPipeline(GIZMO_PIPELINE));
             RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
             pass.setUniform("Projection", ringBuffer.slice(0L, 64L));
 
             pass.setVertexBuffer(0, vertices.slice());
