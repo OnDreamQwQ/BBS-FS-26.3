@@ -237,7 +237,12 @@ public class ModelPreviewRenderer
         {
             mchorse.bbs_mod.forms.QueueDispatch.flush();
         }
-        else if (!mchorse.bbs_mod.graphics.PreviewFlush.reported)
+        else
+        {
+            mchorse.bbs_mod.forms.QueueDispatch.discard();
+        }
+
+        if (!mchorse.bbs_mod.graphics.PreviewFlush.ENABLED && !mchorse.bbs_mod.graphics.PreviewFlush.reported)
         {
             mchorse.bbs_mod.graphics.PreviewFlush.reported = true;
             org.slf4j.LoggerFactory.getLogger("BBS/preview").warn(

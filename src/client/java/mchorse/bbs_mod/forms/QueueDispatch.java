@@ -173,6 +173,18 @@ public class QueueDispatch
         inLevelPass = false;
     }
 
+    /**
+     * Throw away everything queued without drawing it.
+     *
+     * <p>Needed while the off-screen preview's replay is switched off: the preview still collects form
+     * submissions (its context points at this storage), and without a flush they would accumulate one
+     * frame's worth of meshes per frame until the client runs out of memory.</p>
+     */
+    public static void discard()
+    {
+        storage = new SubmitNodeStorage();
+    }
+
     public static void flush()
     {
         if (override != null)
