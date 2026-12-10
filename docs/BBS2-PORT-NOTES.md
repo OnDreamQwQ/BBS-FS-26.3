@@ -72,3 +72,40 @@ shader 里做 `1-abs(fract(x)*2-1)` 之类的映射。
   `FramebufferDebug`/`ScreenPixelProbe`）在 P2c-1 里已随字段迁移消掉；`FormFramebuffer.getIdentifier()`
   改用我们 `Texture.id`（GL 名字由后端同步），不再强转。今后新增的强转必须 `instanceof` 守卫 +
   降级日志，裸强转按红点处理。
+
+## P2c-2: captureFramebuffer over the pooled target
+
+`FramebufferPool` + `Framebuffer` now have the consumer BBS 2.3.1 always had:
+
+- `BBSRenderContext.captureFramebuffer(pool, width, height, children, quad, shader)` records
+  `BBSFramebufferDraw`, which allocates a pooled target, renders the children into it with
+  `createRenderPass`, optionally unpremultiplies through `BBSShaders.getUnpremultiply()` when an
+  Iris pack is active (`BBSRendering.isIrisWorldShadersEnabled()`), and composites one quad.
+- The captured colour lives in a `Texture` (`GpuTexture` + view). There is no second texture
+  channel and no raw GL id: `FormFramebuffer.getIdentifier()` keeps returning `Texture.id`.
+- `Framebuffer.bind()` is untouched and is now used **only** by the stencil picker chain
+  (`StencilFormFramebuffer`). Deleting `bind()` first requires migrating that chain to passes.
+
+### clearColorTexture replaces the throwaway clear pass
+
+26.3 `CommandEncoder` (javap): `clearColorTexture(GpuTexture, Vector4fc)`,
+`clearColorAndDepthTextures(GpuTexture, Vector4fc, GpuTexture, double)` (+9-arg form),
+`clearDepthTexture(GpuTexture, double)`. `Framebuffer.clear()`'s depth-less branch therefore calls
+`clearColorTexture` directly instead of opening and closing a clear-only pass: one less pass
+lifetime per call and one less place a pass can leak.
+
+### Two numbers the lead asked for
+
+- `Framebuffer.clear()` frequency: **0 per frame**. It has no external caller in the tree
+  (`applyClear()` is itself only referenced by a comment in `StencilFormFramebuffer`), so the
+  previous clear-pass variant never ran during rendering. The change is prophylactic.
+- Depth memory, `DEPTH_STENCIL` = `GpuFormat.D32_FLOAT_S8_UINT` (8 B/px) versus
+  `D32_FLOAT` (4 B/px) → **+4 B/px**: 256² = +0.25 MiB, 512² = +1 MiB, 1024² = +4 MiB,
+  1920×1080 = +7.9 MiB. `FormFramebuffer` allocates its depth lazily only when a depth texture is
+  requested, so a pool that never asks for depth pays nothing.
+
+### ScreenRectangle has no width()/height()
+
+`net.minecraft.client.gui.navigation.ScreenRectangle` (26.3) exposes
+`top/bottom/left/right/containsPoint/overlaps/intersection/transformAxisAligned/empty/of` and no
+size accessors; scissor rectangles must be derived from the edges, as `BBSFramebufferDraw` does.
