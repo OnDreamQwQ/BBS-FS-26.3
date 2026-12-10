@@ -1105,6 +1105,12 @@ public class BBSRendering
      * see {@link IrisUtils#renderOffscreen(Runnable)}, where the nesting is counted, so an inner
      * framebuffer form does not hand the main target back while the outer one is still drawing.
      */
+    /** BBS2 name for "an Iris world shader pack is active"; the framebuffer draw needs it to pick the unpremultiply pass. */
+    public static boolean isIrisWorldShadersEnabled()
+    {
+        return iris;
+    }
+
     public static void renderOffscreen(Runnable render)
     {
         boolean prev = worldForms;

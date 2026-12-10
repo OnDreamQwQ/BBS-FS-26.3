@@ -353,9 +353,26 @@ implements AutoCloseable {
         this.captureNative(pose, submit, tint, target, new BBSNativeDraw.Settings(null, false, null));
     }
 
-    /* captureFramebuffer(FramebufferPool, ...) is deferred: it needs BBS2's Framebuffer /
-     * FramebufferPool plus BBSFramebufferDraw, which replace our GL-id based pair. It comes back
-     * together with those classes, not before. */
+    /**
+     * Record every child command into a pooled off-screen target and composite it with one quad,
+     * ported from BBS 2.3.1. The target comes from {@link FramebufferPool} and stays a
+     * {@link Framebuffer} of {@link mchorse.bbs_mod.graphics.texture.Texture}s, so the result is
+     * reachable through the normal texture path - no side channel of raw GL ids.
+     */
+    public void captureFramebuffer(FramebufferPool pool, int width, int height, List<BBSRenderCommand> children, MeshData quad, BBSShader shader)
+    {
+        this.checkCurrent();
+        this.applyUniforms(shader, this.modelView.last().pose(), this.modelView.last().normal());
+
+        if (this.bounds != null)
+        {
+            new BBSGeometry(quad, false).visitBounds(this.modelView.last().pose(), this.bounds);
+        }
+
+        BBSMesh composite = new BBSMesh(quad, shader, this.drawState(quad.drawState().primitiveTopology()), this.samplers(shader), Set.of("Sampler0"));
+
+        this.meshes.add(new BBSFramebufferDraw(pool, width, height, children, composite));
+    }
 
     public void captureNative(PoseStack pose, BiConsumer<PoseStack, SubmitNodeCollector> submit, Color tint, int target, BBSNativeDraw.Settings settings) {
         this.checkCurrent();

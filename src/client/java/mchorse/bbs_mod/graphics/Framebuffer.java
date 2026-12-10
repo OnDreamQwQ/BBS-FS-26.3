@@ -184,8 +184,9 @@ public class Framebuffer implements AutoCloseable
 
         if (depthTexture == null)
         {
-            /* No depth attachment: a pass with the clear colour is the only way to clear one target. */
-            this.createRenderPass(encoder, "BBS framebuffer clear", Optional.of(color), OptionalDouble.empty()).close();
+            /* Verified against 26.3: clearColorTexture(GpuTexture, Vector4fc) clears a colour target
+             * on its own, so no pass is opened here and no pass lifetime can leak. */
+            encoder.clearColorTexture(this.getMainTexture().getTexture(), color);
         }
         else
         {
