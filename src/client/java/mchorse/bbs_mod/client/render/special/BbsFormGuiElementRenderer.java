@@ -51,6 +51,12 @@ import org.lwjgl.system.MemoryStack;
  * {@code guiScale*scale} with a negated Z, clear to transparent at depth 0) because every form renderer in
  * this tree was written against that frame - including the Y flip that {@code invertY} performs and the
  * normal matrix {@code ModelFormRenderer} discusses.</p>
+ *
+ * <p>An empty cell is drawn empty on purpose: the target is cleared every frame and a cell whose renderer
+ * throws skips the blit entirely, so a form with nothing to show - or one that failed - produces a blank
+ * cell rather than the previous cell's picture. That is a deliberate change from the base class, which
+ * reused one shared texture and could leave the last thumbnail visible in an empty cell. A blank cell here
+ * is not "missing"; it is the honest answer.</p>
  */
 public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormGuiElementRenderState>
 {
@@ -61,6 +67,14 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
 
     /** Throttled diagnostic so a failing preview is visible in the log instead of silent. */
     private static int errorLog;
+
+    /* Field instrumentation: the cost of this renderer is one createRenderPass per visible cell, so the
+     * number of cells on screen is a real performance number and not a detail. It is logged once a second
+     * together with the distinct target sizes, which is what decides whether the pool recycles or churns
+     * (see FramebufferPool: idle targets are matched by exact size and trimmed to 8). */
+    private static long sampleStart;
+    private static int samplePasses;
+    private static final java.util.Set<Long> sampleSizes = new java.util.HashSet<>();
 
     private final Projection projection = new Projection();
     private final ProjectionMatrixBuffer projectionBuffer = new ProjectionMatrixBuffer("BBS form preview projection");
@@ -90,6 +104,27 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
     @Override
     public void prepare(BbsFormGuiElementRenderState state, GuiRenderState guiRenderState, FeatureRenderDispatcher dispatcher, int guiScale)
     {
+        /* Off-screen cells cost a pass and a pooled target for a picture nobody sees. UIList already stops
+         * iterating rows outside its viewport, but a row can be partially visible while its thumbnail cell
+         * is not, and other panels clip a submitted cell away entirely - so cull again on the pose-shifted
+         * bounds before touching the pool. Nothing is acquired yet at this point, so skipping needs no
+         * release. */
+        net.minecraft.client.gui.navigation.ScreenRectangle bounds = state.bounds();
+
+        if (bounds == null)
+        {
+            return;
+        }
+
+        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        int guiWidth = minecraft.getWindow().getGuiScaledWidth();
+        int guiHeight = minecraft.getWindow().getGuiScaledHeight();
+
+        if (bounds.right() <= 0 || bounds.left() >= guiWidth || bounds.bottom() <= 0 || bounds.top() >= guiHeight)
+        {
+            return;
+        }
+
         int width = Math.max(1, (state.x1() - state.x0()) * guiScale);
         int height = Math.max(1, (state.y1() - state.y0()) * guiScale);
 
@@ -178,6 +213,8 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
                 state.pose(), state.x0(), state.y0(), state.x1(), state.y1(),
                 0F, 1F, 1F, 0F, -1, state.scissorArea()
             ));
+
+            sample(width, height);
         }
         finally
         {
@@ -190,6 +227,43 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
                 RenderSystem.setShaderLights(previousLights);
             }
         }
+    }
+
+    /**
+     * Records one pass and, at most once a second, reports how many passes the renderer ran and how many
+     * distinct target sizes were requested. One pass per visible cell is inherent - each cell owns its
+     * pixels - so that count is this renderer's whole cost model. The size count says whether
+     * {@link mchorse.bbs_mod.graphics.FramebufferPool} recycles or churns: it matches idle targets by
+     * exact size and trims them to 8 entries / 128 MB, so a list that shows more distinct cell sizes than
+     * that recreates targets every frame instead of reusing them.
+     */
+    private static void sample(int width, int height)
+    {
+        long now = System.currentTimeMillis();
+
+        samplePasses += 1;
+        sampleSizes.add(((long) width << 32) | (height & 0xFFFFFFFFL));
+
+        if (sampleStart == 0L)
+        {
+            sampleStart = now;
+
+            return;
+        }
+
+        if (now - sampleStart < 1000L)
+        {
+            return;
+        }
+
+        int fps = Math.max(1, net.minecraft.client.Minecraft.getInstance().getFps());
+
+        System.out.println("[BBS form preview] " + samplePasses + " passes/s (~"
+            + ((float) samplePasses / fps) + " per frame), " + sampleSizes.size() + " distinct target sizes");
+
+        sampleStart = now;
+        samplePasses = 0;
+        sampleSizes.clear();
     }
 
     /**

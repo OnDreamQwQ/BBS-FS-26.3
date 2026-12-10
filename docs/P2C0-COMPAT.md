@@ -113,3 +113,25 @@ Changes:
 Residual risk (recorded, not a stub): the nine sites are runtime casts to `GlTexture`. They stay valid as
 long as the GL backend keeps producing `GlTexture` instances; P2c-1 replaces the owning fields with
 `Texture`/`Framebuffer` access, which removes the casts instead of relying on the backend.
+
+## P3-2 — form panel on the pooled target, and what is still unproven
+
+- `BbsFormGuiElementRenderer` now owns its pass: one `FormFramebuffer` per visible cell from
+  `FormFramebufferPool`, its own `createRenderPass`, the base class's exact frame (ortho
+  `-1000..1000` + `invertY`, `translate(w/2, 0.85h, 0)`, `scale(s, s, -s)`, clear transparent / depth 0).
+  The base class's single shared texture is no longer used by this renderer.
+- `QueueDispatch.pushQueue` is **kept** and only re-targeted at this renderer's own `SubmitNodeStorage`:
+  the mob / held-item / name-tag renderers submit through `QueueDispatch.queue()`, so detaching it
+  blanks exactly the cells the panel exists for. Detaching it becomes possible only once those
+  renderers record commands instead of drawing - that is P3-3.
+- Off-screen cells are culled on `state.bounds()` before anything is acquired (nothing to release on
+  the skip path). One pass per *visible* cell is inherent to per-cell targets; the renderer logs
+  `passes/s` and `distinct target sizes` once a second so the cost is observable in the field.
+- `FramebufferPool.get()` never evicts an active target: it matches idle targets by exact size and
+  `release()` trims idle to 8 entries / 128 MB, deleting the oldest. Active targets therefore stay
+  bounded at one (each cell acquires and releases inside its own `prepare`), and the only way to make
+  the pool churn is to show more than 8 *distinct* cell sizes at once - watch the logged size count.
+- **`BBSRenderContext.captureFramebuffer` has no consumer yet.** Recorded here so nobody hunts it as a
+  bug: nothing in the tree produces `List<BBSRenderCommand>` for a form (all ten `renderUIPreview`
+  overrides draw immediately), so the first real call site arrives with P3-3. Status: compiled and
+  signature-verified, runtime-unverified.
