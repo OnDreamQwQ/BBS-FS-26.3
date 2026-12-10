@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.chat.report.Report;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.world.entity.monster.breeze.Slide;
 import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
@@ -27,7 +28,9 @@ import java.util.Set;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.OrbitCamera;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -437,6 +440,79 @@ public abstract class UIModelRenderer extends UIElement
             }
             this.previewVw = vw;
             this.previewVh = vh;
+        }
+    }
+
+    /**
+     * Collect this element's model into the engine's picture-in-picture pass.
+     *
+     * <p>Called from {@link ModelPreviewPipRenderer#renderToTexture} while the engine's own render pass is
+     * open, with the collector it prepared. This is the BBS2 2.3.1 split: {@link #renderModel} only
+     * <i>records</i> the preview during the UI phase, and every draw happens here, inside a pass that
+     * belongs to the engine. The old path did the same work from the client tick and then handed the nodes
+     * to a shared {@code FeatureRenderDispatcher} frame; failing there left the encoder thinking a pass was
+     * still open, and the next glyph bake died with "Close the existing render pass". Nothing here can do
+     * that — the collector is a plain node list, and the only pass involved is opened and closed by
+     * {@code prepare}.</p>
+     *
+     * <p>The four preview globals are pushed like brackets, not switched on: a nested preview (a form
+     * palette inside a model editor, a thumbnail inside a panel) inherits whatever the outer one set, and
+     * restoring the previous values on the way out is what keeps two previews in one frame from eating each
+     * other's texture key.</p>
+     */
+    public void renderModelToPip(ModelPreviewRenderState state, SubmitNodeCollector collector)
+    {
+        UIContext context = state.context();
+
+        boolean previousActive = ModelPreviewRenderer.ACTIVE;
+        net.minecraft.resources.Identifier previousTexture = ModelPreviewRenderer.TEXTURE;
+        SubmitNodeCollector previousCollector = ModelPreviewRenderer.COLLECTOR;
+        Matrix4f previousProjection = ModelPreviewRenderer.PROJECTION;
+        SubmitNodeCollector previousFallback = FormRenderingContext.collectorFallback;
+        SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(collector);
+        boolean worldFormsWere = BBSRendering.suspendWorldForms();
+
+        ModelPreviewRenderer.ACTIVE = true;
+        /* Cleared rather than inherited: ModelFormRenderer.render3D sets it from the model it is about to
+         * draw, and a stale value from the previous preview would key this geometry on that model's
+         * texture — an invisible model, with everything else looking right. */
+        ModelPreviewRenderer.TEXTURE = null;
+        ModelPreviewRenderer.COLLECTOR = collector;
+        /* The gizmo lens reads the projection it is drawn through; give it the same reversed-Z matrix
+         * ModelPreviewPipRenderer uploaded, or it draws itself through the world's frame. */
+        ModelPreviewRenderer.PROJECTION = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
+        FormRenderingContext.collectorFallback = collector;
+
+        InverseView.set(new Matrix3f(this.camera.view).invert());
+
+        try
+        {
+            /* Grid first, model second: the grid is depth-tested, so the model occludes the lines behind
+             * it — the 1.21.1 ordering. Both reach the collector through QueueDispatch, which is why it is
+             * pushed before either of them runs. */
+            if (this.grid)
+            {
+                this.renderGrid(context);
+            }
+
+            this.renderUserModel(context);
+        }
+        catch (Exception e)
+        {
+            /* The model may already be queued; what a throw really costs is everything after it (the
+             * editor's gizmo and its pick stencil). Swallowing it blind is what made "the gizmo does not
+             * render" impossible to diagnose, so report each distinct failure once. */
+            reportPreviewFailure(e);
+        }
+        finally
+        {
+            BBSRendering.restoreWorldForms(worldFormsWere);
+            QueueDispatch.popQueue(previousQueue);
+            FormRenderingContext.collectorFallback = previousFallback;
+            ModelPreviewRenderer.PROJECTION = previousProjection;
+            ModelPreviewRenderer.COLLECTOR = previousCollector;
+            ModelPreviewRenderer.TEXTURE = previousTexture;
+            ModelPreviewRenderer.ACTIVE = previousActive;
         }
     }
 
