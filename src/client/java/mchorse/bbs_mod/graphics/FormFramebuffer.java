@@ -23,8 +23,14 @@ import net.minecraft.resources.Identifier;
  */
 public class FormFramebuffer extends Framebuffer
 {
+    public final int width;
+    public final int height;
+
     public FormFramebuffer(int width, int height)
     {
+        this.width = width;
+        this.height = height;
+
         Texture color = new Texture();
 
         color.setSize(width, height);

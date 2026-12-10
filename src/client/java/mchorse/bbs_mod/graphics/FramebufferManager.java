@@ -9,13 +9,13 @@ import java.util.function.Consumer;
 public class FramebufferManager
 {
     public final Map<Link, Framebuffer> framebuffers = new WeakHashMap<>();
-    private FramebufferPool formFramebuffers;
+    private FormFramebufferPool formFramebuffers;
 
-    public FramebufferPool getFormFramebuffers()
+    public FormFramebufferPool getFormFramebuffers()
     {
         if (this.formFramebuffers == null)
         {
-            this.formFramebuffers = new FramebufferPool();
+            this.formFramebuffers = new FormFramebufferPool();
         }
 
         return this.formFramebuffers;
