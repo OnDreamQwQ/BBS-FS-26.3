@@ -967,6 +967,7 @@ public class BBSModClient implements ClientModInitializer
 
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {
+            mchorse.bbs_mod.ui.framework.UIScreen.renderPreviewsOnTick();
             Minecraft mc = Minecraft.getInstance();
 
             /* First tick after the client is up: the device and the shader sources exist now, so this is the

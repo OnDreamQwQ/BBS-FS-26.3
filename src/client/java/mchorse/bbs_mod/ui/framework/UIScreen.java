@@ -123,17 +123,38 @@ public class UIScreen extends Screen implements IFileDropListener
             org.slf4j.LoggerFactory.getLogger("BBS/preview").info("[BBS-PREVIEW] renderers=" + previews.size());
         }
 
+        /* The previews are NOT drawn here any more: renderInWorld runs inside the level's render pass, and
+         * the preview needs a pass of its own (it clears its off-screen target and flushes its own queue).
+         * 26.3 rejects that with "Close the existing render pass before performing additional commands",
+         * which surfaced as an empty model panel with only this line in the log. The reference port renders
+         * previews through a picture-in-picture renderer, i.e. in a phase with no pass open; the equivalent
+         * here is the client tick, see renderPreviewsOnTick(). */
+    }
+
+    /**
+     * Draw every open model preview into its off-screen texture.
+     *
+     * <p>Called from {@code ClientTickEvents.END_CLIENT_TICK}: that runs between frames, i.e. with no render
+     * pass open, which is the one thing the preview pass needs. From the world phase it threw every frame and
+     * was swallowed, so the panel showed its 2D chrome and nothing else.</p>
+     */
+    public static void renderPreviewsOnTick()
+    {
+        if (!(net.minecraft.client.Minecraft.getInstance().screen instanceof UIScreen screen))
+        {
+            return;
+        }
+
+        java.util.List<UIModelRenderer> previews = screen.menu.getRoot().getChildren(UIModelRenderer.class);
+
         for (UIModelRenderer renderer : previews)
         {
             try
             {
-                renderer.renderModelToTexture(this.menu.context);
+                renderer.renderModelToTexture(screen.menu.context);
             }
             catch (Exception e)
             {
-                /* Defensive: a failure in one preview must not abort the world-render loop or other previews -
-                 * but swallowing it blind is why a blank panel had no explanation in the log. Report the first
-                 * few distinct failures (capped, keyed by message) and keep going. */
                 bbs$reportPreviewFailure(e);
             }
         }
