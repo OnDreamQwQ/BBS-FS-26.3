@@ -52,4 +52,15 @@ public record ModelPreviewRenderState(
     {
         return 1F;
     }
+
+    /**
+     * {@code ScreenArea} declares this separately from the component accessors, and the engine uses it for
+     * the layer bounds. Vanilla's own helper builds it from the rect and intersects the live scissor, so a
+     * preview that is half scrolled out of its panel is clipped exactly like its chrome.
+     */
+    @Override
+    public ScreenRectangle bounds()
+    {
+        return PictureInPictureRenderState.getBounds(this.x0, this.y0, this.x1, this.y1, this.scissorArea);
+    }
 }
