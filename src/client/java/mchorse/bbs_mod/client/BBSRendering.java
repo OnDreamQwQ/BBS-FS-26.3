@@ -167,7 +167,6 @@ public class BBSRendering
     private static int captureDrawFramebuffer = -1;
 
     /* TEMP(debug): how many [BBS-SNAP] probes have been printed. */
-    private static int snapshotProbes;
 
     /** Set while a world recording is holding its snapshot back until the interface has been drawn. */
     private static boolean deferredCapture;
@@ -645,7 +644,6 @@ public class BBSRendering
         int sourceHeight = 0;
         int sourceId = 0;
         String sourceClass = "none";
-        String sourceCentre = "n/a";
 
         /* 26.3: the world never lands in OUR framebuffer. there is no field left to redirect the game with, any
          * more (Minecraft has no framebuffer field - only framebufferSizeChanged()), so this blit was reading
@@ -698,21 +696,15 @@ public class BBSRendering
 
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
-        /* TEMP(debug): sample the SOURCE, not the destination. A black destination only says the copy was
-         * black; this separates "the target really is black at this point in the frame" from "the copy or the
-         * read-back is wrong". */
-        if (snapshotProbes <= 3 && sourceWidth > 0 && sourceHeight > 0)
-        {
-            try (MemoryStack stack = MemoryStack.stackPush())
-            {
-                ByteBuffer pixel = stack.malloc(3);
+        
 
-                GL11.glReadPixels(sourceWidth / 2, sourceHeight / 2, 1, 1, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixel);
-
-                sourceCentre = (pixel.get(0) & 255) + "," + (pixel.get(1) & 255) + "," + (pixel.get(2) & 255);
-            }
-        }
-
+        /* The two [BBS-SNAP] probes that used to live here are gone. One of them called
+         * glGetTexImage(..., GL_RGB, ..., stack.malloc(4)) on the WHOLE texture: glGetTexImage takes no
+         * size argument and writes width*height*3 bytes, so it overran a 4-byte stack buffer and the
+         * AMD driver died with EXCEPTION_ACCESS_VIOLATION (writing address) inside atio6axx.dll, from
+         * BBSRendering.blitIntoSnapshot, whenever a screen opened. Never allocate by hand for a
+         * whole-level download; if a probe is needed again, attach the texture to a read FBO and
+         * glReadPixels 1x1 (see ScreenPixelProbe) - that takes an explicit size. */
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
         GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture.id, 0);
         GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
@@ -752,40 +744,7 @@ public class BBSRendering
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
 
-        int snapshotGlError = GL11.glGetError();
-
-        /* TEMP(debug): the film panel's viewport is a plain texturedBox of this snapshot, so "the preview is
-         * black" can only mean this texture never received the world. Report the source we blitted FROM and
-         * the centre texel we actually wrote, three times, then stay quiet. If src=0 the main render target
-         * had no readable colour texture; if src is sane but rgb is 0,0,0 the source itself was black at this
-         * point in the frame (wrong phase, not wrong attachment). */
-        if (snapshotProbes < 3 && sourceWidth > 0 && sourceHeight > 0)
-        {
-            snapshotProbes++;
-
-            try (MemoryStack stack = MemoryStack.stackPush())
-            {
-                ByteBuffer pixel = stack.malloc(4);
-
-                texture.bind();
-                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixel);
-                texture.unbind();
-
-                System.out.println("[BBS-SNAP] src=" + sourceId + " " + sourceWidth + "x" + sourceHeight
-                    + " via=" + sourceClass + " dst=" + w + "x" + h + " glerr=" + snapshotGlError
-                    + " srcCentre=" + sourceCentre
-                    + " dstPixel=" + (pixel.get(0) & 255) + ","
-                    + (pixel.get(1) & 255) + "," + (pixel.get(2) & 255));
             }
-        }
-        else if (snapshotProbes < 3)
-        {
-            snapshotProbes++;
-            System.out.println("[BBS-SNAP] no source: src=" + sourceId + " " + sourceWidth + "x" + sourceHeight
-                + " via=" + sourceClass + " dst=" + w + "x" + h + " glerr=" + snapshotGlError
-                + " (main target=" + (minecraft.gameRenderer.mainRenderTarget() == null ? "null" : "present") + ")");
-        }
-    }
 
 
     /* 26.3 has no blit helper; the two capture FBOs this class already owns are reused so the
