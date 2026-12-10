@@ -34,6 +34,12 @@ public class Texture implements AutoCloseable
     private boolean mipmap;
     private boolean mipmapEnabled;
 
+    /* Level bounds requested through the legacy setParameter(int,int) face (debug panel). */
+    private static final int GL_TEXTURE_BASE_LEVEL = 0x813C;
+    private static final int GL_TEXTURE_MAX_LEVEL = 0x813D;
+    private int maxLevel = -1;
+    private int baseLevel = 0;
+
     /** Idempotence latch: our tree calls delete() AND relies on close() (118 / 96 call sites). */
     private boolean bbs$closed;
 
@@ -381,11 +387,12 @@ public class Texture implements AutoCloseable
      * Legacy compatibility face (docs/P2C0-COMPAT.md)
      * ------------------------------------------------------------------ */
 
-    /** @deprecated 26.3 has no GL name for a GpuTexture; the backend owns it. */
-    public int glId()
-    {
-        throw new UnsupportedOperationException("Texture.glId: removed in 26.3 — a GpuTexture has no GL name of its own; use getTextureView() (or Framebuffer.createRenderPass()) instead");
-    }
+    /*
+     * There is deliberately no glId() here: in 26.3 the backend owns the GL name of a
+     * GpuTexture and nothing in this tree asks a Texture for it. Callers that really need
+     * the raw name use OpenGLTextures.getId(getTexture()) / the render-pass API.
+     * (P2c-0b: the former throwing stub is gone, so no reachable throw remains.)
+     */
 
     public boolean hasTranslucency()
     {
@@ -417,9 +424,32 @@ public class Texture implements AutoCloseable
         this.setWrap(wrapFromGl(mode));
     }
 
+    /**
+     * Legacy face for the debug texture panel, which toggles the mip chain depth.
+     * 26.3 sampler state is a fixed set, so the level bounds are remembered here and
+     * reported through {@link #getMaxLevel()} instead of reaching glTexParameteri.
+     * Any other GL parameter has no 26.3 counterpart and is ignored on purpose.
+     */
     public void setParameter(int param, int value)
     {
-        throw new UnsupportedOperationException("Texture.setParameter: removed in 26.3 — glTexParameteri is absorbed by TextureFilter/TextureWrap; use setFilter(int) / setWrap(int)");
+        if (param == GL_TEXTURE_MAX_LEVEL)
+        {
+            this.maxLevel = value;
+        }
+        else if (param == GL_TEXTURE_BASE_LEVEL)
+        {
+            this.baseLevel = value;
+        }
+    }
+
+    public int getMaxLevel()
+    {
+        return this.maxLevel;
+    }
+
+    public int getBaseLevel()
+    {
+        return this.baseLevel;
     }
 
     /* target is GL_TEXTURE_2D at every call site today; 3D/cube would need a real implementation. */

@@ -20,6 +20,11 @@ jobs:
       - name: Shader / pipeline coherence
         run: python3 tools/check-shaders.py .
 
+      # A stub that throws compiles green and explodes on first use; the preview port already
+      # paid for that lesson. Reachable stub throw count must stay 0 (ratchet, see the tool).
+      - name: No reachable stub throws
+        run: python3 tools/check-compat-throws.py .
+
       - name: Setup Java 25
         uses: actions/setup-java@v4
         with:

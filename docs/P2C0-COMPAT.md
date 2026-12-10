@@ -76,3 +76,40 @@
 
 ### 4. `glId()` 异常消息
 `Texture.glId: removed in 26.3 — a GpuTexture has no GL name of its own; use getTextureView() (or Framebuffer.createRenderPass()) instead`
+## P2c-0b — reachable stub throws = 0
+
+Goal: a stub that throws compiles green and explodes on first use, so the ledger's "9 active
+`glId` sites" had to be resolved before P2c-1 could start. Result: **all 9 are vanilla
+`GlTexture.glId()` calls, none of them touch our `Texture`**, and our own stub had zero callers.
+
+| site | what it actually calls | verdict |
+| --- | --- | --- |
+| `client/BBSRendering.java:664` | `GlTexture.glId()` after a `(GlTexture)` cast of a vanilla texture | not ours |
+| `client/render/OffscreenTarget.java:66` | same cast on a `GpuTexture` field | not ours |
+| `graphics/FormFramebuffer.java:82` | same cast on `GpuTexture color` | not ours (P2c-1 replaces the field) |
+| `ui/utils/StencilFormFramebuffer.java:109` / `:335` | same cast on `GpuTexture highlightTex` / `colorTexture` | not ours |
+| `forms/renderers/utils/FramebufferDebug.java:362` / `:383` | same cast, `:383` already guards with `instanceof GlTexture` | not ours |
+| `graphics/ScreenPixelProbe.java:99` | same cast | not ours |
+| `utils/iris/IrisPbrTexture.java:27` | its own `protected abstract int glId()` on the Iris wrapper hierarchy | unrelated to `Texture` |
+
+Evidence: `grep -rn "glId()"` over `src/client/java` returns 16 hits — one is `OpenGLTextures`
+calling it on vanilla `GlTexture`, four are the Iris hierarchy's own abstraction, and the rest
+are the casts above. `mchorse.bbs_mod.graphics.texture.Texture.glId()` had **no caller**.
+
+Changes:
+
+1. `graphics/texture/Texture.java`: **deleted** the throwing `glId()` (dead code, no behaviour lost).
+2. `graphics/texture/Texture.java`: `setParameter(int,int)` (one caller, `ui/textures/UITextureInfoPanel.java:87`,
+   toggling the mip chain depth via `GL_TEXTURE_MAX_LEVEL`) now stores the level bounds and exposes them as
+   `getMaxLevel()` / `getBaseLevel()`. Other GL parameters are ignored on purpose - 26.3 has no
+   `glTexParameteri` face, and the only in-tree user is the debug panel.
+3. New ratchet `tools/check-compat-throws.py` + `tools/compat-unreachable.txt`, wired into
+   `.github/workflows/verify.yml` as the step **"No reachable stub throws"**. It fails on any
+   `throw new UnsupportedOperationException` under the ported surface
+   (`graphics/texture/**`, `Framebuffer`, `FormFramebuffer`, `FramebufferPool`) unless the throw line
+   itself carries `// unreachable: <evidence>` and the file is listed in the allowlist.
+4. `.compat-budget` is now **0**.
+
+Residual risk (recorded, not a stub): the nine sites are runtime casts to `GlTexture`. They stay valid as
+long as the GL backend keeps producing `GlTexture` instances; P2c-1 replaces the owning fields with
+`Texture`/`Framebuffer` access, which removes the casts instead of relying on the backend.
