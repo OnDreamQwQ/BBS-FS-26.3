@@ -53,13 +53,8 @@ public final class BBSNativeBounds {
 
         private BoundsCollection(final Matrix4fc view, final Consumer<Vector3fc> output) {
             super(false, new TranslucentFeatureRenderPhase());
-            this.vertices = new DelegatingVertexConsumer(this, null){
-                private final Vector3f position;
-                {
-                    Objects.requireNonNull(this$0);
-                    super(consumer);
-                    this.position = new Vector3f();
-                }
+            this.vertices = new DelegatingVertexConsumer(null) {
+                private final Vector3f position = new Vector3f();
 
                 @Override
                 public VertexConsumer addVertex(float x, float y, float z) {
@@ -77,7 +72,7 @@ public final class BBSNativeBounds {
             try {
                 model.setupAnim(state);
                 if (context != null) {
-                    context.applyPose(model, state);
+                    context.applyPose(); /* our MobRenderContext takes no arguments; BBS2 passed (model, state) */
                 }
                 model.renderToBuffer(pose, this.vertices, light, overlay, color);
             }

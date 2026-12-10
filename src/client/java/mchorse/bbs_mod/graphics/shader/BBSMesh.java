@@ -225,8 +225,8 @@ implements BBSRenderCommand {
             if (this.uniforms != null) {
                 pass.setUniform("BBSShaderUniforms", this.uniforms);
             }
-            for (Map.Entry<String, GpuBufferSlice> entry : this.samplers.entrySet()) {
-                pass.setUniform(entry.getKey(), ((TextureViewAndSampler)entry.getValue()).view(), ((TextureViewAndSampler)entry.getValue()).sampler());
+            for (Map.Entry<String, TextureViewAndSampler> entry : this.samplers.entrySet()) {
+                pass.setUniform(entry.getKey(), entry.getValue().view(), entry.getValue().sampler());
             }
             if (this.indices == null) {
                 pass.draw(this.count, 1, this.first, 0);
