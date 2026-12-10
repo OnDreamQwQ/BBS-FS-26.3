@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.client.render.special;
 
 import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -13,7 +13,7 @@ import java.nio.ByteBuffer;
 import java.util.Optional;
 import java.util.OptionalDouble;
 
-import mchorse.bbs_mod.client.BBSModClient;
+import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.renderer.ImmediateBufferSource;
 import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
@@ -237,11 +237,6 @@ public class BbsFormGuiElementRenderer extends PictureInPictureRenderer<BbsFormG
         return ANCHOR_Y * height;
     }
 
-    @Override
-    protected String getName()
-    {
-        return "bbs form";
-    }
 
     @Override
     public void close()
