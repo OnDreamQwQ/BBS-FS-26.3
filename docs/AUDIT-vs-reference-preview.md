@@ -60,3 +60,31 @@ client/BBSRendering
 
 预览链路跨越三个相位（世界 → 离屏 → GUI recording），任何一处相位放错都会表现为"黑屏但无异常"。
 当前会话没有任何运行时证据能区分第 1–3 步，改代码等于把三种可能一起搅浑。
+
+## 2026-12-10 — item model assets vs the reference
+
+Checked because "BBS gun / model block have no item texture" was reported. Compared the shipped jar
+against `_packs\bbs\cml30.jar` (a working 26.3 build of the same mod family).
+
+| asset | ours | reference | verdict |
+|---|---|---|---|
+| `assets/bbs/items/*.json` | 11 (10 shared + `structure_wand`) | 10 | matches; wand is ours |
+| `assets/bbs/models/item/*` | 14 (8 chroma + form/gun/model/structure_wand + 2 templates) | 1 (`form.json`) | matches; gun/model go through special renderers, so they need no baked model |
+| `models/item/form.json` | `{"gui_light": "front"}` | identical | byte-identical |
+
+Difference in shape, both valid: the reference names one plain `minecraft:special` (`{"type":"bbs:gun"}`)
+and has no per-view handling; ours names one `minecraft:special` per `minecraft:display_context` case,
+each carrying `"context"`, because 26.3's `SpecialModelRenderer#submit` no longer receives the display
+context. That only works if the codec accepts the field - it does:
+
+```java
+// GunSpecialRenderer.Unbaked:133
+ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::context)
+```
+
+and `submit(...)` forwards the baked `this.context` into the render path (`:128`). So the JSON and the
+codec agree; a missing item texture is *not* an asset/codec mismatch and must be looked for in the
+submit path or the texture binding, not in these files.
+
+`ModelBlockSpecialRenderer` follows the same pattern (`base: bbs:item/template_model_block`), and both
+template models exist in the jar.
