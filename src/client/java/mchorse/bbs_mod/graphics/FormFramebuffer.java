@@ -1,99 +1,95 @@
 package mchorse.bbs_mod.graphics;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.device.GpuDevice;
+
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
+import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.graphics.texture.TextureFilter;
+import mchorse.bbs_mod.graphics.texture.TextureFormat;
+import mchorse.bbs_mod.graphics.texture.TextureWrap;
 import net.minecraft.resources.Identifier;
 
 /**
  * The off-screen colour + depth pair a framebuffer form draws itself into, handed out by
  * {@link FramebufferPool}.
  *
- * <p>On 1.21.1 this was a raw-GL framebuffer of BBS's own ({@link Framebuffer}): bind it, draw, bind
- * the previous one back. The 1.21.5 GPU rewrite ended that — a draw now goes through a render pass
- * the backend builds out of {@link GpuTextureView}s, and an FBO bound by hand is never consulted, so
- * the parts would have landed on the screen and the buffer would have stayed empty. The target is
- * therefore a pair of device textures, pointed at through
- * {@link RenderSystem#outputColorTextureOverride} — the same mechanism the in-panel model preview and
- * the form-list thumbnails use.</p>
- *
- * <p>The finished picture is sampled back through {@link #getIdentifier()}: BBS's render layers name
- * their Sampler0 by {@link Identifier}, and {@link AdoptedTexture} bridges the colour texture's GL
- * name into the vanilla texture manager without copying it.</p>
+ * <p>It is a {@link Framebuffer} with the attachment set fixed at construction, so the render-pass
+ * entry point ({@link #createRenderPass}), the clear path and the pool budget all come from the
+ * BBS2 implementation instead of being re-invented here. The only piece that stays local is
+ * {@link #getIdentifier()}: BBS's render layers name their Sampler0 by {@link Identifier}, and
+ * {@link AdoptedTexture} bridges the colour texture's GL name into the vanilla texture manager
+ * without copying it.</p>
  */
-public class FormFramebuffer implements AutoCloseable
+public class FormFramebuffer extends Framebuffer
 {
-    /** Drawn into (render attachment) and then sampled by the quad that shows it (texture binding). */
-    private static final int USAGE = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
-
-    public final int width;
-    public final int height;
-
-    private final GpuTexture color;
-    private final GpuTexture depth;
-    private final GpuTextureView colorView;
-    private final GpuTextureView depthView;
-
     public FormFramebuffer(int width, int height)
     {
-        GpuDevice device = RenderSystem.getDevice();
+        Texture color = new Texture();
 
-        this.width = width;
-        this.height = height;
-        /* 26.3: createTexture(Supplier<String>, usage, GpuFormat, w, h, depth, mipLevels). */
-        this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
-        this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST, GpuFormat.D32_FLOAT, width, height, 1, 1);
-        this.colorView = device.createTextureView(this.color);
-        this.depthView = device.createTextureView(this.depth);
+        color.setSize(width, height);
+        color.setFilter(TextureFilter.NEAREST);
+        color.setWrap(TextureWrap.CLAMP_TO_EDGE);
+
+        Texture depth = new Texture();
+
+        depth.setFormat(TextureFormat.DEPTH_STENCIL);
+        depth.setSize(width, height);
+
+        this.attach(color);
+        this.attach(depth);
+        this.deleteTextures();
+    }
+
+    public int getWidth()
+    {
+        return this.getMainTexture().width;
+    }
+
+    public int getHeight()
+    {
+        return this.getMainTexture().height;
     }
 
     public GpuTexture getColor()
     {
-        return this.color;
+        return this.getMainTexture().getTexture();
     }
 
     public GpuTexture getDepth()
     {
-        return this.depth;
+        Texture depth = this.getDepthTexture();
+
+        return depth == null ? null : depth.getTexture();
     }
 
     public GpuTextureView getColorView()
     {
-        return this.colorView;
+        return this.getMainTexture().getTextureView();
     }
 
     public GpuTextureView getDepthView()
     {
-        return this.depthView;
+        Texture depth = this.getDepthTexture();
+
+        return depth == null ? null : depth.getTextureView();
     }
 
     /**
-     * The vanilla id the finished picture is sampled by, adopted (zero-copy) from the colour texture's
-     * GL name. NEAREST, like the raw-GL buffer this replaces: the picture is drawn at the form's own
-     * resolution and is meant to land on the quad texel for texel.
+     * The vanilla id the finished picture is sampled by, adopted (zero-copy) from the colour
+     * texture's GL name. NEAREST, like the buffer this replaces: the picture is drawn at the form's
+     * own resolution and is meant to land on the quad texel for texel.
      */
     public Identifier getIdentifier()
     {
-        return AdoptedTexture.identifier(((GlTexture) this.color).glId(), this.width, this.height, false);
+        Texture color = this.getMainTexture();
+
+        return AdoptedTexture.identifier(color.id, color.width, color.height, false);
     }
 
     /** Colour + depth, four bytes each, for the pool's idle budget. */
     public long getBytes()
     {
-        return (long) this.width * this.height * 8L;
-    }
-
-    @Override
-    public void close()
-    {
-        this.colorView.close();
-        this.depthView.close();
-        this.color.close();
-        this.depth.close();
+        return (long) this.getWidth() * this.getHeight() * 8L;
     }
 }

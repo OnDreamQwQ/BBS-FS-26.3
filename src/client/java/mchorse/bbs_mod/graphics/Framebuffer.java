@@ -1,38 +1,93 @@
 package mchorse.bbs_mod.graphics;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-import net.minecraft.client.Minecraft;
-import com.mojang.blaze3d.systems.RenderSystem;
-
-import mchorse.bbs_mod.graphics.texture.Texture;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
 
-public class Framebuffer
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
+
+import mchorse.bbs_mod.graphics.texture.Texture;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.resources.Identifier;
+import org.joml.Vector4f;
+import org.joml.Vector4fc;
+
+/**
+ * Colour + depth target of the BBS side of the engine, ported from BBS 2.3.1.
+ *
+ * <p>26.3 has no ambient "current framebuffer": a draw happens inside a {@link RenderPass} the
+ * backend builds out of {@link GpuTextureView}s, so {@link #createRenderPass} is the way in. The GL
+ * {@code bind()}/{@code unbind()} pair survives only for the legacy paths that still push raw GL
+ * state (the stencil picker); anything that draws through a pipeline must go through a render pass,
+ * because an FBO bound by hand is never consulted by the new backend.</p>
+ */
+public class Framebuffer implements AutoCloseable
 {
-    private static final float[] CLEAR_COLOR = {0F, 0F, 0F, 0F};
-    private static final float[] CLEAR_DEPTH = {1F};
+    private static final Map<GpuFormat, RenderPipeline> BLIT_PIPELINES = new EnumMap<>(GpuFormat.class);
+    private static final Map<GpuFormat, RenderPipeline> OPAQUE_BLIT_PIPELINES = new EnumMap<>(GpuFormat.class);
 
-    public int id;
-    public List<Texture> textures = new ArrayList<>();
-    public final List<Renderbuffer> renderbuffers = new ArrayList<>();
+    public int id = -1;
+    public final List<Texture> textures = new ArrayList<>();
+
+    private final Map<Texture, Integer> attachments = new HashMap<>();
+    private final Map<Integer, Integer> attachedIds = new HashMap<>();
 
     private boolean deleteTextures;
-    private boolean advancedClearing;
+    private boolean closed;
 
-    public Framebuffer()
+    public static void blit(GpuTextureView source, GpuTextureView destination, FilterMode filter)
     {
-        this.id = GL30.glGenFramebuffers();
+        blit(source, destination, filter, false);
     }
 
-    public Framebuffer enableAdvancedClearing()
+    public static void blitOpaque(GpuTextureView source, GpuTextureView destination, FilterMode filter)
     {
-        this.advancedClearing = true;
+        blit(source, destination, filter, true);
+    }
 
-        return this;
+    private static void blit(GpuTextureView source, GpuTextureView destination, FilterMode filter, boolean opaque)
+    {
+        if (source.texture() == destination.texture())
+        {
+            throw new IllegalArgumentException("Cannot blit a texture onto itself");
+        }
+
+        Map<GpuFormat, RenderPipeline> pipelines = opaque ? OPAQUE_BLIT_PIPELINES : BLIT_PIPELINES;
+        int mask = opaque ? 7 : 15;
+        String name = opaque ? "pipeline/blit_opaque_" : "pipeline/blit_";
+        RenderPipeline pipeline = pipelines.computeIfAbsent(destination.texture().getFormat(), format ->
+            RenderPipeline.builder(new RenderPipeline.Snippet[0])
+                .withLocation(Identifier.fromNamespaceAndPath("bbs", name + format.ordinal()))
+                .withVertexShader("core/screenquad")
+                .withFragmentShader("core/blit_screen")
+                .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                .withCull(false)
+                .withDepthStencilState(Optional.empty())
+                .withColorTargetState(new ColorTargetState(Optional.empty(), format, mask))
+                .build());
+
+        Optional<Vector4fc> clearColor = opaque ? Optional.of(new Vector4f(0F, 0F, 0F, 1F)) : Optional.empty();
+
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "BBS framebuffer blit", destination, clearColor))
+        {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+            pass.setUniform("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
+            pass.draw(3, 1, 0, 0);
+        }
     }
 
     public Framebuffer deleteTextures()
@@ -42,135 +97,159 @@ public class Framebuffer
         return this;
     }
 
+    /**
+     * The colour attachment. Deliberately throws when there is none - returning null would move the
+     * failure to an unrelated {@code createRenderPass} call far from the bug.
+     */
     public Texture getMainTexture()
     {
-        return this.textures.get(0);
+        for (Texture texture : this.textures)
+        {
+            if (this.attachments.get(texture) == 36064)
+            {
+                return texture;
+            }
+        }
+
+        throw new IllegalStateException("Framebuffer has no color texture");
     }
 
-    /**
-     * Attach a texture as one of the attachment buffers
-     */
+    public Texture getDepthTexture()
+    {
+        for (Texture texture : this.textures)
+        {
+            if (texture.getFormat().isDepth())
+            {
+                return texture;
+            }
+        }
+
+        return null;
+    }
+
+    public Framebuffer attach(Texture texture)
+    {
+        return this.attach(texture, texture.getFormat().attachment);
+    }
+
     public Framebuffer attach(Texture texture, int attachment)
     {
+        if (this.closed)
+        {
+            throw new IllegalStateException("Cannot attach to a deleted framebuffer");
+        }
+
+        if (this.attachments.containsValue(attachment))
+        {
+            throw new IllegalArgumentException("Framebuffer attachment is already in use: " + attachment);
+        }
+
         this.textures.add(texture);
-
-        this.bind();
-        texture.bind();
-
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, attachment, texture.target, texture.id, 0);
+        this.attachments.put(texture, attachment);
 
         return this;
     }
 
-    /**
-     * Attach a renderbuffer as one of the attachment buffers
-     */
-    public void attach(Renderbuffer renderbuffer)
+    public RenderPass createRenderPass(CommandEncoder encoder, String label, Optional<Vector4fc> clearColor, OptionalDouble clearDepth)
     {
-        this.renderbuffers.add(renderbuffer);
-        renderbuffer.bind();
+        Texture depth = this.getDepthTexture();
+        GpuTextureView depthView = depth == null ? null : depth.getTextureView();
 
-        GL30.glFramebufferRenderbuffer(GL30.GL_FRAMEBUFFER, renderbuffer.target, GL30.GL_RENDERBUFFER, renderbuffer.id);
-    }
-
-    public void attachments(int count)
-    {
-        int[] attachments = new int[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            attachments[i] = GL30.GL_COLOR_ATTACHMENT0 + i;
-        }
-
-        this.attachments(attachments);
-    }
-
-    public void attachments(int... attachments)
-    {
-        GL30.glDrawBuffers(attachments);
+        return encoder.createRenderPass(() -> label, this.getMainTexture().getTextureView(), clearColor, depthView, clearDepth);
     }
 
     public void applyClear()
     {
-        this.apply();
         this.clear();
+        this.apply();
     }
 
     public void apply()
     {
         Texture texture = this.getMainTexture();
 
-        /* TODO(1.21.11 render): 1.21.1 routes this through RenderSystem.viewport and NEVER raw
-         * GL11.glViewport — both Minecraft and Sodium keep their own record of the viewport, and
-         * Sodium 0.8+ skips a glViewport call whose arguments match its record
-         * (GlStateManagerMixin#skipRedundantViewport, @WrapWithCondition on GlStateManager._viewport).
-         * A raw call sets the GPU without updating either record, so the next legitimate restore back
-         * to the previous viewport looks redundant to Sodium and is swallowed — leaving the whole UI
-         * drawn into this framebuffer's viewport. RenderSystem.viewport() no longer exists here (a
-         * RenderPass carries its own viewport), so the raw call stands until this framebuffer path is
-         * rebuilt on render passes. */
-        GL11.glViewport(0, 0, texture.width, texture.height);
         this.bind();
+        GlStateManager._viewport(0, 0, texture.width, texture.height);
     }
 
     public void clear()
     {
-        if (this.advancedClearing)
+        this.clear(new Vector4f(0F), 0D);
+    }
+
+    public void clear(Vector4fc color, double depth)
+    {
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        Texture depthTexture = this.getDepthTexture();
+
+        if (depthTexture == null)
         {
-            int i = 0;
-
-            for (Texture texture : this.textures)
-            {
-                if (texture.getFormat().isColor())
-                {
-                    if (texture.isClearable())
-                    {
-                        GL30.glClearBufferfv(GL30.GL_COLOR, i, CLEAR_COLOR);
-                    }
-
-                    i += 1;
-                }
-                else if (texture.isClearable())
-                {
-                    GL30.glClearBufferfv(GL30.GL_DEPTH, 0, CLEAR_DEPTH);
-                }
-            }
+            /* No depth attachment: a pass with the clear colour is the only way to clear one target. */
+            this.createRenderPass(encoder, "BBS framebuffer clear", Optional.of(color), OptionalDouble.empty()).close();
         }
         else
         {
-            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+            encoder.clearColorAndDepthTextures(this.getMainTexture().getTexture(), color, depthTexture.getTexture(), depth);
         }
     }
 
     public void bind()
     {
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.id);
+        if (this.closed)
+        {
+            throw new IllegalStateException("Cannot bind a deleted framebuffer");
+        }
+
+        if (this.id < 0)
+        {
+            this.id = GlStateManager.glGenFramebuffers();
+        }
+
+        GlStateManager._glBindFramebuffer(36160, this.id);
+
+        for (Texture texture : this.textures)
+        {
+            int attachment = this.attachments.get(texture);
+            int id = texture.id;
+
+            if (this.attachedIds.getOrDefault(attachment, -1) == id)
+            {
+                continue;
+            }
+
+            GlStateManager._glFramebufferTexture2D(36160, attachment, texture.target, id, 0);
+            this.attachedIds.put(attachment, id);
+        }
     }
 
     public void unbind()
     {
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        GlStateManager._glBindFramebuffer(36160, 0);
     }
 
     public void resize(int w, int h)
     {
         for (Texture texture : this.textures)
         {
-            texture.bind();
             texture.setSize(w, h);
-        }
-
-        for (Renderbuffer renderbuffer : this.renderbuffers)
-        {
-            renderbuffer.bind();
-            renderbuffer.resize(w, h);
-            renderbuffer.unbind();
         }
     }
 
     public void delete()
     {
-        GL30.glDeleteFramebuffers(this.id);
+        this.close();
+    }
+
+    @Override
+    public void close()
+    {
+        this.closed = true;
+
+        if (this.id >= 0)
+        {
+            GlStateManager._glDeleteFramebuffers(this.id);
+            this.id = -1;
+        }
 
         if (this.deleteTextures)
         {
@@ -178,15 +257,10 @@ public class Framebuffer
             {
                 texture.delete();
             }
-
-            this.textures.clear();
         }
 
-        for (Renderbuffer renderbuffer : this.renderbuffers)
-        {
-            renderbuffer.delete();
-        }
-
-        this.renderbuffers.clear();
+        this.textures.clear();
+        this.attachments.clear();
+        this.attachedIds.clear();
     }
 }
