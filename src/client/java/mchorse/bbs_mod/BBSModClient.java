@@ -541,6 +541,9 @@ public class BBSModClient implements ClientModInitializer
         }
     }
 
+    /** True once the one-shot texture-format probe ran (see the END_CLIENT_TICK handler). */
+    private static boolean textureFormatsProbed;
+
     @Override
     public void onInitializeClient()
     {
@@ -972,6 +975,23 @@ public class BBSModClient implements ClientModInitializer
              * GUI pass, which is exactly where the first Chinese label of a fresh screen used to take
              * the client down. A tick runs with no pass open. */
             mchorse.bbs_mod.client.FontPrewarm.prewarmIfNeeded();
+
+            /* First tick after the device exists: ask the backend which texture formats it can allocate,
+             * so a format it refuses is reported at launch instead of crashing whichever screen first
+             * tried to allocate it. One 1x1 texture per format, once. */
+            if (!BBSModClient.textureFormatsProbed)
+            {
+                BBSModClient.textureFormatsProbed = true;
+
+                try
+                {
+                    mchorse.bbs_mod.graphics.texture.TextureFormat.probe();
+                }
+                catch (Error | RuntimeException e)
+                {
+                    System.out.println("[BBS texture] format probe failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+            }
 
             Minecraft mc = Minecraft.getInstance();
 

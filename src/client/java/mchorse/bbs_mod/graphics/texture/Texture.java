@@ -46,6 +46,9 @@ public class Texture implements AutoCloseable
     /** One-shot notice for bind-before-allocate, which is a legal legacy order. */
     private boolean bbs$bindWarned;
 
+    /** One-shot notice for a format the startup probe rejected. */
+    private boolean bbs$formatWarned;
+
     private AnimatedTexture parent;
     private TextureFormat format = TextureFormat.RGBA_U8;
     private TextureFilter filter = TextureFilter.NEAREST;
@@ -310,7 +313,23 @@ public class Texture implements AutoCloseable
             throw new IllegalStateException("Cannot allocate a deleted texture");
         }
 
-        if (this.isValid() && this.width == width && this.height == height && this.texture.getFormat() == this.format.gpu && this.texture.getMipLevels() == levels)
+        /* A format the startup probe rejected cannot be created on this backend at all (26.3 refuses it in
+         * createTexture), so fall back to RGBA_U8 instead of surfacing the same crash from a screen. */
+        TextureFormat resolved = this.format;
+
+        if (!resolved.isAvailable())
+        {
+            if (!this.bbs$formatWarned)
+            {
+                this.bbs$formatWarned = true;
+                System.out.println("[BBS texture] " + resolved + " is unavailable on this backend, allocating "
+                    + TextureFormat.RGBA_U8 + " instead (the alpha channel is wasted, the contents are not)");
+            }
+
+            resolved = TextureFormat.RGBA_U8;
+        }
+
+        if (this.isValid() && this.width == width && this.height == height && this.texture.getFormat() == resolved.gpu && this.texture.getMipLevels() == levels)
         {
             return;
         }
@@ -321,7 +340,7 @@ public class Texture implements AutoCloseable
         }
 
         GpuDevice device = RenderSystem.getDevice();
-        GpuTexture texture = device.createTexture("BBS texture", 15, this.format.gpu, width, height, 1, levels);
+        GpuTexture texture = device.createTexture("BBS texture", 15, resolved.gpu, width, height, 1, levels);
 
         try
         {

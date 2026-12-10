@@ -109,3 +109,52 @@ lifetime per call and one less place a pass can leak.
 `net.minecraft.client.gui.navigation.ScreenRectangle` (26.3) exposes
 `top/bottom/left/right/containsPoint/overlaps/intersection/transformAxisAligned/empty/of` and no
 size accessors; scissor rectangles must be derived from the edges, as `BBSFramebufferDraw` does.
+
+## 26.3 `GpuFormat` → creatable textures (P2c-0b3)
+
+`GlDevice.createTexture` (decompiled from the 26.3 client jar, `com/mojang/renderpearl/backend/opengl/GlDevice.java:237-265`)
+does not validate formats by name. It asks `GlConst` for three GL enums and refuses the texture when any of
+them is 0:
+
+```java
+int glInternalID = GlConst.toGlInternalId(format);   // ::265
+int glExternalID = GlConst.toGlExternalId(format);   // ::317
+int glType       = GlConst.toGlType(format);         // ::334
+if (glInternalID == 0 || glExternalID == 0 || glType == 0)
+    throw new IllegalArgumentException(format + " format cannot be used to create textures");
+```
+
+So the authoritative set is "every `GpuFormat` with an arm in all three `GlConst` switches". Verified by hand:
+
+| `TextureFormat` | `GpuFormat` | internal | external | type | creatable |
+| --- | --- | --- | --- | --- | --- |
+| `RGBA_U8` | `RGBA8_UNORM` | 32856 | 6408 | 5121 | yes |
+| `RGBA_F16` | `RGBA16_FLOAT` | 34842 | 6408 | 5131 | yes |
+| `RGBA_F32` | `RGBA32_FLOAT` | 34836 | 6408 | 5126 | yes |
+| `DEPTH_F24` | `D32_FLOAT` | 36012 | 6402 | 5126 | yes |
+| `DEPTH_STENCIL` | `D32_FLOAT_S8_UINT` | 36013 | 34041 | 36269 | yes |
+
+Also creatable (arms present in all three): `R8_UNORM` (33321), `R8_SNORM`, `RG8_UNORM` (33323), `RG8_SNORM`,
+`RGBA8_SNORM`, `RGBA16_UNORM` (32859), `RGB10A2_UNORM` (32857), `RGBA16_FLOAT`, `RGBA32_FLOAT`,
+`D16_UNORM` (33189), `D24_UNORM_S8_UINT` (35056), `S8_UINT` (36168), and the integer families whose
+internal ids appear (e.g. 33334/33333 …).
+
+**Not creatable — the whole 3-channel UNORM/SNORM family**: `RGB8_UNORM`, `RGB8_SNORM`, `RGB16_UNORM`,
+`RGB16_SNORM`. `GlConst.toGlInternalId` has no arm for `GL_RGB8` (32849) / `GL_RGB16` (32852), so the
+internal id is 0 and `createTexture` throws. This is what took the client down through
+`BBSRendering.captureAndRestore` (`Texture.setSize` → `allocate` → `createTexture`), and it is why
+`TextureFormat.RGB_U8` was **deleted** rather than remapped: remapping to `RGBA8_UNORM` would have kept
+the constant's "no alpha" claim while allocating alpha. The one call site now names `RGBA_U8` directly
+and its comment says the alpha channel is wasted.
+
+Consequence to check in game: that capture used RGB8 partly to *drop* the world target's non-opaque alpha
+so the preview blit (`GUI_TEXTURED_PREMULTIPLIED_ALPHA`) would not show the sky through the panel. With
+RGBA8 the alpha survives, so a translucent-looking preview is a pipeline/alpha question at the preview
+blit, not a format question here.
+
+### Startup probe
+
+`TextureFormat.probe()` runs once on the first `END_CLIENT_TICK` (wired in `BBSModClient`): one 1x1
+`createTexture` per enum value, failures recorded in `TextureFormat.unavailable()` and reported as a single
+log line, and `Texture.allocate` falls back to `RGBA_U8` for any rejected format. This turns "we think
+format X is unverified" into a launch-time log line instead of a crash inside some screen.

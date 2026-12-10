@@ -37,7 +37,7 @@
 
 ## 附：四项硬记录（P2c-0 实测）
 
-### 1. `RGB_U8(GpuFormat.RGB8_UNORM, 32849, 6407, 5121, 36064)` 的使用者
+### 1. `RGB_U8(GpuFormat.RGB8_UNORM, 32849, 6407, 5121, 36064)` 的使用者（P2c-0b3 已删除该常量，见 BBS2-PORT-NOTES）
 `grep -rn 'RGB_U8' src` 全量站点：
 
 | 站点 | 用途 | 备注 |
