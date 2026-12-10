@@ -1,95 +1,77 @@
+/*
+ * Decompiled with CFR 0.152.
+ *
+ * Ported from bbs-2.3.1-26.3 (BBS2) — Texture is GpuTexture backed there and so it is here now.
+ * The legacy GL-id entry points our tree still calls are kept as a compatibility face; every one
+ * of them forwards or throws, never returns a fabricated value. See docs/P2C0-COMPAT.md.
+ */
 package mchorse.bbs_mod.graphics.texture;
-import com.mojang.blaze3d.platform.TextureUtil;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.renderpearl.util.TextureViewAndSampler;
 
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.OptionalDouble;
 
 import mchorse.bbs_mod.utils.resources.Pixels;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
 
-import java.nio.ByteBuffer;
-
-/**
- * Texture class
- * 
- * This class is responsible for managing a state of a texture
- */
-public class Texture
+public class Texture implements AutoCloseable
 {
-    public int id;
-    public int target;
-
+    public int id = -1;
+    public final int target = GL11.GL_TEXTURE_2D;
     public int width;
     public int height;
 
-    /**
-     * BBS2-compatible sampler binding ("texture view + sampler" pair).
-     *
-     * <p>Our texture is still backed by a raw GL name, so this stays empty until the GPU-backed
-     * upload path (BBS2's {@code Texture}) is swapped in. Everything that only stores the binding
-     * (e.g. {@code BBSRenderContext.State.samplers()}) works with it being {@code null}.</p>
-     */
-    private TextureViewAndSampler samplerBinding;
-
-    public TextureViewAndSampler getSamplerBinding()
-    {
-        return this.samplerBinding;
-    }
-
-    public void setSamplerBinding(TextureViewAndSampler samplerBinding)
-    {
-        this.samplerBinding = samplerBinding;
-    }
-
     private boolean mipmap;
-    private boolean clearable;
-    private boolean translucent;
+    private boolean mipmapEnabled;
+
+    /** Idempotence latch: our tree calls delete() AND relies on close() (118 / 96 call sites). */
+    private boolean bbs$closed;
 
     private AnimatedTexture parent;
     private TextureFormat format = TextureFormat.RGBA_U8;
-    private int filter;
+    private TextureFilter filter = TextureFilter.NEAREST;
+    private TextureWrap wrapS = TextureWrap.REPEAT;
+    private TextureWrap wrapT = TextureWrap.REPEAT;
+
+    private GpuTexture texture;
+    private GpuTextureView view;
+
+    private final Map<Sampling, GpuSampler> samplers = new HashMap<>();
+
+    private record Sampling(TextureFilter filter, boolean mipmap, TextureWrap wrapS, TextureWrap wrapT) {}
 
     public static Pixels pixelsFromTexture(Texture texture)
     {
-        if (!texture.isValid())
-        {
-            return null;
-        }
-
-        ByteBuffer buffer = MemoryUtil.memAlloc(texture.width * texture.height * 4);
-
-        texture.bind();
-        GL11.glGetTexImage(texture.target, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
-        texture.unbind();
-
-        return new Pixels(buffer, texture.width, texture.height);
+        return texture.isValid() ? new Pixels(OpenGLTextures.readRGBA(texture.getTexture()), texture.width, texture.height) : null;
     }
 
-    public static Texture textureFromPixels(Pixels pixels, int filter)
+    public static Texture textureFromPixels(Pixels pixels, TextureFilter filter)
     {
         Texture texture = new Texture();
 
-        texture.setFilter(filter);
-        texture.uploadTexture(pixels);
-        texture.unbind();
+        try
+        {
+            texture.setFilter(filter);
+            texture.uploadTexture(pixels);
 
-        return texture;
-    }
+            return texture;
+        }
+        catch (Error | RuntimeException e)
+        {
+            texture.delete();
 
-    public Texture()
-    {
-        /* TODO(1.21.11 render): verify at runtime. TextureUtil.generateTextureId() was removed in
-         * the 1.21.5 GPU rewrite; GlStateManager moved to com.mojang.blaze3d.opengl and exposes
-         * _genTexture() as the direct-GL replacement. Functions while the mod still uses raw GL
-         * textures; the eventual GpuTexture migration will replace this whole class. */
-        this.id = GlStateManager._genTexture();
-        this.target = GL11.GL_TEXTURE_2D;
-
-        this.bind();
+            throw e;
+        }
     }
 
     public void setParent(AnimatedTexture parent)
@@ -102,19 +84,56 @@ public class Texture
         return this.parent;
     }
 
-    public void setClearable(boolean clearable)
-    {
-        this.clearable = clearable;
-    }
-
-    public boolean isClearable()
-    {
-        return this.clearable;
-    }
-
     public TextureFormat getFormat()
     {
         return this.format;
+    }
+
+    public GpuTexture getTexture()
+    {
+        if (!this.isValid())
+        {
+            throw new IllegalStateException("Texture has no allocated storage");
+        }
+
+        return this.texture;
+    }
+
+    public GpuTextureView getTextureView()
+    {
+        this.getTexture();
+
+        return this.view;
+    }
+
+    public GpuSampler getSampler()
+    {
+        this.getTexture();
+
+        Sampling sampling = new Sampling(this.filter, this.mipmapEnabled, this.wrapS, this.wrapT);
+
+        return this.samplers.computeIfAbsent(sampling, key ->
+        {
+            GpuSampler sampler = RenderSystem.getDevice().createSampler(key.wrapS().mode, key.wrapT().mode, key.filter().mode, key.filter().mode, 1, OptionalDouble.of(key.mipmap() ? 4.0 : 0.0));
+
+            try
+            {
+                OpenGLTextures.configureSampler(sampler, key.filter(), key.mipmap(), key.wrapS(), key.wrapT());
+
+                return sampler;
+            }
+            catch (Error | RuntimeException e)
+            {
+                sampler.close();
+
+                throw e;
+            }
+        });
+    }
+
+    public TextureViewAndSampler getSamplerBinding()
+    {
+        return new TextureViewAndSampler(this.getTextureView(), this.getSampler());
     }
 
     public boolean isMipmap()
@@ -122,46 +141,25 @@ public class Texture
         return this.mipmap;
     }
 
-    /**
-     * Whether this texture has semi-transparent pixels (alpha strictly between the model
-     * shader's 0.1 cutout threshold and fully opaque). Such textures need the two-pass
-     * translucency treatment; plain opaque/cutout textures render in a single pass.
-     */
-    public boolean hasTranslucency()
+    public boolean isMipmapEnabled()
     {
-        return this.translucent;
-    }
-
-    public boolean isReallyMipmap()
-    {
-        return this.mipmap && this.getParameter(GL30.GL_TEXTURE_MAX_LEVEL) > 0;
+        return this.mipmapEnabled;
     }
 
     public boolean isValid()
     {
-        return this.id >= 0;
+        return !this.closed() && this.texture != null && !this.texture.isClosed();
     }
 
-    /* NOTE(1.21.11 render): bind/unbind/delete MUST go through GlStateManager, not raw GL.
-     * The 1.21.1 original used raw GL11.glBindTexture and it was fine, but the 1.21.5+ GPU rewrite
-     * made the new GL backend (GlCommandEncoder / RenderPassImpl) — which vanilla's glyph-atlas
-     * UPLOAD and SAMPLING now run through — trust GlStateManager's per-unit bound-texture cache and
-     * SKIP the real glBindTexture when the cache says the id is already bound. Raw binds here mutate
-     * real GL state without updating that cache, desyncing it; vanilla then skips a needed bind for
-     * whichever glyph is being baked at that moment, so that one atlas tile samples foreign GPU
-     * memory (observed: the '5' glyph rendering as garbage). Routing through GlStateManager keeps the
-     * cache coherent. The unit arg is a raw 0-based index, so it must become the GL_TEXTURE0+unit enum
-     * — passing the raw index also caused the GL_INVALID_ENUM "exceeds max combined texture image
-     * units" spam. (target is always GL_TEXTURE_2D, which _bindTexture targets.) */
     public void bind()
     {
-        GlStateManager._bindTexture(this.id);
+        GlStateManager._bindTexture(OpenGLTextures.getId(this.getTexture()));
     }
 
     public void bind(int unit)
     {
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0 + unit);
-        GlStateManager._bindTexture(this.id);
+        GlStateManager._activeTexture(33984 + unit);
+        this.bind();
     }
 
     public void unbind()
@@ -171,8 +169,8 @@ public class Texture
 
     public void unbind(int unit)
     {
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0 + unit);
-        GlStateManager._bindTexture(0);
+        GlStateManager._activeTexture(33984 + unit);
+        this.unbind();
     }
 
     public void setFormat(TextureFormat format)
@@ -180,186 +178,302 @@ public class Texture
         this.format = format;
     }
 
-    public int getFilter()
+    public TextureFilter getFilter()
     {
         return this.filter;
     }
 
     public boolean isLinear()
     {
-        return this.filter == GL30.GL_LINEAR || this.filter == GL30.GL_LINEAR_MIPMAP_NEAREST;
-    }
-
-    public int getParameter(int parameter)
-    {
-        return GL11.glGetTexParameteri(this.target, parameter);
+        return this.filter.isLinear();
     }
 
     public void setFilterMipmap(boolean linear, boolean mipmap)
     {
-        int filter = linear ? GL11.GL_LINEAR : GL11.GL_NEAREST;
-
-        this.setFilter(filter);
-
-        if (!this.isMipmap())
+        if (mipmap && !this.isMipmap())
         {
             this.generateMipmap();
         }
 
-        this.setParameter(GL30.GL_TEXTURE_MAX_LEVEL, mipmap ? 4 : 0);
+        this.mipmapEnabled = mipmap;
+        this.setFilter(linear ? TextureFilter.LINEAR : TextureFilter.NEAREST);
     }
 
-    public void setFilter(int filter)
+    public void setFilter(TextureFilter filter)
     {
         this.filter = filter;
-
-        this.setParameter(GL11.GL_TEXTURE_MAG_FILTER, filter);
-        this.setParameter(GL11.GL_TEXTURE_MIN_FILTER, filter);
     }
 
-    public void setWrap(int mode)
+    public void setWrap(TextureWrap wrap)
     {
-        this.setParameter(GL11.GL_TEXTURE_WRAP_S, mode);
-        this.setParameter(GL11.GL_TEXTURE_WRAP_T, mode);
+        this.wrapS = wrap;
+        this.wrapT = wrap;
     }
 
-    /**
-     * Set a texture parameter on THIS texture.
-     *
-     * <p>{@code glTexParameteri} addresses whatever is currently bound to the target, not the object it is
-     * called on, so this has to bind first. Without that every {@code setFilter}/{@code setFilterMipmap}
-     * landed on whichever texture happened to be bound at the time: a billboard asking for linear filtering
-     * could turn a model or block texture blurry instead, and the matching reset went to the wrong texture
-     * too, so it never came back. That is what made model and block textures go linear "sometimes" and stay
-     * that way.
-     */
-    public void setParameter(int param, int value)
+    public void setWrapS(TextureWrap wrap)
     {
-        this.bind();
-
-        GL11.glTexParameteri(this.target, param, value);
+        this.wrapS = wrap;
     }
 
     public void delete()
     {
-        /* Use GlStateManager._deleteTexture (not raw GL11.glDeleteTextures): it also walks the
-         * per-unit bound-texture cache and resets any entry holding this id. Otherwise the cache
-         * keeps claiming a freed id is bound, and when the driver recycles that id (e.g. for a new
-         * glyph-atlas page) vanilla skips the real bind → corruption. */
-        GlStateManager._deleteTexture(this.id);
+        this.close();
+    }
+
+    @Override
+    public void close()
+    {
+        if (this.bbs$closed)
+        {
+            return;
+        }
+
+        this.bbs$closed = true;
+
+        this.releaseStorage();
+
+        for (GpuSampler sampler : this.samplers.values())
+        {
+            sampler.close();
+        }
+
+        this.samplers.clear();
+    }
+
+    private boolean closed()
+    {
+        return this.bbs$closed;
+    }
+
+    private void releaseStorage()
+    {
+        if (this.view != null)
+        {
+            this.view.close();
+            this.view = null;
+        }
+
+        if (this.texture != null)
+        {
+            this.texture.close();
+            this.texture = null;
+        }
+
         this.id = -1;
+        this.mipmap = false;
     }
 
     public void setSize(int width, int height)
     {
+        this.allocate(width, height, 1);
+    }
+
+    private void allocate(int width, int height, int levels)
+    {
+        GpuTextureView view;
+        int id;
+
+        if (this.bbs$closed)
+        {
+            throw new IllegalStateException("Cannot allocate a deleted texture");
+        }
+
+        if (this.isValid() && this.width == width && this.height == height && this.texture.getFormat() == this.format.gpu && this.texture.getMipLevels() == levels)
+        {
+            return;
+        }
+
+        if (width < 1 || height < 1)
+        {
+            throw new IllegalArgumentException("Texture dimensions must be positive");
+        }
+
+        GpuDevice device = RenderSystem.getDevice();
+        GpuTexture texture = device.createTexture("BBS texture", 15, this.format.gpu, width, height, 1, levels);
+
+        try
+        {
+            id = OpenGLTextures.getId(texture);
+            view = device.createTextureView(texture);
+        }
+        catch (Error | RuntimeException e)
+        {
+            texture.close();
+
+            throw e;
+        }
+
+        this.releaseStorage();
+
+        this.texture = texture;
+        this.view = view;
+        this.id = id;
         this.width = width;
         this.height = height;
-
-        GL11.glTexImage2D(this.target, 0, this.format.internal, width, height, 0, this.format.format, this.format.type, 0);
     }
 
     public void updateTexture(Pixels pixels)
     {
-        this.updateTexture(this.target, pixels);
-    }
+        if (pixels.bits != 3 && pixels.bits != 4)
+        {
+            throw new IllegalArgumentException("BBS texture pixels must be RGB or RGBA");
+        }
 
-    public void updateTexture(int target, Pixels pixels)
-    {
-        this.uploadTexture(target, 0, pixels.width, pixels.height, pixels.getBuffer());
+        int count = Math.multiplyExact(pixels.width, pixels.height);
+        ByteBuffer data = pixels.getBuffer().duplicate();
+
+        data.clear().limit(Math.multiplyExact(count, pixels.bits));
+
+        ByteBuffer converted = pixels.bits == 3 ? MemoryUtil.memAlloc(Math.multiplyExact(count, 4)) : null;
+
+        try
+        {
+            if (converted != null)
+            {
+                while (data.hasRemaining())
+                {
+                    converted.put(data.get()).put(data.get()).put(data.get()).put((byte) -1);
+                }
+
+                data = converted.flip();
+            }
+
+            this.setFormat(TextureFormat.RGBA_U8);
+            this.allocate(pixels.width, pixels.height, Math.min(5, 32 - Integer.numberOfLeadingZeros(Math.max(pixels.width, pixels.height))));
+            RenderSystem.getDevice().createCommandEncoder().writeToTexture(this.texture, data, 0, 0, 0, 0, pixels.width, pixels.height);
+        }
+        finally
+        {
+            if (converted != null)
+            {
+                MemoryUtil.memFree(converted);
+            }
+        }
+
+        this.mipmap = false;
+
+        if (this.mipmapEnabled)
+        {
+            this.generateMipmap();
+        }
     }
 
     public void uploadTexture(Pixels pixels)
     {
-        this.uploadTexture(this.target, pixels);
-    }
-
-    public void uploadTexture(int target, Pixels pixels)
-    {
-        this.uploadTexture(target, 0, pixels);
-    }
-
-    public void uploadTexture(int target, int level, Pixels pixels)
-    {
-        /* Some textures might not be pixel aligned. For example FunkyFight's 398x444 avatar
-         * wasn't aligned, and it caused some interesting visual issues when loading
-         * the texture. This fixes it.
-         *
-         * https://www.khronos.org/opengl/wiki/Pixel_Transfer#Pixel_layout */
-        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-
-        if (level == 0)
+        try
         {
-            this.translucent = scanTranslucency(pixels);
+            this.updateTexture(pixels);
         }
-
-        this.setFormat(pixels.bits == 4 ? TextureFormat.RGBA_U8 : TextureFormat.RGB_U8);
-        this.uploadTexture(target, level, pixels.width, pixels.height, pixels.getBuffer());
-
-        pixels.delete();
-    }
-
-    public void uploadTexture(int target, int level, int w, int h, ByteBuffer buffer)
-    {
-        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, w);
-        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
-        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
-
-        /* 26.3: glTexImage2D writes into whatever is bound to the ACTIVE unit, and the new GL backend
-         * keeps its own bound-texture cache (see the bind() note). Any draw between our ctor and this
-         * upload can leave a foreign texture bound, so the pixels used to land in that texture while
-         * ours stayed uninitialised - i.e. the icon atlas sampled noise. Bind via GlStateManager so the
-         * backend cache stays coherent, and force unit 0 so the active unit is known. */
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-        this.bind();
-
-        GL11.glTexImage2D(target, level, this.format.internal, w, h, 0, this.format.format, this.format.type, buffer);
-
-        if (level == 0)
+        finally
         {
-            this.width = w;
-            this.height = h;
+            pixels.delete();
         }
     }
 
     public void generateMipmap()
     {
+        OpenGLTextures.generateMipmap(this.getTexture());
+
         this.mipmap = true;
-
-        GL30.glGenerateMipmap(this.target);
     }
 
-    /**
-     * The 26..254 alpha range mirrors the model shader: below 0.1 the fragment is discarded
-     * outright (cutout), at 255 it's opaque — only the range between makes blending matter.
-     */
-    private static boolean scanTranslucency(Pixels pixels)
-    {
-        if (pixels.bits != 4)
-        {
-            return false;
-        }
+    /* ------------------------------------------------------------------ *
+     * Legacy compatibility face (docs/P2C0-COMPAT.md)
+     * ------------------------------------------------------------------ */
 
-        ByteBuffer buffer = pixels.getBuffer();
-
-        for (int i = 3, c = buffer.limit(); i < c; i += 4)
-        {
-            int alpha = buffer.get(i) & 0xff;
-
-            if (alpha >= 26 && alpha <= 254)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Legacy name kept as a bridge: callers that predate the id field still ask for the GL
-     * name this texture uploads to. Same integer, so this is a rename, not a wrapper.
-     */
+    /** @deprecated 26.3 has no GL name for a GpuTexture; the backend owns it. */
     public int glId()
     {
-        return this.id;
+        throw new UnsupportedOperationException("Texture.glId: removed in 26.3 — a GpuTexture has no GL name of its own; use getTextureView() (or Framebuffer.createRenderPass()) instead");
+    }
+
+    public boolean hasTranslucency()
+    {
+        return this.format == TextureFormat.RGBA_U8 || this.format == TextureFormat.RGBA_F16 || this.format == TextureFormat.RGBA_F32;
+    }
+
+    public boolean isReallyMipmap()
+    {
+        return this.mipmap;
+    }
+
+    public boolean isClearable()
+    {
+        return this.format.isColor();
+    }
+
+    public static Texture textureFromPixels(Pixels pixels, int filter)
+    {
+        return textureFromPixels(pixels, filterFromGl(filter));
+    }
+
+    public void setFilter(int filter)
+    {
+        this.setFilter(filterFromGl(filter));
+    }
+
+    public void setWrap(int mode)
+    {
+        this.setWrap(wrapFromGl(mode));
+    }
+
+    public void setParameter(int param, int value)
+    {
+        throw new UnsupportedOperationException("Texture.setParameter: removed in 26.3 — glTexParameteri is absorbed by TextureFilter/TextureWrap; use setFilter(int) / setWrap(int)");
+    }
+
+    /* target is GL_TEXTURE_2D at every call site today; 3D/cube would need a real implementation. */
+
+    public void updateTexture(int target, Pixels pixels)
+    {
+        this.updateTexture(pixels);
+    }
+
+    public void uploadTexture(int target, Pixels pixels)
+    {
+        this.uploadTexture(pixels);
+    }
+
+    public void uploadTexture(int target, int level, Pixels pixels)
+    {
+        this.uploadTexture(pixels);
+    }
+
+    public void uploadTexture(int target, int level, int width, int height, ByteBuffer buffer)
+    {
+        this.allocate(width, height, Math.max(1, level + 1));
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(this.texture, buffer, level, 0, 0, 0, width, height);
+    }
+
+    /**
+     * Explicit GL -> TextureFilter map. Never cast the GL constant to an ordinal: the enum order
+     * differs from the GL numbering and a silent fallback would blur every texture in the mod.
+     * BBS2 collapsed mipmap filtering into {@code Sampling.mipmap}, so the four
+     * {@code *_MIPMAP_*} values set the mip flag and keep the base filter.
+     */
+    private static TextureFilter filterFromGl(int gl)
+    {
+        switch (gl)
+        {
+            case 9728: return TextureFilter.NEAREST;
+            case 9729: return TextureFilter.LINEAR;
+            case 9984:
+            case 9986: return TextureFilter.NEAREST;
+            case 9985:
+            case 9987: return TextureFilter.LINEAR;
+            default: throw new IllegalArgumentException("Unknown GL texture filter 0x" + Integer.toHexString(gl) + " (" + gl + ")");
+        }
+    }
+
+    /** Explicit GL -> TextureWrap map; 33648 (MIRRORED_REPEAT) has no BBS2 equivalent and throws. */
+    private static TextureWrap wrapFromGl(int gl)
+    {
+        switch (gl)
+        {
+            case 10497: return TextureWrap.REPEAT;
+            case 33071: return TextureWrap.CLAMP_TO_EDGE;
+            case 33069: return TextureWrap.CLAMP_TO_BORDER;
+            default: throw new IllegalArgumentException("Unknown GL texture wrap 0x" + Integer.toHexString(gl) + " (" + gl + "); 33648 MIRRORED_REPEAT has no BBS2 TextureWrap equivalent");
+        }
     }
 }

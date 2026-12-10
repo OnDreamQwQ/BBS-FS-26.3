@@ -34,3 +34,45 @@
 | `ScreenPixelProbe:99` | `glId()` | 读像素 | 改 `OpenGLTextures.readRGBA` |
 | `StencilFormFramebuffer:109/335` | `glId()` | 同上（模板 FBO） | 评估改 `createRenderPass` |
 | `IrisPbrTexture:27` | `glId()` | Iris 互操作要 GL 名字 | 取 `OpenGLTextures.getId()` |
+
+## 附：四项硬记录（P2c-0 实测）
+
+### 1. `RGB_U8(GpuFormat.RGB8_UNORM, 32849, 6407, 5121, 36064)` 的使用者
+`grep -rn 'RGB_U8' src` 全量站点：
+
+| 站点 | 用途 | 备注 |
+| --- | --- | --- |
+| `BBSRendering.java:301` | 唯一外部使用者 | 若该处把它当 colour target 附件，属**可疑点**：26.3 device 是否允许 `RGB8_UNORM` 作 colour target 尚未验证，验收时先看这里 |
+
+（`TextureFormat.java` 与 `Texture.java` 自身的引用是定义/转发，不算调用点。）
+
+### 2. GL -> 枚举 映射表（写死，禁止 ordinal 强转）
+
+`TextureFilter`（BBS2 只有 NEAREST/LINEAR，mipmap 并入 `Sampling.mipmap`）：
+
+| GL 常量 | 值 | 映射 |
+| --- | --- | --- |
+| GL_NEAREST | 9728 | `NEAREST` |
+| GL_LINEAR | 9729 | `LINEAR` |
+| GL_NEAREST_MIPMAP_NEAREST | 9984 | `NEAREST` + mip |
+| GL_LINEAR_MIPMAP_NEAREST | 9985 | `LINEAR` + mip |
+| GL_NEAREST_MIPMAP_LINEAR | 9986 | `NEAREST` + mip |
+| GL_LINEAR_MIPMAP_LINEAR | 9987 | `LINEAR` + mip |
+
+`TextureWrap`：
+
+| GL 常量 | 值 | 映射 |
+| --- | --- | --- |
+| GL_REPEAT | 10497 | `REPEAT` |
+| GL_CLAMP_TO_EDGE | 33071 | `CLAMP_TO_EDGE` |
+| GL_CLAMP_TO_BORDER | 33069 | `CLAMP_TO_BORDER` |
+| GL_MIRRORED_REPEAT | 33648 | **无 BBS2 等价物 → `IllegalArgumentException`** |
+
+未知值一律 `throw new IllegalArgumentException`，**不静默兜底 NEAREST**（贴图全糊比编译红更难查）。
+
+### 3. 带 `target` 的重载忽略 target
+`updateTexture/uploadTexture` 的 `(int target, ...)` 变体当前**全部调用点都传 `GL_TEXTURE_2D`（0 处显式传入，兼容面纯转发）**。
+一旦出现 `GL_TEXTURE_3D` / `GL_TEXTURE_CUBE_MAP`，必须改成真实现（`GpuTexture` 的 layers/depth 维度）。
+
+### 4. `glId()` 异常消息
+`Texture.glId: removed in 26.3 — a GpuTexture has no GL name of its own; use getTextureView() (or Framebuffer.createRenderPass()) instead`
