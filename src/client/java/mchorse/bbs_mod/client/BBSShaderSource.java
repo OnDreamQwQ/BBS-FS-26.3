@@ -2,11 +2,14 @@ package mchorse.bbs_mod.client;
 
 import com.mojang.renderpearl.api.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 /**
  * Reads BBS GLSL straight out of the mod jar.
@@ -36,12 +39,69 @@ public final class BBSShaderSource implements ShaderSource
         return read("/assets/" + file.getNamespace() + "/" + file.getPath());
     }
 
+    /**
+     * Resolves {@code #include <namespace:file.glsl>} for our own shaders.
+     *
+     * <p>This used to return {@code null} on the belief that BBS shaders were self contained. They are not:
+     * {@code model.vsh} includes {@code minecraft:light.glsl}, {@code fog.glsl},
+     * {@code dynamictransforms.glsl} and {@code projection.glsl}, and without those the compiler reports
+     * {@code '#include' : not found for header name} followed by {@code ProjMat : undeclared identifier} and
+     * the whole pipeline compiles to null - every BBS RenderType then dies at its first draw.</p>
+     *
+     * <p>Vanilla includes live in the game jar, BBS ones in the mod jar; both are reachable through the
+     * class loader, and the resource manager is the fallback for packs that ship their own copy.</p>
+     */
     @Override
     public CachedIncludeSource getInclude(Identifier id)
     {
-        /* Every BBS shader is self contained: shaders/include holds one file and no shader in shaders/core
-         * carries a #moj_import. null is the documented "no such include" answer. */
-        return null;
+        Identifier file = Identifier.fromNamespaceAndPath(id.getNamespace(), "shaders/include/" + id.getPath());
+        String source = read("/assets/" + file.getNamespace() + "/" + file.getPath());
+
+        if (source == null)
+        {
+            source = readFromResourceManager(file);
+        }
+
+        if (source == null)
+        {
+            if (misses ++ < 8)
+            {
+                System.out.println("[BBS shaders] no such include: " + id);
+            }
+
+            return CachedIncludeSource.createError("bbs: cannot read include " + id);
+        }
+
+        return CachedIncludeSource.create(id, source);
+    }
+
+    private static String readFromResourceManager(Identifier file)
+    {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            Optional<Resource> resource = minecraft.getResourceManager().getResource(file);
+
+            if (resource.isEmpty())
+            {
+                return null;
+            }
+
+            try (InputStream in = resource.get().open())
+            {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+        catch (IOException | RuntimeException e)
+        {
+            return null;
+        }
     }
 
     @Override
