@@ -158,6 +158,28 @@ public class UIScreen extends Screen implements IFileDropListener
         this.acceptFilePaths(filePaths);
     }
 
+
+    /**
+     * Hide or restore vanilla's HUD, and with it the first-person hands (F1 does both).
+     *
+     * <p>26.2 dropped {@code Options.hideGui}: the flag now lives on {@code Gui.hud} and is write-only
+     * through {@code toggle()} - there is no {@code setHidden}. So read first, toggle only when the target
+     * differs. This is exactly what the reference port does in {@code UIScreen.added()/removed()}
+     * ({@code setHudHidden(boolean)} there), and it is why our previous approach - a flag plus a
+     * {@code Gui#extractRenderState} cancel - never hid anything: that cancel has to bail out whenever a
+     * Screen is current (otherwise the screen itself is not extracted either), and the editor IS a Screen,
+     * so the hotbar and the hands stayed visible the whole time the editor was open.</p>
+     */
+    private static void setHudHidden(boolean hidden)
+    {
+        net.minecraft.client.gui.Hud hud = net.minecraft.client.Minecraft.getInstance().gui.hud;
+
+        if (hud.isHidden() != hidden)
+        {
+            hud.toggle();
+        }
+    }
+
     @Override
     public void added()
     {
@@ -184,6 +206,7 @@ public class UIScreen extends Screen implements IFileDropListener
         if (this.menu.canHideHUD())
         {
             BBSRendering.hudHiddenByMenu = false;
+            setHudHidden(false);
         }
     }
 
@@ -208,6 +231,7 @@ public class UIScreen extends Screen implements IFileDropListener
         if (this.menu.canHideHUD())
         {
             BBSRendering.hudHiddenByMenu = true;
+            setHudHidden(true);
         }
     }
 
