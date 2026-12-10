@@ -2,6 +2,8 @@ name: verify
 
 on:
   push:
+    branches: [ '**' ]
+  push:
     branches: [ fs-line, cml-base ]
   pull_request:
   workflow_dispatch:
