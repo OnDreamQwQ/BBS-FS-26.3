@@ -140,7 +140,7 @@ public class UIScreen extends Screen implements IFileDropListener
      */
     public static void renderPreviewsOnTick()
     {
-        if (!(net.minecraft.client.Minecraft.getInstance().screen instanceof UIScreen screen))
+        if (!(net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof UIScreen screen))
         {
             return;
         }
