@@ -221,3 +221,18 @@ git branch -D port/bbs2-render-p3
 > 处置顺序建议：先做两个 [ref 有] 覆盖（`ExtrudedFormRenderer`+`ModelInstance`、`PreviewBobjVertices`，一处 4 条），
 > 再做 [本树自建] 的补成员（12 条，机械），最后 [26.3 换代]（8 条，各需 javap 一次）。
 
+### 6.1 用户验证通过后的第一批（大覆盖，只记录不执行）
+
+触发条件：用户确认「能启动 / 能进世界 / 不再有管线崩溃」之后一次性开，不提前做。
+
+范围：`cubic/ModelInstance.java`、`forms/renderers/ExtrudedFormRenderer.java` 整层用 ref 覆盖，
+连带必须同批完成：
+
+1. `FormTranslucentQueue.needsSplit` / `needsWholeDefer` 换成 ref 签名（调用方：ModelInstance 3 处、ExtrudedFormRenderer 2 处）；
+2. `FormColorBlend.blend` 跟进新参数（ExtrudedFormRenderer:150）；
+3. `ModelInstance` 里 3 处 `integrations.vitrail` 按裁决②整段禁用 + 一次性日志；
+4. `ModelFormRenderer` 的 `render(...)` 调用形状（:520）与 :270/277/301/307/311/578/870/1288 的成员面；
+5. `cubic/model/{ModelManager,JemModelLoader,CubicModelLoader}` 的 loader 成员（:314/:124/:131）；
+6. `ui/model_editor/{UIModelGeometryEditor:1592,UIModelEditorPanel:371,UIModelConfigEditor:756}` 的成员面。
+
+预期：一次从 ~27 反弹到 ~78 后再收敛；这条路线**只在有用户验过的基线之后**才值得走。
