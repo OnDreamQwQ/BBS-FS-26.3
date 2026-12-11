@@ -82,11 +82,18 @@ public class Framebuffer implements AutoCloseable
 
         Optional<Vector4fc> clearColor = opaque ? Optional.of(new Vector4f(0F, 0F, 0F, 1F)) : Optional.empty();
 
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "BBS framebuffer blit", destination, clearColor))
+        CommandEncoder blit = RenderSystem.getDevice().createCommandEncoder();
+
+        try (RenderPass pass = blit.createRenderPass(() -> "BBS framebuffer blit", destination, clearColor))
         {
             pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
             pass.setUniform("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(filter));
             pass.draw(3, 1, 0, 0);
+        }
+        finally
+        {
+            /* Submit releases the surface the encoder acquired (CommandEncoder has no close()). */
+            mchorse.bbs_mod.forms.WorldMeshLane.submit(blit);
         }
     }
 
@@ -182,15 +189,22 @@ public class Framebuffer implements AutoCloseable
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         Texture depthTexture = this.getDepthTexture();
 
-        if (depthTexture == null)
+        try
         {
-            /* Verified against 26.3: clearColorTexture(GpuTexture, Vector4fc) clears a colour target
-             * on its own, so no pass is opened here and no pass lifetime can leak. */
-            encoder.clearColorTexture(this.getMainTexture().getTexture(), color);
+            if (depthTexture == null)
+            {
+                /* Verified against 26.3: clearColorTexture(GpuTexture, Vector4fc) clears a colour target
+                 * on its own, so no pass is opened here and no pass lifetime can leak. */
+                encoder.clearColorTexture(this.getMainTexture().getTexture(), color);
+            }
+            else
+            {
+                encoder.clearColorAndDepthTextures(this.getMainTexture().getTexture(), color, depthTexture.getTexture(), depth);
+            }
         }
-        else
+        finally
         {
-            encoder.clearColorAndDepthTextures(this.getMainTexture().getTexture(), color, depthTexture.getTexture(), depth);
+            mchorse.bbs_mod.forms.WorldMeshLane.submit(encoder);
         }
     }
 

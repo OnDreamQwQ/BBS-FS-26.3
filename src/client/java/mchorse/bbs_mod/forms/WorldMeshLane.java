@@ -58,6 +58,7 @@ public final class WorldMeshLane
     private static boolean cameraWarned;
     private static boolean staleWarned;
     private static boolean poseWarned;
+    private static boolean submitWarned;
     private static String armedPos = "unknown";
     private static int attempts;
     private static int captures;
@@ -256,7 +257,18 @@ public final class WorldMeshLane
             GpuTextureView depth = mc.gameRenderer.mainRenderTarget().getDepthTextureView();
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 
-            BBSRenderContext.render(meshes, encoder, color, depth);
+            try
+            {
+                BBSRenderContext.render(meshes, encoder, color, depth);
+            }
+            finally
+            {
+                /* A CommandEncoder is not AutoCloseable in 26.3: submit() is the only release path, and
+                 * an encoder that is never submitted keeps the front-end surface acquired. That leak is
+                 * what made Minecraft.close() throw "Cannot close a surface while it is acquired"
+                 * (crash-2026-12-11_18.04.36-client.txt). */
+                submit(encoder);
+            }
 
             if (frames <= 3 || frames % 600 == 0)
             {
@@ -270,6 +282,49 @@ public final class WorldMeshLane
         }
 
         watchdog();
+    }
+
+    /** One release path for our own encoders; a failure is reported once and never retried per frame. */
+    public static void submit(CommandEncoder encoder)
+    {
+        try
+        {
+            encoder.submit();
+        }
+        catch (Throwable t)
+        {
+            if (!submitWarned)
+            {
+                submitWarned = true;
+                LOGGER.warn("[BBS mesh] encoder submit failed: {}", describe(t));
+            }
+        }
+    }
+
+    /**
+     * Releases everything this lane still owns at shutdown. Called from {@code Minecraft.close} HEAD:
+     * at that point the device is about to be destroyed, so a still-armed context (and any encoder it
+     * holds) has to be dropped instead of left for the next frame.
+     */
+    public static void shutdown()
+    {
+        BBSRenderContext armed = context;
+
+        context = null;
+
+        if (armed != null)
+        {
+            try
+            {
+                armed.close();
+            }
+            catch (Throwable t)
+            {
+                LOGGER.warn("[BBS mesh] shutdown cleanup failed to close the world context: {}", describe(t));
+            }
+        }
+
+        LOGGER.info("[BBS mesh] shutdown cleanup (world lane, frames {}, captures {})", frames, captures);
     }
 
     /** True when a scoped off-screen target owns the pass; those paths keep the engine queue verbatim. */

@@ -333,6 +333,12 @@ public class QueueDispatch
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
 
         }
+        finally
+        {
+            /* CommandEncoder has no close() on 26.3 — submit() releases the acquired front-end surface.
+             * Every encoder this mod creates goes through this one release path. */
+            WorldMeshLane.submit(encoder);
+        }
 
     }
 

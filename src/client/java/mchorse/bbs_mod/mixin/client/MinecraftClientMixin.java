@@ -45,4 +45,21 @@ public class MinecraftClientMixin
             ci.cancel();
         }
     }
+    /**
+     * Releases what the mesh lanes still own before the device goes away. 26.3 throws
+     * "Cannot close a surface while it is acquired" from FrontendGpuSurface.close when an encoder
+     * was never submitted, and that exception aborts Minecraft.close (crash 2026-12-11_18.04.36).
+     */
+    @Inject(method = "close", at = @At("HEAD"))
+    public void bbs$shutdownCleanup(CallbackInfo ci)
+    {
+        try
+        {
+            mchorse.bbs_mod.forms.WorldMeshLane.shutdown();
+        }
+        catch (Throwable t)
+        {
+            org.slf4j.LoggerFactory.getLogger("BBS/shutdown").warn("[BBS mesh] shutdown cleanup failed", t);
+        }
+    }
 }
