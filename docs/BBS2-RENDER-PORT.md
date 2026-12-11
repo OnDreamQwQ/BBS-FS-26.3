@@ -79,3 +79,46 @@ mchorse.bbs_mod.ui.framework.elements.utils.vektor ← UI 工具（同上）
 git checkout fs-line          # 回到可编译的基线（1a7e115）
 git branch -D wip/bbs2-render-p3 port/bbs2-render-p3   # 丢弃整批（fs-line 无痕迹）
 ```
+
+## 三处硬墙的裁决（lead m01373，已定，不再回问）
+
+### 1. `com.afrobama.*` —— 允许最小闭包 + 一道闸
+- 可拷：`com/afrobama/bbstools/client/{blender,solid}`、`com/afrobama/blendertransform` 中**被渲染类直接引用**的类（连同必需字段/常量）。
+- 闸门：闭包内出现需要外部 jar / 本地原生库（Blender 进程、native 调用、FFM 等）的类，就地「该分支禁用 + 一行日志」，**不许引入新依赖，不许写替身**。
+
+### 2. `integrations.vitrail` —— 本轮不拷，走禁用
+- 不拷 `integrations/vitrail`；把 `BOBJModelVAO`、`ModelVAO`、`BOBJDrawInputs` 里对它的引用整段禁用（保留条件判断 + 一次性日志）。
+- 属于 Iris/Vitrail 那一轮，等那轮再恢复。
+
+### 3. `ui.film.*` —— 允许最小闭包
+- 只拷被 `graphics` 侧硬引用的 `ui/film/{blocks,replays/multi,selection}` 与 `ui/framework/elements/utils/vektor`，连同直接依赖。
+- **不拷** `ui/film` 的编辑器面板层。
+
+## 下一批执行顺序（照此接力，不必再问）
+
+1. `arbeitsplatz` 最小真闭包：`Arbeitsplaetze` / `Arbeitsplatz` / `SchichtShader` + 数据载体；编辑器相关分支整段禁用 + 日志。
+2. `film/capture` + `sonden/Sonden`。
+3. `ui.film` 最小集（上述三处 + `vektor`）。
+4. `afrobama` 最小闭包（带闸门）。
+5. `vitrail` 引用禁用（`BOBJModelVAO` / `ModelVAO` / `BOBJDrawInputs`）。
+6. `BBSRendering`、`Window`（最后）。
+7. 第二批 `cubic/render/**` 余下 + `forms/renderers/**`；第三批 `particles/`、`film/*` 渲染类。
+8. 闭包全绿后才删自研层（`BBSPipelineCache`、`RenderPipelinesAccess`、`RenderTypeFactory`、`ModelPreviewPipRenderer`、`MeshReplay`、`QueueDispatch` 渲染分支）：删前确认零引用，删后复编绿。
+
+每步：`git status --short` 贴计数 → 一个 commit → 推 `wip/bbs2-render-p3` → CI 绿再进下一步。
+
+## 回滚命令
+
+```powershell
+cd D:\Minecraft\_packs\bbsfs\repo
+# 只回滚最后一批（保留之前批次）
+git revert --no-edit 58aa224    # 文档；按实际批次 hash 替换
+
+# 回到可编译基线，彻底丢弃整批移植（fs-line 无痕迹）
+git checkout fs-line
+git branch -D wip/bbs2-render-p3 port/bbs2-render-p3
+git push origin --delete wip/bbs2-render-p3 port/bbs2-render-p3   # 若远端也要清
+
+# 只看这一批动了什么
+git diff --stat fs-line..wip/bbs2-render-p3
+```
