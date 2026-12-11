@@ -43,9 +43,73 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
 
     private final MultiBufferSource.BufferSource buffers;
 
+    /**
+     * 26.3 has two ways a form's geometry reaches the frame: the immediate path this class was
+     * originally built around, and the render-graph path, where the caller hands the collector
+     * down and the vertices are written inside {@code submitCustomGeometry}'s body (see
+     * {@code graphics.Blockmodell}). The collector rides along here so a caller that only has the
+     * provider still has both. Exactly one of the two is set.
+     */
+    private final net.minecraft.client.renderer.SubmitNodeCollector sammler;
+
     public CustomVertexConsumerProvider(ByteBufferBuilder allocator, SequencedMap<RenderType, ByteBufferBuilder> layers)
     {
         this.buffers = new ImmediateBufferSource(layers, allocator);
+        this.sammler = null;
+    }
+
+    /**
+     * Provider for the submit path: it carries no immediate buffers, so {@link #getBuffer} and
+     * the batch calls are not usable on it -- geometry goes through the collector.
+     */
+    public CustomVertexConsumerProvider(net.minecraft.client.renderer.SubmitNodeCollector sammler)
+    {
+        this.buffers = null;
+        this.sammler = sammler;
+    }
+
+    public net.minecraft.client.renderer.SubmitNodeCollector sammler()
+    {
+        return this.sammler;
+    }
+
+    /**
+     * The tint in force right now, applied to one consumer; the raw consumer comes back when no
+     * tint is set. Only meaningful while the provider still holds it -- inside a
+     * {@code submitCustomGeometry} body use {@link #umfaerbungEinfrieren()} instead, because by
+     * then the caller has already cleared it.
+     */
+    public VertexConsumer umfaerben(VertexConsumer verbraucher)
+    {
+        return this.substitute == null ? verbraucher : this.substitute.apply(verbraucher);
+    }
+
+    /**
+     * Freezes the tint currently set, so it can be carried into a deferred body.
+     *
+     * <p>The body of a {@code submitCustomGeometry} runs later, when the frame graph builds the
+     * frame; by then the caller has cleared the tint and {@link #umfaerben} would hand back the
+     * raw consumer, silently dropping the form's colour. Freezing before submitting keeps the
+     * colour in the closure instead of in this provider's state.</p>
+     *
+     * @return a function that tints a consumer, or passes it through untouched when no tint was
+     *         set at submit time.
+     */
+    public Function<VertexConsumer, VertexConsumer> umfaerbungEinfrieren()
+    {
+        Function<VertexConsumer, VertexConsumer> eingefroren = this.substitute;
+
+        if (eingefroren == null)
+        {
+            return (verbraucher) -> verbraucher;
+        }
+
+        return (verbraucher) ->
+        {
+            VertexConsumer umgefaerbt = eingefroren.apply(verbraucher);
+
+            return umgefaerbt == null ? verbraucher : umgefaerbt;
+        };
     }
 
     public void setSubstitute(Function<VertexConsumer, VertexConsumer> substitute)
@@ -71,6 +135,12 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
     
     public VertexConsumer getBuffer(RenderType renderType)
     {
+        if (this.buffers == null)
+        {
+            /* submit-path provider: geometry goes through the collector, not through buffers */
+            return null;
+        }
+
         if (this.layerMapper != null)
         {
             RenderType mapped = this.layerMapper.apply(renderType);
