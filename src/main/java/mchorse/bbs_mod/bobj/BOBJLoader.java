@@ -9,6 +9,7 @@ import org.joml.Vector3f;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
@@ -527,6 +528,8 @@ public class BOBJLoader
         public int[] boneIndexData;
         public int[] indexData;
         public BOBJMesh mesh;
+        /** Je Shape Key seine Deltas IM LAYOUT VON posData — leer, wenn die Datei keine hat. */
+        public final Map<String, ShapeDelta> shapeData = new HashMap<>();
 
         public CompiledData(float[] posData, float[] texData, float[] normData, float[] weightData, int[] boneIndexData, int[] indexData, BOBJMesh mesh)
         {
