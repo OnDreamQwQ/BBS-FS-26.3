@@ -136,12 +136,44 @@ public abstract class FormRenderer <T extends Form>
     public final void renderLive(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* The diffuse-light directions the old setupLevelDiffuseLighting bound here (lightA=(0,1,-0.2),
-         * lightB=(-0.85,0.85,1)) are now bound per model-form thumbnail in BbsFormGuiElementRenderer.lights():
-         * the UI form preview renders off-screen during the GUI prepare phase (two-phase GUI), so the lights
-         * must be set there at draw time, not here in the record phase. Other form types render flat 2D and
-         * need no diffuse lighting. */
+         * lightB=(-0.85,0.85,1)) are now bound per model-form thumbnail by the picture-in-picture renderer
+         * that draws this picture: the UI form preview renders during the GUI pass (two-phase GUI), so the
+         * lights must be set there at draw time, not here in the record phase. */
 
-        this.renderInUI(context, x1, y1, x2, y2);
+        /* Queued, not drawn: an immediately opened pass lands under the whole GUI in 26.3 and the panel
+         * background paints over it (measured upstream: the thumbnails drew 366 times in four seconds and
+         * were invisible). Submission happens once at the end of the UI pass into one screen-sized texture
+         * -- see MiniaturSammelZustand. */
+        if (this.flacheVorschau())
+        {
+            this.renderInUI(context, x1, y1, x2, y2);
+        }
+        else
+        {
+            mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.einreihen(
+                this, context, x1, y1, x2, y2);
+
+            QUEUED++;
+        }
+    }
+
+    /** Thumbnails queued since the last signal line; the counter behind {@code pip.miniatur}. */
+    public static long QUEUED;
+
+    /** Takes and clears the counter, so a signal line reports a rate rather than a total. */
+    public static long takeQueued()
+    {
+        long queued = QUEUED;
+
+        QUEUED = 0;
+
+        return queued;
+    }
+
+    /** Whether this preview draws flat (texture/box) and therefore belongs on the immediate path. */
+    protected boolean flacheVorschau()
+    {
+        return false;
     }
 
     protected abstract void renderInUI(UIContext context, int x1, int y1, int x2, int y2);

@@ -577,8 +577,25 @@ public abstract class UIBaseMenu
             this.root.render(this.context);
             BBSProfiler.end(BBSProfiler.Timer.UI_TOTAL);
 
+            /* The collected form thumbnails leave here -- ONE screen-sized picture-in-picture submission
+             * for all of them. It has to come AFTER root.render: before that the queue is empty, because
+             * the elements only enqueue while rendering. See Miniaturschlange. */
+            mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.abgeben(
+                this.context, this.viewport.w, this.viewport.h);
+
             this.context.popViewport();
             this.context.postRender();
+
+            /* A second submission because postRender enqueues too: postRender draws what lies above
+             * everything, including the keyframe preview (UIKeyframeDopeSheet#postRender), whose
+             * FormRenderer#renderUI enqueues into the same queue -- but only after the submission above.
+             * Without this line that thumbnail waits for the next frame and is inserted at a place that
+             * lies BEFORE the panel background, i.e. it is drawn and immediately painted over.
+             * abgeben() is a no-op on an empty queue, so the second call costs nothing. */
+            mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.abgeben(
+                this.context, this.viewport.w, this.viewport.h);
+
+            bbs$reportMiniatur();
         }
 
         if (this.main.isVisible())
@@ -589,6 +606,29 @@ public abstract class UIBaseMenu
         this.context.applyCursor();
 
         // TODO(1.21.11 render): RenderSystem.depthFunc removed (1.21.5); depth state now lives in the RenderPipeline.
+    }
+
+    private static int bbs$miniaturFrames;
+    private static long bbs$miniaturTotal;
+
+    /**
+     * One line about every two seconds while thumbnails are queued: {@code pip.miniatur=<n>} is how many
+     * form previews were queued in that window (0 included, so "the list has no pictures" can be told from
+     * "nothing was ever queued").
+     */
+    private static void bbs$reportMiniatur()
+    {
+        bbs$miniaturTotal += mchorse.bbs_mod.forms.renderers.FormRenderer.takeQueued();
+
+        if (++bbs$miniaturFrames < 120)
+        {
+            return;
+        }
+
+        System.out.println("[BBS-PREVIEW] pip.miniatur=" + bbs$miniaturTotal + " frames=" + bbs$miniaturFrames);
+
+        bbs$miniaturFrames = 0;
+        bbs$miniaturTotal = 0;
     }
 
     protected void preRenderMenu(UIRenderingContext context)

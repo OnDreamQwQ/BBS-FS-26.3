@@ -64,6 +64,11 @@ public class GuiRendererMixin
         /* Ground grid of the previews (VorschauGitterZustand), queued by UIModelRenderer#renderGrid. */
         renderers.add(new VorschauGitterRenderer());
 
+        /* Form-list thumbnails (MiniaturZustand / MiniaturSammelZustand), queued by
+         * FormRenderer#renderLive through Miniaturschlange and submitted at the end of the UI pass. */
+        renderers.add(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.MiniaturRenderer());
+        renderers.add(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.MiniaturSammelRenderer());
+
         bbs$reportRegistry(renderers);
 
         return renderers;
