@@ -13,6 +13,7 @@ import mchorse.bbs_mod.bobj.BOBJBone;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.graphics.BBSRenderContext;
+import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -708,25 +709,18 @@ public class ModelInstance implements IModelInstance
                         {
                             meshOnce("preview:inactive", "preview-fallback (context inactive)");
                         }
-                        else if (previewTexture == null)
-                        {
-                            meshOnce("preview:notexture", "preview-fallback (no bound texture)");
-                        }
                         else
                         {
                             /* The camera is already baked into the vertices by CubicCubeRenderer, so the
                              * capture pose is identity — same convention as the picker branch above.
                              *
-                             * Shader: getColor(), not getUnpremultiply(). This builder writes the ENTITY
-                             * layout (Position, Color, UV0, UV1, UV2, Normal); the texture shader declares
-                             * (Position, UV0, Color), so binding it to this format would feed Color into the
-                             * sampler's UV slot and UV0 into its colour slot — textured garbage. getColor()
-                             * declares (Position, Color), which lines up with the first two ENTITY slots, so
-                             * the mesh renders in its vertex colours: correct geometry and silhouette, no
-                             * texture and no lightmap until the BBS model shader is ported (P3-3). */
-                            context.capture(built, BBSShaders.getColor(), MESH_IDENTITY, MESH_IDENTITY_NORMAL);
-                            meshLog("captured verts=" + built.drawState().vertexCount()
-                                + " idx=" + built.drawState().indexCount());
+                             * BBSModelCapture re-emits the ENTITY layout into
+                             * BBSShaders#MODEL_TEXTURE_FORMAT (Position, Color, UV0 — the exact attribute
+                             * list bbs:core/texture.vsh reads) and records it with Sampler0 bound. When that
+                             * rewrite is impossible it records the mesh in vertex colours and logs
+                             * "[BBS mesh] capture-fallback (<reason>)", so a conversion gap costs the
+                             * texture, never the mesh. */
+                            BBSModelCapture.capture(context, built, previewTexture);
 
                             /* BBSGeometry copies the vertex bytes and the synthesised indices into its own
                              * arrays and does NOT close the source, so the mesh is ours to release —

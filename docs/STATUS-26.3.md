@@ -153,3 +153,20 @@ prepare/record 相位，拿不到 `RenderPass`（客户端没有“取当前 pas
 - 参考实现（`_tmp/_ref/bbs244_sources`，BBS 2.4.4-26.3）**没有** `FilmStencilPicker`/`IrisFormPipelines`/`FormTranslucentQueue`；它的拾取走「离屏涂 ID + `Bildfilter.kennstHervorheben` 合成」，与我们的 stencil 方案不同。因此这三块不能照抄，需要按 26.3 的 pass 模型重写。
 
 - P3 接线（2026-12-11）：预览几何不再走引擎 collector，改由 `BBSRenderContext.capture(...)` 录制、`BBSGuiRenderer` 在自己的 pass 里回放（`BBSGeometry#indices` 自建 QUADS 索引，绕开 26.3 的 `MeshData#indexBuffer()==null`）；`UIModelRenderer#renderModel` 的 legacy bracket（`ModelPreviewRenderer.ACTIVE/TEXTURE`）用 `try/finally` 围回。世界表单出口已留同一条 capture 分支 + 一次性日志，但**默认仍走 `FormTranslucentQueue` → 引擎 RenderType**（世界侧仍缺一个三角）。补齐需要 `BBSScene.capture(...)` 包住世界 form pass，并在 `LevelRenderer` RETURN 用 `BBSRenderCommand#render` 冲刷到主目标——这是一条新 lane，本轮未做。
+
+## P3-1d — textured model capture (2026-12-11)
+
+- `BBSShaders.MODEL_TEXTURE_FORMAT` (Position, Color, UV0) and `BBSShaders#getModelTexture()`: the `texture`
+  program with Sampler0 and *without* `BBS_UNPREMULTIPLY`, so model atlases are sampled with their own alpha.
+  Building the format here instead of reusing an engine format keeps the shader locations and the vertex
+  binding in one list.
+- `graphics/shader/BBSModelGeometry`: re-emits the ENTITY layout (Position, Color, UV0, UV1, UV2, Normal)
+  into that format by element name; `BBSGeometry#create` re-synthesises the `{0,1,2, 2,3,0}` quad table, which
+  is the same one the ENTITY form path uses. Returns null plus a reason when the layout cannot be re-emitted
+  (non-QUADS topology, missing attribute, unexpected element format).
+- `graphics/shader/BBSModelCapture`: single capture entry point for both preview paths. Textured when a
+  texture is bound, vertex colours otherwise — never a dropped mesh. Logs `[BBS mesh] captured fmt=pos_tex_color
+  verts= idx=` (first 4) and `[BBS mesh] capture-fallback (<reason>)` (once per reason).
+- `ModelInstance` and `BOBJModelVAO` preview branches both use it; the BOBJ branch additionally stopped
+  leaking its `MeshData` (`MeshReplay#submit` never closed it).
+- Still open: world lane (`BBSScene` + `BBSRenderCommand`), non-indexed `ModelVAORenderer` geometry, Iris/Sodium.

@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.client;
 
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -1149,5 +1150,32 @@ public class BBSShaders
     public static BBSShader getUnpremultiply()
     {
         return UNPREMULTIPLY;
+    }
+
+    /**
+     * Model-capture vertex layout: exactly the attribute list {@code bbs:core/texture.vsh} declares
+     * (Position, Color, UV0). It is built here instead of reusing an engine format so the shader
+     * locations and the vertex binding come from one list and cannot drift apart.
+     */
+    public static final VertexFormat MODEL_TEXTURE_FORMAT = VertexFormat.builder(0)
+        .addAttribute("Position", GpuFormat.RGB32_FLOAT)
+        .addAttribute("Color", GpuFormat.RGBA8_UNORM)
+        .addAttribute("UV0", GpuFormat.RG32_FLOAT)
+        .build();
+
+    /**
+     * Textured model capture: the {@code texture} program with Sampler0. Deliberately without the
+     * BBS_UNPREMULTIPLY define — model atlases are straight-alpha, so the RGB divide that
+     * {@link #UNPREMULTIPLY} performs for framebuffer composites would brighten every alpha edge.
+     */
+    private static final BBSShader MODEL_TEXTURE = new BBSShader("texture_model", "texture", MODEL_TEXTURE_FORMAT, List.of("Sampler0"), List.of(), new BBSUniform[] {
+        BBSUniform.matrix("ModelViewMat", IDENTITY_MAT4),
+        BBSUniform.matrix("ProjMat", IDENTITY_MAT4),
+        BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
+    });
+
+    public static BBSShader getModelTexture()
+    {
+        return MODEL_TEXTURE;
     }
 }

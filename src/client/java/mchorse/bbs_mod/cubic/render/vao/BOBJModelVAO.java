@@ -1,6 +1,4 @@
 package mchorse.bbs_mod.cubic.render.vao;
-import mchorse.bbs_mod.client.render.MeshReplay;
-
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
@@ -18,7 +16,9 @@ import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
+import mchorse.bbs_mod.graphics.BBSRenderContext;
 import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.joml.Matrices;
@@ -35,10 +35,18 @@ import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.slf4j.Logger;
+import com.mojang.logging.LogUtils;
 
 import net.minecraft.client.data.models.model.ModelInstance;
 public class BOBJModelVAO
 {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Set<String> SAID = ConcurrentHashMap.newKeySet();
+
     public BOBJLoader.CompiledData data;
     public BOBJArmature armature;
 
@@ -389,12 +397,28 @@ public class BOBJModelVAO
                  * into invisibility at the 0.1 discard — see the matching branch in ModelInstance.render. */
                 if (ModelPreviewRenderer.TEXTURE != null)
                 {
-                    /* Engine layer for the same reason as ModelInstance: a picture-in-picture pass runs the
-                     * engine's feature executor, which cannot execute a BBS pipeline (crash 2026-12-10 21:03:56). */
+                    /* Same capture as ModelInstance.render: a picture-in-picture pass runs the engine's
+                     * feature executor, which cannot execute a BBS pipeline (crash 2026-12-10 21:03:56),
+                     * and the engine collector cannot rebuild a 26.3 QUADS index table either
+                     * (MeshData#indexBuffer() is null), so both preview paths record into BBSRenderContext. */
                     ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
-                    MeshReplay.submit(ModelPreviewRenderer.collector(),
-                        ModelPreviewRenderer.IDENTITY,
-                        net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(ModelPreviewRenderer.TEXTURE), built);
+
+                    BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
+
+                    if (context == null)
+                    {
+                        if (SAID.add("inactive"))
+                        {
+                            LOGGER.info("[BBS mesh] preview-fallback (context inactive) [BOBJModelVAO]");
+                        }
+                    }
+                    else
+                    {
+                        BBSModelCapture.capture(context, built, BBSModClient.getTextures().getLastBound());
+                    }
+
+                    /* MeshReplay#submit handed the mesh back to the caller and this branch never closed it. */
+                    built.close();
                 }
             }
             else
