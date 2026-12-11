@@ -372,12 +372,41 @@ public abstract class UIBaseMenu
 
     public void handleTextInput(int key)
     {
-        this.context.setKeyTyped((char) key);
+        this.bbs$handleTextInputConsumes(key);
+    }
 
-        if (this.root.isEnabled())
+    /** How many unclaimed-character reports the diagnostic below will print. */
+    private static int textLogs;
+
+    /**
+     * A character that no element wanted is not merely lost - it says whether any field was focused
+     * when it arrived, and which element held the focus if one did. That is the whole question when
+     * typing dies: "the field never got the focus" and "a different element owns the focus" look
+     * identical from the outside, and both look identical to a click that never landed either.
+     *
+     * <p>Only printed when a character is dropped, so normal typing stays silent. Capped because a
+     * dead field is hit once per keystroke and would otherwise bury the log again.</p>
+     */
+    private void bbs$logUnclaimed(int key)
+    {
+        if (textLogs >= 64)
         {
-            this.root.textInput(this.context);
+            return;
         }
+
+        textLogs++;
+
+        IFocusedUIElement focused = this.context.activeElement;
+
+        System.out.println("[BBS-TEXT] unclaimed cp=" + key + " ('" + (char) key + "')"
+            + " focus=" + bbs$describe(focused)
+            + (focused instanceof UIElement ? " " + bbs$describeArea(((UIElement) focused).area) : "")
+            + " rootEnabled=" + this.root.isEnabled());
+    }
+
+    private static String bbs$describeArea(Area area)
+    {
+        return "area=" + area.x + "," + area.y + " " + area.w + "x" + area.h;
     }
 
     /**
@@ -391,7 +420,14 @@ public abstract class UIBaseMenu
 
         if (this.root.isEnabled())
         {
-            return this.root.textInput(this.context) != null;
+            IUIElement element = this.root.textInput(this.context);
+
+            if (element == null)
+            {
+                this.bbs$logUnclaimed(key);
+            }
+
+            return element != null;
         }
 
         return false;
