@@ -58,7 +58,7 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
          * phase. A direct immediate item draw is dropped by the two-phase GUI here (so the item was invisible in
          * form/morph/replay lists), and it also inherited whatever Lighting state happened to be set (dark
          * in the form-properties editor until the window lost focus). The FBO render pass composites correctly AND
-         * binds the form-preview diffuse lighting in BbsFormGuiElementRenderer.lights() — fixing both symptoms.
+         * binds the form-preview diffuse lighting in the picture-in-picture pass.lights() — fixing both symptoms.
          * Same path as BlockForm / ModelForm. */
         this.submitUIPreview(context, x1, y1, x2, y2);
     }

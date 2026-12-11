@@ -40,7 +40,6 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.render.OffscreenTarget;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.graphics.Draw;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
@@ -968,20 +967,15 @@ public class Gizmo
      * gizmo's world pass draws inside the same frame that upload describes.</p>
      *
      * <p>Inside a model preview the bound projection is the preview camera's, not the world's:
-     * {@link ModelPreviewRenderer#begin} pushes its own, and the world's UBO matrix describes a
-     * frame the preview never draws in. Reading the wrong one would frame the handles
-     * against the world's FOV and aspect, so the form editor's gizmo landed off its bone.</p>
+     * <p>Inside a model preview the projection used to be the preview camera's, published through
+     * {@code ModelPreviewRenderer}; that capture bracket is gone (thumbnails now draw in a
+     * picture-in-picture pass with its own projection), so the world's matrix is the only one left.</p>
      */
     private static Matrix4f currentProjection()
     {
         if (interfacePass && interfaceProjection != null)
         {
             return interfaceProjection;
-        }
-
-        if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.PROJECTION != null)
-        {
-            return ModelPreviewRenderer.PROJECTION;
         }
 
         return BBSRendering.getWorldProjection();

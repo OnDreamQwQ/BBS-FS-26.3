@@ -117,7 +117,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         /* A list or icon cell: the picture is submitted as a special GUI element and drawn off-screen in
          * the GUI prepare phase, because the two-phase GUI (1.21.6+) drops an immediate 3D draw recorded
-         * here. BbsFormGuiElementRenderer calls back into renderUIPreview — the same path the model and
+         * here. the picture-in-picture pass calls back into renderUIPreview — the same path the model and
          * billboard forms take. 1.21.1 drew straight onto the batcher's 3D matrix stack, which is a 2D
          * one now, and bracketed it with RenderSystem.depthFunc, which is gone. */
         this.submitUIPreview(context, x1, y1, x2, y2);
@@ -412,7 +412,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
      *
      * <p>1.21.1 said this in one setShaderLights(Vector3f, Vector3f); the 1.21.5 rewrite left only the
      * GpuBufferSlice overload, and the Lighting UBO behind it is exactly two std140 vec3s — so the two
-     * directions are built here, the way the list previews build theirs (BbsFormGuiElementRenderer).</p>
+     * directions are built here, the way the list previews build theirs (the picture-in-picture pass).</p>
      */
     private static GpuBufferSlice lights()
     {

@@ -9,7 +9,6 @@ import java.util.Map;
 
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
-import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -256,23 +255,18 @@ public abstract class FormRenderer <T extends Form>
     }
 
     /**
-     * Render this form into the special-element off-screen FBO bound by {@link BbsFormGuiElementRenderer} for a
-     * form-list thumbnail. The base renderer has set an ORTHOGRAPHIC projection and pre-translated {@code stack}
-     * to the cell (origin at the horizontal centre, {@code 0.85*height} down) then {@code scale(f, f, -f)}; an
-     * override applies the rest of the {@link #getUIPreviewMatrix} framing and draws. Default is
-     * a no-op: form types that still render their UI preview the old (2D/immediate) way don't submit a special
-     * element, so this is never called for them. The caller manages {@code ModelPreviewRenderer.ACTIVE} +
-     * diffuse lighting + restore.
+     * Draw one form-list thumbnail body. Called by {@link #submitUIPreview}, which hands in the pose already
+     * positioned at the cell (centre, {@code 0.85*height} down, z = 40) and pre-flipped in Z so the matrix below
+     * composes to ref's {@code ModelFormRenderer.getUIMatrix}; an override adds its own framing and draws.
+     * Default is a no-op: form types that draw flat in the GUI pass never call it.
      */
     public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
     {}
 
     /**
-     * The cell-relative framing for the special-element FBO preview path, shared by every 3D form type's
-     * {@link #renderUIPreview}. The base {@code BbsFormGuiElementRenderer} already pre-translated the stack to the
-     * cell (centre, {@code 0.85*height} down) and applied {@code scale(f, f, -f)}, so only the cell scale + 22.5°
-     * forward tilt + cursor-driven yaw remain. The original {@code ModelFormRenderer.getUIMatrix} used
-     * {@code scale(s, -s, s)}; the base's extra {@code -Z} means we flip Z here to net the same handedness.
+     * The cell-relative framing shared by every 3D form type's {@link #renderUIPreview}. {@link #submitUIPreview}
+     * already translated the pose to the cell and applied the {@code -Z} the old off-screen base used to add, so
+     * only cell scale + 22.5° forward tilt + cursor-driven yaw remain here, exactly as in ref.
      */
     public static Matrix4f getUIPreviewMatrix(float angle, int y1, int y2)
     {

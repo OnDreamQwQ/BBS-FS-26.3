@@ -89,7 +89,7 @@ public class ParticleFormRenderer extends FormRenderer<ParticleForm> implements 
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* List/icon preview: submit a special GUI element so the emitter's preview particle draws off-screen
-         * during the GUI prepare phase (two-phase GUI drops a direct immediate draw here). BbsFormGuiElementRenderer
+         * during the GUI prepare phase (two-phase GUI drops a direct immediate draw here). the picture-in-picture pass
          * calls back into renderUIPreview inside the FBO render pass — same path as ModelForm. */
         this.submitUIPreview(context, x1, y1, x2, y2);
     }

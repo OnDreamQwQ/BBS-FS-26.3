@@ -14,7 +14,6 @@ import mchorse.bbs_mod.bobj.BOBJBone;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.graphics.BBSRenderContext;
-import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
 import mchorse.bbs_mod.forms.WorldMeshLane;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
@@ -35,7 +34,6 @@ import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.cubic.weld.ModelWeld;
 import mchorse.bbs_mod.cubic.weld.WeldBinding;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
@@ -726,53 +724,6 @@ public class ModelInstance implements IModelInstance
                          * BBSPickerRenderer; the model-view is identity here (the camera is baked into the
                          * vertices, same as the visible draw above). Target/Sampler0 were set by the renderer. */
                         BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
-                    }
-                    else if (ModelPreviewRenderer.ACTIVE)
-                    {
-                        /* In-panel preview (form editor viewport, list thumbnails). 26.3 keeps no CPU index
-                         * table for a QUADS mesh (MeshData#indexBuffer() is null, proven by the
-                         * "[BBS geo] path=indexed idx=[]" dump), so replaying through the engine collector
-                         * cannot rebuild the quad corners and silently drops the last triangle. The BBS
-                         * geometry does build that table itself (BBSGeometry#indices synthesises
-                         * {0,1,2, 2,3,0} per quad), so the mesh is recorded into the active render context
-                         * instead and replayed by BBSGuiRenderer's own pass. */
-                        /* The gate is ACTIVE alone on purpose: the legacy bracket only sets ACTIVE, so requiring
-                         * TEXTURE as well made this branch unreachable and the preview silently empty. The
-                         * texture comes from whatever the renderer bound for this draw. */
-                        BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
-                        Texture previewTexture = passTexture != null ? passTexture : BBSModClient.getTextures().getLastBound();
-
-                        ModelPreviewRenderer.enter("ModelInstance", previewTexture != null, context != null);
-
-                        if (context == null)
-                        {
-                            /* No capture context: drop the mesh rather than pushing it into the engine queue.
-                             * FormTranslucentQueue hands the pass an engine RenderType, and inside a
-                             * picture-in-picture pass that path cannot run a BBS pipeline at all (crash
-                             * 2026-12-10 21:03:56), so a fallback here would cost the frame, not the model.
-                             * Close it so the dropped draw does not leak, and say so once. */
-                            meshOnce("preview:inactive", "preview-fallback (context inactive; mesh dropped)");
-
-                            built.close();
-                        }
-                        else
-                        {
-                            /* The camera is already baked into the vertices by CubicCubeRenderer, so the
-                             * capture pose is identity — same convention as the picker branch above.
-                             *
-                             * BBSModelCapture re-emits the ENTITY layout into
-                             * BBSShaders#MODEL_TEXTURE_FORMAT (Position, Color, UV0 — the exact attribute
-                             * list bbs:core/texture.vsh reads) and records it with Sampler0 bound. When that
-                             * rewrite is impossible it records the mesh in vertex colours and logs
-                             * "[BBS mesh] capture-fallback (<reason>)", so a conversion gap costs the
-                             * texture, never the mesh. */
-                            BBSModelCapture.capture(context, built, previewTexture);
-
-                            /* BBSGeometry copies the vertex bytes and the synthesised indices into its own
-                             * arrays and does NOT close the source, so the mesh is ours to release —
-                             * without this the preview leaks one MeshData per frame. */
-                            built.close();
-                        }
                     }
                     else
                     {

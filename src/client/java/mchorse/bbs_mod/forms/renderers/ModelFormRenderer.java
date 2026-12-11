@@ -385,7 +385,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
     /**
-     * Render this model form into the special-element off-screen FBO bound by {@code BbsFormGuiElementRenderer}
+     * Render this model form into the special-element off-screen FBO bound by {@code the picture-in-picture pass}
      * (vanilla's 3D-in-GUI mechanism), for a form-list thumbnail. The base renderer has set an ORTHOGRAPHIC
      * projection and pre-translated {@code stack} to the cell (origin at the horizontal centre, getYOffset =
      * 0.85*height down). Here we apply the rest of the original {@link #getUIMatrix} framing (cell scale, 22.5°

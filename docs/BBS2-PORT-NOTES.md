@@ -144,3 +144,19 @@
   层不做 UBO 重传。
 - 恢复方式：不要恢复这个 UBO；若某个体渲染缺光，先查该渲染的 `FormRenderingContext` 是否带对
   `LightTexture` 与 `Lighting.Entry`。
+
+### `BbsFormGuiElementRenderer` + `BbsFormGuiElementRenderState`（3a-2b-prime）
+
+- 删的是**缩略图的旧载体**：vanilla 的 special GUI element（26.3 叫 picture-in-picture）通道，
+  把每个表单画进一格离屏 FBO 再贴回 GUI。它是 1.21.6+ 两阶段 GUI 时代的产物。
+- ref 没有这两个类：ref 的缩略图由 `ui/framework/elements/utils/vorschau/` 的 `Miniatur*` 承担，
+  表单自己在 `renderInUI(UIcontext, x1, y1, x2, y2)` 里直画，取景来自
+  `ModelFormRenderer.getUIMatrix(...)`（`ref ModelFormRenderer.java:135`）。
+- 现在谁接手：`FormRenderer#submitUIPreview` 用 ref 的取景直接画进 PiP 通道（3a-2a-prime），
+  入队的是 `Miniaturschlange`，出一张屏幕大小的汇总图（`MiniaturSammelZustand`）。
+- 顺带删掉的死支路：`ModelInstance` 的 `ModelPreviewRenderer.ACTIVE` 预览分支（预览不再走捕获）、
+  `MeshReplay` 里"预览里丢掉 BBS pipeline"的过滤、`Gizmo` 借用预览投影的分支。
+- **仍保留**（还活着，属世界路/编辑器，归 ②c）：`ModelPreviewRenderer`（`ModelFormRenderer` 的
+  `render3D` 分支仍在用 `ACTIVE`/`TEXTURE` 路由）、`BBSModelCapture`（`WorldMeshLane:197` 仍在调）。
+- 恢复方式：不要恢复。若缩略图再次空白，先看 `[BBS-MINI] <类型> drawn` 有没有打出来，
+  再查 `MiniaturSammelRenderer` 的 `abgeben` 是否在 `UIBaseMenu` 尾部被调用。

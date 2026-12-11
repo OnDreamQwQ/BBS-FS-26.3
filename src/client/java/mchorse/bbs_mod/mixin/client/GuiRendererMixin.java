@@ -4,7 +4,6 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderer;
 import mchorse.bbs_mod.graphics.gui.BBSGuiRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauGitterRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellRenderer;
