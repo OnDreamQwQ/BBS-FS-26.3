@@ -83,11 +83,6 @@ public class ModelVAORenderer
     private static GpuBuffer[] bloecke;
     private static int blockZeiger;
 
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/model-vao");
-
-    /** Der Fremdpass-Hinweis wird einmal protokolliert, nicht je gezeichnetem Modell. */
-    private static boolean fremdpassGemeldet;
-
     /**
      * The full model-view a draw issued right now would use. Deferred translucent commands
      * capture it at enqueue time, because the global model-view is different by the time
@@ -175,71 +170,24 @@ public class ModelVAORenderer
 
     public static void render(RenderPipeline pipeline, IModelVAO modelVAO, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, int passMode, int kennung, mchorse.bbs_mod.graphics.texture.Texture textur, float emission)
     {
+        /* ⛔ ÜBERGANGSSCHUTZ — NUR BIS SCHRITT ② (2026-12-12).
+         *
+         * Diese Datei ist jetzt WOERTLICH die von BBS 2.4.4. In der GUI-Phase haelt Vanilla
+         * seinen Durchgang offen; sowohl das Oeffnen eines eigenen Durchgangs als auch das
+         * Schreiben des Modellblocks wuerden dort werfen ("Close the existing render pass
+         * before ..."). Ein offenes Panel wuerde also abstuerzen, statt nur nichts zu zeigen.
+         *
+         * Diese eine Wache haelt die Oberflaeche am Leben, solange die Vorschau noch ueber
+         * diesen Weg laeuft. Sobald {@code VorschauModellRenderer} sie uebernimmt (Schritt ②),
+         * faellt sie ersatzlos weg -- dann zeichnet die Vorschau in ihrem eigenen Durchgang
+         * und dieser Weg wird dort gar nicht mehr aufgerufen. */
+        if (mchorse.bbs_mod.graphics.Fremdpass.guiPass() || mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
+        {
+            return;
+        }
+
         if (modelVAO.eckenZahl() <= 0)
         {
-            return;
-        }
-
-        /* ⭐ IN EINEM BBS-KONTEXT WIRD NUR AUFGEZEICHNET (2026-12-12).
-         *
-         * Die Oberflaechen-Vorschau baut einen BBSRenderContext und erwartet, dass alles, was
-         * waehrenddessen gezeichnet wird, spaeter vom Bild-im-Bild-Zeichner wiederholt wird.
-         * Auf diesem Weg darf hier nichts gezeichnet werden: der gemeinsame Schreiber steht in
-         * Vanillas GUI-Pass, also wuerde sowohl der eigene Durchgang als auch der Upload des
-         * Modellblocks werfen (siehe Fremdpass). Der Zug wird stattdessen als Befehl
-         * eingereiht; die Wiederholung oeffnet ihren eigenen Durchgang. */
-        if (mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
-        {
-            GpuBuffer aufzeichnungsSkin = modelVAO instanceof BOBJModelVAO bobj ? bobj.skinMatrices() : null;
-            RenderPipeline aufgezeichnet = pipeline;
-
-            if (aufzeichnungsSkin != null)
-            {
-                RenderPipeline gpuPipeline = ModelVAOPipeline.gpuVariante(pipeline);
-
-                if (gpuPipeline != null)
-                {
-                    aufgezeichnet = gpuPipeline;
-                }
-            }
-
-            /* Gleicher Rueckfall wie unten: CubicVAORenderer#renderGroup bindet die Textur
-             * global und reicht sie hier nicht als Parameter durch. */
-            mchorse.bbs_mod.graphics.texture.Texture aufgezeichneteTextur = textur != null
-                ? textur
-                : mchorse.bbs_mod.BBSModClient.getTextures().getLastBound();
-
-            mchorse.bbs_mod.graphics.BBSRenderContext.current().captureVAO(aufgezeichnet, modelVAO,
-                modelView, normalMat, r, g, b, a, light, overlay, passMode, kennung, emission,
-                aufgezeichneteTextur, aufzeichnungsSkin);
-
-            return;
-        }
-
-        /* ⛔ EIN FREMDER PASS (GUI-Phase) VERTRAEGT KEINEN EIGENEN PASS (2026-12-11 gemessen).
-         *
-         * 26.3 hat genau einen Kommandoschreiber (siehe Fremdpass): waehrend Vanilla seinen
-         * GUI-Pass offen haelt, wirft sowohl das Anlegen dieses Durchgangs
-         * ("Close the existing render pass before creating a new one!") als auch das
-         * Pufferhochladen fuer den ModelInfo-Block davor ("... before performing additional
-         * commands"). Genau das liess die Formvorschau als leeres Feld stehen. Dieser Zug
-         * entfaellt daher, solange ein fremder Pass offen ist; die Vorschau selbst zeichnet
-         * ueber BBSGuiRenderers eigenen Pass (ModelInstance reicht seine Geometrie dort hinein).
-         * Nicht verschluckt, sondern gezaehlt und einmal protokolliert. */
-        if (mchorse.bbs_mod.graphics.Fremdpass.guiPass() && !mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
-        {
-            if (mchorse.bbs_mod.graphics.Messpunkt.istAn())
-            {
-                mchorse.bbs_mod.graphics.Messpunkt.zaehle("modell.vao.fremdpass", "uebersprungen");
-            }
-
-            if (!fremdpassGemeldet)
-            {
-                fremdpassGemeldet = true;
-                LOGGER.warn("[BBS model] a foreign render pass is open (GUI phase) - the per-model pass is"
-                    + " skipped until it closes (see AnhaengendeUploads)");
-            }
-
             return;
         }
 
@@ -587,12 +535,7 @@ public class ModelVAORenderer
 
             roh.flip();
 
-            /* Kein direktes writeToBuffer mehr: waehrend eines fremden Passes (GUI-Phase) wirft
-             * der gemeinsame Schreiber ("Close the existing render pass before performing
-             * additional commands"), daher geht die Ladung durch das Tor und wird notfalls am
-             * naechsten sicheren Punkt nachgeholt. Der Zeichenzug selbst ueberspringt dann
-             * ohnehin (siehe Fremdpass-Wache oben), der Block bleibt fuer den naechsten Zug. */
-            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(block.slice(), roh, "ModelVAORenderer#blockFuer");
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(block.slice(), roh);
         }
         finally
         {
