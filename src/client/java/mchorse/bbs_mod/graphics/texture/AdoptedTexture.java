@@ -60,6 +60,12 @@ public final class AdoptedTexture extends AbstractTexture
     /** Filter each adopted Texture was last registered with, so a change forces a re-adopt. */
     private static final Map<Texture, Boolean> LINEAR = new WeakHashMap<>();
 
+    /** GL id + filter + size each adopted Texture was last registered with (see identifier(Texture)). */
+    private static final Map<Texture, Long> STAMP = new WeakHashMap<>();
+
+    /** Budget for the adoption diagnostic. */
+    private static int ADOPT_LOG;
+
     /** Size+filter each adopted GL id was last registered with (ids get recycled by the driver). */
     private static final Map<Integer, Long> GLID_STAMP = new WeakHashMap<>();
     private static int counter;
@@ -114,6 +120,15 @@ public final class AdoptedTexture extends AbstractTexture
                 new AdoptedTexture(texture.id, "bbs_adopted_" + texture.id,
                     texture.width, texture.height, linear));
             LINEAR.put(texture, linear);
+            STAMP.put(texture, stamp);
+
+            if (ADOPT_LOG < 8)
+            {
+                ADOPT_LOG++;
+
+                System.out.println("[BBS tex] adopt id=" + id + " glId=" + texture.id + " size=" + texture.width + "x" + texture.height
+                    + " fmt=" + texture.getFormat() + " linear=" + linear + " view=" + (texture.getTextureView() != null ? "yes" : "no"));
+            }
         }
 
         return id;

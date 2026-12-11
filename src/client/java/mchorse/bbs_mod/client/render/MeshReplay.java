@@ -12,7 +12,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 26.3 的提交桥：把 {@code RenderType#draw(MeshData)}（26.3 已删除）的旧调用，改写成
@@ -67,6 +69,7 @@ public final class MeshReplay
         int indexCount = state.indexCount();
         boolean intIndices = String.valueOf(state.indexType()).contains("INT") && !String.valueOf(state.indexType()).contains("SHORT") && !String.valueOf(state.indexType()).contains("BYTE");
 
+        countLayer(layer);
         collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
             replay(vertices, indices, vertexCount, indexCount, intIndices, format, pose, consumer));
     }
@@ -345,6 +348,36 @@ public final class MeshReplay
             }
 
             return out;
+        }
+    }
+    /** Distinct-layer census: which pipeline actually receives model geometry ("drawn but black" starts here). */
+    private static final Map<String, Integer> LAYERS = new HashMap<>();
+
+    private static void countLayer(RenderType type)
+    {
+        String key;
+
+        try
+        {
+            var pipeline = type.pipeline();
+
+            key = pipeline == null ? String.valueOf(type) : String.valueOf(pipeline.getLocation());
+        }
+        catch (Throwable t)
+        {
+            key = String.valueOf(type);
+        }
+
+        if (LAYERS.size() >= 8 && !LAYERS.containsKey(key))
+        {
+            return;
+        }
+
+        int hits = LAYERS.merge(key, 1, Integer::sum);
+
+        if (hits <= 2)
+        {
+            System.out.println("[BBS layer] " + key + (hits == 1 ? "  (first)" : "  (second)"));
         }
     }
 }
