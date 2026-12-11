@@ -189,7 +189,7 @@ public class BOBJModelVAO implements IModelVAO
         {
             roh.asFloatBuffer().put(werte);
 
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(ziel.slice(), roh);
+            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(ziel.slice(), roh, "BOBJModelVAO#mesh");
         }
         finally
         {
@@ -240,7 +240,7 @@ public class BOBJModelVAO implements IModelVAO
         {
             roh.asIntBuffer().put(werte);
 
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(ziel.slice(), roh);
+            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(ziel.slice(), roh, "BOBJModelVAO#mesh");
         }
         finally
         {
@@ -503,8 +503,8 @@ public class BOBJModelVAO implements IModelVAO
                         }
                         else
                         {
-                            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(
-                                pose.position.slice(), this.verzug.daten());
+                            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(
+                                pose.position.slice(), this.verzug.daten(), "BOBJModelVAO#morphpose");
                         }
                     }
                 }

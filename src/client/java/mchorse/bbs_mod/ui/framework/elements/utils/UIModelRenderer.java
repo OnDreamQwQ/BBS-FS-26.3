@@ -498,7 +498,11 @@ public abstract class UIModelRenderer extends UIElement
             }
             else
             {
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.lights, data);
+                /* Waehrend der GUI-Phase ist Vanillas Pass offen; der gemeinsame Kommandoschreiber
+                 * wirft dann bei writeToBuffer. Die Richtungen sind konstant (LIGHT_A/LIGHT_B),
+                 * also kostet ein geparkter Upload nur, dass die erste Vorschau eines Panels
+                 * einmal mit dem vorherigen Inhalt zeichnet. */
+                mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(this.lights, data, "UIModelRenderer#editorLights");
             }
         }
 

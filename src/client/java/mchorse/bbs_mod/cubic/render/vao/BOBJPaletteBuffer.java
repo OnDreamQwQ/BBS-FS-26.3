@@ -81,7 +81,7 @@ final class BOBJPaletteBuffer implements GpuBuffer
             }
             else
             {
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.persistent.slice(), buffer);
+                mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(this.persistent.slice(), buffer, "BOBJPaletteBuffer");
             }
 
             this.dirty = false;

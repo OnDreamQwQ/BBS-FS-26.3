@@ -50,6 +50,9 @@ public class QueueDispatch
     private static boolean flushedWarning;
     private static boolean pendingOverflow;
 
+    /** Der GUI-Pass-Hinweis wird einmal protokolliert, nicht je Vorschau-Kachel. */
+    private static boolean guiPassGemeldet;
+
     /**
      * True from LevelRenderer.render() HEAD to RETURN. 26.3 runs the whole world inside one
      * FrameGraph pass, and a CommandEncoder refuses a second createRenderPass while one is open
@@ -178,6 +181,20 @@ public class QueueDispatch
     }
 
     /**
+     * Wahr, solange {@code LevelRenderer.render()} laeuft (zwischen HEAD- und RETURN-Injektion).
+     *
+     * <p>In dieser Phase leiht sich BBS den laufenden Welt-Pass ({@code DrawPassLease.borrowExisting},
+     * {@code NativeDrawPassScope}) und zeichnet normal. Nur ausserhalb - also in der GUI-Phase - gibt
+     * es keinen Pass zum Ausleihen, und dort werfen eigener Pass und Pufferhochladen. Die
+     * Grafikschicht braucht die Auskunft, um "fremder Pass = Welt" von "fremder Pass = GUI" zu
+     * unterscheiden.</p>
+     */
+    public static boolean levelPassOpen()
+    {
+        return inLevelPass;
+    }
+
+    /**
      * Throw away everything queued without drawing it.
      *
      * <p>Needed while the off-screen preview's replay is switched off: the preview still collects form
@@ -231,6 +248,28 @@ public class QueueDispatch
             return;
         }
 
+        if (mchorse.bbs_mod.graphics.Fremdpass.offen())
+        {
+            /* Ein fremder Pass ist offen, aber nicht der Weltdurchgang: das ist die GUI-Phase.
+             * Was hier eingereiht wurde (Vanilla-Netze einer Vorschau), gehoert in das Bild des
+             * Panels und nicht auf den Bildschirm; ein spaeteres Nachholen wuerde es an der
+             * falschen Stelle malen, ein sofortiges Oeffnen eines Passes wirft
+             * ("Close the existing render pass before creating a new one!"). Die Vorschau selbst
+             * zeichnet ihre BBS-Geometrie ueber BBSGuiRenderers eigenen Pass, diese Knoten sind
+             * daher zu verwerfen - gezaehlt und einmal protokolliert statt still verschluckt. */
+            if (!guiPassGemeldet)
+            {
+                guiPassGemeldet = true;
+                org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
+                    "[queue-dispatch] a foreign render pass is open (GUI phase) - dropping the nodes"
+                        + " submitted there instead of opening a second pass");
+            }
+
+            storage = new SubmitNodeStorage();
+
+            return;
+        }
+
         flushNow(storage(), colorOverride, depthOverride);
         storage = new SubmitNodeStorage();
     }
@@ -242,6 +281,10 @@ public class QueueDispatch
         {
             return;
         }
+
+        /* Sicherer Punkt: zuerst die waehrend fremder Paesse geparkten Pufferhochladungen
+         * nachholen (kein Pass offen), dann die eingereihten Netze zeichnen. */
+        mchorse.bbs_mod.graphics.AnhaengendeUploads.abarbeiten();
 
         for (Pending entry : pending)
         {

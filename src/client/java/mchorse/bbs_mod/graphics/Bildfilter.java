@@ -247,7 +247,7 @@ public final class Bildfilter
 
             roh.flip();
 
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(block.slice(), roh);
+            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(block.slice(), roh, "Bildfilter#block");
         }
         finally
         {

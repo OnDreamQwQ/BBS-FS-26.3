@@ -83,6 +83,11 @@ public class ModelVAORenderer
     private static GpuBuffer[] bloecke;
     private static int blockZeiger;
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/model-vao");
+
+    /** Der Fremdpass-Hinweis wird einmal protokolliert, nicht je gezeichnetem Modell. */
+    private static boolean fremdpassGemeldet;
+
     /**
      * The full model-view a draw issued right now would use. Deferred translucent commands
      * capture it at enqueue time, because the global model-view is different by the time
@@ -172,6 +177,33 @@ public class ModelVAORenderer
     {
         if (modelVAO.eckenZahl() <= 0)
         {
+            return;
+        }
+
+        /* ⛔ EIN FREMDER PASS (GUI-Phase) VERTRAEGT KEINEN EIGENEN PASS (2026-12-11 gemessen).
+         *
+         * 26.3 hat genau einen Kommandoschreiber (siehe Fremdpass): waehrend Vanilla seinen
+         * GUI-Pass offen haelt, wirft sowohl das Anlegen dieses Durchgangs
+         * ("Close the existing render pass before creating a new one!") als auch das
+         * Pufferhochladen fuer den ModelInfo-Block davor ("... before performing additional
+         * commands"). Genau das liess die Formvorschau als leeres Feld stehen. Dieser Zug
+         * entfaellt daher, solange ein fremder Pass offen ist; die Vorschau selbst zeichnet
+         * ueber BBSGuiRenderers eigenen Pass (ModelInstance reicht seine Geometrie dort hinein).
+         * Nicht verschluckt, sondern gezaehlt und einmal protokolliert. */
+        if (mchorse.bbs_mod.graphics.Fremdpass.guiPass())
+        {
+            if (mchorse.bbs_mod.graphics.Messpunkt.istAn())
+            {
+                mchorse.bbs_mod.graphics.Messpunkt.zaehle("modell.vao.fremdpass", "uebersprungen");
+            }
+
+            if (!fremdpassGemeldet)
+            {
+                fremdpassGemeldet = true;
+                LOGGER.warn("[BBS model] a foreign render pass is open (GUI phase) - the per-model pass is"
+                    + " skipped until it closes (see AnhaengendeUploads)");
+            }
+
             return;
         }
 
@@ -519,7 +551,12 @@ public class ModelVAORenderer
 
             roh.flip();
 
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(block.slice(), roh);
+            /* Kein direktes writeToBuffer mehr: waehrend eines fremden Passes (GUI-Phase) wirft
+             * der gemeinsame Schreiber ("Close the existing render pass before performing
+             * additional commands"), daher geht die Ladung durch das Tor und wird notfalls am
+             * naechsten sicheren Punkt nachgeholt. Der Zeichenzug selbst ueberspringt dann
+             * ohnehin (siehe Fremdpass-Wache oben), der Block bleibt fuer den naechsten Zug. */
+            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(block.slice(), roh, "ModelVAORenderer#blockFuer");
         }
         finally
         {
