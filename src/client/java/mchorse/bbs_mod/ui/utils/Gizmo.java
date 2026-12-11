@@ -314,7 +314,7 @@ public class Gizmo
                 org.slf4j.LoggerFactory.getLogger("BBS/gizmo").info("[BBS mesh] gizmo -> BBSRenderContext capture (identity model-view)");
             }
 
-            mchorse.bbs_mod.graphics.BBSRenderContext.current().capture(built, mchorse.bbs_mod.graphics.shader.BBSShaders.getColor());
+            mchorse.bbs_mod.graphics.BBSRenderContext.current().capture(built, mchorse.bbs_mod.client.BBSShaders.getColor());
         }
         else
         {
