@@ -110,6 +110,9 @@ public abstract class UIModelRenderer extends UIElement
     private float distance;
     private float targetDistance;
 
+    /** Bounded {@code [BBS-CAM]} budget, see OrbitCamera#smoothingLogs. */
+    private int smoothingLogs;
+
     private Vector3d cachedPlaneIntersection = new Vector3d();
     private Vector3f cachedPos = new Vector3f();
     private Camera cachedCamera = new Camera();
@@ -317,6 +320,13 @@ public abstract class UIModelRenderer extends UIElement
          * does not depend on the frame rate. A literal 0F froze every preview at its reset
          * pose, because the rendered state chased the target by exactly nothing. */
         float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
+
+        if (this.smoothingLogs < 3 || (Boolean.getBoolean("bbs.debug") && (this.smoothingLogs % 100) == 0))
+        {
+            this.smoothingLogs++;
+
+            LOGGER.info("[BBS-CAM] model preview smoothing dt={} s={} factor={}", dt, smoothness, factor);
+        }
 
         this.camera.rotation.x = Lerps.lerp(this.camera.rotation.x, this.targetRotation.x, factor);
         this.camera.rotation.y = Lerps.lerp(this.camera.rotation.y, this.targetRotation.y, factor);
