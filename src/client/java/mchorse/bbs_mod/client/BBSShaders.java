@@ -219,7 +219,7 @@ public class BBSShaders
      * Custom std140 UBO: BBSPicker (HighlightColor vec4, Target int).
      */
     private static final RenderPipeline PICKER_PREVIEW = registerPicker(
-        "picker_preview", DefaultVertexFormat.POSITION_TEX_COLOR
+        "picker_preview", DefaultVertexFormat.POSITION_TEX_COLOR, mchorse.bbs_mod.client.BBSPipelines.FILTER_BLOCK
     );
 
     /* ---- picker_billboard ----
@@ -228,7 +228,7 @@ public class BBSShaders
      * Custom std140 UBO: BBSPicker (Target int).
      */
     private static final RenderPipeline PICKER_BILLBOARD = registerPicker(
-        "picker_billboard", DefaultVertexFormat.ENTITY
+        "picker_billboard", DefaultVertexFormat.ENTITY, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
     );
 
     /* ---- picker_billboard_no_shading ----
@@ -237,7 +237,7 @@ public class BBSShaders
      * Custom std140 UBO: BBSPicker (Target int).
      */
     private static final RenderPipeline PICKER_BILLBOARD_NO_SHADING = registerPicker(
-        "picker_billboard_no_shading", DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR
+        "picker_billboard_no_shading", DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
     );
 
     /* ---- picker_particles ----
@@ -247,7 +247,7 @@ public class BBSShaders
      * Custom std140 UBO: BBSPicker (Target int).
      */
     private static final RenderPipeline PICKER_PARTICLES = registerPicker(
-        "picker_particles", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP
+        "picker_particles", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
     );
 
     /* ---- picker_models ----
@@ -256,7 +256,7 @@ public class BBSShaders
      * Custom std140 UBO: BBSPicker (Target int); per-vertex sub-index added from UV2.x in the shader.
      */
     private static final RenderPipeline PICKER_MODELS = registerPicker(
-        "picker_models", DefaultVertexFormat.ENTITY
+        "picker_models", DefaultVertexFormat.ENTITY, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
     );
 
     /* ---- particles ----
@@ -1073,7 +1073,7 @@ public class BBSShaders
      * uploaded per draw. Only Sampler0 is used (picking never samples the lightmap). The original
      * 1.21.1 picker programs declared a Sampler2 they never read; it is dropped here.
      */
-    private static RenderPipeline registerPicker(String name, VertexFormat format)
+    private static RenderPipeline registerPicker(String name, VertexFormat format, String block)
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/" + name);
 
@@ -1099,6 +1099,12 @@ public class BBSShaders
             /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
              * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
             .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build())
+            /* Der Block, den der Shader selbst deklariert: picker_preview liest FilterInfo (Bildfilter-
+             * Vertrag), die vier Form-Picker lesen ModelInfo (Modus.x = Durchgangsart, Modus.y =
+             * Kennung - frueher das Uniform "Target"). Ohne diesen Eintrag scheitert schon das
+             * Erzeugen der Pipeline mit "Unable to find shader defined uniform (...)" und das
+             * Auswahlbild bleibt leer. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform(block, UniformType.UNIFORM_BUFFER).build())
             /* Sampler0: every picker fragment shader samples the form texture, so the sampler binding has to be
              * part of the pipeline contract - a shader that reads a sampler the pipeline never declares is a
              * compile error, and the pipeline then comes back null from the cache. */
