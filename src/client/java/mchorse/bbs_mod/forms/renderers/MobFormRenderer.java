@@ -1,71 +1,77 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.client.render.picker.PickingReplay;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import mchorse.bbs_mod.forms.FormRenderCapture;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.BodyPart;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
+import mchorse.bbs_mod.cubic.IBoneHierarchy;
+import mchorse.bbs_mod.forms.renderers.mob.MobRenderContext;
+import mchorse.bbs_mod.forms.renderers.mob.MobPoseApplier;
+import mchorse.bbs_mod.forms.renderers.mob.MobRig;
+import mchorse.bbs_mod.forms.renderers.mob.MobRigMatrices;
+import mchorse.bbs_mod.forms.renderers.mob.MobRigs;
+import mchorse.bbs_mod.forms.renderers.mob.MobStandIn;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
+import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
+import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
+import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
-import mchorse.bbs_mod.utils.pose.Transform;
-import net.minecraft.client.Minecraft;
+
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.util.LightCoordsUtil;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+
+
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import com.mojang.math.Axis;
+import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.client.data.models.model.ModelInstance;
+import net.minecraft.client.renderer.rendertype.RenderType;
 public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 {
-    private static final Map<ModelPart, Transform> cache = new HashMap<>();
-    private static Pose currentPose;
-    private static Pose currentPoseOverlay;
-    private static MobForm currentForm;
+    private final MatrixCache bones = new MatrixCache();
 
-    /** The vanilla entity this form renders through, kept in step with the actor (BBS FS 0a6aeef93) */
-    private final mchorse.bbs_mod.forms.renderers.mob.MobStandIn standIn = new mchorse.bbs_mod.forms.renderers.mob.MobStandIn();
+    /** The vanilla entity this form renders through, kept in step with the form's actor — see {@link MobStandIn}. */
+    private final MobStandIn standIn = new MobStandIn();
+
     private Entity entity;
-    private final mchorse.bbs_mod.forms.renderers.mob.MobPickNetz pickNetz = new mchorse.bbs_mod.forms.renderers.mob.MobPickNetz();
 
-    public static Pose getCurrentPose()
+    public static MobRig getRig(MobForm form)
     {
-        return currentPose;
-    }
-
-    public static Pose getCurrentPoseOverlay()
-    {
-        return currentPoseOverlay;
-    }
-
-    /** The form's extra pose tracks while it submits; none otherwise. */
-    public static List<mchorse.bbs_mod.settings.values.core.ValuePose> getCurrentOverlays()
-    {
-        return currentPose == null || currentForm == null ? List.of() : currentForm.additionalOverlays;
-    }
-
-    public static Map<ModelPart, Transform> getCache()
-    {
-        return cache;
+        return FormUtilsClient.getRenderer(form) instanceof MobFormRenderer renderer ? renderer.getRig() : null;
     }
 
     public MobFormRenderer(MobForm form)
@@ -73,93 +79,199 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         super(form);
     }
 
+    private Pose getCombinedPose()
+    {
+        this.form.syncOverlayTracks();
+        return MobPoseApplier.merge(this.form.pose.get(), this.form.poseOverlay.get(), this.form.additionalOverlays);
+    }
+
     @Override
     public List<String> getBones()
     {
+        MobRig rig = this.getRig();
+
+        return rig == null ? super.getBones() : rig.getGroupKeysInHierarchyOrder();
+    }
+
+    @Override
+    public IBoneHierarchy getBoneHierarchy()
+    {
+        return this.getRig();
+    }
+
+    /**
+     * The skeleton of the vanilla model this form renders through, or null while there is no
+     * entity yet or the entity does not render through a living entity renderer.
+     */
+    public MobRig getRig()
+    {
         this.ensureEntity();
 
-        mchorse.bbs_mod.forms.renderers.mob.MobKnochen rig = mchorse.bbs_mod.forms.renderers.mob.MobKnochen.von(this.entity);
+        if (this.entity != null && Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(this.entity) instanceof LivingEntityRenderer renderer)
+        {
+            return MobRigs.of(renderer.getModel());
+        }
+
+        return null;
+    }
+
+    /**
+     * Claims one pick id for the form and one per bone, in the order the parts drew with (see
+     * {@code MobRenderContext.partLight}). Same contract as the model form's
+     * {@code ModelInstance.fillStencilMap}: the shader adds the part's offset to the form's base
+     * id, so the registration order here IS the decoding table.
+     */
+    @Override
+    protected void updateStencilMap(FormRenderingContext context)
+    {
+        MobRig rig = this.getRig();
+
+        context.stencilMap.addPicking(this.form, "");
 
         if (rig != null)
         {
-            return new ArrayList<>(rig.teile.keySet());
+            for (ModelPart part : rig.ordered())
+            {
+                context.stencilMap.addPicking(this.form, rig.name(part));
+            }
         }
-
-        return super.getBones();
     }
 
-    /** A body part with a bone rides that bone of the mob; one without stays where it was (BBS FS e341fa733) */
-    @Override
-    public void renderBodyParts(mchorse.bbs_mod.forms.renderers.FormRenderingContext context)
+    private boolean hasBoundBodyParts()
     {
-        mchorse.bbs_mod.forms.renderers.utils.MatrixCache knochen = null;
-
-        for (mchorse.bbs_mod.forms.forms.BodyPart part : this.form.parts.getAllTyped())
+        for (BodyPart part : this.form.parts.getAllTyped())
         {
-            if (part.bone.get().isEmpty())
+            if (!part.bone.get().isEmpty())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Body parts bound to a bone ride that bone's frame; the rest stay exactly where they were,
+     * in the form's own space. Only parts that name a bone the model actually has move, so nothing
+     * that was authored before mob bones existed shifts underfoot.
+     */
+    @Override
+    public void renderBodyParts(FormRenderingContext context)
+    {
+        /* Where the bones are, for the parts that ride one. Asked for only when something is bound,
+         * because it walks the whole part tree; the mob's own draw is over by now (bodies render
+         * after render3D), so the evaluation is free to write and restore the shared model. */
+        if (this.hasBoundBodyParts())
+        {
+            MobRigMatrices.evaluate(this.entity, this.getRig(), this.getCombinedPose(), null, context.getTransition(), this.bones);
+        }
+
+        for (BodyPart part : this.form.parts.getAllTyped())
+        {
+            Matrix4f matrix = part.filterBoneMatrix(this.bones.get(part.bone.get()).matrix());
+
+            if (matrix == null)
             {
                 this.renderBodyPart(part, context);
 
                 continue;
             }
 
-            if (knochen == null)
+            context.stack.pushPose();
+            if (context.world != null)
             {
-                knochen = new mchorse.bbs_mod.forms.renderers.utils.MatrixCache();
-                this.ensureEntity();
-                mchorse.bbs_mod.forms.renderers.mob.MobMatrizen.sammeln(this.entity, this.zusammen(), context.getTransition(), new PoseStack(), knochen, "");
+                context.world.pushPose();
             }
 
-            var eintrag = knochen.get(part.bone.get());
-            Matrix4f matrix = eintrag == null ? null : eintrag.matrix();
-
-            context.stack.pushPose();
-            if (context.world != null) context.world.pushPose();
-
-            if (matrix != null)
+            MatrixStackUtils.scale(context.stack, matrix);
+            if (context.world != null)
             {
-                mchorse.bbs_mod.utils.MatrixStackUtils.multiply(context.stack, matrix);
-                if (context.world != null) mchorse.bbs_mod.utils.MatrixStackUtils.multiply(context.world, matrix);
+                MatrixStackUtils.scale(context.world, matrix);
             }
 
             this.renderBodyPart(part, context);
+
             context.stack.popPose();
-            if (context.world != null) context.world.popPose();
+            if (context.world != null)
+            {
+                context.world.popPose();
+            }
         }
+
+        this.bones.clear();
     }
 
-    /** The form's pose with its overlays */
-    private Pose zusammen()
-    {
-        Pose pose = this.form.pose.get().copy().ueberlagern(this.form.poseOverlay.get());
-
-        for (mchorse.bbs_mod.settings.values.core.ValuePose weitere : this.form.additionalOverlays) pose.ueberlagern(weitere.get());
-
-        return pose;
-    }
-
-    /** The mob's bones too, so anchors, trackers and the gizmo can sit on them (BBS FS e341fa733) */
+    /**
+     * The same bones, asked for outside a render - what the gizmo, the anchor system, trackers and
+     * the motion path read. Body parts recurse through their bone's frame, so a form anchored to a
+     * mob's head resolves under {@code <path>/head} the way a model form's bones do.
+     */
     @Override
-    public void collectMatrices(mchorse.bbs_mod.forms.entities.IEntity entity, PoseStack stack, mchorse.bbs_mod.forms.renderers.utils.MatrixCache matrices, String prefix, float transition)
+    public void collectMatrices(IEntity entity, PoseStack stack, MatrixCache matrices, String prefix, float transition)
     {
-        super.collectMatrices(entity, stack, matrices, prefix, transition);
         this.ensureEntity();
+
+        Matrix4f mm = new Matrix4f();
+        Matrix4f oo = new Matrix4f();
+
+        stack.pushPose();
+        this.applyTransforms(stack, true, transition);
+        oo.set(stack.last().pose());
+        stack.popPose();
 
         stack.pushPose();
         this.applyTransforms(stack, false, transition);
-        mchorse.bbs_mod.forms.renderers.mob.MobMatrizen.sammeln(this.entity, this.zusammen(), transition, stack, matrices, prefix);
+        mm.set(stack.last().pose());
+
+        matrices.put(prefix, mm, oo);
+
+        MatrixCache collected = new MatrixCache();
+
+        MobRigMatrices.evaluate(this.entity, this.getRig(), this.getCombinedPose(), null, transition, collected);
+
+        for (Map.Entry<String, MatrixCacheEntry> entry : collected.entrySet())
+        {
+            Matrix4f matrix = new Matrix4f();
+            Matrix4f o = new Matrix4f();
+
+            stack.pushPose();
+            MatrixStackUtils.scale(stack, entry.getValue().matrix());
+            matrix.set(stack.last().pose());
+            stack.popPose();
+
+            stack.pushPose();
+            MatrixStackUtils.scale(stack, entry.getValue().origin());
+            o.set(stack.last().pose());
+            stack.popPose();
+
+            matrices.put(StringUtils.combinePaths(prefix, entry.getKey()), matrix, o);
+        }
+
+        for (BodyPart part : this.form.parts.getAllTyped())
+        {
+            Form form = part.getForm();
+
+            if (form == null)
+            {
+                continue;
+            }
+
+            Matrix4f matrix = part.filterBoneMatrix(collected.get(part.bone.get()).matrix());
+
+            stack.pushPose();
+
+            if (matrix != null)
+            {
+                MatrixStackUtils.scale(stack, matrix);
+            }
+
+            MatrixStackUtils.applyTransform(stack, part.transform.get());
+            FormUtilsClient.getRenderer(form).collectMatrices(entity, stack, matrices, StringUtils.combinePaths(prefix, part.getId()), transition);
+
+            stack.popPose();
+        }
+
         stack.popPose();
-    }
-
-    /** The form, then each bone in rig order: the pick mesh's ids are those places (BBS FS e341fa733) */
-    @Override
-    protected void updateStencilMap(mchorse.bbs_mod.forms.renderers.FormRenderingContext context)
-    {
-        mchorse.bbs_mod.forms.renderers.mob.MobKnochen rig = mchorse.bbs_mod.forms.renderers.mob.MobKnochen.von(this.entity);
-
-        context.stencilMap.addPicking(this.form);
-
-        if (rig != null) rig.teile.keySet().forEach((name) -> context.stencilMap.addPicking(this.form, name));
     }
 
     private void bindTexture()
@@ -177,49 +289,6 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         this.entity = this.standIn.ensure(this.form.mobID.get(), this.form.mobNBT.get(), this.form.slim.get(), this.form.isPlayer());
     }
 
-    private void ensureEntity(IEntity source, float delta)
-    {
-        this.entity = this.standIn.ensure(this.form.mobID.get(), this.form.mobNBT.get(),
-            mchorse.bbs_mod.film.capture.PlayerAppearance.slim(this.form, source, delta), this.form.isPlayer());
-        if (source != null && this.entity != null) mchorse.bbs_mod.film.capture.PlayerBodyState.prepare(source, this.entity);
-    }
-
-    /**
-     * Reicht die Wegwerf-Entity beim Bildgraphen ein.
-     *
-     * <p>⚠️ 26.2: {@code EntityRenderDispatcher.render(entity, x, y, z, yaw, teilTick,
-     * stapel, verbraucher, licht)} gibt es nicht mehr — der Weg ist zweiphasig geworden:
-     * {@code extractEntity()} zieht den Zustand aus der Entity, {@code submit()} reicht ihn
-     * ein. Drei Dinge dabei, die man nicht raten darf:
-     *
-     * <ul>
-     *   <li><b>Der yaw-Parameter (hier immer 0F) faellt weg</b> — folgenlos: er wurde schon
-     *       in 1.21.1 nur an {@code EntityRenderer.render} durchgereicht, und
-     *       {@code LivingEntityRenderer} ignorierte ihn und rechnete seine Koerperdrehung
-     *       selbst aus {@code yBodyRotO}/{@code yBodyRot}. Genau die steht jetzt im
-     *       Zustand, aus derselben Quelle.</li>
-     *   <li><b>Das Licht wird nach dem Sammeln UEBERSCHRIEBEN.</b> Bis 1.21.1 war es ein
-     *       render()-Parameter; jetzt setzt {@code extractRenderState} es aus der
-     *       Weltposition der Wegwerf-Entity — und die steht irgendwo, nicht dort, wo die
-     *       Form erscheint. Ohne das Ueberschreiben waere eine Form in der Oberflaeche
-     *       stockdunkel.</li>
-     *   <li><b>Die Kamera kommt aus dem laufenden Bild</b>, nicht aus einer selbstgebauten:
-     *       {@code submit} reicht sie an den Namensschild- und den Flammen-Auftrag weiter,
-     *       eine erfundene wuerde beide falsch ausrichten.</li>
-     * </ul>
-     */
-    private void entityEinreichen(PoseStack stack, CustomVertexConsumerProvider consumers, float teilTick, int licht)
-    {
-        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-        EntityRenderState zustand = mchorse.bbs_mod.film.capture.PlayerBodyState.extract(this.entity, teilTick);
-
-        zustand.lightCoords = licht;
-
-        CameraRenderState kamera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
-
-        dispatcher.submit(zustand, kamera, 0D, 0D, 0D, stack, consumers.sammler());
-    }
-
     @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
@@ -227,164 +296,212 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         if (this.entity != null)
         {
-            PoseStack stack = context.batcher.pose();
-
-            stack.pushPose();
-
-            Matrix4f uiMatrix = ModelFormRenderer.getUIMatrix(context, x1, y1, x2, y2);
-            CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-            float scale = this.form.uiScale.get();
-            float width = this.entity.getBbWidth();
-            float height = this.entity.getBbHeight();
-
-            scale = scale * Math.min(1.8F / Math.max(width, height), 1F);
-
-            this.applyTransforms(uiMatrix, context.getTransition());
-            MatrixStackUtils.multiply(stack, uiMatrix);
-            stack.scale(scale, scale, scale);
-
-            if (!this.form.mobID.get().equals("minecraft:ender_dragon"))
-            {
-                stack.rotate(Axis.YP.rotation(MathUtils.PI));
-            }
-
-            stack.last().normal().getScale(Vectors.EMPTY_3F);
-            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
-
-            BooleanHolder first = new BooleanHolder();
-
-            /* ⛔ 26.2: der Hijack ist ersatzlos entfallen. Er setzte beim Zeichnen JEDER Ebene
-             * einen anderen Shader -- ein Haken in Vanillas Sofort-Zeichnung, die es nicht
-             * mehr gibt. Der Shader steht jetzt in der Pipeline des jeweiligen Zuges; fuer
-             * den Auswahl-Durchgang waehlt ihn die Pipeline dort, nicht ein Rueckruf hier. */
-
-            consumers.setUI(true);
-            this.entityEinreichen(stack, consumers, context.getTransition(), LightCoordsUtil.pack(15, 0));
-            consumers.draw();
-            consumers.setUI(false);
-
-
-            stack.popPose();
-
-            /* ⛔ 26.2: RenderSystem.depthFunc(GL_ALWAYS) ist ersatzlos entfallen — es gibt
-             * keinen globalen Tiefenvergleich mehr, er steckt in der Pipeline des jeweiligen
-             * Zuges. Hier stand er ABSICHTLICH (nicht als Aufraeumen): alles, was nach einer
-             * Mob-Form in der Oberflaeche gezeichnet wurde, sollte deren Tiefenwerte
-             * ignorieren und immer davor landen.
-             * ⚠️ VERHALTENSAENDERUNG, GEMELDET: dieser Vorrang faellt weg. Zurueckholen
-             * laesst er sich nur ueber einen eigenen RenderType bzw. eine eigene Pipeline
-             * fuer die UI-Zuege danach — nicht ueber einen Schalter. Sichtbar wuerde es
-             * daran, dass ein UI-Element hinter einer Mob-Form verschwindet. */
+            /* List/icon preview goes through the special GUI element FBO pass, same as
+             * item/block/model forms — a direct immediate draw can't composite in the
+             * two-phase GUI (1.21.6+). */
+            this.submitUIPreview(context, x1, y1, x2, y2);
         }
+    }
+
+    @Override
+    public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
+    {
+        if (this.entity == null)
+        {
+            return;
+        }
+
+        Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
+        float scale = this.form.uiScale.get();
+        float width = this.entity.getBbWidth();
+        float height = this.entity.getBbHeight();
+
+        /* Big mobs are normalized into the cell, exactly like the 1.21.1 preview did. */
+        scale = scale * Math.min(1.8F / Math.max(width, height), 1F);
+
+        stack.pushPose();
+        MatrixStackUtils.scale(stack, uiMatrix);
+        stack.scale(scale, scale, scale);
+
+        if (!this.form.mobID.get().equals("minecraft:ender_dragon"))
+        {
+            stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
+        }
+
+        stack.last().normal().getScale(Vectors.EMPTY_3F);
+        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+
+        this.renderEntity(stack, transition, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, null);
+
+        stack.popPose();
     }
 
     @Override
     protected void render3D(FormRenderingContext context)
     {
-        this.ensureEntity(context.entity, context.getTransition());
+        this.ensureEntity();
 
-        /* The pick pass runs in the UI phase, where no world collector exists to submit to */
-        if (this.entity != null && context.isPicking())
+        if (this.entity == null)
         {
-            context.stack.pushPose();
-
-            if (this.form.mobID.get().equals("minecraft:ender_dragon")) context.stack.rotate(Axis.YP.rotation(MathUtils.PI));
-
-            this.pickNetz.zeichnen(this.entity, this.zusammen(), context.getTransition(), this.form.texture.get(), context.stack, context.stencilMap.objectIndex, context.stencilMap.increment);
-            context.stack.popPose();
+            return;
         }
-        else if (this.entity != null)
-        {
-            CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-            int light = context.light;
-            BooleanHolder first = new BooleanHolder();
-            Matrix4f cached = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
 
-            context.stack.pushPose();
+        if (context.isPicking())
+        {
+            this.setupTarget(context);
+        }
+
+        Matrix4f cached = new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+
+        context.stack.pushPose();
+
+        if (context.world != null)
+        {
+            context.world.pushPose();
+        }
+
+        if (this.form.mobID.get().equals("minecraft:ender_dragon"))
+        {
+            context.stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
+
             if (context.world != null)
             {
-                context.world.pushPose();
+                context.world.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
             }
+        }
 
-            if (this.form.mobID.get().equals("minecraft:ender_dragon"))
+        if (this.entity instanceof LivingEntity entity)
+        {
+            int v = context.overlay >> 16 & 0xFFFF;
+
+            /* The damage flash: the render state derives the red overlay from hurtTime, so the
+             * BBS overlay coordinate is translated back into it before the state snapshot. */
+            entity.hurtTime = v != 10 ? 100 : 0;
+        }
+
+        if (context.isPicking())
+        {
+            /* The same draw, captured off its vanilla layers and replayed through the picker
+             * pipeline (see PickingReplay) — 1.21.1 picked these forms by swapping the global
+             * shader, and the pipeline system has no global program to swap. The parts write
+             * their own bone ids into the light channel while the context says it is picking
+             * (ModelPartMixin), which is what makes a mob pickable limb by limb; the light
+             * argument therefore goes in clean. */
+            FormRenderCapture.begin();
+
+            Map<RenderType, List<FormRenderCapture.Captured>> captured;
+
+            try
             {
-                context.stack.rotate(Axis.YP.rotation(MathUtils.PI));
-                if (context.world != null)
-                {
-                    context.world.rotate(Axis.YP.rotation(MathUtils.PI));
-                }
+                this.renderEntity(context.stack, context.getTransition(), 0, context.overlay, context.stencilMap);
             }
-
-            if (this.entity instanceof LivingEntity entity)
+            finally
             {
-                int u = context.overlay & '\uffff';
-                int v = context.overlay >> 16 & '\uffff';
-
-                entity.hurtTime = v != 10 ? 100 : 0;
+                captured = FormRenderCapture.end();
             }
 
-            currentPose = this.form.pose.get();
-            currentPoseOverlay = this.form.poseOverlay.get();
-            currentForm = this.form;
-
+            PickingReplay.draw(captured);
+        }
+        else
+        {
             /* Publishing the form's camera-space origin opts its translucent layers (slime
              * bodies, ghost textures) into the deferred sorted pass. */
-            {
-                Vector3f origin = context.stack.last().pose().getTranslation(new Vector3f());
+            Vector3f origin = context.stack.last().pose().getTranslation(new Vector3f());
 
-                FormTranslucentQueue.setSortOrigin(new Matrix4f(RenderSystem.getModelViewMatrixCopy()).transformPosition(origin));
-            }
+            FormTranslucentQueue.setSortOrigin(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).transformPosition(origin));
 
-            this.entityEinreichen(context.stack, consumers, context.getTransition(), light);
+            this.renderEntity(context.stack, context.getTransition(), context.light, context.overlay, null);
 
-            currentPose = currentPoseOverlay = null;
-            currentForm = null;
-
-            consumers.draw();
             FormTranslucentQueue.setSortOrigin(null);
+        }
 
-            context.stack.popPose();
+        context.stack.popPose();
 
-            if (context.world != null)
+        if (context.world != null)
+        {
+            context.world.popPose();
+        }
+
+        /* Restore the shared model-view in case a command renderer touched it — the 2D UI batch
+         * inherits it when a MobForm is nested as a body part inside a list preview. */
+        mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().set(cached);
+    }
+
+    /**
+     * The shared draw path: snapshot the entity into a render state, submit it into BBS's private
+     * command queue and flush the queue synchronously through the BBS provider. See
+     * {@link QueueDispatch} for why the private queue exists at all.
+     */
+    private void renderEntity(PoseStack stack, float transition, int light, int overlay, StencilMap stencilMap)
+    {
+        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
+        EntityRenderDispatcher manager = Minecraft.getInstance().getEntityRenderDispatcher();
+
+        /* Resolves (and caches) the part map as a side effect, for the pose below. */
+        this.getBones();
+
+        EntityRenderState state = manager.extractEntity(this.entity, transition);
+
+        /* The film/preview owns placement and lighting: the entity nominally stands wherever the
+         * real world put it, but it draws at the stack's origin with the form's light. Labels,
+         * vanilla blob shadows and leashes are world-decorations that never made sense on a form. */
+        state.x = state.y = state.z = 0;
+        state.distanceToCameraSq = 0;
+        state.lightCoords = light;
+        state.nameTag = null;
+        state.nameTagAttachment = null;
+        state.shadowRadius = 0F;
+        state.shadowPieces.clear();
+        state.leashStates.clear();
+        state.outlineColor = 0;
+
+        /* Publish the rig and the pose for the length of this flush: the parts take their final
+         * vanilla angles inside ModelCommandRenderer, at flush time, so the pose can only be added
+         * there (see ModelCommandRendererMixin). */
+        MobRenderContext mob = MobRenderContext.push(this.getRig(), this.getCombinedPose(), null).picking(stencilMap);
+
+        /* The custom-texture feature: 1.21.1 GL-bound the texture over the first drawn layer
+         * (the body). Textures are per-layer now, so the first requested layer of this flush is
+         * remapped onto an entity layer carrying the form's texture instead. */
+        Link textureLink = this.form.texture.get();
+
+        if (textureLink != null)
+        {
+            Texture texture = BBSModClient.getTextures().getTexture(textureLink);
+            Identifier adopted = AdoptedTexture.identifier(texture);
+            boolean[] first = {true};
+
+            consumers.setLayerMapper((layer) ->
             {
-                context.world.popPose();
-            }
+                if (first[0])
+                {
+                    first[0] = false;
 
-            /* Restore the shared model-view matrix captured at entry instead of zeroing it.
-             * The old identity() leaked into the 2D UI batch when a MobForm is rendered as a
-             * body part inside a list/preview (through this 3D path) — the GUI transform was
-             * dropped, so every UI element drawn afterwards landed off-screen ("half the UI
-             * disappears" when a MobForm is nested under a ModelForm). Restoring is correct for
-             * the 3D viewport too. */
-            /* 26.2: das enableDepthTest, das hier stand, entfaellt ersatzlos. Es stellte nach
-             * dem Zeichnen den globalen Tiefentest wieder her — den gibt es nicht mehr, jeder
-             * folgende Zeichenaufruf bekommt seinen Tiefenzustand aus seiner Pipeline.
-             * ⚠️ Nicht zu verwechseln mit dem depthFunc(GL_ALWAYS) am Ende von renderInUI:
-             * das setzte ABSICHTLICH einen abweichenden Zustand fuer das, was danach
-             * gezeichnet wird. Es ist inzwischen ebenfalls entfernt (es gibt keinen globalen
-             * Tiefenvergleich mehr) und dort als Verhaltensaenderung ausgewiesen — hier steht
-             * es nur, damit die beiden Faelle nicht verwechselt werden. */
-            /* ⛔ 26.2-PORT, NICHT MECHANISCH ERSETZEN: das hier SCHREIBT in die lebende
-             * Matrix. `getModelViewMatrix()` heisst in 26.2 `getModelViewMatrixCopy()` --
-             * aber eine Kopie zu beschreiben uebersetzt sauber und stellt NICHTS wieder her.
-             * Die Wiederherstellung oben faellt dann still aus, und die halbe UI verschwindet
-             * wieder (genau der Bug, den der Kommentar darueber beschreibt).
-             * Dies ist die EINZIGE schreibende Stelle im ganzen Baum -- alle 23 anderen
-             * Vorkommen lesen nur und sind unkritisch. Der Ersatz ist getModelViewStack()
-             * (existiert in 26.2 weiter, javap belegt), nicht die Kopie. */
-            RenderSystem.getModelViewMatrixCopy().set(cached);
+                    return RenderTypes.entityTranslucent(adopted);
+                }
+
+                return null;
+            });
+        }
+
+        try
+        {
+            manager.submit(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, QueueDispatch.queue());
+            QueueDispatch.flush();
+            consumers.draw();
+        }
+        finally
+        {
+            consumers.setLayerMapper(null);
+            mob.pop();
         }
     }
 
     @Override
     public void tick(IEntity entity)
     {
-        this.ensureEntity(entity, 0F);
+        this.ensureEntity();
         this.standIn.tick(entity);
     }
 
-    private static class BooleanHolder
-    {
-        public boolean bool;
-    }
 }
