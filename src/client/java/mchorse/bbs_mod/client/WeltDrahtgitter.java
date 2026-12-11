@@ -18,13 +18,32 @@ public final class WeltDrahtgitter
 
     private WeltDrahtgitter() {}
 
+    private static boolean ohneFeatureGewarnt;
+
+    private static void ohneFeature(String grund)
+    {
+        if (ohneFeatureGewarnt)
+        {
+            return;
+        }
+
+        ohneFeatureGewarnt = true;
+        System.err.println("[BBS] " + grund + "; terrain wireframe stays off");
+    }
+
     public static boolean istAn() { return an; }
 
     public static void umschalten()
     {
         RenderSystem.assertOnRenderThread();
         if (!an && !RenderSystem.isWireframeAvailable())
-            throw new IllegalStateException("The current graphics device does not support terrain wireframe");
+        {
+            /* Wireframe is a viewing aid; a device without the feature simply keeps solid
+             * terrain. Nothing toggles, nothing throws. */
+            ohneFeature("The current graphics device does not support terrain wireframe");
+
+            return;
+        }
         an = !an;
     }
 
@@ -39,7 +58,12 @@ public final class WeltDrahtgitter
             && path.startsWith("pipeline/") && path.contains("terrain");
         if (!terrain) return pipeline;
         if (!RenderSystem.isWireframeAvailable())
-            throw new IllegalStateException("Terrain wireframe requires an enabled device wireframe feature");
+        {
+            /* Same reasoning as umschalten: keep the solid pipeline, warn once. */
+            ohneFeature("Terrain wireframe requires an enabled device wireframe feature");
+
+            return pipeline;
+        }
         RenderPipeline existing = variants.get(pipeline);
         if (existing != null) return existing;
         RenderPipeline variant = new WireVariant(pipeline);

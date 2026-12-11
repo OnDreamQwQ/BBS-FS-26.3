@@ -20,18 +20,38 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 public final class OpenGLTextures {
+    private static boolean nichtGlGewarnt;
+
+    /**
+     * This class only speaks to the OpenGL backend. On Vulkan the GL ids and samplers simply do
+     * not exist, so callers get a neutral value and the affected step is skipped — the texture is
+     * still perfectly usable, it just cannot be inspected/configured through GL here.
+     */
+    private static void nichtGl(String schritt) {
+        if (nichtGlGewarnt) {
+            return;
+        }
+        nichtGlGewarnt = true;
+        System.err.println("[BBS] " + schritt + " needs the OpenGL backend, skipping it");
+    }
+
     public static int getId(GpuTexture texture) {
         if (texture instanceof GlTexture) {
             GlTexture glTexture = (GlTexture)texture;
             return glTexture.glId();
         }
-        throw new IllegalStateException("BBS texture operations require the OpenGL backend");
+        nichtGl("reading a texture id");
+        return 0;
     }
 
     /*
      * WARNING - Removed try catching itself - possible behaviour change.
      */
     public static void generateMipmap(GpuTexture texture) {
+        if (!(texture instanceof GlTexture)) {
+            nichtGl("generating GPU mipmaps");
+            return;
+        }
         RenderSystem.assertOnRenderThread();
         int previous = GL11.glGetInteger((int)32873);
         try {
@@ -55,7 +75,9 @@ public final class OpenGLTextures {
 
     public static void configureSampler(GpuSampler sampler, TextureFilter filter, boolean mipmap, TextureWrap wrapS, TextureWrap wrapT) {
         if (!(sampler instanceof GlSampler)) {
-            throw new IllegalStateException("BBS texture sampling requires the OpenGL backend");
+            nichtGl("configuring a texture sampler");
+
+            return;
         }
         GlSampler glSampler = (GlSampler)sampler;
         int minFilter = mipmap ? (filter.isLinear() ? 9985 : 9984) : filter.gl;
@@ -65,6 +87,11 @@ public final class OpenGLTextures {
     }
 
     public static ByteBuffer readRGBA(GpuTexture texture) {
+        if (!(texture instanceof GlTexture)) {
+            nichtGl("reading texture pixels back");
+
+            return null;
+        }
         RenderSystem.assertOnRenderThread();
         ByteBuffer pixels = MemoryUtil.memAlloc((int)Math.multiplyExact(Math.multiplyExact(texture.getWidth(0), texture.getHeight(0)), 4));
         int previous = GL11.glGetInteger((int)32873);

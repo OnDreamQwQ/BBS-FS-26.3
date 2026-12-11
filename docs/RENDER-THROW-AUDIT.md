@@ -29,7 +29,7 @@
 | `client/renderer/NativeMorphCapture.java:111` | `IllegalStateException("Particle capture frame expired before …")` | 同上，帧过期 | 是 | 同上 |
 | `client/renderer/item/GehaltenerBlockBild.java:216` | `IllegalStateException("Cannot read the actual hand projection for model-block picking")` | 反射 `GameRenderer.hudProjection` 失败（26.3 改名） | 是（模型方块拾取帧） | 降级：本帧跳过拾取 + 一次日志（拾取失败＝点不中，不是画面错） |
 | `client/renderer/item/GehaltenerBlockBild.java:239` | `IllegalStateException("Cannot read the actual film camera projection")` | 反射 `Camera.projection` 失败 | 是（同上） | 同上 |
-| `graphics/texture/AnimatedTexture.java:52` | `Exception("For some reason, the animated texture is empty...")` | 动画纹理 mcframe 列表为空（资源问题） | 加载期 | 降级：静态首帧 + 一次日志（属资源诊断） |
+| `graphics/texture/AnimatedTexture.java:52` | `Exception("For some reason, the animated texture is empty...")` | 动画纹理 mcframe 列表为空（资源问题） | 加载期 | **不需改**：两个调用方都 `catch (Exception)`（`graphics/texture/TextureManager.java:288`、`ui/dashboard/textures/UIModelPreviewPanel.java:153`），早就会回退静态纹理 —— 归 C 档 |
 | `graphics/texture/OpenGLTextures.java:28` | `IllegalStateException("BBS texture operations require the OpenGL backend")` | 运行在 Vulkan 后端时被调到 | 否（目前只有 `TextureDiagnostics:86` 诊断调用） | 降级：诊断跳过 + 一次日志 |
 | `graphics/texture/OpenGLTextures.java:58` | 同上（sampling） | 同上 | 否 | 同上 |
 | `graphics/texture/TextureMipmaps.java:71` | `IllegalStateException("Unsupported Minecraft texture backend: …")` | 26.3 换了 texture 实现类 | 否（纹理上传期） | 降级：不生成 mip（画质略降）+ 一次日志 |
@@ -39,11 +39,14 @@
 | `ui/utils/context/ContextMenuManager.java:66` | `IllegalStateException("Icon (…) and/or label (…) is null!")` | 菜单项图标或标签为 null（内容配置错） | 否（菜单构建） | 降级：跳过该行 + 一次日志；**49 个调用点，崩溃面很大、收益为零** |
 | `ui/utils/context/ContextMenuManager.java:86` | 同上（另一入口） | 同上 | 否 | 同上 |
 | `ui/utils/keys/LegacyKeyboardKeys.java:145` | `IllegalArgumentException("Unsupported pre-26.3 keyboard code: …")` | 旧键位表里有 26.3 不认的键码（`graphics/window/Window.java:147` 启动迁移） | 否（加载键位时） | 降级为 `KEY_UNKNOWN` + 一次日志 |
-| `ui/utils/WindowsFolderDialog.java:66` | `RuntimeException("Couldn't create the file open dialog: …")` | `IFileDialog` COM 失败 | 否（用户点“打开文件”） | 降级：提示“系统文件对话框不可用”，走手动路径输入 |
+| `ui/utils/WindowsFolderDialog.java:66` | `RuntimeException("Couldn't create the file open dialog: …")` | `IFileDialog` COM 失败 | 否（用户点“打开文件”） | **不需改**：调用方 `ui/utils/UIFileDialogs.java:56` 已 `catch (Throwable)` 并回退 tinyfd —— 归 C 档 |
 | `ui/film/selection/ViewportSelectionTargets.java:70` | `IllegalStateException("Viewport bone selection did not resolve to a pose editor")` | 视口点选骨架时面板不是姿态编辑器 | 否（用户点击） | 降级：忽略本次选择 + 一次日志 |
 
-**A 档共 21 处。** 其中最值得先做的是 `ExportHud:132`（导出时逐帧）与 `GehaltenerBlockBild:216/239`
+**A 档共 19 处**（原记 21，`AnimatedTexture:52` 与 `WindowsFolderDialog:66` 经复核调用方本就 catch，改归 C 档）。
+其中最值得先做的是 `ExportHud:132`（导出时逐帧）与 `GehaltenerBlockBild:216/239`
 （拾取帧），这两条命中率最高的路径。
+
+处置进度（A 档 19 处已全部落地）：`dace36f` A1 5 处、`2f494fb` A2 3 处、本批（A3）11 处。
 
 ## B. 保留（渲染正确性；静默会变成黑屏 / 错画面）
 

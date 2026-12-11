@@ -35,11 +35,30 @@ public final class ItemModelsAccess
         }
         catch (ReflectiveOperationException e)
         {
-            throw new IllegalStateException("BBS: 26.3 moved or renamed ItemModels.ID_MAPPER — ItemModelsAccess needs updating", e);
+            verweigert("ItemModels.ID_MAPPER", e);
+
+            return null;
         }
     }
 
     private static ExtraCodecs.LateBoundIdMapper<Identifier, MapCodec<? extends ItemModel.Unbaked>> MAPPER;
+    private static boolean eingeschraenkt;
+
+    /**
+     * Both ID_MAPPER tables are private static finals that only reflection can reach. Losing one
+     * means BBS's own item models never load — a missing feature, not a crash, so warn once and
+     * let registration become a no-op instead of aborting whatever is calling it.
+     */
+    private static void verweigert(String tabelle, ReflectiveOperationException e)
+    {
+        if (eingeschraenkt)
+        {
+            return;
+        }
+
+        eingeschraenkt = true;
+        System.err.println("[BBS] 26.3 moved or renamed " + tabelle + " (" + e + "); BBS item models stay unregistered");
+    }
 
     /**
  * 注册一个自定义的<b>普通</b> item model（进 {@code ItemModels.ID_MAPPER}）。
@@ -56,6 +75,11 @@ public final class ItemModelsAccess
         if (MAPPER == null)
         {
             MAPPER = mapper();
+        }
+
+        if (MAPPER == null)
+        {
+            return;
         }
 
         MAPPER.put(id, codec);
@@ -81,7 +105,9 @@ public final class ItemModelsAccess
         }
         catch (ReflectiveOperationException e)
         {
-            throw new IllegalStateException("BBS: 26.3 moved or renamed SpecialModelRenderers.ID_MAPPER — ItemModelsAccess needs updating", e);
+            verweigert("SpecialModelRenderers.ID_MAPPER", e);
+
+            return null;
         }
     }
 
@@ -91,6 +117,11 @@ public final class ItemModelsAccess
         if (SPECIAL_MAPPER == null)
         {
             SPECIAL_MAPPER = specialMapper();
+        }
+
+        if (SPECIAL_MAPPER == null)
+        {
+            return;
         }
 
         SPECIAL_MAPPER.put(id, codec);

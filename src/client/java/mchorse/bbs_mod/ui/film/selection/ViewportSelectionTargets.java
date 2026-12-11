@@ -22,6 +22,19 @@ final class ViewportSelectionTargets
 {
     private ViewportSelectionTargets() {}
 
+    private static boolean verweigertGewarnt;
+
+    private static void verweigertGewarnt()
+    {
+        if (verweigertGewarnt)
+        {
+            return;
+        }
+
+        verweigertGewarnt = true;
+        System.err.println("[BBS] Viewport bone selection did not resolve to a pose editor, ignoring the click");
+    }
+
     static void replays(UIFilmPanel panel, Set<Integer> hits, Map<Integer, Pair<Form, String>> map, boolean subtract)
     {
         UIReplayList list = panel.replayEditor.replaysList.replays;
@@ -67,7 +80,13 @@ final class ViewportSelectionTargets
         panel.replayEditor.pickForm(first.a, first.b);
         panel.setCursor(tick);
         if (!(panel.replayEditor.keyframeEditor.editor instanceof UIPoseKeyframeFactory factory))
-            throw new IllegalStateException("Viewport bone selection did not resolve to a pose editor");
+        {
+            /* The click landed while the keyframe editor was showing something other than a pose
+             * editor: there is no bone list to select into, so drop the click. */
+            verweigertGewarnt();
+
+            return;
+        }
         for (Pair<Form, String> pair : picked)
         {
             if (pair.a != first.a || !factory.poseEditor.hasBone(pair.b)) continue;

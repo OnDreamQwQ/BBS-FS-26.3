@@ -45,6 +45,7 @@ public final class NativeMorphCapture
     private static int resetGeneration;
     private static boolean accepting;
     private static ParticleKey particle;
+    private static boolean verweigertGewarnt;
     private static final Map<Actor, CapturedBody> ORIGINAL = new HashMap<>();
     private record Actor(Form form, IEntity entity)
     {
@@ -57,6 +58,21 @@ public final class NativeMorphCapture
 
     private NativeMorphCapture()
     {}
+
+    /**
+     * Capture bookkeeping going out of step only costs the capture itself, never the frame that
+     * was drawing the particles. Warn once; the per-particle paths above degrade instead.
+     */
+    private static void verweigert(String grund)
+    {
+        if (verweigertGewarnt)
+        {
+            return;
+        }
+
+        verweigertGewarnt = true;
+        System.err.println("[BBS] " + grund + "; the particle is drawn without being captured");
+    }
 
     public static CapturedBody capture(Form form, IEntity entity, PoseStack stack,
         int light, int overlay, float transition)
@@ -92,7 +108,15 @@ public final class NativeMorphCapture
 
     public static void particle(Form form, IEntity entity, Matrix4f pose, Runnable render)
     {
-        if (!capturingParticles()) throw new IllegalStateException("Particle capture has no owning morph frame");
+        if (!capturingParticles())
+        {
+            /* No morph frame owns this particle: draw it normally instead of failing the frame. */
+            verweigert("Particle capture has no owning morph frame");
+
+            render.run();
+
+            return;
+        }
         ParticleKey previous = particle;
         int generation = resetGeneration;
         particle = new ParticleKey(new Actor(form, entity), new Matrix4f(pose));
@@ -108,7 +132,14 @@ public final class NativeMorphCapture
     public static boolean retainParticle(FormTranslucentQueue.BufferCommand mesh)
     {
         if (particle == null) return false;
-        if (!capturingParticles()) throw new IllegalStateException("Particle capture frame expired before transfer");
+        if (!capturingParticles())
+        {
+            /* The frame that owned this particle already closed; dropping the transfer only
+             * means this particle is not captured, not that the frame has to die. */
+            verweigert("Particle capture frame expired before transfer");
+
+            return false;
+        }
         capturing.particles.add(particle);
         return true;
     }
