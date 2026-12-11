@@ -136,6 +136,19 @@ public class FormRenderingContext
      * preview regardless &mdash; particles, say &mdash; cannot wait to be
      * ticked and has to run off this instead.
      */
+    /**
+     * The reference's form: no editor clock, so forms keep their own tick source.
+     *
+     * 26.3 port note: this tree grew {@link #modelRenderer(long)} because the form editor ticks
+     * forms itself; the reference file ({@code VorschauModellRenderer}) still calls the no-arg
+     * form, so both exist here rather than bending the reference caller.
+     */
+    public FormRenderingContext modelRenderer()
+    {
+        this.modelRenderer = true;
+
+        return this;
+    }
     public FormRenderingContext modelRenderer(long tick)
     {
         this.modelRenderer = true;
