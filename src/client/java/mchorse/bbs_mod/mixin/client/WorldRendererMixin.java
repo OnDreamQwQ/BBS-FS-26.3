@@ -8,7 +8,6 @@ import net.minecraft.world.phys.Vec3;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.MorphRenderer;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
 import net.minecraft.client.Minecraft;
@@ -49,10 +48,10 @@ public class WorldRendererMixin
          * single FrameGraph pass), so QueueDispatch parks its nodes until the RETURN below. */
         QueueDispatch.beginLevelPass();
 
-        /* The GUI entity span is closed on RETURN of that draw, which a throw inside it would skip —
-         * and a stuck flag would make every world morph draw in the build phase, i.e. vanish. The world
-         * is the one place that can state the truth unconditionally: we are not in the GUI here. */
-        MorphRenderer.setGuiPass(false);
+        /* No GUI-pass flag to reset any more: the port's MorphRenderer (ref) draws a morph where the
+         * submit happens instead of queueing it for a later world pass, which is what the FS flag
+         * existed to work around (see docs/BBS2-RENDER-PORT.md). */
+
     }
 
     @Inject(method = "render", at = @At("RETURN"))

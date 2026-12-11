@@ -47,7 +47,6 @@
         "ParticleManagerInvoker",
         "ParticleMixin",
         "GlyphGuiElementRenderStateMixin",
-        "EntityGuiElementRendererMixin",
         "iris.IrisMixin",
         "iris.HandRendererMixin",
         "iris.CelestialUniformsMixin",

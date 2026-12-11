@@ -50,6 +50,15 @@ import java.util.Objects;
  */
 public class FontManager implements IWatchDogListener
 {
+    private static FontManager instance;
+
+    public static FontManager get()
+    {
+        if (instance == null) instance = new FontManager();
+
+        return instance;
+    }
+
     public static final String FOLDER = "fonts";
 
     public static final int MIN_SIZE = 4;

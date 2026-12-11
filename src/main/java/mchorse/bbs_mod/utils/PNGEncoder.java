@@ -23,6 +23,20 @@ import java.util.zip.DeflaterOutputStream;
  */
 public class PNGEncoder
 {
+    private static final int STANDARD_COMPRESSION = 8;
+
+    private final int compression;
+
+    public PNGEncoder()
+    {
+        this(STANDARD_COMPRESSION);
+    }
+
+    public PNGEncoder(int compression)
+    {
+        this.compression = compression;
+    }
+
     private static final int[] HEADER = new int[]{137, 80, 78, 71, 13, 10, 26, 10};
 
     private ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -82,7 +96,12 @@ public class PNGEncoder
 
     public static void writeToFile(Pixels pixels, File file) throws IOException
     {
-        PNGEncoder encoder = new PNGEncoder();
+        writeToFile(pixels, file, STANDARD_COMPRESSION);
+    }
+
+    public static void writeToFile(Pixels pixels, File file, int compression) throws IOException
+    {
+        PNGEncoder encoder = new PNGEncoder(compression);
         byte[] bytes = encoder.encode(pixels);
 
         FileOutputStream stream = new FileOutputStream(file);
@@ -159,7 +178,7 @@ public class PNGEncoder
             }
         }
 
-        Deflater deflater = new Deflater(8);
+        Deflater deflater = new Deflater(this.compression);
         ByteArrayOutputStream finalOutput = new ByteArrayOutputStream();
         DeflaterOutputStream stream = new DeflaterOutputStream(finalOutput, deflater);
 

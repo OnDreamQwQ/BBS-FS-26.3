@@ -91,7 +91,7 @@ private static int DEBUG_BLIT;
 
 /* TEMP(debug): 前 6 次纯色网格提交（底栏/面板底），用来分辨"元素没建"和"建了但画在屏幕外"。 */
 private static int DEBUG_QUAD;
-    private FontRenderer font;
+    public FontRenderer font;
 
     public static FontRenderer getDefaultTextRenderer()
     {
