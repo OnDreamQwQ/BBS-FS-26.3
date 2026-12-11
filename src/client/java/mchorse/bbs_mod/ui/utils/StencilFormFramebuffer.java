@@ -526,4 +526,20 @@ public class StencilFormFramebuffer
             this.depthTexture = null;
         }
     }
+
+    /**
+     * Arbeitsplatz geschlossen: die eigenen Bildpaare loeschen — der Puffer selbst gehoert dem
+     * FramebufferManager und bleibt stehen (ref: {@code StencilFormFramebuffer#freigeben}).
+     *
+     * <p>Die Groessenmerker fallen mit, sonst haelt ein spaeteres {@code resize(w, h)} die
+     * Zielgroesse fuer vorhanden und legt keine Texturen neu an — der Picker zeichnete dann in
+     * geschlossene Views.</p>
+     */
+    public void freigeben()
+    {
+        this.releaseGpuTargets();
+
+        this.gpuWidth = -1;
+        this.gpuHeight = -1;
+    }
 }

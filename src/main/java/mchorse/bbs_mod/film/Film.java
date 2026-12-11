@@ -5,6 +5,7 @@ import mchorse.bbs_mod.data.migration.FilmStableIds;
 import mchorse.bbs_mod.data.migration.SaveVersion;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.film.markers.FilmMarkers;
+import mchorse.bbs_mod.film.replays.Inventory;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.Replays;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
@@ -43,6 +44,9 @@ public class Film extends ValueGroup
      */
     public final Categories replayCategories = new Categories("replay_categories");
 
+    /** The player's stacks as they were when a take was recorded (ref: {@code film/replays/Inventory}). */
+    public final Inventory inventory = new Inventory("inventory");
+
     /** Author's notes pinned to ticks, drawn on every timeline's ruler. */
     public final FilmMarkers markers = new FilmMarkers("markers");
 
@@ -77,6 +81,7 @@ public class Film extends ValueGroup
         this.add(this.camera);
         this.add(this.replays);
         this.add(this.replayCategories);
+        this.add(this.inventory);
         this.add(this.markers);
 
         this.add(this.hp);
