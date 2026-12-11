@@ -311,7 +311,12 @@ public abstract class UIModelRenderer extends UIElement
         }
 
         float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
-        float factor = 0F;
+
+        /* Same formula as BBS 2.3.1's OrbitCamera#applySmoothing: the setting is the share of
+         * the remaining distance left after one tick, raised to the elapsed ticks so the ease
+         * does not depend on the frame rate. A literal 0F froze every preview at its reset
+         * pose, because the rendered state chased the target by exactly nothing. */
+        float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
 
         this.camera.rotation.x = Lerps.lerp(this.camera.rotation.x, this.targetRotation.x, factor);
         this.camera.rotation.y = Lerps.lerp(this.camera.rotation.y, this.targetRotation.y, factor);
