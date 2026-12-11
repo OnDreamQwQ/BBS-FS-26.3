@@ -167,7 +167,7 @@ implements BBSRenderCommand {
         }
         long alignment = RenderSystem.getDevice().getDeviceInfo().limits().minUniformOffsetAlignment();
         GpuBufferSlice uniforms = this.parameters.data().hasRemaining() ? this.parameters.upload(memory, alignment) : null;
-        CompiledRenderPipeline pipeline = RenderSystem.getCompiledPipeline((RenderPipeline)BBSTransparency.pipeline(this.shader.pipeline(this.drawState, this.formats)));
+        CompiledRenderPipeline pipeline = mchorse.bbs_mod.client.BBSPipelineCache.compiled((RenderPipeline)BBSTransparency.pipeline(this.shader.pipeline(this.drawState, this.formats)));
         return new Prepared(pipeline, buffers.vertices(), buffers.indices(), uniforms, this.meshState, samplers, instance, this.first, this.count);
     }
 

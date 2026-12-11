@@ -115,6 +115,50 @@ public final class BBSPipelineCache extends PipelineCache
         return super.get(pipeline);
     }
 
+    /** Pipelines compiled by BBS itself with {@link BBSShaderSource} - BBS2 compiles and holds these too. */
+    private static final java.util.Map<RenderPipeline, CompiledRenderPipeline> OWNED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> OWNED_LOGGED = new java.util.HashSet<>();
+
+    /**
+     * Compile a pipeline with OUR shader source and keep the result, like BBS2's {@code SchichtShader}:
+     * {@code device.compilePipeline(pipeline, source, Runnable::run).join().finishCompile()}. Drawing with the
+     * returned object never asks the engine's location-keyed cache again - that cache is where
+     * {@code Failed to find or load pipeline bbs:...} comes from.
+     */
+    public static CompiledRenderPipeline owned(RenderPipeline pipeline)
+    {
+        CompiledRenderPipeline compiled = OWNED.get(pipeline);
+
+        if (compiled != null && !compiled.isClosed())
+        {
+            return compiled;
+        }
+
+        GpuDevice device = RenderSystem.getDevice();
+
+        if (device == null)
+        {
+            /* No device yet (startup / shutdown): let the engine answer, it knows better than NPE here. */
+            return RenderSystem.getCompiledPipeline(pipeline);
+        }
+
+        CompiledRenderPipeline result = device.compilePipeline(pipeline, BBSShaderSource.INSTANCE, Runnable::run).join().finishCompile();
+
+        if (OWNED_LOGGED.add(pipeline.getLocation().toString()))
+        {
+            System.out.println("[BBS shaders] compiled " + pipeline.getLocation() + " (own source)");
+        }
+
+        OWNED.put(pipeline, result);
+
+        return result;
+    }
+
+    /** BBS pipelines are compiled by us; vanilla pipelines stay with the engine. */
+    public static CompiledRenderPipeline compiled(RenderPipeline pipeline)
+    {
+        return isBBS(pipeline) ? owned(pipeline) : RenderSystem.getCompiledPipeline(pipeline);
+    }
     private static boolean isBBS(RenderPipeline pipeline)
     {
         return pipeline.getLocation().getNamespace().equals("bbs");

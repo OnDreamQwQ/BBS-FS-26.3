@@ -239,14 +239,14 @@ implements BBSRenderCommand {
         if (this.target >= 0) {
             BBSShader shader = BBSNativePicker.get(source.getVertexFormatBinding(0), this.settings.boneIds());
             BBSShader.DrawState picking = new BBSShader.DrawState(source.getPrimitiveTopology(), this.state.cull() && source.isCull(), Optional.empty(), this.state.depth(), this.state.colorFormat(), this.state.colorMask());
-            pass.setPipeline(RenderSystem.getCompiledPipeline((RenderPipeline)shader.pipeline(picking, source.getVertexFormatBindings())));
+            pass.setPipeline(mchorse.bbs_mod.client.BBSPipelineCache.compiled((RenderPipeline)shader.pipeline(picking, source.getVertexFormatBindings())));
             pass.setUniform("BBSShaderUniforms", this.pickerUniforms.get(shader));
         } else {
             RenderPipeline pipeline = this.pipeline(source);
             if (!BBSTransparency.shouldRender(pipeline)) {
                 return;
             }
-            pass.setPipeline(RenderSystem.getCompiledPipeline((RenderPipeline)BBSTransparency.pipeline(pipeline)));
+            pass.setPipeline(mchorse.bbs_mod.client.BBSPipelineCache.compiled((RenderPipeline)BBSTransparency.pipeline(pipeline)));
             RenderSystem.bindDefaultUniforms((RenderPass)pass);
             pass.setUniform("DynamicTransforms", type.dynamicTransforms());
         }
