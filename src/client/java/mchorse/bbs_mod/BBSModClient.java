@@ -980,6 +980,9 @@ public class BBSModClient implements ClientModInitializer
              * from "sampling points elsewhere" (pixels present). One shot, then silent. */
             mchorse.bbs_mod.client.TextureDiagnostics.tick();
 
+            /* Between frames nothing but the default framebuffer may be bound; report the first leak. */
+            mchorse.bbs_mod.client.FramebufferAudit.check();
+
             /* First tick after the device exists: ask the backend which texture formats it can allocate,
              * so a format it refuses is reported at launch instead of crashing whichever screen first
              * tried to allocate it. One 1x1 texture per format, once. */
