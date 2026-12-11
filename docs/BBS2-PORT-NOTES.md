@@ -163,3 +163,11 @@
   的调用面，以及 ②c 的批次计划。
 - 恢复方式：不要恢复。若缩略图再次空白，先看 `[BBS-MINI] <类型> drawn` 有没有打出来，
   再查 `MiniaturSammelRenderer` 的 `abgeben` 是否在 `UIBaseMenu` 尾部被调用。
+
+### `BBSVAODraw` + `BBSFramebufferDraw`（2c-0）
+
+- 两个 `BBSRenderCommand` 实现，只在 `BBSRenderContext.captureVAO(...)` / `captureFramebuffer(...)` 里构造；
+  而这两个工厂**零调用方**（`git grep "\.captureVAO("` / `"\.captureFramebuffer("` 均 exit 1）。
+- ref 侧 **0 命中**：`FramebufferPool`、`captureVAO` 在 `bbs244_sources` 里都不存在 → 属 26.3 移植期的自造缓冲层。
+- 世界路与 GUI 路都不经过它们：ref 的模型直画走 `ModelVAORenderer`，离屏合成由引擎的 PiP 目标承担。
+- 恢复方式：不要恢复；需要离屏合成时用 ref 的 `Framebuffer` + `FramebufferPool` 用法（ref 里没有这一层）。

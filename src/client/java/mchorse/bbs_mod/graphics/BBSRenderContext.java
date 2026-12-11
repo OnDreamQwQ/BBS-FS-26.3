@@ -278,27 +278,6 @@ implements AutoCloseable {
         this.meshes.add(new BBSMesh(geometry, shader, this.drawState(geometry.getState().primitiveTopology()), this.samplers(shader), instanceFormat, instanceData, first, count));
     }
 
-    /**
-     * Records one VAO model draw instead of executing it.
-     *
-     * <p>{@link mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer} cannot draw in the GUI
-     * phase: the shared command encoder is inside Vanilla's pass, so both opening a pass and
-     * uploading the model uniform block throw (see {@code Fremdpass}). Recording the draw
-     * moves those actions to {@link mchorse.bbs_mod.graphics.gui.BBSGuiRenderer}'s replay,
-     * which owns the encoder. This is the VAO twin of {@link #capture(MeshData, BBSShader)},
-     * which does the same for CPU-built cubic geometry.</p>
-     */
-    public void captureVAO(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
-        mchorse.bbs_mod.cubic.render.vao.IModelVAO modelVAO, Matrix4fc modelView, Matrix3fc normal,
-        float r, float g, float b, float a, int light, int overlay, int passMode, int kennung,
-        float emission, Texture texture, com.mojang.renderpearl.api.buffers.GpuBuffer skin)
-    {
-        this.checkCurrent();
-        this.meshes.add(new mchorse.bbs_mod.cubic.render.vao.BBSVAODraw(pipeline, modelVAO,
-            new Matrix4f(modelView), new Matrix3f(normal), r, g, b, a, light, overlay,
-            passMode, kennung, emission, texture, skin));
-    }
-
     public void collectBounds(Consumer<Vector3fc> bounds) {
         this.bounds = bounds;
     }
@@ -389,26 +368,6 @@ implements AutoCloseable {
     }
 
     /**
-     * Record every child command into a pooled off-screen target and composite it with one quad,
-     * ported from BBS 2.3.1. The target comes from {@link FramebufferPool} and stays a
-     * {@link Framebuffer} of {@link mchorse.bbs_mod.graphics.texture.Texture}s, so the result is
-     * reachable through the normal texture path - no side channel of raw GL ids.
-     */
-    public void captureFramebuffer(FramebufferPool pool, int width, int height, List<BBSRenderCommand> children, MeshData quad, BBSShader shader)
-    {
-        this.checkCurrent();
-        this.applyUniforms(shader, this.modelView.last().pose(), this.modelView.last().normal());
-
-        if (this.bounds != null)
-        {
-            new BBSGeometry(quad, false).visitBounds(this.modelView.last().pose(), this.bounds);
-        }
-
-        BBSMesh composite = new BBSMesh(quad, shader, this.drawState(quad.drawState().primitiveTopology()), this.samplers(shader), Set.of("Sampler0"));
-
-        this.meshes.add(new BBSFramebufferDraw(pool, width, height, children, composite));
-    }
-
     public void captureNative(PoseStack pose, BiConsumer<PoseStack, SubmitNodeCollector> submit, Color tint, int target, BBSNativeDraw.Settings settings) {
         this.checkCurrent();
         if (this.bounds != null) {
