@@ -54,7 +54,6 @@ public class ModelVAO implements IModelVAO
     private GpuBuffer licht;
 
     private int ecken;
-    private GpuBuffer vitrailCorners;
 
     public ModelVAO(ModelVAOData data)
     {
@@ -81,11 +80,6 @@ public class ModelVAO implements IModelVAO
 
     private void schliessen()
     {
-        if (this.vitrailCorners != null)
-        {
-            this.vitrailCorners.close();
-            this.vitrailCorners = null;
-        }
         if (this.position != null)
         {
             IrisModelBuffers.close(this.position);
@@ -193,11 +187,4 @@ public class ModelVAO implements IModelVAO
         return this.ecken;
     }
 
-    public mchorse.bbs_mod.integrations.vitrail.VitrailMeshInputs vitrailInputs()
-    {
-        if (this.vitrailCorners == null)
-            this.vitrailCorners = mchorse.bbs_mod.integrations.vitrail.VitrailCornerBuffer.create(this.ecken);
-        return mchorse.bbs_mod.integrations.vitrail.VitrailMeshInputs.model(this.vitrailCorners, this.ecken,
-            this.ecken, this.position, this.normale, this.texturUV, null);
-    }
 }

@@ -858,12 +858,14 @@ public class BBSRendering
 
     public static boolean isIrisShadowPass()
     {
+        /* BBS2 also counted vitrail's shadow frame here; vitrail is not bundled, and asking the
+         * class would not be a cheaper answer than this comment. */
         if (!iris)
         {
-            return mchorse.bbs_mod.integrations.vitrail.VitrailShadowFrame.active();
+            return false;
         }
 
-        return mchorse.bbs_mod.integrations.vitrail.VitrailShadowFrame.active() || IrisUtils.isShadowPass();
+        return IrisUtils.isShadowPass();
     }
 
     /**

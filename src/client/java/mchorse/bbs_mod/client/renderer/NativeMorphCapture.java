@@ -10,7 +10,6 @@ import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.GpuBackend;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
-import mchorse.bbs_mod.integrations.vitrail.VitrailActorFrame;
 import org.joml.Matrix4f;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -62,48 +61,21 @@ public final class NativeMorphCapture
     public static CapturedBody capture(Form form, IEntity entity, PoseStack stack,
         int light, int overlay, float transition)
     {
-        /* Optional mod linkage must stop before any native compiler class is reached. */
-        if (!accepting || !FabricLoader.getInstance().isModLoaded("vitrail") || !GpuBackend.isVulkan()) return null;
-        CapturedBody body = ORIGINAL.getOrDefault(new Actor(form, entity), new CapturedBody(form, entity));
-        if (VitrailActorFrame.collected(form, entity)) return body;
-        CapturedBody previous = capturing;
-        int generation = resetGeneration;
-        boolean[] accepted = {false};
-        try
-        {
-            capturing = body;
-            FormSammler.mitSammler(new SubmitNodeStorage(), () ->
-                accepted[0] = VitrailActorFrame.collect(form, new FormRenderingContext()
-                    .set(FormRenderType.ENTITY, entity, stack, light, overlay, transition)
-                    .camera(Minecraft.getInstance().gameRenderer.mainCamera())));
-        }
-        finally
-        {
-            capturing = generation == resetGeneration ? previous : null;
-        }
-        return accepted[0] && !body.vaos.isEmpty() || !body.particles.isEmpty() ? body : null;
+        /* BBS2 handed the body to vitrail here so its native frame could collect and replay it.
+         * Vitrail is not bundled (see docs/BBS2-RENDER-PORT.md), so there is nothing to hand it
+         * to: no body is captured and every form renders through the ordinary path. */
+        return null;
     }
 
     /** The original collector still renders every equipment/bodypart exactly where it did. */
     public static void original(Form form, FormRenderingContext context, Runnable render)
     {
-        if (!VitrailActorFrame.world(context)) { render.run(); return; }
-        original(form, context.entity, render);
+        render.run();
     }
 
     public static void original(Form form, IEntity entity, Runnable render)
     {
-        if (!accepting || mchorse.bbs_mod.client.BBSRendering.isIrisShadowPass()
-            || !mchorse.bbs_mod.integrations.vitrail.VitrailRetainedParticles.active())
-        {
-            render.run();
-            return;
-        }
-        CapturedBody previous = capturing;
-        int generation = resetGeneration;
-        capturing = ORIGINAL.computeIfAbsent(new Actor(form, entity), ignored -> new CapturedBody(form, entity));
-        try { VitrailActorFrame.original(form, entity, render); }
-        finally { capturing = generation == resetGeneration ? previous : null; }
+        render.run();
     }
 
     public static boolean capturingParticles()
@@ -133,7 +105,6 @@ public final class NativeMorphCapture
     {
         if (particle == null) return false;
         if (!capturingParticles()) throw new IllegalStateException("Particle capture frame expired before transfer");
-        VitrailActorFrame.retainEarlyMesh(mesh);
         capturing.particles.add(particle);
         return true;
     }
@@ -150,7 +121,6 @@ public final class NativeMorphCapture
 
     public static boolean suppresses(IModelVAO vao)
     {
-        if (VitrailActorFrame.replaying()) throw new IllegalStateException("Native model replay lacks its actual draw parameters");
         return replaying != null && replaying.form == FormUtilsClient.getCurrentForm()
             && replaying.vaos.contains(vao);
     }
@@ -159,8 +129,7 @@ public final class NativeMorphCapture
         IModelVAO vao, Matrix4f pose, float r, float g, float b, float a, int light, int overlay,
         int pass, mchorse.bbs_mod.graphics.texture.Texture texture, float emission)
     {
-        return VitrailActorFrame.replaying() ? VitrailActorFrame.suppressModel(pipeline, vao, pose,
-            r, g, b, a, light, overlay, pass, texture, emission) : suppresses(vao);
+        return suppresses(vao);
     }
 
     public static void replay(CapturedBody body, Runnable render)
@@ -170,9 +139,7 @@ public final class NativeMorphCapture
         replaying = body != null && body.generation == resetGeneration ? body : null;
         try
         {
-            if (replaying != null && VitrailActorFrame.collected(replaying.form, replaying.entity))
-                VitrailActorFrame.replay(replaying.form, replaying.entity, render);
-            else render.run();
+            render.run();
         }
         finally
         {

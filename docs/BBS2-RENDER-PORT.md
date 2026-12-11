@@ -122,3 +122,49 @@ git push origin --delete wip/bbs2-render-p3 port/bbs2-render-p3   # 若远端也
 # 只看这一批动了什么
 git diff --stat fs-line..wip/bbs2-render-p3
 ```
+
+---
+
+## 移植期的两条硬规则（2026-12-11 定，lead 拍板）
+
+### 1. `EntityState`：移植来的文件适配 FS 枚举，不动 FS 的枚举
+
+BBS2 的 `forms.entities.EntityState` 是一个 `final class`，里面是 **String 常量**
+（`SWIMMING`/`FLYING`/`GLIDING`/`LEANING`/`ROLL`）。FS 已经把它重构成 **enum**：每个常量带
+`id` + getter/setter 一对方法，并且多出 `SNEAKING`/`SPRINTING`/`GROUNDED`/`RIDING`。
+
+同简单名、不兼容形状。谁改谁？
+
+**改移植来的文件。** 理由：FS 的枚举被 keyframe channel、recorder、时间轴图标至少 8 处依赖，
+回退它的成本远高于让移植来的文件读一次 `.id`。落到代码上就是：
+
+- `EntityState.SWIMMING` → `EntityState.SWIMMING.id`（`FLYING`/`GLIDING` 同理）
+- BBS2 独有的 `LEANING`/`ROLL` 本来就不是枚举常量，保留纯字符串常量即可
+  （见 `film/replays/ReplayZustaende.java` 的 `LEAN_ID` / `ROLL_ID`）
+
+凡再遇到 ref 文件直接用 `EntityState` 常量，一律按这条走，不必再问。
+
+### 2. `integrations.vitrail`：整个禁用，不拷、不写替身
+
+`integrations/` 这个包是 BBS2 分叉专有的，**FS 里根本不存在**，所以每一条引用都是
+`package does not exist`。vitrail 是独立 mod，这里不打包它。
+
+处理口径：**能力缺失 → 显式禁用 + 一行日志（前缀 `bbs2-render-port`），不许写成空实现冒充。**
+
+实际引用面是 8 个文件（不是最初估计的 3 个）：
+
+| 文件 | 处理 |
+| --- | --- |
+| `cubic/render/vao/ModelVAO.java` | 删掉 `vitrailInputs()`、`vitrailCorners` 及其 close 块（仓内零调用方） |
+| `cubic/render/vao/BOBJModelVAO.java` | 同上 |
+| `cubic/render/vao/BOBJDrawInputs.java` | 删掉 `vitrailInputs(...)` 与 import（`BOBJGpuSkin.vitrailInputs()` 返回的是仓内真类 `InfluenceBuffers`，保留） |
+| `client/renderer/NativeMorphCapture.java` | 采集/回放整条路径禁用：`capture()` 直接 `return null`（原本就由 `isModLoaded("vitrail")` 门挡住），`original()` 直接 `render.run()`，`retainParticle`/`suppresses`/`replay` 去掉 vitrail 调用 |
+| `client/renderer/VitrailModelBlockRenderer.java` | 类保留（游戏按名字取渲染器），入口改本地 `vitrailVerfuegbar()`：未装则一次性日志 + 走普通 submit |
+| `client/renderer/MorphAufschub.java` | 删掉「vitrail 正在走场景时挂起」的前置判断——没人会替我们提交，所有形态都走这条路 |
+| `client/renderer/item/GehaltenerBlockBild.java` | 条件里去掉 `VitrailActorFrame.replaying()` 项 |
+| `client/BBSRendering.java` | `isIrisShadowPass()` 只剩 Iris 一项 |
+
+`ZweitKamera.java` 里另有 3 处 `Class.forName("dev.vitrail...")` —— 那是字符串反射，没有编译边，
+不需要动。
+
+等哪天真要接 vitrail，按这张表反向恢复即可：类都还在，缺的只是 `integrations.vitrail` 包本身。

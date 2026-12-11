@@ -13,7 +13,6 @@ import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.NativeCrowdPreparation;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.GpuBackend;
-import mchorse.bbs_mod.integrations.vitrail.VitrailShaderOptions;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -26,6 +25,28 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 public final class VitrailModelBlockRenderer extends ModelBlockEntityRenderer
 {
     private static final List<Pending> PENDING = new ArrayList<>();
+
+    /*
+     * Vitrail is a separate mod and is not bundled here -- the whole integrations.vitrail
+     * package was left out (see docs/BBS2-RENDER-PORT.md). This class has to stay, because the
+     * game asks for a model block entity's renderer by name, but it never takes the collecting
+     * path: it falls back to the ordinary submit.
+     */
+    private static boolean vitrailGemeldet;
+
+    private static boolean vitrailVerfuegbar()
+    {
+        boolean vorhanden = FabricLoader.getInstance().isModLoaded("vitrail");
+
+        if (!vorhanden && !vitrailGemeldet)
+        {
+            vitrailGemeldet = true;
+            org.slf4j.LoggerFactory.getLogger("bbs2-render-port").info(
+                "BBS2 render port: vitrail not installed -- placed model blocks render through the vanilla submit");
+        }
+
+        return vorhanden;
+    }
 
     private record Pending(Form form, IEntity entity, PoseStack.Pose pose, int light, float delta, boolean axes)
     {}
@@ -80,7 +101,7 @@ public final class VitrailModelBlockRenderer extends ModelBlockEntityRenderer
     public void submit(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera)
     {
         if (!state.zeichnen || state.form == null || !GpuBackend.isVulkan()
-            || !FabricLoader.getInstance().isModLoaded("vitrail") || !VitrailShaderOptions.present()
+            || !vitrailVerfuegbar()
             || mchorse.bbs_mod.client.BBSRendering.isIrisShadowPass()
             || !(FormUtilsClient.getRenderer(state.form) instanceof ModelFormRenderer))
         {

@@ -89,9 +89,10 @@ public final class GehaltenerBlockBild
         UIFilmPanel panel = panel();
         /* Vitrail's replay evaluates the already collected actors again after the first-person
          * hand; recording it put a hidden third-person draw over the visible hand (measured with
-         * Somber: 8 of 8 frames ITEM_TP, Alt-click found nothing). */
+         * Somber: 8 of 8 frames ITEM_TP, Alt-click found nothing). The replay guard is moot here
+         * because vitrail is not bundled -- see docs/BBS2-RENDER-PORT.md. */
         if (panel == null || GehaltenerBlockPicker.zeichnet() || com.afrobama.blendertransform.ZweitKamera.aktiv()
-            || BBSRendering.isIrisShadowPass() || mchorse.bbs_mod.integrations.vitrail.VitrailActorFrame.replaying())
+            || BBSRendering.isIrisShadowPass())
         {
             return;
         }

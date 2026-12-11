@@ -46,7 +46,6 @@ public class BOBJModelVAO implements IModelVAO
     private final int indexCount;
     private final int[] indices;
     private int count;
-    private GpuBuffer vitrailCorners;
 
     /**
      * 26.2: aus sechs GL-Puffernummern werden drei GpuBuffer.
@@ -254,11 +253,6 @@ public class BOBJModelVAO implements IModelVAO
      */
     public void delete()
     {
-        if (this.vitrailCorners != null)
-        {
-            this.vitrailCorners.close();
-            this.vitrailCorners = null;
-        }
         this.skinCacheLeeren();
 
         if (this.verzug != null)
@@ -678,13 +672,6 @@ public class BOBJModelVAO implements IModelVAO
     public GpuBuffer skinMatrices()
     {
         return this.gpuMode && this.aktiveSkinPose != null ? this.aktiveSkinPose.skinMatrices : null;
-    }
-
-    public mchorse.bbs_mod.integrations.vitrail.VitrailMeshInputs vitrailInputs()
-    {
-        if (this.vitrailCorners == null)
-            this.vitrailCorners = mchorse.bbs_mod.integrations.vitrail.VitrailCornerBuffer.create(this.indexCount);
-        return this.currentDrawInputs().vitrailInputs(this.vitrailCorners, this.count);
     }
 
     private BOBJDrawInputs currentDrawInputs()

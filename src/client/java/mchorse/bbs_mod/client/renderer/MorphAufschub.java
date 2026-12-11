@@ -80,9 +80,9 @@ public final class MorphAufschub
     public static void einreichen(Form form, IEntity entity, PoseStack stapel,
         int licht, int ueberlagerung, float teilTick)
     {
-        /* The complete form was already submitted to the light's own native capture. */
-        if (mchorse.bbs_mod.integrations.vitrail.VitrailShadowFrame.collecting()
-            || mchorse.bbs_mod.integrations.vitrail.VitrailActorFrame.traversing()) return;
+        /* BBS2 held the whole form back while vitrail's shadow frame or actor pass was walking the
+         * scene, because vitrail submitted it itself. Vitrail is not bundled here, so nothing else
+         * will submit it: every form goes through this path. */
         NativeMorphCapture.CapturedBody body = NativeMorphCapture.capture(form, entity, stapel,
             licht, ueberlagerung, teilTick);
         if (AUFTRAEGE.size() >= MAX_AUFTRAEGE)
