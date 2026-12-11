@@ -96,12 +96,18 @@ public final class AdoptedTexture extends AbstractTexture
 
         Identifier id = REGISTRY.get(texture);
         boolean linear = texture.isLinear();
+        /* GL id + size + filter: everything the cached wrapper bakes in. Allocate() reallocates and
+         * frees the old GL name, so the stamp is what keeps a dead id out of the sampler. */
+        long stamp = ((long) texture.id & 0xFFFFFFFFL) | (linear ? 1L << 32 : 0L) | ((long) texture.width << 33) | ((long) texture.height << 49);
 
         /* The sampler is baked into the wrapper at adoption time, so a cached entry keeps whatever filter
          * the texture had the FIRST time it was drawn. Textures change theirs afterwards (a billboard's
          * linear/mipmap flags, an editor toggling one), and the stale wrapper then sampled a pixel-art
          * texture blurred — permanently, since nothing ever re-registered it. Re-adopt when it changes. */
-        if (id != null && !Boolean.valueOf(linear).equals(LINEAR.get(texture)))
+        /* Re-adopt when anything the wrapper baked in changed: the GL id (allocate() reallocates and the
+         * driver frees the old name - the stale wrapper then samples a dead texture, which reads as black on
+         * every surface that shows it), the filter, or the dimensions. */
+        if (id != null && !Long.valueOf(stamp).equals(STAMP.get(texture)))
         {
             id = null;
         }
