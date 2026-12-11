@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.client.renderer.item;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import io.netty.util.collection.IntObjectMap;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
@@ -51,7 +50,7 @@ public final class GehaltenerBlockBild
     private static Field handProjektion;
     private static Film egoFilm;
     private static IEntity egoEntity;
-    private static int egoIndex = -1;
+    private static String egoId;
 
     public static void merken(ModelBlockItemRenderer.Item item, ItemStack stack)
     {
@@ -72,9 +71,15 @@ public final class GehaltenerBlockBild
     public static UIFilmPanel panel()
     {
         UIDashboard dashboard = BBSModClient.getDashboardIfCreated();
-        return dashboard != null && UIScreen.getCurrentMenu() == dashboard
-            && dashboard.panels.panel instanceof UIFilmPanel panel && panel.getData() != null
-            && panel.preview.canBeSeen() ? panel : null;
+
+        if (dashboard == null || UIScreen.getCurrentMenu() != dashboard)
+        {
+            return null;
+        }
+
+        mchorse.bbs_mod.ui.dashboard.UIDashboardPanel current = dashboard.getPanels().panel;
+
+        return current instanceof UIFilmPanel panel && panel.getData() != null && panel.canBeSeen() ? panel : null;
     }
 
     public static ItemStack hand(Replay halter, int tick, boolean nebenhand)
@@ -112,26 +117,26 @@ public final class GehaltenerBlockBild
                 return;
             }
             List<Replay> replays = panel.getData().replays.getList();
-            if (egoFilm != panel.getData() || egoEntity != entity || egoIndex < 0
-                || egoIndex >= replays.size() || panel.getController().getEntities().get(egoIndex) != entity)
+            if (egoFilm != panel.getData() || egoEntity != entity || egoId == null || panel.getData().replays.getById(egoId) == null
+                || panel.getController().getEntities().get(egoId) != entity)
             {
                 egoFilm = panel.getData();
                 egoEntity = entity;
-                egoIndex = -1;
-                for (IntObjectMap.PrimitiveEntry<IEntity> entry : panel.getController().getEntities().entries())
+                egoId = null;
+                for (Map.Entry<String, IEntity> entry : panel.getController().getEntities().entrySet())
                 {
-                    if (entry.value() == entity)
+                    if (entry.getValue() == entity)
                     {
-                        egoIndex = entry.key();
+                        egoId = entry.getKey();
                         break;
                     }
                 }
             }
-            if (egoIndex < 0 || egoIndex >= replays.size())
+            if (egoId == null || panel.getData().replays.getById(egoId) == null)
             {
                 return;
             }
-            halter = replays.get(egoIndex);
+            halter = panel.getData().replays.getById(egoId);
         }
         else
         {
@@ -151,10 +156,10 @@ public final class GehaltenerBlockBild
         {
             return;
         }
-        Matrix4f projektion = ego ? handProjektion() : new Matrix4f(FilmControllerContext.instance.camera.projectionMatrix);
+        Matrix4f projektion = ego ? handProjektion() : new Matrix4f(FilmControllerContext.instance.camera.projection);
         Camera kamera = new Camera();
         kamera.copy(context.camera);
-        BILDER.put(new Hand(halter.uuid.get(), nebenhand), new Bild(halter, nebenhand, stack, form, context.entity,
+        BILDER.put(new Hand(halter.getId(), nebenhand), new Bild(halter, nebenhand, stack, form, context.entity,
             new Matrix4f(context.stack.last().pose()), new Matrix3f(context.stack.last().normal()),
             new Matrix4f(RenderSystem.getModelViewMatrixCopy()), projektion, kamera, context.type,
             context.light, context.overlay, context.transition, System.nanoTime()));

@@ -7,7 +7,6 @@ import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.film.replays.GehaltenerModellblock;
 import mchorse.bbs_mod.ui.film.replays.UIReplayList;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.overlay.UIMessageOverlayPanel;
@@ -22,6 +21,7 @@ import java.util.Set;
 public final class GehaltenerBlockPicker
 {
     private static boolean zeichnen;
+    private static final Set<String> ANGEMELDET = new HashSet<>();
 
     public static boolean zeichnet()
     {
@@ -69,7 +69,7 @@ public final class GehaltenerBlockPicker
         UIReplayList list = panel.replayEditor.replaysList.replays;
         GehaltenerPropDaten.Verweis link = GehaltenerPropDaten.lesen(hit.stack());
         Replay prop = GehaltenerPropDaten.ziel(film, link);
-        if (prop != null && link.holder().equals(hit.halter().uuid.get()) && link.off() == hit.nebenhand())
+        if (prop != null && link.holder().equals(hit.halter().getId()) && link.off() == hit.nebenhand())
         {
             String legacy = "Held: " + prop.form.get().getDisplayName();
             if (prop.label.get().equals(legacy))
@@ -80,7 +80,11 @@ public final class GehaltenerBlockPicker
             zeigen(panel, prop);
             return true;
         }
-        return GehaltenerModellblock.ausHand(list, hit.halter(), hit.nebenhand());
+        /* bbs2-render-port: the ref hands the block to the model-block editor
+         * (ui.film.replays.GehaltenerModellblock), which belongs to the editor panel layer this port
+         * does not carry. The click is consumed and logged instead. */
+        einmalMelden("model-block-editor");
+        return false;
     }
 
     public static void zeigen(UIFilmPanel panel, Replay prop)
@@ -96,18 +100,17 @@ public final class GehaltenerBlockPicker
         {
             return false;
         }
-        int index = prop.form.get().anchor.get().replay;
-        List<Replay> replays = panel.getData().replays.getList();
-        if (index < 0 || index >= replays.size())
+        String holderId = prop.form.get().anchor.get().replay;
+        Replay holder = panel.getData().replays.getById(holderId);
+        if (holder == null)
         {
             return false;
         }
-        Replay holder = replays.get(index);
         for (boolean off : new boolean[] {false, true})
         {
             GehaltenerPropDaten.Verweis link = GehaltenerPropDaten.lesen(GehaltenerBlockBild.hand(holder, panel.getCursor(), off));
-            if (link != null && link.off() == off && link.holder().equals(holder.uuid.get())
-                && link.replay().equals(prop.uuid.get()) && link.bone().equals(prop.form.get().anchor.get().attachment))
+            if (link != null && link.off() == off && link.holder().equals(holder.getId())
+                && link.replay().equals(prop.getId()) && link.bone().equals(prop.form.get().anchor.get().attachment))
             {
                 return true;
             }
@@ -117,10 +120,8 @@ public final class GehaltenerBlockPicker
 
     private static void zeigenIn(mchorse.bbs_mod.ui.framework.elements.UIElement root, Replay prop)
     {
-        if (root instanceof mchorse.bbs_mod.ui.film.UIOutlinerNano outliner)
-        {
-            outliner.zeigeReplay(prop);
-        }
+        /* bbs2-render-port: the ref reveals the replay in UIOutlinerNano, which belongs to the editor
+         * panel layer this port does not carry. Nothing to reveal here. */
         for (mchorse.bbs_mod.ui.framework.elements.IUIElement element : root.getChildren())
         {
             if (element instanceof mchorse.bbs_mod.ui.framework.elements.UIElement child)
@@ -145,6 +146,16 @@ public final class GehaltenerBlockPicker
             {
                 return name;
             }
+        }
+    }
+
+    /** One log line per disabled editor capability, so it is visible instead of silent. */
+    private static void einmalMelden(String was)
+    {
+        if (ANGEMELDET.add(was))
+        {
+            org.slf4j.LoggerFactory.getLogger("bbs2-render-port")
+                .info("held-model block: {} is not wired in this render-only port", was);
         }
     }
 

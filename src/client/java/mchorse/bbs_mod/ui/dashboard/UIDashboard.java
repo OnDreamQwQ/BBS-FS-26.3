@@ -1,7 +1,6 @@
 package mchorse.bbs_mod.ui.dashboard;
-
-import net.minecraft.world.entity.LivingEntity;import com.mojang.blaze3d.systems.RenderSystem;
-
+import net.minecraft.world.entity.LivingEntity;
+import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
@@ -50,11 +49,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
-
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class UIDashboard extends UIBaseMenu
 {

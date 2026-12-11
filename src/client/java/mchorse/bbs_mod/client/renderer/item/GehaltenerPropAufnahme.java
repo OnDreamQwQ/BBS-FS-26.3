@@ -39,7 +39,7 @@ public final class GehaltenerPropAufnahme
 
     private static MapType identitaet(ModelBlockEntity block)
     {
-        Form third = FormUtils.copy(block.getProperties().getForm(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND));
+        Form third = FormUtils.copy(block.getProperties().getFormThirdPerson());
         if (third == null)
             return null;
         third.visible.set(true);
@@ -60,7 +60,7 @@ public final class GehaltenerPropAufnahme
             {
                 ItemStack stack = key.getValue();
                 ModelBlockEntity block = block(stack);
-                Form third = block == null ? null : block.getProperties().getForm(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+                Form third = block == null ? null : block.getProperties().getFormThirdPerson();
                 if (third == null || third.visible.get())
                     continue;
                 Verweis link = lesen(stack);
@@ -69,9 +69,9 @@ public final class GehaltenerPropAufnahme
                     Replay prop = alt(film, holder, off, key.getTick(), third);
                     if (prop == null)
                         continue;
-                    link = new Verweis(holder.uuid.get(), prop.uuid.get(), prop.form.get().anchor.get().attachment, off);
+                    link = new Verweis(holder.getId(), prop.getId(), prop.form.get().anchor.get().attachment, off);
                 }
-                if (!link.holder().equals(holder.uuid.get()) || link.off() != off || ziel(film, link) == null)
+                if (!link.holder().equals(holder.getId()) || link.off() != off || ziel(film, link) == null)
                     continue;
                 MapType identity = identitaet(block);
                 if (identity != null)

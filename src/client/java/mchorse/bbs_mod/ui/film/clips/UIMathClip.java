@@ -1,10 +1,10 @@
 package mchorse.bbs_mod.ui.film.clips;
-
 import mchorse.bbs_mod.camera.clips.modifiers.MathClip;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIBitToggle;
-import mchorse.bbs_mod.ui.film.utils.UITextboxHelp;import mchorse.bbs_mod.utils.colors.Colors;
+import mchorse.bbs_mod.ui.film.utils.UITextboxHelp;
+import mchorse.bbs_mod.utils.colors.Colors;
 
 public class UIMathClip extends UIClip<MathClip>
 {

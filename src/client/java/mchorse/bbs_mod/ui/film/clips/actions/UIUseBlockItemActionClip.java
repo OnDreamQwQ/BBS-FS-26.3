@@ -1,11 +1,11 @@
 package mchorse.bbs_mod.ui.film.clips.actions;
-
 import mchorse.bbs_mod.actions.types.item.UseBlockItemActionClip;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.film.IUIClipsDelegate;
 import mchorse.bbs_mod.ui.film.clips.widgets.UIBlockHitResult;
 import mchorse.bbs_mod.ui.forms.editors.panels.widgets.UIItemStack;
-import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;import mchorse.bbs_mod.ui.utils.UI;
+import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
+import mchorse.bbs_mod.ui.utils.UI;
 
 public class UIUseBlockItemActionClip extends UIActionClip<UseBlockItemActionClip>
 {

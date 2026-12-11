@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.client.renderer.item;
 
-import io.netty.util.collection.IntObjectMap;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
 import mchorse.bbs_mod.film.BaseFilmController;
@@ -12,6 +11,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Task 114, first person: the model block the tracked replay holds is drawn by the vanilla hand
@@ -37,7 +37,7 @@ public final class GehaltenerPropEgo
             return null;
         }
 
-        Form third = item.entity.getProperties().getForm(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        Form third = item.entity.getProperties().getFormThirdPerson();
         IEntity holder = TrackerClientClip.currentEntity;
 
         if (holder == null || third == null || third.visible.get()
@@ -46,26 +46,26 @@ public final class GehaltenerPropEgo
             return null;
         }
 
-        for (IntObjectMap<IEntity> entities : maps())
+        for (Map<String, IEntity> entities : maps())
         {
-            int index = -1;
+            String holderId = null;
 
-            for (IntObjectMap.PrimitiveEntry<IEntity> entry : entities.entries())
+            for (Map.Entry<String, IEntity> entry : entities.entrySet())
             {
-                if (entry.value() == holder)
+                if (entry.getValue() == holder)
                 {
-                    index = entry.key();
+                    holderId = entry.getKey();
                 }
             }
 
-            if (index < 0)
+            if (holderId == null)
             {
                 continue;
             }
 
             if (GehaltenerPropVerweis.verknuepft(item, mode))
             {
-                return GehaltenerPropVerweis.aufloesen(item, mode, entities, index);
+                return GehaltenerPropVerweis.aufloesen(item, mode, entities, holderId);
             }
 
             IEntity best = null;
@@ -73,7 +73,7 @@ public final class GehaltenerPropEgo
             {
                 Form form = entity.getForm();
 
-                if (entity != holder && form != null && form.visible.get() && form.anchor.get().replay == index && !form.anchor.get().attachment.isEmpty()
+                if (entity != holder && form != null && form.visible.get() && holderId.equals(form.anchor.get().replay) && !form.anchor.get().attachment.isEmpty()
                     && anDieserHand(holder, form.anchor.get().attachment, mode == ItemDisplayContext.FIRST_PERSON_LEFT_HAND))
                 {
                     best = GehaltenerPropVerweis.neuer(item, entities, entity, best);
@@ -115,9 +115,9 @@ public final class GehaltenerPropEgo
     }
 
     /** Every film's entities that can be tracked right now: playing films and the editor's. */
-    private static List<IntObjectMap<IEntity>> maps()
+    private static List<Map<String, IEntity>> maps()
     {
-        List<IntObjectMap<IEntity>> maps = new ArrayList<>();
+        List<Map<String, IEntity>> maps = new ArrayList<>();
 
         for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
         {

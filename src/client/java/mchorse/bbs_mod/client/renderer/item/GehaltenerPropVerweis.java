@@ -39,14 +39,14 @@ public final class GehaltenerPropVerweis
             && (mode == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || mode == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
     }
 
-    public static IEntity aufloesen(ModelBlockItemRenderer.Item item, ItemDisplayContext mode, Map<String, IEntity> entities, int holderIndex)
+    public static IEntity aufloesen(ModelBlockItemRenderer.Item item, ItemDisplayContext mode, Map<String, IEntity> entities, String holderId)
     {
         Kontext context = kontext(entities);
         Verweis link = ITEMS.get(item);
         if (context == null || link == null || link.off() != (mode == ItemDisplayContext.FIRST_PERSON_LEFT_HAND))
             return null;
-        List<Replay> replays = context.film().replays.getList();
-        if (holderIndex < 0 || holderIndex >= replays.size() || !replays.get(holderIndex).getId().equals(link.holder()))
+        Replay holder = context.film().replays.getById(holderId);
+        if (holder == null || !holder.getId().equals(link.holder()))
             return null;
 
         for (Map.Entry<String, IEntity> entry : entities.entrySet())
@@ -55,7 +55,7 @@ public final class GehaltenerPropVerweis
             IEntity entity = entry.getValue();
             Form form = entity == null ? null : entity.getForm();
             if (replay != null && replay.getId().equals(link.replay()) && replay.enabled.get() && form != null && form.visible.get() &&
-                form.anchor.get().replay.equals(replays.get(holderIndex).getId()) && form.anchor.get().attachment.equals(link.bone()))
+                holderId.equals(form.anchor.get().replay) && form.anchor.get().attachment.equals(link.bone()))
                 return entity;
         }
         return null;
