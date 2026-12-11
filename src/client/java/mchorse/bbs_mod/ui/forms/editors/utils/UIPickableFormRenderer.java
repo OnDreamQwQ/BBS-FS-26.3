@@ -1,12 +1,13 @@
 package mchorse.bbs_mod.ui.forms.editors.utils;
 
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.world.level.pathfinder.Target;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
+/* 26.2: com.mojang.blaze3d.shaders.Uniform ist ersatzlos entfallen -- es gibt keine
+ * Einzel-Uniforms mehr, die man am Shader setzen koennte, nur noch Uniform-BLOECKE, die ein
+ * Zeichendurchgang bindet. Diese Datei hat das schon hinter sich; nur der Import stand noch. */
 import com.mojang.blaze3d.systems.RenderSystem;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
+import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -14,8 +15,8 @@ import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.forms.editors.UIFormEditor;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -25,18 +26,17 @@ import mchorse.bbs_mod.ui.utils.GizmoInteraction;
 import mchorse.bbs_mod.ui.utils.GizmoViewport;
 import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
-import mchorse.bbs_mod.ui.utils.UIUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.Pair;
 import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.client.renderer.LightTexture;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.LightCoordsUtil;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
 
 import java.util.function.Supplier;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewport
 {
     public UIFormEditor formEditor;
@@ -128,10 +128,18 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
         return this.stencil;
     }
 
+    /**
+     * ⛔ UMGERECHNET, weil {@code camera.projection} als einzige der drei Gizmo-Ansichten
+     * BBS-eigen ist: die alte OpenGL-Form (nah -1, fern +1). UIFilmController und
+     * UIModelBlockPanel reichen Mojangs Weltmatrix durch, die schon umgekehrt ist. Ohne die
+     * Umrechnung gewinnt hier die entferntere Flaeche — gemessen: 1.21.1 zeichnet in dieser
+     * Draufsicht eine durchgehend rote Senkrechte (255,64,89), 26.2 zeigte ohne sie ein
+     * Gemisch aus Gruen, Weiss und Blau. Begruendung an {@link Projektion#setzenUndUmkehren}.
+     */
     @Override
     public Matrix4f getGizmoProjection()
     {
-        return this.camera.projection;
+        return mchorse.bbs_mod.graphics.Projektion.umgekehrt(this.camera.projection);
     }
 
     @Override
@@ -162,22 +170,41 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
         this.formEditor.preFormRender(context, this.form);
 
-        /* 1.21.11 render: seed the per-vertex PoseStack with the camera model-view (createCameraStack)
-         * so the cubic geometry lands in view space; the global model-view stays identity + perspective
-         * projection is set in ModelPreviewRenderer.begin. */
         FormRenderingContext formContext = new FormRenderingContext()
-            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
+            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, context.batcher.pose(), net.minecraft.util.LightCoordsUtil.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
             .camera(this.camera)
-            .modelRenderer(context.getTick());
+            .modelRenderer();
 
         if (this.renderForm == null || this.renderForm.get())
         {
-            /* The form editor viewport gets the same deferred translucency as the world: the
-             * form's semi-transparent pixels draw after all its opaque ones, sorted, without
-             * hiding bones behind them. */
-            FormTranslucentQueue.begin();
-            FormUtilsClient.render(this.form, formContext);
-            FormTranslucentQueue.flush();
+            /* ⛔ EINREIHEN STATT SOFORT ZEICHNEN (2026-08-04, Bugliste #16).
+             *
+             * Hier stand ein Sofortzug. Der landet in 26.2 im Standard-Framebuffer, BEVOR die
+             * Oberflaeche gezeichnet wird -- und der Panel-Hintergrund des Editors deckt ihn
+             * anschliessend zu. Gemessen, in dieser Reihenfolge:
+             *
+             *   editor.zielpuffer: gebunden=0        der Zug ging ins Standardziel
+             *   0 von 30 Bildern sichtbar            im Ruhezustand, 0 von 20 in Bewegung
+             *   Auswahlpuffer: Inhalt (805,151)-(1114,780) in 1920x970 -- Figur vollstaendig
+             *
+             * Der richtige Weg war die ganze Zeit da und wurde nur uebersprungen: die
+             * Basisklasse {@link UIFormRenderer#renderUserModel} reiht das Modell als Bild im
+             * Bild ein (Aufgabe 96, Schalter MODELL_UEBER_BILD_IM_BILD steht auf true), und
+             * diese Unterklasse ueberschreibt genau diese Methode, ohne sie zu rufen.
+             *
+             * Bewusst nicht per super-Aufruf: die Basis nimmt {@code this.entity}, der Editor
+             * braucht {@link #getTargetEntity()} (beim Bearbeiten einer Form AUF einem Replay
+             * sind das verschiedene). Der Rest ist derselbe Zustand. */
+            org.joml.Matrix4f pose = new org.joml.Matrix4f(context.batcher.pose().last().pose());
+            net.minecraft.client.gui.navigation.ScreenRectangle flaeche =
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+
+            context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
+                this.form, this.getTargetEntity(), this.camera,
+                new Matrix4f(this.camera.projection), pose,
+                mchorse.bbs_mod.graphics.Standbild.uebergang(context.getTransition()),
+                flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+                flaeche, flaeche));
 
             if (this.form.hitbox.get())
             {
@@ -186,88 +213,68 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
         }
 
         /* Keep the gizmo the same on-screen size as in the film preview (see
-         * Gizmo#setViewportHeight); set before both the visual (renderAxes) and the
+         * Gizmo#setViewportScale); set before both the visual (renderAxes) and the
          * stencil pass below so the drawn handles and their pick hitbox match. */
-        Gizmo.INSTANCE.setViewportHeight(this.area.h);
+        Gizmo.INSTANCE.setViewportScale(context.menu.height / (float) this.area.h);
 
         this.renderAxes(context);
 
-        /* Picking pass: render the form a second time with the picker shaders into the off-screen
-         * StencilFormFramebuffer — each bone of a model form gets a unique index colour (Target + per-vertex
-         * sub-index) — then read back the pixel under the cursor to resolve the hovered form/bone. The picker
-         * draw is driven by BBSPickerRenderer through an explicit render pass targeting the stencil colour/depth
-         * (set in stencil.apply), so it lands in the readable stencil texture rather than the preview FBO.
-         * Hover-gated so the second render only runs when the cursor is over the viewport. */
         if (this.area.isInside(context))
         {
-            /* Alignment fix (1.21.11): size the picking texture to the SAME pixel dimensions as the visible
-             * model's preview FBO (viewportW/viewportH, the rx/ry-scaled area) instead of getGUIScale(). The
-             * model FBO is sized by setupViewport's rx = round(window.W / menu.W); the stencil's resizeGUI used
-             * getGUIScale() instead, which can diverge from rx (custom BBSSettings.userIntefaceScale, or "auto"
-             * MC scale where getGuiScale().getValue() != the effective factor). When the two scales differ the
-             * picker draws into a differently-sized texture than the model FBO, and the recoloured highlight —
-             * blitted over the SAME this.area — no longer lands on the bone. Binding the stencil to the FBO's
-             * exact pixel size makes picking texture == model FBO, so the 1:1 recolour aligns. */
-            int vpw = Math.max(1, this.viewportW);
-            int vph = Math.max(1, this.viewportH);
+            GlStateManager._disableScissorTest();
 
-            this.stencil.resize(vpw, vph);
-
-            /* No viewport to remember here (unlike 1.21.1, which bound the pick framebuffer raw):
-             * the picker draws through a 1.21.11 render pass onto BBSPickerRenderer's target, which
-             * owns its own viewport and leaves the UI's alone. */
             this.stencilMap.setup();
             this.stencil.apply();
 
             FormUtilsClient.render(this.form, formContext.stencilMap(this.stencilMap));
 
-            /* Gizmo handle picking: re-draw the gizmo into the stencil AFTER the form so the handle ids overwrite
-             * the form/bone ids where they overlap (the handles must win the pick — faithful to the original
-             * depth-test-disabled gizmo stencil). This whole block runs inside ModelPreviewRenderer.begin/end, so
-             * the perspective preview projection and identity global model-view are still active here — the same
-             * frame the visible gizmo (renderAxes, below) draws in, so the pick aligns 1:1 with it. Matrix stack is
-             * built exactly as renderAxes does (stripScale of the editor origin).
-             * Skip the gizmo's pick stencil while the hide-gizmo key is held (merged 1.21.1 feature), so its
-             * handles can't be clicked when hidden; form-part picking (rendered above) stays intact. */
-            if (UIBaseMenu.renderAxes && !UIBaseMenu.isHideGizmoHeld())
+            Matrix4f matrix = this.formEditor.getOrigin(context.getTransition());
+            PoseStack stack = context.render.batcher.pose();
+
+            stack.pushPose();
+
+            if (matrix != null)
             {
-                Matrix4f gizmoMatrix = this.formEditor.getOrigin(context.getTransition());
-
-                /* 1.21.11: the preview pass sets the perspective projection but leaves the GLOBAL model-view
-         * IDENTITY, so every draw has to bake `camera.view * translate(-camera.pos) * transform` into its
-         * own vertices — that is exactly what createCameraStack() returns, and what the ground grid and the
-         * model geometry already use. Starting from a bare `new PoseStack()` left this geometry in raw
-         * model space: it landed at the camera origin, i.e. nowhere on screen. */
-                PoseStack gizmoStack = this.createCameraStack();
-
-                gizmoStack.pushPose();
-
-                if (gizmoMatrix != null)
-                {
-                    MatrixStackUtils.scale(gizmoStack, MatrixStackUtils.stripScale(gizmoMatrix));
-                }
-
-                /* Reorient the pick stencil into the active space to match the visual (renderAxes),
-                 * so hovering a ring lands where it's drawn. */
-                Gizmo.INSTANCE.reorientForSpace(gizmoStack, this.formEditor.getGizmoSpace(), this.camera.view, this.getSceneAxes());
-                Gizmo.INSTANCE.renderStencil(gizmoStack);
-                gizmoStack.popPose();
+                MatrixStackUtils.multiply(stack, MatrixStackUtils.stripScale(matrix));
             }
 
-            /* Pick-read with the SAME scale the stencil was sized at: map the cursor (in GUI units, relative to
-             * the area, V-flipped for the bottom-up texture) to picking-texture pixels via vpw/area.w & vph/area.h
-             * — NOT getGUIScale() — so the sampled texel matches the resized texture. The radius carries the
-             * merged 1.21.1 gizmo hover tolerance, converted into that same picking-texture scale. */
-            float px = (context.mouseX - this.area.x) / (float) this.area.w * vpw;
-            float py = (this.area.h - context.mouseY + this.area.y) / (float) this.area.h * vph;
-            int radius = Math.round(BBSSettings.gizmoHoverTolerance.get() * (vpw / (float) Math.max(1, this.area.w)));
+            /* Reorient the pick stencil into the active space to match the visual
+             * (below), so hovering a ring lands where it's drawn. */
+            Gizmo.INSTANCE.reorientForSpace(stack, this.formEditor.getGizmoSpace(), this.camera.view, this.getSceneAxes());
 
-            this.stencil.pick((int) px, (int) py, radius, Gizmo.STENCIL_MAX);
+            /* Skip the gizmo's pick stencil while the hide-gizmo key is held, so its handles can't be
+             * clicked when hidden. Form-part picking (the stencil rendered above) is left intact, and
+             * the F8 axes toggle is untouched here on purpose. */
+            if (!UIBaseMenu.isHideGizmoHeld())
+            {
+                Gizmo.INSTANCE.renderStencil(context.batcher.pose(), this.stencilMap);
+            }
+
+            stack.popPose();
+
+            this.stencil.pickGUI(context, this.area, BBSSettings.gizmoHoverTolerance.get(), Gizmo.STENCIL_MAX);
             this.stencil.unbind(this.stencilMap);
+
+            /* 26.2: bindWrite/unbindWrite sind entfallen. Ein Renderziel wird nicht mehr global
+             * gebunden, sondern beim Anlegen eines RenderPass benannt -- wer woandershin
+             * zeichnen will, gibt das Ziel dort an. */
+
+            if (mchorse.bbs_mod.graphics.GpuBackend.isOpenGl())
+            {
+                GlStateManager._enableScissorTest();
+            }
         }
         else
         {
             this.stencil.clearPicking();
+        }
+
+        /* Das sichtbare Gizmo -- eingereiht statt sofort gezeichnet (siehe renderAxes). Reihenfolge
+         * wie bei den anderen beiden Wirten: NACH dem Auswahl-Durchgang, VOR update(), damit der
+         * Bildschirmradius der Kugel fuer die Zeigerpruefung aktuell ist. */
+        if (UIBaseMenu.shouldRenderAxes())
+        {
+            this.gizmo.renderGizmo(context);
         }
 
         this.gizmo.update(context);
@@ -276,18 +283,13 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     private void renderAxes(UIContext context)
     {
         Matrix4f matrix = this.formEditor.getOrigin(context.getTransition());
-        /* 1.21.11: the preview pass sets the perspective projection but leaves the GLOBAL model-view
-         * IDENTITY, so every draw has to bake `camera.view * translate(-camera.pos) * transform` into its
-         * own vertices — that is exactly what createCameraStack() returns, and what the ground grid and the
-         * model geometry already use. Starting from a bare `new PoseStack()` left this geometry in raw
-         * model space: it landed at the camera origin, i.e. nowhere on screen. */
-        PoseStack stack = this.createCameraStack();
+        PoseStack stack = context.render.batcher.pose();
 
         stack.pushPose();
 
         if (matrix != null)
         {
-            MatrixStackUtils.scale(stack, MatrixStackUtils.stripScale(matrix));
+            MatrixStackUtils.multiply(stack, MatrixStackUtils.stripScale(matrix));
         }
 
         /* Reorient the drawn gizmo into the active space (the preview's own scene
@@ -299,12 +301,28 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
          * form is drawn inside, or it points off the scene the user sees. */
         Gizmo.INSTANCE.reorientForSpace(stack, this.formEditor.getGizmoSpace(), this.camera.view, this.getSceneAxes());
 
-        /* Draw axes */
+        /* ⛔ HIER WIRD NICHT MEHR GEZEICHNET, SONDERN NUR DIE LAGE EINGEFANGEN (26.2).
+         *
+         * Bis 1.21.1 stand hier {@code Gizmo.INSTANCE.render(stack)} -- ein Sofortzug. In 26.2
+         * sammelt der UI-Durchlauf nur ein, {@code GuiRenderer.render()} zeichnet danach; ein
+         * Sofortzug landet also im HAUPTBILD und wird von der GUI uebermalt. Gemessen am
+         * laufenden Spiel, im offenen Paletten-Editor:
+         *
+         *     129 Zuege in 2,5 s durch GizmoZug.zeichnen -- JEDER mit ziel = null (Hauptbild)
+         *     Gizmo.renderInterface: 0 Aufrufe          -- der Bild-im-Bild-Weg lag brach
+         *
+         * Die beiden anderen Gizmo-Wirte machen es laengst richtig und sind die Vorlage:
+         * {@code UIFilmController:1296} und {@code UIModelBlockPanel:668} fangen im 3D-Zug ein
+         * und zeichnen im UI-Durchlauf ueber {@code GizmoInteraction#renderGizmo}. Nur dieser
+         * dritte Wirt hing noch am Sofortzug -- das war die ganze Regression.
+         *
+         * Der Stapel traegt an dieser Stelle bereits Ursprungsmatrix und Raumdrehung (oben in
+         * dieser Methode), und genau die braucht der eingereihte Zug. Darum wird hier
+         * eingefangen und nicht spaeter: {@link Gizmo#renderInterface} baut seinen Zustand aus
+         * {@code lastRenderMatrix}. */
         if (UIBaseMenu.shouldRenderAxes())
         {
-            /* TODO(1.21.11 render): RenderSystem.disable/enableDepthTest removed; depth state
-             * is now part of the RenderPipeline used by the gizmo render layer. */
-            Gizmo.INSTANCE.render(stack);
+            Gizmo.INSTANCE.captureVisual(stack);
         }
 
         stack.popPose();
@@ -316,16 +334,12 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
         float hitboxH = this.form.hitboxHeight.get();
         float eyeHeight = hitboxH * this.form.hitboxEyeHeight.get();
 
-        /* Same camera-baking requirement as the gizmo above: the hitbox boxes are world-space geometry
-         * drawn into the preview pass, so they start from the camera stack, not a bare one. */
-        PoseStack stack = this.createCameraStack();
-
         /* Draw look vector */
         final float thickness = 0.01F;
-        Draw.renderBox(stack, -thickness, -thickness + eyeHeight, -thickness, thickness, thickness, 2F, 1F, 0F, 0F);
+        Draw.renderBox(context.batcher.pose(), -thickness, -thickness + eyeHeight, -thickness, thickness, thickness, 2F, 1F, 0F, 0F);
 
         /* Draw hitbox */
-        Draw.renderBox(stack, -hitboxW / 2, 0, -hitboxW / 2, hitboxW, hitboxH, hitboxW);
+        Draw.renderBox(context.batcher.pose(), -hitboxW / 2, 0, -hitboxW / 2, hitboxW, hitboxH, hitboxW);
     }
 
     @Override
@@ -349,45 +363,31 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
         if (!this.stencil.hasPicked())
         {
-            /* An armed eyedropper over empty space explains itself at the cursor;
-             * over a bone the regular pick card below already names the catch. */
-            if (this.formEditor.isBonePicking() && this.area.isInside(context))
-            {
-                context.batcher.textCard(UIKeys.BONE_PICKER_CLICK_BONE.get(), context.mouseX + 12, context.mouseY + 8);
-            }
-
             return;
         }
 
         int index = this.stencil.getIndex();
+        Texture texture = this.stencil.getFramebuffer().getMainTexture();
         Pair<Form, String> pair = this.stencil.getPicked();
+        int w = texture.width;
+        int h = texture.height;
 
-        /* Highlight the hovered form/bone: recolour the pixels of the picking texture whose encoded index equals
-         * the picked index with BBSSettings.stencilHighlightColor (faithful to the 1.21.1 Target/HighlightColor
-         * + texturedBox path). The recolour runs in an off-screen pass that carries the custom BBSPicker UBO (it
-         * can't ride the immediate RenderLayer/texturedBox path); the result is then blitted back over the
-         * viewport through the recorded two-phase-GUI texturedBox path (FBO-style V-flip), so it survives the
-         * deferred GUI flush. */
-        int color = BBSSettings.stencilHighlightColor.get();
+        RenderPipeline previewProgram = BBSShaders.getPickerPreviewProgram();
+        /* Die Hervorhebung wird VORHER in ein eigenes Bild gerechnet, nicht beim Zeichnen
+         * in die Oberflaeche -- ein GUI-Element kann die fuenf Werte nicht binden.
+         * Entscheidung und verworfene Auswege stehen in Bildfilter. */
+        mchorse.bbs_mod.graphics.Bildfilter.kennungHervorheben(texture,
+            this.stencil.zwischenbild(), index,
+            BBSSettings.stencilHighlightColor.get());
 
-        /* Alignment fix (1.21.11): build the highlight target at the SAME pixel size as the picking texture /
-         * visible model FBO (viewportW/viewportH), so the recolour is a 1:1 copy of the picking texture and the
-         * blit over this.area lands exactly where the model (also blitted over this.area at the same FBO size)
-         * is. The previous getGUIScale()-derived size (area.w*scale) could differ from the FBO's rx/ry scale,
-         * offsetting the highlight. */
-        int hw = Math.max(1, this.viewportW);
-        int hh = Math.max(1, this.viewportH);
-
-        if (BBSPickerRenderer.drawHighlight(this.stencil.getPickColorView(),
-            this.stencil.ensureHighlightTarget(this.stencil.getPickWidth(), this.stencil.getPickHeight()),
-            this.stencil.getPickWidth(), this.stencil.getPickHeight(), index, color))
-        {
-            int vw = this.stencil.getHighlightWidth();
-            int vh = this.stencil.getHighlightHeight();
-
-            context.batcher.texturedBox(this.stencil.getHighlightGlId(), Colors.WHITE,
-                this.area.x, this.area.y, this.area.w, this.area.h, 0, vh, vw, 0, vw, vh);
-        }
+        /* 26.2: enableBlend entfaellt ersatzlos — hier wirkte es ohnehin nicht mehr.
+         * texturedBox reicht die Zeichnung als GuiElementRenderState an Vanillas
+         * GUI-Renderer weiter (Batcher2D#blit -> BlitRenderState), und der oeffnet
+         * seinen Durchgang mit der Pipeline DES ELEMENTS; ein globaler Mischschalter
+         * hat darauf keinen Zugriff. Das Mischen muss also die Pipeline des
+         * Vorschau-Shaders mitbringen — so wie BBSPipelines#getSelection, das seinen
+         * ColorTargetState von RenderPipelines.GUI_TEXTURED erbt. */
+        context.batcher.texturedBox(() -> net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, this.stencil.zwischenbild(), Colors.WHITE, this.area.x, this.area.y, this.area.w, this.area.h, 0, h, w, 0, w, h);
 
         if (pair != null && pair.a != null)
         {
