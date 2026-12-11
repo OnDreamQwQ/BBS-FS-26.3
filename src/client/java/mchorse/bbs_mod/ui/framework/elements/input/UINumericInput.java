@@ -590,7 +590,20 @@ public abstract class UINumericInput <T extends UINumericInput<T>> extends UIBas
     {
         char inputCharacter = context.getInputCharacter();
 
-        if (this.onlyNumbers && this.isFocused() && !this.numberCharacterAllowed(inputCharacter))
+        /* Only the focused field may look at a character. Handing every character to the inner
+         * Textbox regardless of focus looked harmless - Textbox#textInput answers false when it has no
+         * focus, so the character still travels on - but it made the field LOG each one: the four
+         * numeric fields of the form editor turned every keystroke into four
+         * "[BBS-TEXT] textbox dropped ... focused=false" lines, 896 of them in one session, all noise
+         * from fields that were never asked to type. That noise is what made a dead text field look
+         * like it was receiving characters. UITextbox has always guarded this call with isFocused();
+         * this is its numeric sibling. */
+        if (!this.isFocused())
+        {
+            return false;
+        }
+
+        if (this.onlyNumbers && !this.numberCharacterAllowed(inputCharacter))
         {
             context.unfocus();
 

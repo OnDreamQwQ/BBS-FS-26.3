@@ -175,28 +175,61 @@ public abstract class UIBaseMenu
     protected void viewportSet()
     {}
 
+    /** How many click dispatches the diagnostic below will report (see bbs$logClick). */
+    private static int clickLogs;
+
+    /**
+     * Name the element that took a mouse click, and what happened to the focus.
+     *
+     * <p>A click that lands on nothing and a click that lands on the wrong element look identical from
+     * the outside: the field the user aimed at stays unfocused either way. This is the one place every
+     * click passes through, so it is also the only place that can say which of the two it was.</p>
+     */
+    private void bbs$logClick(int mouseX, int mouseY, int mouseButton, IUIElement owner, IUIElement element, IFocusedUIElement before)
+    {
+        if (clickLogs >= 200)
+        {
+            return;
+        }
+
+        clickLogs++;
+
+        System.out.println("[BBS-CLICK] at " + mouseX + "," + mouseY + " btn=" + mouseButton
+            + " owner=" + bbs$describe(owner)
+            + " consumed=" + bbs$describe(element)
+            + " focus " + bbs$describe(before) + "->" + bbs$describe(this.context.activeElement));
+    }
+
+    private static String bbs$describe(Object element)
+    {
+        return element == null ? "none" : element.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(element));
+    }
+
     public boolean mouseClicked(int mouseX, int mouseY, int mouseButton)
     {
         boolean result = false;
 
         this.context.setMouse(mouseX, mouseY, mouseButton);
 
+        IFocusedUIElement focused = this.context.activeElement;
         IUIElement owner = this.getPointerOwner();
+        IUIElement element = null;
 
         if (owner != null)
         {
+            element = owner;
             owner.mouseClicked(this.context);
+
+            this.bbs$logClick(mouseX, mouseY, mouseButton, owner, element, focused);
 
             return true;
         }
 
         if (this.root.isEnabled())
         {
-            IFocusedUIElement focused = this.context.activeElement;
-
             this.context.pushViewport(this.viewport);
 
-            IUIElement element = this.root.mouseClicked(this.context);
+            element = this.root.mouseClicked(this.context);
 
             this.context.popViewport();
 
@@ -204,6 +237,8 @@ public abstract class UIBaseMenu
 
             result = element != null;
         }
+
+        this.bbs$logClick(mouseX, mouseY, mouseButton, owner, element, focused);
 
         return result;
     }
