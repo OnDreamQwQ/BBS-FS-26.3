@@ -1,17 +1,28 @@
 import os,re,sys,glob
 ROOT=r"D:\Minecraft\_packs\bbsfs\repo" if len(sys.argv)<2 else sys.argv[1]
 SH=os.path.join(ROOT,"src","main","resources","assets","bbs","shaders","core")
-SRC=os.path.join(ROOT,"src","client","java","mchorse","bbs_mod","client","BBSShaders.java")
+JAVA=[os.path.join(ROOT,"src","client","java"),os.path.join(ROOT,"src","main","java")]
 fail=[]
 def scan(p):
     s=open(p,encoding="utf-8",errors="replace").read()
     return (re.findall(r"uniform\s+sampler2D\s+(\w+)\s*;",s),
             re.findall(r"layout\s*\(\s*std140\s*\)\s*uniform\s+(\w+)",s))
-src=open(SRC,encoding="utf-8",errors="replace").read()
-consts=dict(re.findall(r'String\s+([A-Z][A-Z0-9_]*)\s*=\s*"([^"]+)"',src))
-declared=set(re.findall(r'withUniform\(\s*"(\w+)"',src))
-for name in re.findall(r'withUniform\(\s*([A-Z][A-Z0-9_]*)\s*,',src):
+
+# Bind groups used to be declared in one place (client/BBSShaders.java). Since the BBS2 render port they
+# are declared by each pipeline family (BBSPipelines, ModelVAOPipeline, RegieWeltPipelines, ...), so the
+# whole java tree is scanned and the String constants are resolved across files.
+declared=set()
+consts={}
+pending=set()
+for root in JAVA:
+    for path in glob.glob(os.path.join(root,"**","*.java"),recursive=True):
+        s=open(path,encoding="utf-8",errors="replace").read()
+        consts.update(re.findall(r'String\s+([A-Z][A-Z0-9_]*)\s*=\s*"([^"]+)"',s))
+        declared.update(re.findall(r'withUniform\(\s*"(\w+)"',s))
+        pending.update(re.findall(r'withUniform\(\s*([A-Z][A-Z0-9_]*)\s*,',s))
+for name in pending:
     if name in consts: declared.add(consts[name])
+
 for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
     f=v[:-4]+".fsh"
     if not os.path.exists(f): continue
@@ -24,8 +35,7 @@ for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
         fail.append(f"{base}: sampler {s} declared in BOTH stages (the program will not link)")
     for b in vb+fb:
         if b not in declared:
-            fail.append(f"{base}: std140 block {b} has no withUniform(bind group) in BBSShaders.java")
+            fail.append(f"{base}: std140 block {b} is declared by no withUniform(bind group) in the java tree")
 print("shader/pipeline coherence: %d issue(s)"%len(fail))
 for x in fail: print("  -",x)
 sys.exit(1 if fail else 0)
-

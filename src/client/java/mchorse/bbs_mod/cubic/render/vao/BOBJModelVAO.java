@@ -1,62 +1,100 @@
 package mchorse.bbs_mod.cubic.render.vao;
-import mchorse.bbs_mod.utils.GuiSubmitStub;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
-import com.mojang.renderpearl.backend.opengl.GlProgram;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.world.level.pathfinder.Target;
-
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import mchorse.bbs_mod.BBSModClient;
+import com.mojang.blaze3d.vertex.PoseStack;
 import mchorse.bbs_mod.bobj.BOBJArmature;
 import mchorse.bbs_mod.bobj.BOBJLoader;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
-import mchorse.bbs_mod.forms.FormTranslucentQueue;
-import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
-import mchorse.bbs_mod.graphics.BBSRenderContext;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
-import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
-import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.joml.Matrices;
-import mchorse.bbs_mod.utils.profiler.BBSProfiler;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.MeshData;
-import mchorse.bbs_mod.client.renderer.Tesselator;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import org.joml.Matrix3f;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
+import org.lwjgl.system.MemoryUtil;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ForkJoinPool;
+import java.util.stream.IntStream;
 
-import org.slf4j.Logger;
-import com.mojang.logging.LogUtils;
-
-import net.minecraft.client.data.models.model.ModelInstance;
-public class BOBJModelVAO
+public class BOBJModelVAO implements IModelVAO
 {
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Set<String> SAID = ConcurrentHashMap.newKeySet();
+    private static final int PARALLEL_SKIN_THRESHOLD = 16384;
+    private static final int SKIN_CACHE_SIZE = 3;
+    private static final class SkinPose
+    {
+        public GpuBuffer position;
+        public final GpuBuffer normale;
+        public GpuBuffer skinMatrices;
+        public boolean morphed;
+
+        public SkinPose(GpuBuffer position, GpuBuffer normale)
+        {
+            this.position = position;
+            this.normale = normale;
+        }
+    }
 
     public BOBJLoader.CompiledData data;
     public BOBJArmature armature;
 
+    private final BOBJLoader.CompiledData renderData;
+    private final boolean indexed;
+    private final int indexCount;
+    private final int[] indices;
     private int count;
-    private List<int[]> visibleRanges;
+    private GpuBuffer vitrailCorners;
 
-    /* CPU-skinned mesh, recomputed every frame in updateMesh and emitted in render */
+    /**
+     * 26.2: aus sechs GL-Puffernummern werden drei GpuBuffer.
+     *
+     * <p>Position und Normale werden pro Bild neu beschrieben (das Skinning rechnet auf der
+     * CPU), die Texturkoordinaten liegen fest. Ihre GROESSE aendert sich nie — darum
+     * genuegt {@code writeToBuffer}, das den Inhalt ersetzt, ohne neu anzulegen.
+     *
+     * <p>⚠️ DREI PUFFER FEHLEN BEWUSST, und zwar dieselben wie bei {@link ModelVAO} plus
+     * einer:
+     * <ul>
+     *   <li>Tangenten und Mittel-UV wurden nur fuer Iris-Shader gefuellt; die Anbindung ist
+     *       im 26.2-Port ausgeschlossen.</li>
+     *   <li>Der Licht-Puffer trug im Stencil-Durchgang ein Licht JE ECKE (der Knochen mit
+     *       dem groessten Gewicht bestimmte es). Das ist kein konstanter Wert und passt
+     *       darum nicht in den Uniform-Block — es braucht eine vierte Vertex-Bindung und
+     *       eine eigene Pipeline-Variante. Solange die fehlt, faehrt auch der
+     *       Stencil-Durchgang mit dem konstanten Licht aus dem Block. Sichtbar wird das
+     *       nur im Picking, und nur bei Modellen mit knochenabhaengiger Beleuchtung.</li>
+     * </ul>
+     */
+    private GpuBuffer position;
+    private GpuBuffer normale;
+    private GpuBuffer texturUV;
+    private GpuBuffer indexBuffer;
+
+    /** Knochenteil der Pick-Kennung je Ecke (ivec2, y ungenutzt) — die vierte Bindung,
+     *  die der Feldkommentar oben lange als fehlend fuehrte. Befuellt nur im
+     *  Stencil-Durchgang; sonst bleibt der Puffer auf Nullen (Kennung = Basis). */
+    private GpuBuffer licht;
+
     private float[] tmpVertices;
     private float[] tmpNormals;
     private int[] tmpLight;
+    /** Dominanter Knochen je Ecke. Haengt nur von den importierten Gewichten ab. */
+    private int[] pickingBones;
+    private float[] tmpTangents;
+    private final LinkedHashMap<Long, SkinPose> skinCache = new LinkedHashMap<>(8, 0.75F, true);
+    private SkinPose aktiveSkinPose;
+    private BOBJLinearHaut hautPalette;
+    private BOBJGpuSkin gpuSkin;
+    private boolean gpuMode;
+    private boolean gpuSupportChecked;
+    private boolean gpuSupported;
+
+    /** Picking-Licht hat einen eigenen Dirty-Zustand; eine Stencil-Passage bewegt kein Mesh. */
+    private boolean lichtGueltig;
+    private boolean lichtMitKnochen;
 
     /**
      * Bumped on every VBO upload. The VBO is shared between actors using the same model, so a
@@ -69,19 +107,202 @@ public class BOBJModelVAO
     {
         this.data = data;
         this.armature = this.data.mesh.armature;
+        /* SimpleVAO edits vertices by their old face-corner indices in processData.
+         * Keep its original layout; regular BOBJ meshes use the indexed path. The
+         * property is an explicit compatibility fallback, read only at model load. */
+        this.indexed = !(this instanceof BOBJModelSimpleVAO)
+            && !Boolean.getBoolean("bbs.bobj.legacyTriangles");
+        BOBJIndexedData packed = this.indexed ? BOBJPackSpeicher.pack(data) : null;
+        this.renderData = packed == null ? data : packed.vertices;
+        this.indices = packed == null ? null : packed.indices;
+        this.indexCount = data.posData.length / 3;
 
-        this.count = this.data.normData.length / 3;
-        this.tmpVertices = new float[this.data.posData.length];
-        this.tmpNormals = new float[this.data.normData.length];
-        this.tmpLight = new int[this.count * 2];
+        this.initBuffers();
     }
 
     /**
-     * Previously this freed the raw-GL VAO/VBOs. The skinned mesh now draws through the immediate
-     * BufferBuilder path (see {@link #render}), so there is nothing GPU-side to free here anymore.
+     * Initiate buffers. This method is responsible for allocating 
+     * buffers for the data to be passed to VBOs and also generating the 
+     * VBOs themselves. 
+     */
+    private void initBuffers()
+    {
+        this.count = this.renderData.normData.length / 3;
+        this.tmpVertices = new float[this.renderData.posData.length];
+        this.tmpNormals = new float[this.renderData.normData.length];
+        this.tmpLight = new int[this.count * 2];
+        this.pickingBones = new int[this.count];
+        this.tmpTangents = new float[this.count * 4];
+
+        for (int i = 0; i < this.count; i++)
+        {
+            this.pickingBones[i] = this.dominanterKnochen(i);
+        }
+
+        this.position = puffer("bobj-position", this.renderData.posData);
+        this.normale = puffer("bobj-normale", this.renderData.normData);
+        this.texturUV = puffer("bobj-uv", this.renderData.texData);
+        this.licht = pufferInt("bobj-licht", this.tmpLight);
+        this.indexBuffer = this.indexed ? pufferIndex(this.indices) : null;
+    }
+
+    /**
+     * Legt einen Vertexpuffer auf der Grafikkarte an.
+     *
+     * <p>Der Zwischenspeicher ist nativ (Mojangs Schnittstelle verlangt das) und wird
+     * gleich wieder freigegeben — {@code createBuffer} liest ihn beim Aufruf aus.
+     */
+    private static GpuBuffer puffer(String name, float[] werte)
+    {
+        ByteBuffer roh = MemoryUtil.memAlloc(werte.length * Float.BYTES).order(ByteOrder.nativeOrder());
+
+        try
+        {
+            roh.asFloatBuffer().put(werte);
+
+            /* ⚠️ USAGE_COPY_DST, obwohl der Puffer MIT Daten angelegt wird: das Skinning
+             * schreibt ihn per writeToBuffer jedes Bild neu (siehe schreiben()). Die Faustregel
+             * "mit Daten angelegt = fertig, braucht kein COPY_DST" gilt hier NICHT und hat
+             * genau deshalb einen Messlauf gekostet. Massgeblich ist nicht, wie der Puffer
+             * entsteht, sondern ob er je wieder beschrieben wird. */
+            return RenderSystem.getDevice().createBuffer(() -> name,
+                GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_COPY_SRC
+                    | GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER, roh);
+        }
+        finally
+        {
+            MemoryUtil.memFree(roh);
+        }
+    }
+
+    /**
+     * Schreibt den Inhalt eines vorhandenen Puffers neu — fuer das Ergebnis des Skinnings.
+     *
+     * <p>Die Groesse bleibt gleich, es wird also nichts neu angelegt. Genau darum ist der
+     * Weg billig genug fuer jedes Bild.
+     */
+    private static void schreiben(GpuBuffer ziel, float[] werte)
+    {
+        IrisModelBuffers.invalidate(ziel);
+        ByteBuffer roh = MemoryUtil.memAlloc(werte.length * Float.BYTES).order(ByteOrder.nativeOrder());
+
+        try
+        {
+            roh.asFloatBuffer().put(werte);
+
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(ziel.slice(), roh);
+        }
+        finally
+        {
+            MemoryUtil.memFree(roh);
+        }
+    }
+
+    private static GpuBuffer pufferInt(String name, int[] werte)
+    {
+        ByteBuffer roh = MemoryUtil.memAlloc(werte.length * Integer.BYTES).order(ByteOrder.nativeOrder());
+
+        try
+        {
+            roh.asIntBuffer().put(werte);
+
+            return RenderSystem.getDevice().createBuffer(() -> name,
+                GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_COPY_SRC
+                    | GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER, roh);
+        }
+        finally
+        {
+            MemoryUtil.memFree(roh);
+        }
+    }
+
+    private static GpuBuffer pufferIndex(int[] werte)
+    {
+        ByteBuffer roh = MemoryUtil.memAlloc(werte.length * Integer.BYTES).order(ByteOrder.nativeOrder());
+
+        try
+        {
+            roh.asIntBuffer().put(werte);
+
+            return RenderSystem.getDevice().createBuffer(() -> "bobj-indizes",
+                GpuBuffer.USAGE_INDEX | GpuBuffer.USAGE_COPY_SRC | GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER, roh);
+        }
+        finally
+        {
+            MemoryUtil.memFree(roh);
+        }
+    }
+
+    private static void schreibenInt(GpuBuffer ziel, int[] werte)
+    {
+        ByteBuffer roh = MemoryUtil.memAlloc(werte.length * Integer.BYTES).order(ByteOrder.nativeOrder());
+
+        try
+        {
+            roh.asIntBuffer().put(werte);
+
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(ziel.slice(), roh);
+        }
+        finally
+        {
+            MemoryUtil.memFree(roh);
+        }
+    }
+
+    /**
+     * Clean up resources which were used by this  
      */
     public void delete()
-    {}
+    {
+        if (this.vitrailCorners != null)
+        {
+            this.vitrailCorners.close();
+            this.vitrailCorners = null;
+        }
+        this.skinCacheLeeren();
+
+        if (this.verzug != null)
+        {
+            this.verzug.close();
+            this.verzug = null;
+        }
+
+        if (this.gpuSkin != null)
+        {
+            this.gpuSkin.close();
+            this.gpuSkin = null;
+        }
+
+        if (this.position != null)
+        {
+            IrisModelBuffers.close(this.position);
+            this.position = null;
+        }
+
+        if (this.normale != null)
+        {
+            IrisModelBuffers.close(this.normale);
+            this.normale = null;
+        }
+
+        if (this.texturUV != null)
+        {
+            IrisModelBuffers.close(this.texturUV);
+            this.texturUV = null;
+        }
+
+        if (this.indexBuffer != null)
+        {
+            IrisModelBuffers.close(this.indexBuffer);
+            this.indexBuffer = null;
+        }
+
+        if (this.licht != null)
+        {
+            this.licht.close();
+            this.licht = null;
+        }
+    }
 
     public int getUploadCount()
     {
@@ -102,338 +323,443 @@ public class BOBJModelVAO
         return snapshot;
     }
 
-    /** Null is the common case where every bone is visible. */
-    public boolean[] snapshotVisibility()
-    {
-        boolean[] visible = null;
-
-        for (int i = 0; i < this.armature.orderedBones.size(); i++)
-        {
-            if (!this.armature.orderedBones.get(i).visible)
-            {
-                if (visible == null)
-                {
-                    visible = new boolean[this.armature.orderedBones.size()];
-                    java.util.Arrays.fill(visible, true);
-                }
-
-                visible[i] = false;
-            }
-        }
-
-        return visible;
-    }
-
-    /* What the VBO currently holds: the armature pose it was skinned from plus the mode bits
-     * that shape the upload (picking bakes bone ids into the light attribute, Iris adds
-     * tangents). The VBO is shared by every actor on this model, so two actors alternating
-     * still re-skin — but one actor across the passes of a frame, and across frames in which
-     * it did not move, skins once. */
-    private static final long NO_KEY = Long.MIN_VALUE;
-
-    private long uploadedKey = NO_KEY;
-    private int uploadedMode = -1;
-
-    /** A content key of the armature's skinning matrices — computed once per render, shared by every mesh. */
-    public static long armatureKey(BOBJArmature armature)
-    {
-        long key = 1469598103934665603L;
-
-        for (Matrix4f matrix : armature.matrices)
-        {
-            key = key * 31 + (matrix == null ? 0 : matrix.hashCode());
-        }
-
-        for (var bone : armature.orderedBones)
-        {
-            key = key * 31 + (bone.visible ? 1 : 0);
-        }
-
-        return key;
-    }
-
     /**
-     * Update this mesh. This method is responsible for applying matrix transformations to vertices
-     * and normals according to its bone owners and these bone influences. The skinned result is kept
-     * on the CPU (tmpVertices/tmpNormals/tmpLight) and emitted into a BufferBuilder in {@link #render}.
+     * Update this mesh. This method is responsible for applying
+     * matrix transformations to vertices and normals according to its
+     * bone owners and these bone influences.
      */
     public void updateMesh(StencilMap stencilMap)
     {
-        this.updateMesh(stencilMap, armatureKey(this.armature));
+        this.updateMesh(stencilMap, this.armature.matrices);
     }
 
-    /** Skin and upload unless the VBO already holds exactly this pose in this mode. */
-    public void updateMesh(StencilMap stencilMap, long key)
+    public void updateMesh(StencilMap stencilMap, mchorse.bbs_mod.obj.shapes.ShapeKeys keys)
     {
-        int mode = (stencilMap == null ? 0 : (stencilMap.increment ? 2 : 1)) | (BBSRendering.isIrisShadersEnabled() ? 4 : 0);
+        this.updateMesh(stencilMap, keys, false);
+    }
 
-        if (key != NO_KEY && key == this.uploadedKey && mode == this.uploadedMode)
+    public void updateMesh(StencilMap stencilMap, mchorse.bbs_mod.obj.shapes.ShapeKeys keys,
+        boolean gpuAllowed)
+    {
+        this.shapeKeys = keys;
+
+        this.updateMesh(stencilMap, this.armature.matrices, gpuAllowed);
+    }
+
+    /**
+     * Die Shape-Key-Werte DIESES Bildes. Sie kommen von der Form, nicht vom Modell —
+     * dasselbe Netz kann in zwei Formen verschieden weit verzogen sein.
+     */
+    private mchorse.bbs_mod.obj.shapes.ShapeKeys shapeKeys;
+    /** Ausgangslagen mit eingerechneten Shape Keys; nur belegt, wenn welche wirken. */
+    private float[] verzogen;
+
+    /**
+     * ⛔ Shape Keys wirken VOR dem Skinning. Blender verzieht das Ruhenetz und haeutet
+     * danach — umgekehrt wandert die Verformung durch die Knochenmatrizen und der Effekt
+     * haengt an der Pose. Deshalb steht das hier und nicht hinter der Schleife.
+     *
+     * @return die Ausgangslagen, entweder das Original oder die verzogene Kopie
+     */
+    private float[] ausgangslagen()
+    {
+        java.util.Map<String, mchorse.bbs_mod.bobj.ShapeDelta> bahnen = this.renderData.shapeData;
+
+        if (bahnen.isEmpty() || this.shapeKeys == null || this.shapeKeys.shapeKeys.isEmpty())
         {
-            BBSProfiler.count(BBSProfiler.Section.BOBJ_SKINS_SKIPPED);
-
-            return;
+            return this.renderData.posData;
         }
 
-        this.updateMesh(stencilMap, this.armature.matrices);
+        float[] basis = this.renderData.posData;
+        boolean gerechnet = false;
 
-        this.uploadedKey = key;
-        this.uploadedMode = mode;
+        for (java.util.Map.Entry<String, Float> e : this.shapeKeys.shapeKeys.entrySet())
+        {
+            mchorse.bbs_mod.bobj.ShapeDelta ziel = bahnen.get(e.getKey());
+            float wert = e.getValue() == null ? 0F : e.getValue();
+
+            if (ziel == null || wert == 0F)
+            {
+                continue;
+            }
+
+            if (!gerechnet)
+            {
+                if (this.verzogen == null || this.verzogen.length != basis.length)
+                {
+                    this.verzogen = new float[basis.length];
+                }
+
+                System.arraycopy(basis, 0, this.verzogen, 0, basis.length);
+                gerechnet = true;
+            }
+
+            /* Wie der Cubic-Renderer: base + wert * (ziel - base), aufaddiert ueber alle
+             * Keys, damit sich zwei Keys ueberlagern statt einander zu ersetzen -- nur ueber die bewegten Werte. */
+            for (int j = 0; j < ziel.index().length; j++)
+            {
+                this.verzogen[ziel.index()[j]] += wert * ziel.differenz()[j];
+            }
+        }
+
+        return gerechnet ? this.verzogen : basis;
     }
 
-    /** Skin from an explicit matrix set (a deferred command's snapshot); the VBO's pose is then unknown. */
+    /** GPU-Weg: der Verzug duenn besetzt und ohne Zwischenspeicher je Upload (siehe {@link Verzug}). */
+    private Verzug verzug;
+
+    /** @return ob ein Shape Key wirkt; der verzogene Stand liegt dann in {@code verzug.daten()} */
+    private boolean verziehen()
+    {
+        if (this.renderData.shapeData.isEmpty() || this.shapeKeys == null || this.shapeKeys.shapeKeys.isEmpty())
+        {
+            return false;
+        }
+
+        if (this.verzug == null)
+        {
+            this.verzug = new Verzug(this.renderData.posData, this.renderData.shapeData);
+        }
+
+        return this.verzug.anwenden(this.shapeKeys.shapeKeys);
+    }
+
+
     public void updateMesh(StencilMap stencilMap, Matrix4f[] matrices)
     {
-        this.updateMesh(stencilMap, matrices, this.snapshotVisibility());
+        this.updateMesh(stencilMap, matrices, false);
     }
 
-    public void updateMesh(StencilMap stencilMap, Matrix4f[] matrices, boolean[] visible)
+    /** The caller has already selected a shader family; unsupported paths keep CPU skinning. */
+    public void updateMesh(StencilMap stencilMap, Matrix4f[] matrices, boolean gpuAllowed)
     {
-        this.uploadedKey = NO_KEY;
-        this.updateVisibleRanges(visible);
+        /* World and UI share this pose cache. Iris world pipelines cannot consume our
+         * GPU skinning layout; keep every pass on CPU instead of clearing the cache twice per frame. */
+        boolean gpu = BOBJGpuSkin.ENABLED && gpuAllowed && this.indexed
+            && !mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled();
 
-        BBSProfiler.count(BBSProfiler.Section.BOBJ_SKINS);
-
-        Vector4f sum = new Vector4f();
-        Vector4f result = new Vector4f(0F, 0F, 0F, 0F);
-        Vector3f sumNormal = new Vector3f();
-        Vector3f resultNormal = new Vector3f();
-
-        float[] oldVertices = this.data.posData;
-        float[] newVertices = this.tmpVertices;
-        float[] oldNormals = this.data.normData;
-        float[] newNormals = this.tmpNormals;
-
-        for (int i = 0, c = this.count; i < c; i++)
+        if (gpu && !this.gpuSupportChecked)
         {
-            int count = 0;
-            float maxWeight = -1;
-            int lightBone = -1;
-
-            for (int w = 0; w < 4; w++)
+            if (this.hautPalette == null)
             {
-                float weight = this.data.weightData[i * 4 + w];
-
-                if (weight > 0)
-                {
-                    int index = this.data.boneIndexData[i * 4 + w];
-
-                    sum.set(oldVertices[i * 3], oldVertices[i * 3 + 1], oldVertices[i * 3 + 2], 1F);
-                    matrices[index].transform(sum);
-                    result.add(sum.mul(weight));
-
-                    sumNormal.set(oldNormals[i * 3], oldNormals[i * 3 + 1], oldNormals[i * 3 + 2]);
-                    Matrices.TEMP_3F.set(matrices[index]).transform(sumNormal);
-                    resultNormal.add(sumNormal.mul(weight));
-
-                    count++;
-
-                    if (weight > maxWeight)
-                    {
-                        lightBone = index;
-                        maxWeight = weight;
-                    }
-                }
+                this.hautPalette = BOBJLinearHaut.erstellen(this.armature, this.renderData.posData, this.renderData.weightData,
+                    this.renderData.boneIndexData, this.count);
             }
 
-            if (count == 0)
+            this.gpuSupported = BOBJGpuSkin.supported(this.hautPalette);
+            this.gpuSupportChecked = true;
+
+            if (this.gpuSupported)
             {
-                result.set(oldVertices[i * 3], oldVertices[i * 3 + 1], oldVertices[i * 3 + 2], 1F);
-                resultNormal.set(oldNormals[i * 3], oldNormals[i * 3 + 1], oldNormals[i * 3 + 2]);
-            }
-
-            result.x /= result.w;
-            result.y /= result.w;
-            result.z /= result.w;
-
-            newVertices[i * 3] = result.x;
-            newVertices[i * 3 + 1] = result.y;
-            newVertices[i * 3 + 2] = result.z;
-
-            newNormals[i * 3] = resultNormal.x;
-            newNormals[i * 3 + 1] = resultNormal.y;
-            newNormals[i * 3 + 2] = resultNormal.z;
-
-            result.set(0F, 0F, 0F, 0F);
-            resultNormal.set(0F, 0F, 0F);
-
-            if (stencilMap != null)
-            {
-                this.tmpLight[i * 2] = Math.max(0, stencilMap.increment ? lightBone : 0);
-                this.tmpLight[i * 2 + 1] = 0;
+                this.gpuSkin = new BOBJGpuSkin(this.hautPalette, this.count);
             }
         }
 
-        this.processData(newVertices, newNormals, matrices);
+        gpu &= this.gpuSupported;
+
+        if (gpu != this.gpuMode)
+        {
+            this.skinCacheLeeren();
+            this.meshGueltig = false;
+            this.gpuMode = gpu;
+        }
+
+        /* ⛔ NUR HAEUTEN UND HOCHLADEN, WENN SICH DIE MATRIZEN GEAENDERT HABEN. Gemessen am
+         * 2026-08-21 mit async-profiler: `schreiben` (der Weg in den GPU-Puffer) stand mit
+         * 15,0 % als groesster Einzelposten der CPU — bei 84 FPS rund 1,8 ms je Bild. Dabei
+         * ist die Pose seit dem Cache in `BOBJArmature.setupMatrices` haeufig unveraendert,
+         * und dann sind sowohl das Skinning ueber alle Ecken als auch der Upload umsonst:
+         * im Puffer steht bereits genau das Ergebnis.
+         *
+         * Der Fingerabdruck laeuft nur ueber Daten, die die Geometrie wirklich aendern.
+         * Picking-Licht hat unten einen eigenen Cache. Damit kann der Stencil-Durchgang
+         * dieselbe ausgewertete Geometrie verwenden, statt sie ein zweites Mal zu haeuten. */
+        long signatur = signatur(matrices, this.shapeKeys);
+        if (signatur != this.letzteMeshSignatur || !this.meshGueltig)
+        {
+            this.letzteMeshSignatur = signatur;
+            this.meshGueltig = true;
+
+            SkinPose pose = this.skinCache.get(signatur);
+
+            if (pose == null)
+            {
+                float[] oldNormals = this.renderData.normData;
+                pose = this.neueSkinPose(gpu);
+
+                if (this.hautPalette == null)
+                {
+                    this.hautPalette = BOBJLinearHaut.erstellen(this.armature, this.renderData.posData, this.renderData.weightData,
+                        this.renderData.boneIndexData, this.count);
+                }
+
+                if (gpu)
+                {
+                    this.hautPalette.aktualisierenMatrizen(matrices);
+                    pose.skinMatrices = this.gpuSkin.writePalette(this.hautPalette, pose.skinMatrices);
+                    pose.morphed = this.verziehen();
+
+                    if (pose.morphed)
+                    {
+                        if (pose.position == null)
+                        {
+                            pose.position = RenderSystem.getDevice().createBuffer(() -> "bobj-morph-pose",
+                                GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_COPY_SRC
+                                    | GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER, this.verzug.daten());
+                        }
+                        else
+                        {
+                            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(
+                                pose.position.slice(), this.verzug.daten());
+                        }
+                    }
+                }
+                else
+                {
+                    float[] oldVertices = this.ausgangslagen();
+
+                    this.hautPalette.aktualisieren(matrices);
+
+                    if (this.count >= PARALLEL_SKIN_THRESHOLD && ForkJoinPool.getCommonPoolParallelism() > 1)
+                    {
+                        IntStream.range(0, this.count).parallel().forEach((i) ->
+                            this.hautVertex(oldVertices, oldNormals, this.tmpVertices,
+                                this.tmpNormals, i));
+                    }
+                    else
+                    {
+                        for (int i = 0; i < this.count; i++)
+                        {
+                            this.hautVertex(oldVertices, oldNormals, this.tmpVertices,
+                                this.tmpNormals, i);
+                        }
+                    }
+
+                    this.processData(this.tmpVertices, this.tmpNormals, matrices);
+                    schreiben(pose.position, this.tmpVertices);
+                    schreiben(pose.normale, this.tmpNormals);
+                }
+                this.skinCache.put(signatur, pose);
+            }
+
+            this.aktiveSkinPose = pose;
+            this.uploadCount += 1;
+        }
+
+        /* ⚠️ Tangenten (Iris) bleiben geparkt (keine Bindung, 26.2-Ausschluss). Das
+         * knochenabhaengige Licht ist seit 2026-08-13 zurueck: BINDUNG_LICHT traegt den
+         * Knochenteil der Pick-Kennung je Ecke — ohne ihn kannte der Auswahlpuffer nur
+         * die Replay-Basis, ein Klick fand nie einen Knochen. */
+        this.lichtAktualisieren(stencilMap);
     }
 
-    private void updateVisibleRanges(boolean[] visible)
+    private SkinPose neueSkinPose(boolean gpu)
     {
-        this.visibleRanges = null;
+        if (this.skinCache.isEmpty())
+        {
+            return gpu ? new SkinPose(null, null) : this.neueCpuSkinPose();
+        }
 
-        if (visible == null)
+        if (this.skinCache.size() < SKIN_CACHE_SIZE)
+        {
+            return gpu ? new SkinPose(null, null) : this.neueCpuSkinPose();
+        }
+
+        Iterator<Map.Entry<Long, SkinPose>> iterator = this.skinCache.entrySet().iterator();
+        SkinPose pose = iterator.next().getValue();
+
+        iterator.remove();
+
+        return pose;
+    }
+
+    private SkinPose neueCpuSkinPose()
+    {
+        return new SkinPose(puffer("bobj-position-pose", this.renderData.posData),
+            puffer("bobj-normale-pose", this.renderData.normData));
+    }
+
+    private void skinCacheLeeren()
+    {
+        for (SkinPose pose : this.skinCache.values())
+        {
+            if (pose.position != null) IrisModelBuffers.close(pose.position);
+            if (pose.normale != null) IrisModelBuffers.close(pose.normale);
+            if (pose.skinMatrices != null) pose.skinMatrices.close();
+        }
+
+        this.skinCache.clear();
+        this.aktiveSkinPose = null;
+    }
+
+    private void hautVertex(float[] oldVertices, float[] oldNormals, float[] newVertices,
+                            float[] newNormals, int i)
+    {
+        this.hautPalette.vertex(oldVertices, oldNormals, i, newVertices, newNormals);
+    }
+
+    /**
+     * Aktualisiert nur die Picking-Kennung. Sie ist keine ausgewertete Geometrie und darf
+     * deshalb keinen Skinning-Durchgang oder Positions-/Normalen-Upload ungueltig machen.
+     */
+    private void lichtAktualisieren(StencilMap stencilMap)
+    {
+        if (stencilMap == null)
         {
             return;
         }
 
-        this.visibleRanges = new ArrayList<>();
-        int start = 0;
+        boolean mitKnochen = stencilMap.increment;
 
-        for (int i = 0; i < this.count; i += 3)
+        if (this.lichtGueltig && this.lichtMitKnochen == mitKnochen)
         {
-            boolean shown = true;
+            return;
+        }
 
-            /* Omit the whole triangle if a hidden bone influences any of its vertices. */
-            for (int w = i * 4; w < (i + 3) * 4 && shown; w++)
+        for (int i = 0; i < this.count; i++)
+        {
+            this.tmpLight[i * 2] = mitKnochen ? this.pickingBones[i] : 0;
+            this.tmpLight[i * 2 + 1] = 0;
+        }
+
+        schreibenInt(this.licht, this.tmpLight);
+        this.lichtMitKnochen = mitKnochen;
+        this.lichtGueltig = true;
+    }
+
+    /** Dominanter Knochen je Ecke, aber einmalig statt pro Bild. */
+    private int dominanterKnochen(int vertex)
+    {
+        float maxWeight = -1F;
+        int bone = -1;
+
+        for (int k = 0; k < 4; k++)
+        {
+            float weight = this.renderData.weightData[vertex * 4 + k];
+
+            if (weight > 0F && weight > maxWeight)
             {
-                if (this.data.weightData[w] > 0 && !visible[this.data.boneIndexData[w]])
-                {
-                    shown = false;
-                }
-            }
-
-            if (!shown)
-            {
-                if (start < i)
-                {
-                    this.visibleRanges.add(new int[] {start, i - start});
-                }
-
-                start = i + 3;
+                bone = this.renderData.boneIndexData[vertex * 4 + k];
+                maxWeight = weight;
             }
         }
 
-        if (start < this.count)
-        {
-            this.visibleRanges.add(new int[] {start, this.count - start});
-        }
+        return Math.max(0, bone);
     }
 
     protected void processData(float[] newVertices, float[] newNormals, Matrix4f[] matrices)
     {}
 
     /**
-     * Emit the CPU-skinned mesh through the immediate model RenderType. The stack position/normal
-     * matrices are baked into the vertices CPU-side (exactly like {@link mchorse.bbs_mod.cubic.render.CubicCubeRenderer#writeVertex}),
-     * and the model pipeline (blend/depth/cull) + lightmap/overlay samplers are encoded by
-     * {@link BBSShaders#getModelLayer()}. Replaces the removed GlProgram bind + raw-GL VAO draw.
+     * Legt die eigenen Vertexpuffer an die Bindungen der Pipeline und zeichnet.
      *
-     * <p>{@code cull} carries the model's own culling flag ({@code ModelInstance.isCulling()}); on
-     * 1.21.1 it toggled the global GL cull around the draw, now it picks the layer variant.
+     * <p>Was frueher hier stand — VAO binden, Attribute ein- und ausschalten, konstante
+     * Attribute fuer Farbe, Licht und Overlay setzen, {@code shader.apply()} — gibt es in
+     * 26.2 nicht mehr. Die Bindungen stehen in der Pipeline, die konstanten Werte im
+     * Uniform-Block, und beides setzt {@link ModelVAORenderer} vor dem Aufruf.
      */
-    public void render(PoseStack stack, float r, float g, float b, float a, StencilMap stencilMap, int light, int overlay, boolean cull)
+    @Override
+    public void zeichnen(RenderPass pass)
     {
-        this.render(stack, r, g, b, a, stencilMap, light, overlay, cull, null);
+        if (this.position == null)
+        {
+            return;
+        }
+
+        this.currentDrawInputs().draw(pass);
     }
 
-    /** The same draw with a colour overlay on it (null = none); see {@code FormOverlay}. */
-    public void render(PoseStack stack, float r, float g, float b, float a, StencilMap stencilMap, int light, int overlay, boolean cull, Color tint)
+    @Override
+    public int eckenZahl()
     {
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
+        return this.indexCount;
+    }
 
-        Matrix4f position = stack.last().pose();
-        Matrix3f normalMatrix = stack.last().normal();
+    public GpuBuffer skinMatrices()
+    {
+        return this.gpuMode && this.aktiveSkinPose != null ? this.aktiveSkinPose.skinMatrices : null;
+    }
 
-        float[] vertices = this.tmpVertices;
-        float[] normals = this.tmpNormals;
-        float[] texData = this.data.texData;
+    public mchorse.bbs_mod.integrations.vitrail.VitrailMeshInputs vitrailInputs()
+    {
+        if (this.vitrailCorners == null)
+            this.vitrailCorners = mchorse.bbs_mod.integrations.vitrail.VitrailCornerBuffer.create(this.indexCount);
+        return this.currentDrawInputs().vitrailInputs(this.vitrailCorners, this.count);
+    }
 
-        Vector4f vertex = new Vector4f();
-        Vector3f normal = new Vector3f();
+    private BOBJDrawInputs currentDrawInputs()
+    {
+        GpuBuffer p = this.aktiveSkinPose == null || this.gpuMode && !this.aktiveSkinPose.morphed
+            ? this.position : this.aktiveSkinPose.position;
+        GpuBuffer n = this.aktiveSkinPose == null || this.gpuMode ? this.normale : this.aktiveSkinPose.normale;
+        return new BOBJDrawInputs(this, p, n, this.texturUV, this.licht, this.indexed ? this.indexBuffer : null,
+            this.indexed ? this.indexCount : this.count, this.gpuMode ? this.gpuSkin : null, this.skinMatrices());
+    }
 
-        int lu = light & 0xffff;
-        int lv = light >> 16 & 0xffff;
+    /** Read-only state for the optional paused cache, after shape drivers have evaluated. */
+    public Object pausedPoseIdentity()
+    {
+        return this.aktiveSkinPose;
+    }
 
-        /* A hidden bone drops the triangles it moves: the spans updateVisibleRanges left are the ones
-         * to emit, which is the same skip the raw-GL path made by drawing arrays span by span. */
-        List<int[]> spans = this.visibleRanges == null ? List.of(new int[] {0, this.count}) : this.visibleRanges;
+    public java.util.Map<String, Float> pausedPoseShapes()
+    {
+        return this.shapeKeys == null ? java.util.Collections.emptyMap() : this.shapeKeys.shapeKeys;
+    }
 
-        for (int[] span : spans)
+    public boolean pausedPoseReady(Object expectedPose, boolean gpuAllowed)
+    {
+        boolean desiredGpu = BOBJGpuSkin.ENABLED && gpuAllowed && this.indexed
+            && !mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled();
+        return BobjPoseSnapshot.ready(this.meshGueltig, this.aktiveSkinPose, expectedPose,
+            this.gpuMode, desiredGpu, this.gpuSupportChecked, this.gpuSupported);
+    }
+
+    public boolean gpuSkinAktiv()
+    {
+        return this.skinMatrices() != null;
+    }
+
+    /* ================== Mesh-Cache ================== */
+
+    private long letzteMeshSignatur;
+    private boolean meshGueltig;
+
+    /** Nach dem naechsten {@link #updateMesh} wird wieder voll gehaeutet und hochgeladen. */
+    public void meshMarkieren()
+    {
+        this.meshGueltig = false;
+        this.skinCacheLeeren();
+        this.hautPalette = null;
+
+        if (this.gpuSkin != null)
         {
-            for (int i = span[0], end = span[0] + span[1]; i < end; i++)
+            this.gpuSkin.close();
+            this.gpuSkin = null;
+        }
+
+        this.gpuMode = false;
+        this.gpuSupportChecked = false;
+        this.gpuSupported = false;
+    }
+
+    private static long signatur(Matrix4f[] matrices, mchorse.bbs_mod.obj.shapes.ShapeKeys shapeKeys)
+    {
+        long h = 17L;
+
+        if (matrices != null)
+        {
+            for (Matrix4f m : matrices)
             {
-                vertex.set(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2], 1F);
-                position.transform(vertex);
-
-                normal.set(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]);
-                normalMatrix.transform(normal);
-
-                int u = lu;
-                int v = lv;
-
-                if (stencilMap != null)
-                {
-                    u = this.tmpLight[i * 2];
-                    v = this.tmpLight[i * 2 + 1];
-                }
-
-                builder.addVertex(vertex.x, vertex.y, vertex.z)
-                    .setColor(r, g, b, a)
-                    .setUv(texData[i * 2], texData[i * 2 + 1])
-                    .setOverlay(overlay)
-                    /* 26.3: the lightmap pair moved to setUv2(u, v); setLight(int) takes the packed value. */
-                    .setUv2(u, v)
-                    .setNormal(normal.x, normal.y, normal.z);
+                h = h * 31L + (m == null ? 0 : m.hashCode());
             }
         }
 
-        MeshData built = builder.buildOrThrow();
-
-        if (built != null)
+        if (shapeKeys != null)
         {
-            if (stencilMap != null)
-            {
-                /* Picking: each bone's index is packed into the per-vertex LIGHT.x above (updateMesh).
-                 * Route through the picker_models pipeline (Target + UV2.x sub-index -> index colour) into the
-                 * StencilFormFramebuffer target, same as the cubic immediate path. Target/Sampler0 are set by
-                 * ModelFormRenderer before the render; model-view is identity (camera baked into the vertices). */
-                BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
-            }
-            else if (ModelPreviewRenderer.ACTIVE)
-            {
-                /* In-panel form/replay list preview, keyed on the adopted model texture (the branch is also what
-                 * restores the per-mesh texture for the idle preview path — the immediate-VAO port dropped the
-                 * textureResolver bind). Draws through the BBS model layer, not vanilla entityCutoutNoCull: CUTOUT
-                 * has no blending, so the form's colour alpha read as "lighter" instead of transparent and cliffed
-                 * into invisibility at the 0.1 discard — see the matching branch in ModelInstance.render. */
-                /* Same capture as ModelInstance.render: a picture-in-picture pass runs the engine's
-                 * feature executor, which cannot execute a BBS pipeline (crash 2026-12-10 21:03:56),
-                 * and the engine collector cannot rebuild a 26.3 QUADS index table either
-                 * (MeshData#indexBuffer() is null), so both preview paths record into BBSRenderContext.
-                 *
-                 * The gate is ACTIVE alone: the legacy bracket only sets ACTIVE, so requiring TEXTURE as
-                 * well sent this branch into the FormTranslucentQueue fallback below — the mesh then showed
-                 * up in the "[BBS geo]" dump with no "[BBS mesh]" line anywhere. */
-                ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
-
-                BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
-                var bound = BBSModClient.getTextures().getLastBound();
-
-                ModelPreviewRenderer.enter("BOBJModelVAO", bound != null, context != null);
-
-                if (context == null)
-                {
-                    if (SAID.add("inactive"))
-                    {
-                        LOGGER.info("[BBS mesh] preview-fallback (context inactive) [BOBJModelVAO]");
-                    }
-                }
-                else
-                {
-                    BBSModelCapture.capture(context, built, bound);
-                }
-
-                /* MeshReplay#submit handed the mesh back to the caller and this branch never closed it. */
-                built.close();
-            }
-            else
-            {
-                /* Solid geometry: depth write stays on, so a deferred translucent pass still
-                 * self-occludes (see FormTranslucentQueue). */
-                FormTranslucentQueue.submit(built,
-                    new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, cull),
-                    BBSModClient.getTextures().getLastBound(), a, stencilMap,
-                    ModelVAORenderer.captureModelView(stack).getTranslation(new Vector3f()), tint != null);
-            }
+            h = h * 31L + shapeKeys.shapeKeys.hashCode();
         }
+
+        return h;
     }
 }

@@ -2,70 +2,69 @@
 #extension GL_ARB_separate_shader_objects : require
 
 #include <minecraft:fog.glsl>
-#include <minecraft:dynamictransforms.glsl>
 
-/* Only Sampler0 lives in this stage: the overlay (Sampler1) and lightmap (Sampler2) fetches happen in
- * model.vsh, exactly as vanilla's entity pair splits them, and arrive here as varyings. */
+/* Derselbe Vertrag wie in model.vsh und ModelVAORenderer.schreibeBlock. Hier wird nur
+ * Modus.x gebraucht, der Block muss aber vollstaendig und in gleicher Reihenfolge stehen. */
+layout(std140) uniform ModelInfo {
+    vec4 NormalMat0;
+    vec4 NormalMat1;
+    vec4 NormalMat2;
+    ivec4 LichtOverlay;
+    ivec4 Modus;
+    vec4 Material;
+};
+
 uniform sampler2D Sampler0;
 
 layout(location = 0) in float sphericalVertexDistance;
 layout(location = 1) in float cylindricalVertexDistance;
 layout(location = 2) in vec4 vertexColor;
-layout(location = 3) in vec2 texCoord0;
-layout(location = 4) in vec4 overlayColor;
+layout(location = 3) in vec4 unlitColor;
+layout(location = 4) in float emissionMix;
 layout(location = 5) in vec4 lightMapColor;
+layout(location = 6) in vec4 overlayColor;
+layout(location = 7) in vec2 texCoord0;
 
 layout(location = 0) out vec4 fragColor;
 
-/* Two-pass translucency. On 1.21.1 the split rode a mutable `uniform int PassMode`; 26.3 has no
- * mutable uniform, so it is a compile-time define instead and each pass is its own registered
- * RenderPipeline variant (BBSShaders.getModelLayer). Pass 1 keeps only opaque texels (drawn now,
- * writing depth), pass 2 keeps only the semi-transparent ones and is replayed at end of frame
- * sorted far-to-near by FormTranslucentQueue. Passes 3/4 are the same partition made on the
- * TEXTURE's own alpha, so a uniformly faded model still layers internally the way the alpha == 1
- * split does. 0 = single pass. */
-#ifndef PASS_MODE
-#define PASS_MODE 0
-#endif
-
 void main()
 {
-    vec4 color = texture(Sampler0, texCoord0);
+    vec4 sampled = texture(Sampler0, texCoord0);
 
-    if (color.a < 0.1)
+    if (sampled.a < 0.1)
     {
         discard;
     }
 
-    float texAlpha = color.a;
+    /* ⚠️ NUR mit vertexColor, NICHT zusaetzlich mit ColorModulator: die Modellfarbe steckt
+     * seit dem 26.2-Port schon in vertexColor (siehe model.vsh). Ein zweites Multiplizieren
+     * wuerde jede Farbe quadrieren — dunkler, aber nicht offensichtlich falsch. */
+    vec4 color = sampled * vertexColor;
 
-    color *= vertexColor * ColorModulator;
+    /* Two-pass translucency: pass 1 keeps only opaque texels (they write depth), pass 2 —
+     * deferred, sorted far-to-near, no depth write — keeps only the semi-transparent ones.
+     * The test uses final alpha, so form/bone color alpha counts too. Modus.x 0 = single pass. */
+    if (Modus.x == 1 && color.a < 0.999)
+    {
+        discard;
+    }
 
-#if PASS_MODE == 1
-    if (color.a < 0.999)
+    if (Modus.x == 2 && color.a >= 0.999)
     {
         discard;
     }
-#elif PASS_MODE == 2
-    if (color.a >= 0.999)
-    {
-        discard;
-    }
-#elif PASS_MODE == 3
-    if (texAlpha < 0.999)
-    {
-        discard;
-    }
-#elif PASS_MODE == 4
-    if (texAlpha >= 0.999)
-    {
-        discard;
-    }
-#endif
 
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color *= lightMapColor;
 
+    /* Blender's exported material is a Mix Shader: Diffuse in socket 1, Emission in
+     * socket 2. Material.x is that exact factor, so 0 keeps every old BBS material and
+     * 1 produces the original texture independent of directional/world lighting. */
+    color = mix(color, sampled * unlitColor, emissionMix);
+
+    /* 26.2: linear_fog(...) gibt es nicht mehr. apply_fog nimmt beide Distanzen und die
+     * vier Grenzen aus dem Fog-Block, den Vanilla selbst fuellt. */
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,
-        FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
+        FogEnvironmentalStart, FogEnvironmentalEnd,
+        FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
 }
