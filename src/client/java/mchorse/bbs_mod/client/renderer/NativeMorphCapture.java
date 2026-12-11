@@ -101,7 +101,11 @@ public final class NativeMorphCapture
     }
 
     /** Transfer a real owned mesh; the native actor frame releases it on drain or abort. */
-    public static boolean retainParticle(FormTranslucentQueue.NetzBefehl mesh)
+    /**
+     * The queue's own mesh-bearing command (BBS2's {@code NetzBefehl}) is {@link FormTranslucentQueue.BufferCommand}
+     * in this tree; the handle is only an ownership token, the actor frame records the key.
+     */
+    public static boolean retainParticle(FormTranslucentQueue.BufferCommand mesh)
     {
         if (particle == null) return false;
         if (!capturingParticles()) throw new IllegalStateException("Particle capture frame expired before transfer");

@@ -48,6 +48,7 @@ public final class GehaltenerBlockBild
     private static final Map<Hand, Bild> BILDER = new LinkedHashMap<>();
     private static boolean angemeldet;
     private static Field handProjektion;
+    private static Field KAMERA_PROJEKTION;
     private static Film egoFilm;
     private static IEntity egoEntity;
     private static String egoId;
@@ -156,7 +157,7 @@ public final class GehaltenerBlockBild
         {
             return;
         }
-        Matrix4f projektion = ego ? handProjektion() : new Matrix4f(FilmControllerContext.instance.camera.projection);
+        Matrix4f projektion = ego ? handProjektion() : kameraProjektion(FilmControllerContext.instance.camera);
         Camera kamera = new Camera();
         kamera.copy(context.camera);
         BILDER.put(new Hand(halter.getId(), nebenhand), new Bild(halter, nebenhand, stack, form, context.entity,
@@ -213,6 +214,29 @@ public final class GehaltenerBlockBild
         catch (ReflectiveOperationException e)
         {
             throw new IllegalStateException("Cannot read the actual hand projection for model-block picking", e);
+        }
+    }
+
+    /**
+     * 26.3 keeps the camera's {@link Projection} in a private field and no longer exposes the
+     * composed matrix, so the film branch reads the very object the world pass rendered with —
+     * the same reflective route this file already takes for {@code GameRenderer.hudProjection}.
+     * Building a matrix from fov/near/far instead would drop the panoramic and ortho modes.
+     */
+    private static Matrix4f kameraProjektion(net.minecraft.client.Camera camera)
+    {
+        try
+        {
+            if (KAMERA_PROJEKTION == null)
+            {
+                KAMERA_PROJEKTION = net.minecraft.client.Camera.class.getDeclaredField("projection");
+                KAMERA_PROJEKTION.setAccessible(true);
+            }
+            return ((Projection) KAMERA_PROJEKTION.get(camera)).getMatrix(new Matrix4f());
+        }
+        catch (ReflectiveOperationException e)
+        {
+            throw new IllegalStateException("Cannot read the actual film camera projection", e);
         }
     }
 

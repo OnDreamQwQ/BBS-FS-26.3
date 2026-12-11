@@ -114,7 +114,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         super.extractRenderState(entity, zustand, teilTick);
 
         zustand.form = entity.getForm();
-        zustand.bbsEntity = entity.getEntity();
+        zustand.bbsEntity = entity.getFormEntity();
         zustand.koerperDrehung = Mth.rotLerp(teilTick, entity.yBodyRotO, entity.yBodyRot);
         zustand.teilTick = teilTick;
         mchorse.bbs_mod.film.replays.ReplayScaleKeyframes.sample(zustand.bbsEntity, teilTick, zustand.rootScale);

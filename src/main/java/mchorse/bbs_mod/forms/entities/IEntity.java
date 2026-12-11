@@ -274,6 +274,16 @@ public interface IEntity
         return false;
     }
 
+    /**
+     * Ticks left on the item in use, in the two different currencies BBS2 has always mixed: a native
+     * entity reports what vanilla's {@code getUseItemRemainingTicks()} says (counts down), a replay stub
+     * stores elapsed ticks. The camera clip converts the stub side back before comparing.
+     */
+    public default int getItemUseTimeLeft()
+    {
+        return 0;
+    }
+
     /** Holding a shield up, as CEM's {@code is_blocking}. */
     public default boolean isBlocking()
     {

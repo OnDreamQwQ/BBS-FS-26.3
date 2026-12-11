@@ -415,6 +415,12 @@ public class MCEntity implements IEntity
     }
 
     @Override
+    public int getItemUseTimeLeft()
+    {
+        return this.mcEntity instanceof LivingEntity living ? living.getUseItemRemainingTicks() : 0;
+    }
+
+    @Override
     public boolean isBlocking()
     {
         return this.mcEntity instanceof LivingEntity living && living.isBlocking();

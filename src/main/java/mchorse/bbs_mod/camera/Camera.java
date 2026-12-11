@@ -49,6 +49,13 @@ public class Camera
         return CameraUtils.getMouseDirection(this.projection, this.view, mx, my, vx, vy, w, h);
     }
 
+    /** Viewport picking ray: unprojects the cursor through the last projection and view, then
+     *  pushes it out to infinity (BBS2's {@code getMouseRay} sat on {@code CameraUtils}). */
+    public Vector3f getMouseRay(int mx, int my, int vx, int vy, int w, int h, Vector3f originOffset)
+    {
+        return CameraUtils.getMouseRay(this.projection, this.view, mx, my, vx, vy, w, h, originOffset);
+    }
+
     public Vector3f getMouseDirectionFov(int mx, int my, int vx, int vy, int w, int h)
     {
         float nx = ((mx - vx) - w / 2F) / (w / 2F);

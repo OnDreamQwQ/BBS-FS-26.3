@@ -119,6 +119,21 @@ public class Texture
         return this.parameters.sampler(this.mipmap, this.gpu().getMipLevels());
     }
 
+    /**
+     * BBS2 name for the device texture itself. 26.3 hands out the raw {@link GpuTexture} instead of
+     * a GL name, so readback and diagnostics that used {@code getTexture()} take this object.
+     */
+    public GpuTexture getTexture()
+    {
+        return this.gpu();
+    }
+
+    /** The view+sampler pair a shader sampler binds to; BBS2 spelled this {@code getSamplerBinding()}. */
+    public com.mojang.renderpearl.util.TextureViewAndSampler getSamplerBinding()
+    {
+        return new com.mojang.renderpearl.util.TextureViewAndSampler(this.view(), this.sampler());
+    }
+
     public TextureSetup guiSetup()
     {
         return TextureSetup.singleTexture(this.view(), this.sampler());

@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.graphics;
 
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 
@@ -9,7 +11,11 @@ import mchorse.bbs_mod.graphics.texture.TextureFilter;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.graphics.texture.TextureWrap;
 import net.minecraft.resources.Identifier;
+import org.joml.Vector4fc;
 import org.lwjgl.opengl.GL30;
+
+import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * The off-screen colour + depth pair a framebuffer form draws itself into, handed out by
@@ -120,5 +126,21 @@ public class FormFramebuffer extends Framebuffer
     public long getBytes()
     {
         return (long) this.getWidth() * this.getHeight() * 8L;
+    }
+
+    /**
+     * One pass into the colour attachment, {@code depth} wired in only when the caller asked for it
+     * and the buffer has one. 26.3 no longer lets a render target open its own pass, so the encoder
+     * comes in from the caller — the same shape the film and preview paths already submit.
+     */
+    public RenderPass createRenderPass(CommandEncoder encoder, String name, Optional<? extends Vector4fc> clearColor,
+        OptionalDouble clearDepth)
+    {
+        Optional<Vector4fc> color = clearColor.map(value -> (Vector4fc) value);
+        GpuTextureView depth = clearDepth.isPresent() ? this.getDepthView() : null;
+
+        return depth == null
+            ? encoder.createRenderPass(() -> name, this.getColorView(), color)
+            : encoder.createRenderPass(() -> name, this.getColorView(), color, depth, clearDepth);
     }
 }

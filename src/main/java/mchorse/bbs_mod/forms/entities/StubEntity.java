@@ -35,6 +35,12 @@ public class StubEntity implements IEntity
     private int hurtTimer;
     private int deathTime;
 
+    /**
+     * Elapsed ticks of the item in use, the currency replay stubs have always spoken; a native
+     * entity hands out what vanilla's countdown has left. {@code TrackedItemUseScope} converts.
+     */
+    public int itemUseTimeLeft;
+
     /** Hands every stub its own {@link #getId()}: a number that stays put for the life of the instance. */
     private static int nextId;
 
@@ -147,6 +153,12 @@ public class StubEntity implements IEntity
     }
 
     @Override
+    @Override
+    public int getItemUseTimeLeft()
+    {
+        return this.itemUseTimeLeft;
+    }
+
     public int getSelectedSlot()
     {
         return 0;

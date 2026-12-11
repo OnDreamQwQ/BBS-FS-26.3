@@ -48,7 +48,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
         int out = properties.lifeSpan - 2;
 
         zustand.form = projectile.getForm();
-        zustand.bbsEntity = projectile.getEntity();
+        zustand.bbsEntity = projectile.getWrappingEntity();
         zustand.teilTick = teilTick;
 
         /* Die komplette Flugbahn-Mathematik wandert vom Zeichnen ins Einsammeln — sie liest
