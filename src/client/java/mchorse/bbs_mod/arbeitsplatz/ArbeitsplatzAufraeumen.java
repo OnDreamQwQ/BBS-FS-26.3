@@ -17,6 +17,8 @@ import java.util.Set;
  */
 final class ArbeitsplatzAufraeumen
 {
+    private static boolean nanoHinweis;
+
     private ArbeitsplatzAufraeumen()
     {}
 
@@ -47,9 +49,14 @@ final class ArbeitsplatzAufraeumen
                 continue;
             }
 
-            if (el instanceof com.mcstudio.nano.NanoFlaeche flaeche)
+            /* BBS2 render port: com.mcstudio.nano is a separate integration that this round
+               does not port (see docs/BBS2-RENDER-PORT.md). Nano surfaces are left to the
+               nano addon's own cleanup; we do not pretend to release their resources. */
+            if (!nanoHinweis)
             {
-                com.mcstudio.nano.NanoRessourcen.freigebenFuer(flaeche);
+                nanoHinweis = true;
+                org.slf4j.LoggerFactory.getLogger("bbs2-render-port")
+                    .info("BBS2 render port: com.mcstudio.nano not ported -- nano surface cleanup disabled");
             }
 
             if (el instanceof mchorse.bbs_mod.ui.film.UIFilmPanel film)

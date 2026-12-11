@@ -116,8 +116,11 @@ public final class PlayerActionRecording
     public static void registerUI()
     {
         UIClip.register(GuiRecordingClip.class, UIRecordedMenuClip::new);
-        UIClip.register(mchorse.bbs_mod.actions.types.HudRecordingClip.class, mchorse.bbs_mod.ui.film.clips.actions.UIRecordedHudClip::new);
-        UIClip.register(mchorse.bbs_mod.actions.types.PlayerViewClip.class, mchorse.bbs_mod.ui.film.clips.actions.UIPlayerViewClip::new);
+        /* BBS2 render port: the ui.film.clips.actions editor layer is out of scope this
+           round (see docs/BBS2-RENDER-PORT.md), so HudRecordingClip / PlayerViewClip get
+           no editor. Both clips still load and play back; only their UI wiring is absent. */
+        org.slf4j.LoggerFactory.getLogger("bbs2-render-port")
+            .info("BBS2 render port: UIRecordedHudClip/UIPlayerViewClip not ported -- clip editors disabled");
     }
 
     private static void capture(GuiPassCapture.Frame frame)
