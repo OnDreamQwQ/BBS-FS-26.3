@@ -16,11 +16,21 @@ public class BBSResources
      */
     private static int assetsVersion;
 
+    /** Whether the form palette has been built at least once (BBS2's guarding flag). */
+    private static boolean formulareStehen;
+
     public static void init()
     {
         setupWatchdog();
 
         BBSModClient.getFormCategories().setup();
+        formulareStehen = true;
+    }
+
+    /** Builds the palette again, but only once a world has built it: before that the item components are not bound */
+    public static void formulareNeu()
+    {
+        if (formulareStehen) BBSModClient.getFormCategories().setup();
     }
 
     public static void setupWatchdog()

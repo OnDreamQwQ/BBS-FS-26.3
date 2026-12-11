@@ -1009,6 +1009,27 @@ public class BBSRendering
         IrisUtils.trackTexture(texture);
     }
 
+    /**
+     * Iris tangent attribute generation is part of the Iris pipeline milestone (`BBSRendering`
+     * currently only carries IrisRenderingPipelineAccessor). BBS2 filled this from
+     * net.irisshaders.iris.vertices.NormalHelper/SuperTriangle, which this tree does not have;
+     * rather than copy a helper that cannot link, the two wrappers below keep the input and say
+     * so once. When Iris shaders are off (the default) BBS2 itself returned the input too, so
+     * nothing changes for the non-Iris path.
+     */
+    private static boolean irisTangentenGemeldet;
+
+    private static void irisTangentenMelden()
+    {
+        if (irisTangentenGemeldet)
+        {
+            return;
+        }
+
+        irisTangentenGemeldet = true;
+        System.out.println("[bbs2-render-port] Iris tangent attribute generation is not ported yet; form geometry keeps its unwrapped tangents.");
+    }
+
     public static float[] calculateTangents(float[] t, float[] v, float[] n, float[] u)
     {
         if (!iris)
@@ -1016,7 +1037,9 @@ public class BBSRendering
             return t;
         }
 
-        return IrisUtils.calculateTangents(t, v, n, u);
+        irisTangentenMelden();
+
+        return t;
     }
 
     public static float[] calculateTangents(float[] v, float[] n, float[] u)
@@ -1026,7 +1049,9 @@ public class BBSRendering
             return v;
         }
 
-        return IrisUtils.calculateTangents(v, n, u);
+        irisTangentenMelden();
+
+        return v;
     }
 
 

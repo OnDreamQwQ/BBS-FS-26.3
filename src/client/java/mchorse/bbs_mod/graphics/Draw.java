@@ -82,6 +82,53 @@ public class Draw
     }
 
     /**
+     * Same wireframe box as the PoseStack variant, but written into a caller-supplied
+     * {@link BufferBuilder} so a whole batch of boxes can be flushed once (the structure wand
+     * turns hundreds of them into a single draw).
+     */
+    public static void renderBox(BufferBuilder builder, PoseStack stack, float x, float y, float z, float w, float h, float d, float r, float g, float b, float a)
+    {
+        float fw = w;
+        float fh = h;
+        float fd = d;
+        float t = 1 / 96F + (float) (Math.sqrt(w * w + h * h + d * d) / 2000);
+
+        stack.pushPose();
+        stack.translate(x, y, z);
+
+        fillBox(builder, stack, -t, -t, -t, t, t + fh, t, r, g, b, a);
+        fillBox(builder, stack, -t + fw, -t, -t, t + fw, t + fh, t, r, g, b, a);
+        fillBox(builder, stack, -t, -t, -t + fd, t, t + fh, t + fd, r, g, b, a);
+        fillBox(builder, stack, -t + fw, -t, -t + fd, t + fw, t + fh, t + fd, r, g, b, a);
+
+        fillBox(builder, stack, -t, -t + fh, -t, t + fw, t + fh, t, r, g, b, a);
+        fillBox(builder, stack, -t, -t + fh, -t + fd, t + fw, t + fh, t + fd, r, g, b, a);
+        fillBox(builder, stack, -t, -t + fh, -t, t, t + fh, t + fd, r, g, b, a);
+        fillBox(builder, stack, -t + fw, -t + fh, -t, t + fw, t + fh, t + fd, r, g, b, a);
+
+        fillBox(builder, stack, -t, -t, -t, t + fw, t, t, r, g, b, a);
+        fillBox(builder, stack, -t, -t, -t + fd, t + fw, t, t + fd, r, g, b, a);
+        fillBox(builder, stack, -t, -t, -t, t, t, t + fd, r, g, b, a);
+        fillBox(builder, stack, -t + fw, -t, -t, t + fw, t, t + fd, r, g, b, a);
+
+        stack.popPose();
+    }
+
+    /**
+     * Flush a triangle batch with depth testing off - editor overlays (structure wand boxes,
+     * selection outlines) must stay visible through the geometry they annotate.
+     */
+    public static void flushTrianglesNoDepth(BufferBuilder builder)
+    {
+        SofortZeichner.zeichnen(
+            FormPipelines.holen(PrimitiveTopology.TRIANGLES, true, false, true),
+            builder.build(),
+            RenderSystem.getModelViewMatrixCopy(),
+            null,
+            null);
+    }
+
+    /**
      * Fill a quad for {@link com.mojang.blaze3d.vertex.DefaultVertexFormat#POSITION_TEX_COLOR_NORMAL}. Points should
      * be supplied in this order:
      *

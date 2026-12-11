@@ -34,6 +34,7 @@ import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2fc;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -174,6 +175,35 @@ private static int DEBUG_QUAD;
      * order — unlike an immediate {@code RenderLayer.draw}, which is overpainted by the two-phase GUI. No-op
      * for an empty / fully-clipped mesh.
      */
+    /**
+     * Record an arbitrary coloured mesh under one explicit pipeline and submit it as a single GUI
+     * element clipped to {@code bounds}.
+     *
+     * <p>This is the 26.3 form of BBS2's {@code Batcher2D#netz(RenderPipeline, Consumer, ScreenRectangle)}:
+     * the vector primitives ({@code VektorFlaeche}) fill a {@link VertexConsumer}, and the caller
+     * names both the pipeline that draws it and the control rectangle the renderer culls against.
+     * Unlike {@link #drawQuadMesh(GuiQuadMesh)} the bounds are supplied, not computed from the
+     * vertices, because anti-aliased seams deliberately spill a pixel past the shape and the
+     * recorded vertices would then clip the fringe away.</p>
+     */
+    public void netz(RenderPipeline pipeline, Consumer<VertexConsumer> consumer, ScreenRectangle bounds)
+    {
+        GuiQuadMesh mesh = new GuiQuadMesh();
+
+        consumer.accept(mesh);
+
+        if (mesh.isEmpty())
+        {
+            return;
+        }
+
+        ScreenRectangle scissor = this.context.scissorStack.peek();
+
+        this.context.guiRenderState.addGuiElement(new GuiQuadMesh.State(
+            pipeline, TextureSetup.noTexture(), mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
+            scissor, bounds));
+    }
+
     public void drawQuadMesh(GuiQuadMesh mesh)
     {
         if (mesh == null || mesh.isEmpty())
