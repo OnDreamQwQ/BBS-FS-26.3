@@ -35,6 +35,7 @@ public class Window
      * Fassung). 26.3 selbst uebernimmt das Verstecken des Zeigers, darum merkt sie sich hier nur,
      * wer den Zeiger gerade beansprucht -- mehrere Stellen koennen es gleichzeitig wollen. */
     private static final Set<Object> cursorHolders = new HashSet<>();
+    private static boolean cursorUnsupported;
 
     public static long getWindow()
     {
@@ -272,9 +273,30 @@ public class Window
 
         long cursor = standardCursors.computeIfAbsent(shape, SDLMouse::SDL_CreateSystemCursor);
 
-        if (cursor == 0L || !SDLMouse.SDL_SetCursor(cursor))
+        /* 26.3: SDL 的光标子系统没有被引擎初始化，SDL_CreateSystemCursor 在这里恒返回 0，
+         * 而 BBS 2.7 的原实现把"拿不到光标"当成致命错误直接 throw —— 后果是打开任何界面
+         * （UIContext.applyCursor 每帧调用）立刻崩在渲染线程上。光标形状是纯外观，
+         * 拿不到就保持系统默认，只提示一次，不参与任何绘制/输入逻辑。 */
+        if (cursor == 0L)
         {
-            throw new IllegalStateException("Cannot set BBS cursor: " + SDLError.SDL_GetError());
+            if (!cursorUnsupported)
+            {
+                cursorUnsupported = true;
+                System.err.println("[BBS] SDL system cursors unavailable (26.3); cursor shape stays default");
+            }
+
+            return;
+        }
+
+        if (!SDLMouse.SDL_SetCursor(cursor))
+        {
+            if (!cursorUnsupported)
+            {
+                cursorUnsupported = true;
+                System.err.println("[BBS] SDL_SetCursor failed: " + SDLError.SDL_GetError());
+            }
+
+            return;
         }
         currentCursorShape = shape;
     }
