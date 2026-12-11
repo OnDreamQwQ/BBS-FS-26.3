@@ -13,6 +13,7 @@ import net.minecraft.world.level.pathfinder.Target;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.graphics.BBSRenderContext;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -58,6 +59,7 @@ import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -72,6 +74,24 @@ import java.util.function.Function;
 
 public class ModelInstance implements IModelInstance
 {
+    /** Identity capture pose for the preview exit: the camera is baked into the vertices. */
+    private static final Matrix4f MESH_IDENTITY = new Matrix4f();
+    private static final Matrix3f MESH_IDENTITY_NORMAL = new Matrix3f();
+
+    /** Budget for the one-shot "[BBS mesh]" trace, shared by every instance. */
+    private static int MESH_LOG = 4;
+
+    private static void meshLog(String message)
+    {
+        if (MESH_LOG <= 0)
+        {
+            return;
+        }
+
+        MESH_LOG--;
+
+        System.out.println("[BBS mesh] " + message);
+    }
 
     public final String id;
     public IModel model;
@@ -658,26 +678,39 @@ public class ModelInstance implements IModelInstance
                     }
                     else if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.TEXTURE != null)
                     {
-                        /* In-panel preview (form editor viewport, list thumbnails). This used to draw through
-                         * vanilla entityCutoutNoCull — a port stopgap from before the BBS model layer existed.
-                         * CUTOUT has no blending: a fragment either fully lands (writing its FULL colour, so a
-                         * faded model read as "lighter" over the premultiplied FBO blit instead of transparent)
-                         * or is discarded once final alpha drops under 0.1 (the "suddenly disappears" cliff at
-                         * the bottom of the alpha slider). The BBS model layer blends, so the form's colour
-                         * alpha fades the preview exactly like the world; same entity vertex format, and the
-                         * layer keyed on the SAME adopted texture the cutout branch used. */
-                        if (ModelPreviewRenderer.TEXTURE != null)
+                        /* In-panel preview (form editor viewport, list thumbnails). 26.3 keeps no CPU index
+                         * table for a QUADS mesh (MeshData#indexBuffer() is null, proven by the
+                         * "[BBS geo] path=indexed idx=[]" dump), so replaying through the engine collector
+                         * cannot rebuild the quad corners and silently drops the last triangle. The BBS
+                         * geometry does build that table itself (BBSGeometry#indices synthesises
+                         * {0,1,2, 2,3,0} per quad), so the mesh is recorded into the active render context
+                         * instead and replayed by BBSGuiRenderer's own pass. */
+                        BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
+                        Texture previewTexture = BBSModClient.getTextures().getLastBound();
+
+                        if (context == null)
                         {
-                            /* Engine layer, not the BBS model layer: inside a picture-in-picture pass the engine
-                             * runs FeatureRenderDispatcher over our collector, and a BBS pipeline there fails on a
-                             * null uniform buffer (crash 2026-12-10 21:03:56). entityCutout is the vanilla pipeline
-                             * whose vertex format (ENTITY) is exactly what this builder writes. Known regression
-                             * until the BBS2 render stack lands: CUTOUT does not blend, so a form colour with alpha
-                             * < 1 gets the 0.1 discard cliff instead of fading. */
-                            ModelPreviewRenderer.trace("ModelInstance", built.drawState().vertexCount());
-                            MeshReplay.submit(ModelPreviewRenderer.collector(),
-                                ModelPreviewRenderer.IDENTITY,
-                                net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(ModelPreviewRenderer.TEXTURE), built);
+                            meshLog("fallback (context inactive)");
+                        }
+                        else if (previewTexture == null)
+                        {
+                            meshLog("skip (no bound texture)");
+                        }
+                        else
+                        {
+                            /* The camera is already baked into the vertices by CubicCubeRenderer, so the
+                             * capture pose is identity — same convention as the picker branch above.
+                             *
+                             * Shader: getColor(), not getUnpremultiply(). This builder writes the ENTITY
+                             * layout (Position, Color, UV0, UV1, UV2, Normal); the texture shader declares
+                             * (Position, UV0, Color), so binding it to this format would feed Color into the
+                             * sampler's UV slot and UV0 into its colour slot — textured garbage. getColor()
+                             * declares (Position, Color), which lines up with the first two ENTITY slots, so
+                             * the mesh renders in its vertex colours: correct geometry and silhouette, no
+                             * texture and no lightmap until the BBS model shader is ported (P3-3). */
+                            context.capture(built, BBSShaders.getColor(), MESH_IDENTITY, MESH_IDENTITY_NORMAL);
+                            meshLog("captured verts=" + built.drawState().vertexCount()
+                                + " idx=" + built.drawState().indexCount());
                         }
                     }
                     else

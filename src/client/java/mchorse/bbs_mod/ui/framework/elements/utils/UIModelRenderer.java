@@ -476,14 +476,33 @@ public abstract class UIModelRenderer extends UIElement
             {
                 render.setInverseViewRotation(new Matrix3f(this.camera.view).invert());
 
-                /* Grid first, model second: the grid is depth-tested, so the model occludes the lines
-                 * behind it — the 1.21.1 ordering. */
-                if (this.grid)
-                {
-                    this.renderGrid(context);
-                }
+                /* The legacy bracket is kept as the "this is an in-panel preview" marker: the cubic
+                 * builders read ModelPreviewRenderer.ACTIVE to pick their preview exit, and TEXTURE is
+                 * filled in by the model form renderer while it walks the bones. Only the collector is
+                 * gone — geometry now lands in this context. Restored in a finally so an exception in the
+                 * walk can never leak ACTIVE into the world phase. */
+                var previousActive = ModelPreviewRenderer.ACTIVE;
+                var previousTexture = ModelPreviewRenderer.TEXTURE;
 
-                this.renderUserModel(context);
+                ModelPreviewRenderer.ACTIVE = true;
+                ModelPreviewRenderer.TEXTURE = null;
+
+                try
+                {
+                    /* Grid first, model second: the grid is depth-tested, so the model occludes the
+                     * lines behind it — the 1.21.1 ordering. */
+                    if (this.grid)
+                    {
+                        this.renderGrid(context);
+                    }
+
+                    this.renderUserModel(context);
+                }
+                finally
+                {
+                    ModelPreviewRenderer.TEXTURE = previousTexture;
+                    ModelPreviewRenderer.ACTIVE = previousActive;
+                }
 
                 dc.guiRenderState.addPicturesInPictureState(new BBSGuiRenderState(
                     render.snapshot(),
