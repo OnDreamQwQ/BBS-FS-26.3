@@ -227,17 +227,18 @@ public class UIReplayWurzelTransform extends UIPropTransform
     public void setRQuat(Quaternionf quat)
     {} /* placement rotation is Euler, not quaternion */
 
-    @Override
+    /*
+     * acceptChanges/rejectChanges gibt es in der 26.3-Kette nicht (TransformGesture.Host kennt nur
+     * endGesture/gestureStopped, UIPropTransform erbt keine gleichnamige Methode). BBS2 hatte sie
+     * im UIPropTransform-Zweig; hier bleiben sie als eigene Methoden, ohne super-Aufruf.
+     */
     public void acceptChanges()
     {
-        super.acceptChanges();
         this.neu.clear();
     }
 
-    @Override
     public void rejectChanges()
     {
-        super.rejectChanges();
 
         if (this.replay != null)
         {
@@ -278,8 +279,16 @@ public class UIReplayWurzelTransform extends UIPropTransform
         stack.translate(pivot.x - cx, pivot.y - cy, pivot.z - cz);
         Gizmo.INSTANCE.reorientForSpace(stack, space, gizmoView, BaseFilmController.getReplayWorldAxes(entity, transition));
 
-        if (map == null) Gizmo.INSTANCE.captureVisual(stack);
-        else Gizmo.INSTANCE.renderStencil(stack, map);
+        if (map == null)
+        {
+            Gizmo.INSTANCE.captureVisual(stack);
+        }
+        else
+        {
+            /* Siehe oben: unser Gizmo-Port kennt keine StencilMap-Variante mehr, nur
+             * HandleMask - der Picking-Pass laeuft deshalb mit der Vollmaske. */
+            Gizmo.INSTANCE.renderStencil(stack);
+        }
 
         stack.popPose();
     }

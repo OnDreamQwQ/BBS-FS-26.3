@@ -26,6 +26,8 @@ import mchorse.bbs_mod.film.replays.tracks.TrackContext;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.forms.entities.MCEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -50,6 +52,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -71,6 +74,29 @@ public abstract class BaseFilmController
     private static final Vector3f TEMP_VECTOR = new Vector3f();
 
     /* Rendering helpers */
+
+    /**
+     * The world axes a gizmo should use for a replay: the actor's own left/right, so dragging X
+     * slides a bone along the way the actor was placed instead of along the world's X.
+     *
+     * <p>BBS2 hat diese Methode ({@code BaseFilmController#getReplayWorldAxes}, Zeile 547); sie
+     * fehlte in dieser Fork, obwohl {@code FilmGizmoDrag} und {@code UIReplayWurzelTransform} sie
+     * aufrufen. Identity (die schlichten Weltachsen) fuer eine fehlende Entity und fuer jede
+     * Ausrichtung von 0 Grad.</p>
+     */
+    public static Matrix3f getReplayWorldAxes(IEntity entity, float tickDelta)
+    {
+        Matrix3f axes = new Matrix3f();
+
+        if (entity == null)
+        {
+            return axes;
+        }
+
+        float bodyYaw = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
+
+        return axes.rotateY(MathUtils.toRad(-bodyYaw));
+    }
 
     public BaseFilmController(Film film)
     {
