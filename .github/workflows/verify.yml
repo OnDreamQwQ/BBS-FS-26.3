@@ -4,7 +4,13 @@ on:
   push:
     # wip/* compiles work in progress against the real 26.3 API. There is no offline gradle cache on the
     # development machines, so a branch that does not run here cannot be compiled anywhere.
-    branches: [ fs-line, cml-base, 'wip/**' ]
+    #
+    # port/** is the current BBS2 render-port line. It used to live on wip/bbs2-render-p3, so every push had
+    # to be mirrored to two branch names to get a compile; whoever worked there had to remember that, and a
+    # push that forgot the mirror silently produced no CI run. The port line was renamed to
+    # port/bbs2-render-p3, which is why both patterns are listed: the old name still exists as a mirror of
+    # the same commits and must keep compiling until it is retired.
+    branches: [ fs-line, cml-base, 'port/**', 'wip/**' ]
   pull_request:
   workflow_dispatch:
 
