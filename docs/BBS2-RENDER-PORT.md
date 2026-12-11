@@ -136,6 +136,12 @@
 | `dbd4ffe` | Gizmo 变换链归位（`ErstKlick`/`UIVideoReplayScale`/`getReplayWorldAxes`） | 48787333969 | 82 |
 | `6799232` | CI：`verify.yml` 的 branches 补 `port/**`（分支改名后双推、漏推会静默无 CI） | — | — |
 | `7c5fdf7` | `Batcher2D.netz` + `IEntity` 访问器 + `TrackerFrame.headAnchor` + `Draw` 批处理版 | 48788613276 | 待出 |
+| `d9557c3` | 收官批 1：`ModelInstance:867` / `ExtrudedFormRenderer:132,143` **就地**改到 26.3 的 `ModelVAORenderer` 入口（不整层覆盖） | 48790187125 | 30 → 27 |
+| `ca761b8` | 收官批 2A：6 个 ref 等价载体（`PlayerViewRecording#takeId`、`Draw#arc3D/flushLines/renderBoxOutline`） | 48793615942 | 27 → 19 |
+| `0241149` | 收官批 2B：`Draw` 三件套调用面跟进 + tracker selector id | 48795079953 | 19 → 13 |
+| `2d7586a` | 收官批 2C：12 条（`Texture#getTexture/getSamplerBinding`、`IEntity#getItemUseTimeLeft`、`Camera#getMouseRay`、`FontRenderer.description`、`BOBJModel#getMeshes`、`UIPoseEditor#selectBones`、`FormFramebuffer#createRenderPass`、`NativeMorphCapture←BufferCommand`、`Actor/Gun` 调用面、`ReplayGizmoPivot←FilmMatrices`、`GehaltenerBlockBild` 反射 `Camera.projection`） | 48796573846 | 13 → **0（编译 BUILD SUCCESSFUL）** |
+| `214ec31` | 批内笔误：`StubEntity` 重复 `@Override` | 48796573846 | 0 |
+| `3483966` | `actions/types` 去重（main/client 14 对同名类）+ ref hunk 并回 + `tools/check-duplicate-classes.py` 接进 CI | **48797352830（success）** | 0，`:jar` 绿，出包 |
 
 ## 5. 剩余错误与下一批
 
@@ -183,7 +189,34 @@ git branch -D port/bbs2-render-p3
 禁用：`git push --force`、`git reset`、`git checkout`（SSH 工作区安全网会拦）。
 
 
-## 6. 剩余 30 条 —— 逐文件清单（`cd0761e`，CI `48791431811`）
+## 6. 剩余 30 条 —— 逐文件清单（`cd0761e` 开单 → `3483966` 收官）
+
+**实际剩余：0。** 30 条全部落地，外部缺包 0，`compileJava` + `compileClientJava` + `:jar` 全绿
+（CI `48797352830` = success）。产物 `bbs-2.7-26.3port-26.3.jar`（10,114,824 B，
+sha256 `0031efaa47e03e44df47ce329ebb34c58be282f0d91a927a6b29568aecfbbbbc`）。
+
+清账路径（下面这张表是开单记录，处置列已按收官批回填）：
+
+- **`d9557c3`（30 → 27）** —— 任务口径的**就地最小改**，不是整层覆盖：把 `ModelInstance:867` 与
+  `ExtrudedFormRenderer:132,143` 的调用面接到 26.3 的 `ModelVAORenderer.render/renderPicking`
+  9/13 参重载与 `vao.zeichnen(RenderPass)` 上。整层覆盖仍是 §6.1，押在用户验证之后。
+- **`ca761b8`（27 → 19）** —— `[本树自建]` 里凡 ref 有等价实现的先抄 ref、再补最小成员：
+  `PlayerViewRecording#takeId`、`Draw#arc3D(11 参)`、`Draw#flushLines`、`Draw#renderBoxOutline`；
+  `ModelBlockSound.of`、`Replay#sourceBlocks/uuid`、`FormCategories.visibility`、`map.widgetBasis` 补载体。
+- **`0241149`（19 → 13）** —— 上一批新入口的**真实签名**跟进（`arc3D` 的 14 参体、`flushLines` 的
+  `BufferBuilder` 形状、`renderBoxOutline` 的 `AABB` 形状），tracker selector 比较改 `.get()`。
+- **`2d7586a`（13 → 0）** —— 收尾 12 条：`Texture#getTexture/getSamplerBinding`、`IEntity#getItemUseTimeLeft`
+  （+ `MCEntity`/`StubEntity` 覆盖）、`Camera#getMouseRay`、`FontRenderer.description`、`BOBJModel#getMeshes`、
+  `UIPoseEditor#selectBones`、`FormFramebuffer#createRenderPass`、`NativeMorphCapture` 的 `BufferCommand`、
+  `Actor/GunProjectile` 调用面、`ReplayGizmoPivot` 走 `FilmMatrices`、`GehaltenerBlockBild` 反射读 `Camera.projection`。
+  该批首次 CI 只剩一处 `StubEntity` 双 `@Override` 笔误，`214ec31` 一行修掉后**编译 BUILD SUCCESSFUL**。
+- **`3483966`（jar 绿）** —— 编译一直是红的，所以从没走到 `:jar`；`actions/types/**` 在 main 与 client
+  各有一份同名类（**14 对**，`bf94741` 2026-12-07 进 main、`7c32ee4` 2026-12-11 又从 ref 抄进 client），
+  `:jar` 直接报 duplicate entry。处置：main 为基逐 hunk 并回 client 独有语义（`SwipeActionClip#recorded`、
+  `BreakBlockActionClip` 的录制挥手、`PlaceBlockActionClip` 的床、`UseItemActionClip` + `ItemUsePlayback`），
+  `RecordedSwingData`/`RecordedItemUse`/`ItemUsePlayback` 三个支撑类移进 main，删 14 个 client 副本；
+  并加 `tools/check-duplicate-classes.py`（同 FQN 即 exit 1）接在 `verify.yml` 的 compile 之后 ——
+  这类问题不该靠 `:jar` 才暴露。
 
 分类口径：**[ref 有]** = ref 树里有同名实现，可整文件覆盖；**[ref 死]** = ref 有但 26.3 不成立，就地适配；
 **[26.3 换代]** = 26.3 换了 API 形状，改调用方；**[本树自建]** = FS 自己加的载体/成员，补实现即可。
@@ -192,7 +225,7 @@ git branch -D port/bbs2-render-p3
 |---|---|---|---|
 | `client/renderer/NativeMorphCapture.java:104` | `FormTranslucentQueue.NetzBefehl` | [本树自建] | 用队列现有入队 API |
 | `cubic/render/vao/PreviewBobjVertices.java:26` | `BOBJLoader.CompiledData` / `getMeshes` | [ref 有] | ref 同名文件覆盖（先 `closure.py`） |
-| `cubic/ModelInstance.java:867` | `ModelVAO#updateMesh/render` 是旧 FS VAO API | **[ref 有·会拖依赖]** | 试过整文件覆盖（`0f40dbc`），净增 30→78，已 revert（`53a17fd`）：ref 的 ModelInstance 是整条 cubic 绘制路径入口，要 `FormTranslucentQueue.needsSplit/needsWholeDefer` 新签名、`integrations.vitrail` 三处、`ModelFormRenderer` 的调用形状。属「必须但会拖依赖」，待 lead 裁决 |
+| `cubic/ModelInstance.java:867` | `ModelVAO#updateMesh/render` 是旧 FS VAO API | **[ref 有·会拖依赖]** | **已收（`d9557c3`）**：就地改到 26.3 的 `ModelVAORenderer` 9/13 参入口，没走整层覆盖，因此没连带 `needsSplit/wholeDefer`/vitrail —— 那些仍是 §6.1 的账 |
 | `film/capture/HudTextFrames.java:127` | `Style#withFont(font.description)` | [26.3 换代] | 26.3 `Style#withFont` 收 `ResourceLocation` |
 | `film/capture/PlayerActionRecording.java:188` | `Film#inventory.fromData` | [本树自建] | `Film` 补 2 行转发 |
 | `ui/utils/GizmoRings.java:247` | `Draw#arc3D` 11 参重载 | [本树自建] | 补该重载（body 是现有 9 参 + taper） |
@@ -216,10 +249,10 @@ git branch -D port/bbs2-render-p3
 | `client/renderer/entity/ActorEntityRenderer.java:117` | `entity.getEntity()` | [26.3 换代] | state 已带实体引用 |
 | `client/renderer/entity/GunProjectileEntityRenderer.java:51` | 同上 | [26.3 换代] | 同上 |
 | `blocks/ModelBlockUmwandlung.java:90` | `ModelBlockSound.of` | [本树自建] | 补静态工厂 |
-| `forms/renderers/ExtrudedFormRenderer.java:132,143` | `ModelVAORenderer.renderPicking` / `ModelVAO→RenderPipeline` | **[ref 有·会拖依赖]** | 跟着 ModelInstance 覆盖会连带 9 条新错（`FormColorBlend.blend` 新签名、`needsSplit/wholeDefer`、vitrail），已随 `53a17fd` 回滚 |
+| `forms/renderers/ExtrudedFormRenderer.java:132,143` | `ModelVAORenderer.renderPicking` / `ModelVAO→RenderPipeline` | **[ref 有·会拖依赖]** | **已收（`d9557c3`）**：就地改 `renderPicking` 参数与 `vao.zeichnen(RenderPass)`；`FormColorBlend.blend` 新签名仍归 §6.1 |
 
-> 处置顺序建议：先做两个 [ref 有] 覆盖（`ExtrudedFormRenderer`+`ModelInstance`、`PreviewBobjVertices`，一处 4 条），
-> 再做 [本树自建] 的补成员（12 条，机械），最后 [26.3 换代]（8 条，各需 javap 一次）。
+> 本表已清账，处置顺序建议作废。下一轮不是「收尾」而是「扩面」：§6.1 整层覆盖（`cubic/ModelInstance` +
+> `forms/renderers/ExtrudedFormRenderer`）在用户验过「能启动 / 能进世界 / 不再管线崩溃」之后一次性开。
 
 ### 6.1 用户验证通过后的第一批（大覆盖，只记录不执行）
 
