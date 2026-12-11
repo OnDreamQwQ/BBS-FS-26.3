@@ -17,6 +17,7 @@ import mchorse.bbs_mod.forms.forms.BodyPart;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.BBSSettings;
+import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.settings.values.core.ValueTransform;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
@@ -185,19 +186,21 @@ public abstract class FormRenderer <T extends Form>
     protected abstract void renderInUI(UIContext context, int x1, int y1, int x2, int y2);
 
     /**
-     * Submit this form as a vanilla special GUI element so it renders off-screen during the GUI prepare phase
-     * and the deferred GUI composites it into the list/icon cell. The list draws each cell in the GUI record
-     * phase, where a direct immediate 3D draw can't composite (two-phase GUI, 1.21.6+), so 3D form types route
-     * their {@code renderInUI} through here — the same mechanism vanilla uses for entity/item thumbnails.
-     * {@link BbsFormGuiElementRenderer} then calls back into {@link #renderUIPreview} inside the FBO render pass.
-     * Form-type-agnostic: every renderer passes {@code this}; the cursor-driven yaw, the live 2D GUI matrix
-     * (carries the list's scroll translate) and the active scissor are captured here, exactly like the original
-     * which rendered onto {@code context.batcher.getContext().pose()} bracketed by the GL scissor.
+     * Draw this form's picture straight into the GUI's picture-in-picture pass, the way ref does it in every
+     * renderer's own {@code renderInUI} ({@code ref ModelFormRenderer.java:262}). Our renderers keep the drawing
+     * in {@link #renderUIPreview}, so the framing the old off-screen base did is rebuilt here instead: ref
+     * composes {@code ModelFormRenderer.getUIMatrix(...)} = {@code translate(x, y, 40) * scale(s, -s, s) *
+     * rotateX(pi/8) * rotateY(angle)}, while the bodies apply {@code scale(s, -s, -s)}; the
+     * {@code scale(1, 1, -1)} between the two turns their -Z back into ref's +Z, so not one body had to change.
+     *
+     * <p>ref also multiplies in {@code KeyVorschauFokus.matrix(...)} ({@code ref ModelFormRenderer.java:262},
+     * the G6 key-preview zoom); not ported, it drags the keyframe editor context in with it.</p>
      */
     protected final void submitUIPreview(UIContext context, int x1, int y1, int x2, int y2)
     {
         context.batcher.flush();
 
+        float transition = context.getTransition();
         float angle = MathUtils.toRad(context.mouseX - (x1 + x2) / 2) + MathUtils.PI;
 
         if (BBSSettings.freezeModels.get())
@@ -205,36 +208,51 @@ public abstract class FormRenderer <T extends Form>
             angle = -MathUtils.PI + MathUtils.PI / 8;
         }
 
-        GuiGraphicsExtractor dc = context.batcher.getContext();
-        /* Snapshot, not a live reference: the deferred GUI composites this quad after the frame's 2D
-         * matrix has moved on, and a live stack would drag every thumbnail to wherever the last
-         * widget left the matrix. */
-        Matrix3x2f pose = new Matrix3x2f(dc.pose());
+        PoseStack stack = context.batcher.pose();
 
-        /* The live GUI scissor (set by the caller's batcher.clip — UIReplayList clips the preview to the
-         * row's square) rides along as the composite quad's scissorArea; without it the model renders
-         * full-size and overflows the cell instead of being cropped. It is correct under scroll because
-         * Batcher2D.clip neutralises the GUI matrix pose around DrawContext.enableScissor (which on
-         * 1.21.11 transforms the rect by that pose, double-shifting it by the scroll), so the stored
-         * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
-        ScreenRectangle scissor = dc.scissorStack.peek();
+        stack.pushPose();
+        stack.translate((x1 + x2) / 2F, y1 + (y2 - y1) * 0.85F, 40F);
+        stack.scale(1F, 1F, -1F);
 
-        /* 26.3 renamed the concept: "special GUI element" -> "picture in picture". The render state
-         * carries everything the off-screen pass needs (renderer, angle, live pose, cell rect, clip),
-         * and BbsFormGuiElementRenderer draws it into a per-cell texture that the deferred GUI
-         * composites here. Without this submit the list cell stays empty - that was the whole of the
-         * old stub. */
-        dc.guiRenderState.addPicturesInPictureState(new mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState(
-            this,
-            angle,
-            /* A list cell previews a single form, not a morph between two: 1F is "fully this
-             * form", which is what the old renderUI drew. */
-            1F,
-            pose,
-            x1, y1, x2, y2,
-            Math.max(1F, (float) Minecraft.getInstance().getWindow().getGuiScale()),
-            scissor
-        ));
+        /* ACTIVE is deliberately NOT set: it is the old capture bracket
+         * ({@code ModelPreviewRenderer}), and the picture-in-picture pass hands this render every draw through
+         * the pass's own sampler instead. Leaving it alone also keeps {@code ModelInstance} on ref's path: with
+         * ACTIVE set and no {@code BBSRenderContext} open it drops the mesh ("preview:inactive", ModelInstance:754),
+         * which is exactly the empty cell this batch removes. */
+        try
+        {
+            this.renderUIPreview(stack, angle, transition, x1, y1, x2, y2);
+
+            noteMiniatur(this);
+        }
+        catch (Exception e)
+        {
+            /* One bad form must not abort the GUI pass or the forms queued behind it. */
+            if (this.previewErrors++ % 120 == 0)
+            {
+                System.out.println("[BBS form preview] renderUIPreview failed: " + e);
+            }
+        }
+        finally
+        {
+            stack.popPose();
+        }
+    }
+
+    /** Counter behind the failure log line, so a broken form cannot spam the log every frame. */
+    private int previewErrors;
+
+    /** Form types already reported as drawn: proof the picture reached the pass, not merely the queue. */
+    private static final java.util.Set<String> MINIATUR_GESEHEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void noteMiniatur(FormRenderer renderer)
+    {
+        String name = renderer.getClass().getSimpleName();
+
+        if (MINIATUR_GESEHEN.add(name))
+        {
+            System.out.println("[BBS-MINI] " + name + " drawn");
+        }
     }
 
     /**
