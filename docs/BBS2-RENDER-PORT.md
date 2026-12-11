@@ -215,3 +215,29 @@ python tools/ref/toteapi.py --mc-jar <jar> --file mchorse/bbs_mod/forms/renderer
 
 本机没有 26.3 jar（`_gradle` 缓存只有 1.21.11），所以本机跑出来的数字**只能验证工具本身**，
 判决以构建机上那次为准。
+
+## 覆盖完整性审计（2026-12-11，`docs/BBS2-OVERRIDE-MANIFEST.md`）
+
+对已声明覆盖的三个目录逐文件比 ref 与仓库（归一 CRLF/BOM）：
+
+- `client/**` 35 → 20 相同 / 15 分歧；`graphics/**` 57 → 56 / 1；`cubic/render/vao/**` 21 → 18 / 3
+- 合计 **113 个 ref 文件：94 逐字节相同、19 分歧、0 缺失**，仓库另有 63 个 FS 自研文件
+- 19 个分歧**全是自觉适配**（vitrail 硬墙 6、26.3 数据结构/API 9、裁决保留 4），**强制覆盖数 = 0**
+- 唯一真正的「同路径旧版本残留」是 `TrackerClientClip`（120 行 vs 1075 行），已由 `d88e510` 修掉
+
+结论：`b9a7a32` 的「整目录覆盖」确实是整目录覆盖；后续冲突来自**适配**而非**漏拷**。
+清单见 `docs/BBS2-OVERRIDE-MANIFEST.md`（含每个例外的一行原因与出处）。
+
+## 两条纪律（2026-12-11 起）
+
+1. **源集方向**：`src/main` 看不见 `src/client`，被 main 引用的类必须住 main。
+   例子：`bobj/ShapeDelta` 已 `git mv` 到 `src/main`（`981f4d7`），否则 `BOBJLoader` 编不过。
+2. **整层照抄前先判 ref/FS 谁有 API**，判据：ref 文件比 FS 版短/旧 → 以 ref 为准；
+   ref 版含 26.3 死 API → 在 FS 版补最小接口，不重写、不照抄（`MobFormRenderer` 5 成员 + `Pose#ueberlagerung`）。
+   兜底工具 `tools/ref/toteapi.py`。
+
+## Iris 里程碑（待整轮重评）
+
+- `BBSRendering.assignIrisPipeline` / `mirrorIrisPipeline` / `enum IrisProgramKind`：ref 版绑的是 iris 旧管线语义，
+  本 port 只有 `IrisRenderingPipelineAccessor` 一条通道，**不拷**；4 处调用改为「无 Iris 管线分配 + 一次性日志
+  `bbs2-render-port`」。留待 iris 那轮整体重评。
