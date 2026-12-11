@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.cubic;
-import mchorse.bbs_mod.client.render.MeshReplay;
 
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;

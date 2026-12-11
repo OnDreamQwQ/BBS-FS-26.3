@@ -9,12 +9,12 @@ import org.joml.Matrix4f;
  * client tick. That is what broke the client: the engine owns one reusable frame per frame, and a preview
  * that prepared it from a tick and then failed inside the draw left the command encoder believing a pass
  * was still open, so the next glyph bake died with "Close the existing render pass". The rendering itself
- * now lives in {@code ModelPreviewPipRenderer} (a genuine {@code PictureInPictureRenderer}, i.e. a pass the
- * engine opens and closes) and what is left here is the thin state the rest of BBS reads from the form
- * primitives — the same division the 2.3.1 build has between its renderer and its render context.</p>
+ * now lives in {@code BBSGuiRenderer} (a {@code PictureInPictureRenderer} that replays the meshes recorded in
+ * a {@code BBSRenderContext}, i.e. a pass the engine opens and closes) and what is left here is the thin
+ * state the form primitives still read, plus the projection the gizmo lens borrows.</p>
  *
  * <p>{@link #ACTIVE} + {@link #TEXTURE} form the gate {@code ModelInstance.render} and the BOBJ path check
- * to route cubic geometry to the collector the engine handed over ({@link #COLLECTOR}) instead of the
+ * to route cubic geometry into the active {@code BBSRenderContext} instead of the
  * world's deferred queue. {@code ModelFormRenderer.render3D} sets {@link #TEXTURE} to the adopted model
  * texture while {@link #ACTIVE}.</p>
  */

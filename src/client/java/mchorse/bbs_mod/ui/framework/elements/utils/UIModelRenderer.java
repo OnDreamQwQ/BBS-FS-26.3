@@ -350,107 +350,14 @@ public abstract class UIModelRenderer extends UIElement
     }
 
     /**
-     * Collect this element's model into the engine's picture-in-picture pass.
+     * GUI phase: record this panel's 3D preview, then process viewport input.
      *
-     * <p>Called from {@link ModelPreviewPipRenderer#renderToTexture} while the engine's own render pass is
-     * open, with the collector it prepared. This is the BBS2 2.3.1 split: {@link #renderModel} only
-     * <i>records</i> the preview during the UI phase, and every draw happens here, inside a pass that
-     * belongs to the engine. The old path did the same work from the client tick and then handed the nodes
-     * to a shared {@code FeatureRenderDispatcher} frame; failing there left the encoder thinking a pass was
-     * still open, and the next glyph bake died with "Close the existing render pass". Nothing here can do
-     * that — the collector is a plain node list, and the only pass involved is opened and closed by
-     * {@code prepare}.</p>
-     *
-     * <p>The four preview globals are pushed like brackets, not switched on: a nested preview (a form
-     * palette inside a model editor, a thumbnail inside a panel) inherits whatever the outer one set, and
-     * restoring the previous values on the way out is what keeps two previews in one frame from eating each
-     * other's texture key.</p>
-     */
-    public void renderModelToPip(ModelPreviewRenderState state, SubmitNodeCollector collector)
-    {
-        UIContext context = state.context();
-
-        boolean previousActive = ModelPreviewRenderer.ACTIVE;
-        net.minecraft.resources.Identifier previousTexture = ModelPreviewRenderer.TEXTURE;
-        SubmitNodeCollector previousCollector = ModelPreviewRenderer.COLLECTOR;
-        Matrix4f previousProjection = ModelPreviewRenderer.PROJECTION;
-        SubmitNodeCollector previousFallback = FormRenderingContext.collectorFallback;
-        SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(collector);
-        boolean worldFormsWere = BBSRendering.suspendWorldForms();
-
-        ModelPreviewRenderer.ACTIVE = true;
-        /* Cleared rather than inherited: ModelFormRenderer.render3D sets it from the model it is about to
-         * draw, and a stale value from the previous preview would key this geometry on that model's
-         * texture — an invisible model, with everything else looking right. */
-        ModelPreviewRenderer.TEXTURE = null;
-        ModelPreviewRenderer.COLLECTOR = collector;
-        /* The gizmo lens reads the projection it is drawn through; give it the same reversed-Z matrix
-         * ModelPreviewPipRenderer uploaded, or it draws itself through the world's frame. */
-        ModelPreviewRenderer.PROJECTION = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
-        FormRenderingContext.collectorFallback = collector;
-
-        InverseView.set(new Matrix3f(this.camera.view).invert());
-
-        try
-        {
-            /* Grid first, model second: the grid is depth-tested, so the model occludes the lines behind
-             * it — the 1.21.1 ordering. Both reach the collector through QueueDispatch, which is why it is
-             * pushed before either of them runs. */
-            if (this.grid)
-            {
-                this.renderGrid(context);
-            }
-
-            this.renderUserModel(context);
-        }
-        catch (Exception e)
-        {
-            /* The model may already be queued; what a throw really costs is everything after it (the
-             * editor's gizmo and its pick stencil). Swallowing it blind is what made "the gizmo does not
-             * render" impossible to diagnose, so report each distinct failure once. */
-            reportPreviewFailure(e);
-        }
-        finally
-        {
-            BBSRendering.restoreWorldForms(worldFormsWere);
-            QueueDispatch.popQueue(previousQueue);
-            FormRenderingContext.collectorFallback = previousFallback;
-            ModelPreviewRenderer.PROJECTION = previousProjection;
-            ModelPreviewRenderer.COLLECTOR = previousCollector;
-            ModelPreviewRenderer.TEXTURE = previousTexture;
-            ModelPreviewRenderer.ACTIVE = previousActive;
-        }
-    }
-
-    /** Distinct preview failures already reported, so a per-frame throw logs once instead of every frame. */
-    private static final Set<String> reportedPreviewFailures = new HashSet<>();
-
-    /**
-     * Log a swallowed preview-pass failure the first time each distinct one is seen. The editor keeps
-     * running (the model still blits), but the overlays that were queued behind the failure are gone,
-     * so this must not stay invisible.
-     */
-    private static void reportPreviewFailure(Exception e)
-    {
-        StackTraceElement[] trace = e.getStackTrace();
-        String key = e.getClass().getName() + ":" + e.getMessage()
-            + (trace.length > 0 ? "@" + trace[0] : "");
-
-        if (reportedPreviewFailures.add(key))
-        {
-            LOGGER.error("[BBS preview] model preview pass failed — the gizmo visual and its pick "
-                + "stencil were dropped for this frame", e);
-        }
-    }
-
-    /**
-     * GUI phase: describe this panel's 3D preview to the renderer, then process viewport input.
-     *
-     * <p>Nothing is drawn here — that is the whole difference from the old path. The camera is set up now
-     * (the projection must describe the panel's aspect, and the orbit input has already been applied this
-     * frame), and the rect plus the current scissor go into {@code GuiRenderState}. The engine's
-     * picture-in-picture phase picks the state up later in the same frame, hands it to
-     * {@link ModelPreviewPipRenderer#prepare}, and composites the result where this rect was recorded.</p>
+     * <p>The camera is set up now (the projection must describe the panel's aspect, and the orbit input
+     * has already been applied this frame) and the model is replayed into a {@link BBSRenderContext};
+     * the snapshot travels to {@code BBSGuiRenderer} inside a {@code BBSGuiRenderState}, which is
+     * composited where this rect was recorded. The engine's own picture-in-picture collector is no
+     * longer used here: it could not execute a BBS pipeline (see {@code ModelPreviewRenderer#isEngineLayer}),
+     * and it could not rebuild the quad indices 26.3 drops either.</p>
      */
     private void renderModel(UIContext context)
     {
@@ -707,10 +614,10 @@ public abstract class UIModelRenderer extends UIElement
      * into the model vertices — instead of {@code DrawContext.getMatrices()} (now 2D); (2) the flush goes
      * through the BBS POSITION_COLOR DEBUG_LINES pipeline ({@link Draw#flushLines}) since
      * {@code RenderSystem.setShader} + {@code BufferRenderer.drawWithGlobalProgram} were removed in 1.21.5.
-     * Called from {@link #renderModelToPip}, i.e. while the picture-in-picture pass is being collected: the
+     * Called from {@link #renderModel}, i.e. while the preview's {@code BBSRenderContext} is recording: the
      * perspective projection is the preview's and the global model-view is identity, and the lines leave
-     * through {@link Draw#flushLines} → {@code QueueDispatch}, which that method has pointed at the
-     * engine's collector.</p>
+     * through {@link Draw#flushLines} → {@code QueueDispatch.pushQueue}, which that method points at the
+     * context's own collector.</p>
      */
     protected void renderGrid(UIContext context)
     {
