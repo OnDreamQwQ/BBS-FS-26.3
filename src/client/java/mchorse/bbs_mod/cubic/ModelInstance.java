@@ -14,6 +14,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.graphics.BBSRenderContext;
 import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
+import mchorse.bbs_mod.forms.WorldMeshLane;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -732,21 +733,19 @@ public class ModelInstance implements IModelInstance
                     {
                         /* World (or any non-preview) draw.
                          *
-                         * The mesh goes through FormTranslucentQueue, which hands the engine a RenderType
-                         * plus our QUADS mesh; 26.3 keeps no CPU index table for that mesh
-                         * (MeshData#indexBuffer() is null), so the same missing-triangle bug the preview
-                         * had applies here too.
+                         * WorldMeshLane owns a BBSRenderContext for the duration of the level pass
+                         * (LevelRenderer.render HEAD -> RETURN) and replays every recorded command into
+                         * the client's main render target. When the lane is armed this mesh is recorded
+                         * with its own vertex and index arrays - 26.3 keeps no CPU index table for an
+                         * engine mesh (MeshData#indexBuffer() is null), which is exactly the missing
+                         * second triangle these QUADS used to lose through FormTranslucentQueue.
                          *
-                         * The capture exit below is the seam for the world lane (BBSScene.capture around
-                         * the form pass, BBSRenderCommand flush at LevelRenderer RETURN). That lane does
-                         * not exist yet, so BBSRenderContext is never active while the world draws and
-                         * this branch always falls through to the untouched queue. Documented in
-                         * docs/STATUS-26.3.md; wired now so the lane only has to activate a context.
-                         *
-                         * Cases the capture path does not model yet keep the queue unchanged, on purpose:
-                         * translucent/tinted draws rely on FormTranslucentQueue's texture-alpha split and
-                         * the far-to-near sort, and the stencil pass is the picker's. */
-                        BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
+                         * The lane disables itself on the first failure and then returns null here, so
+                         * every later draw takes the untouched queue below. Cases the capture path does
+                         * not model yet keep the queue unchanged, on purpose: translucent/tinted draws
+                         * rely on FormTranslucentQueue's texture-alpha split and the far-to-near sort, and
+                         * the stencil pass is the picker's. */
+                        BBSRenderContext context = WorldMeshLane.active();
 
                         if (context == null)
                         {
@@ -756,13 +755,8 @@ public class ModelInstance implements IModelInstance
                         {
                             meshOnce("world:blend", "world-fallback (translucent/tinted: engine queue keeps the sort)");
                         }
-                        else if (BBSModClient.getTextures().getLastBound() == null)
+                        else if (WorldMeshLane.capture(built, BBSModClient.getTextures().getLastBound()))
                         {
-                            meshOnce("world:notexture", "world-fallback (no bound texture)");
-                        }
-                        else
-                        {
-                            context.capture(built, BBSShaders.getColor(), MESH_IDENTITY, MESH_IDENTITY_NORMAL);
                             meshLog("world-captured verts=" + built.drawState().vertexCount()
                                 + " idx=" + built.drawState().indexCount());
 

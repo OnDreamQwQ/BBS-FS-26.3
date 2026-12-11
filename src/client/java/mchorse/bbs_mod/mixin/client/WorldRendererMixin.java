@@ -60,9 +60,14 @@ public class WorldRendererMixin
     {
         FormTranslucentQueue.flush();
 
-        /* The level's pass is closed by now, so this is the first moment a BBS pass may be created:
-         * replay the parked off-screen flushes, then the frame's main-target nodes. */
+        /* The level's pass is closed by now, so this is the first moment a BBS pass may be created. */
         QueueDispatch.endLevelPass();
+
+        /* Close and replay the world capture lane first: its meshes are solid world geometry, so they
+         * have to land before the deferred form nodes of the same frame. */
+        mchorse.bbs_mod.forms.WorldMeshLane.end();
+
+        /* Replay the parked off-screen flushes, then the frame's main-target nodes. */
         QueueDispatch.drainPending();
     }
 
