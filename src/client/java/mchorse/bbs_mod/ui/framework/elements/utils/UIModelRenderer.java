@@ -15,9 +15,13 @@ import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.world.entity.monster.breeze.Slide;
 import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
 
+import com.mojang.renderpearl.api.GpuFormat;
+
+import mchorse.bbs_mod.graphics.BBSRenderContext;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.gui.BBSGuiRenderState;
 import mchorse.bbs_mod.client.BBSRendering;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
@@ -455,11 +459,6 @@ public abstract class UIModelRenderer extends UIElement
             this.setupPosition();
             this.setupViewport(context);
 
-            /* The lighting UBO is rebuilt here, per frame, because its directions are re-bound from the
-             * editor profile: prepare() runs after the whole screen was recorded, so the slice has to be
-             * the one this frame's camera wants, not a snapshot from tick time. */
-            GpuBufferSlice lights = this.editorLights();
-
             /* Flush the element's own quad batch first, so the preview composites at the point in the
              * layer order where it was recorded instead of after whatever chrome is still pending in the
              * batcher — the same order the form-list thumbnails use. */
@@ -467,15 +466,42 @@ public abstract class UIModelRenderer extends UIElement
 
             GuiGraphicsExtractor dc = context.batcher.getContext();
 
-            dc.guiRenderState.addPicturesInPictureState(new ModelPreviewRenderState(
-                this, context, lights,
-                context.globalX(this.area.x), context.globalY(this.area.y),
-                context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
-                dc.scissorStack.peek()));
+            /* 26.3 cannot execute a BBS pipeline from the engine's collector (see
+             * ModelPreviewRenderer#isEngineLayer), so the panel stops submitting geometry to the engine
+             * and BBS replays it itself: the geometry is recorded into BBSRenderContext here, carried in
+             * BBSGuiRenderState, and drawn by BBSGuiRenderer's own pass. Same split as BBS2 2.3.1. */
+            Matrix4f projection = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
+
+            try (BBSRenderContext render = new BBSRenderContext(projection, new Matrix4f(), BBS_GUI_COLOR_FORMAT, true))
+            {
+                render.setInverseViewRotation(new Matrix3f(this.camera.view).invert());
+
+                /* Grid first, model second: the grid is depth-tested, so the model occludes the lines
+                 * behind it — the 1.21.1 ordering. */
+                if (this.grid)
+                {
+                    this.renderGrid(context);
+                }
+
+                this.renderUserModel(context);
+
+                dc.guiRenderState.addPicturesInPictureState(new BBSGuiRenderState(
+                    render.snapshot(),
+                    context.globalX(this.area.x), context.globalY(this.area.y),
+                    context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
+                    dc.scissorStack.peek()));
+            }
         }
 
         this.processInputs(context);
     }
+
+    /**
+     * Colour format of the target {@link mchorse.bbs_mod.graphics.gui.BBSGuiRenderer} replays into: it
+     * creates its picture-in-picture colour attachment as {@code RGBA8_UNORM}, so every mesh recorded
+     * here has to be compiled for that format or its pipeline does not match the pass.
+     */
+    private static final GpuFormat BBS_GUI_COLOR_FORMAT = GpuFormat.RGBA8_UNORM;
 
     /**
      * Build the per-vertex {@link PoseStack} pre-loaded with the camera model-view

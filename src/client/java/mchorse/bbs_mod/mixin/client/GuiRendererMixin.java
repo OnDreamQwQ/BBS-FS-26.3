@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderer;
+import mchorse.bbs_mod.graphics.gui.BBSGuiRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.ModelPreviewPipRenderer;
 import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import net.minecraft.client.Minecraft;
@@ -51,6 +52,11 @@ public class GuiRendererMixin
         List<PictureInPictureRenderer<?>> renderers = new ArrayList<>(original);
 
         renderers.add(new ModelPreviewPipRenderer());
+
+        /* BBS-replayed GUI geometry (BBSGuiRenderState): the panel records its own meshes in the UI
+         * phase and this renderer draws them in a pass of its own. A state whose class no renderer
+         * claims is dropped silently by the engine, so leaving this out blanks every preview. */
+        renderers.add(new BBSGuiRenderer());
 
         return renderers;
     }
