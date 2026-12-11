@@ -66,11 +66,9 @@ public class WorldRendererMixin
          * Replay-Ansicht) darf die Aufzeichnung des aeusseren Passes nicht schliessen. */
         if (!QueueDispatch.levelPassOpen())
         {
-            /* Close and replay the world capture lane first: its meshes are solid world geometry, so they
-             * have to land before the deferred form nodes of the same frame. */
-            mchorse.bbs_mod.forms.WorldMeshLane.end();
-
-            /* Replay the parked off-screen flushes, then the frame's main-target nodes. */
+            /* Replay the parked off-screen flushes, then the frame's main-target nodes. Form meshes
+             * submit through FormTranslucentQueue, so nothing has to be closed before this point
+             * (WorldMeshLane used to sit here; it had no ref counterpart). */
             QueueDispatch.drainPending();
         }
     }

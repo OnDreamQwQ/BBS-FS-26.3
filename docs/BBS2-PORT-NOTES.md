@@ -171,3 +171,18 @@
 - ref 侧 **0 命中**：`FramebufferPool`、`captureVAO` 在 `bbs244_sources` 里都不存在 → 属 26.3 移植期的自造缓冲层。
 - 世界路与 GUI 路都不经过它们：ref 的模型直画走 `ModelVAORenderer`，离屏合成由引擎的 PiP 目标承担。
 - 恢复方式：不要恢复；需要离屏合成时用 ref 的 `Framebuffer` + `FramebufferPool` 用法（ref 里没有这一层）。
+
+### `WorldMeshLane` + `BBSModelCapture`（2c-1）
+
+- `WorldMeshLane` 在整段 level pass 里持有一个 `BBSRenderContext`，把表单模型录进命令表、
+  在 pass 末尾重放；`BBSModelCapture` 是它唯一的写入方（`WorldMeshLane:197`）。
+- ref 没有这一层：模型走 `CubicRenderer.processRenderModel` 后**就地** `this.drawImmediate(...)`
+  （`ref ModelInstance.java:704-705`），没有“录制-回放”的中间态。
+- 所以本次删掉 `forms/WorldMeshLane.java`、`graphics/shader/BBSModelCapture.java`，以及四处挂点：
+  `QueueDispatch.beginLevelPass` 的 arm、`QueueDispatch` 提交末尾的 `WorldMeshLane.submit(encoder)`、
+  `WorldRendererMixin` 的 `end()`、`MinecraftClientMixin` 的 `shutdown()`（该 mixin 仍保留
+  structure wand 的两个 `@Inject`）。`ModelInstance` 的 world 分叉只剩 `FormTranslucentQueue.submit(...)`。
+- 仍属 26.3 的硬限制：不能就地提交，所以网格的提交时机由 `FormTranslucentQueue` 承担，
+  它自己的删除留给 2c-3。
+- 恢复方式：不要恢复。要排查世界路模型问题，先看 `[BBS-MINI]`/`FormTranslucentQueue` 的提交日志，
+  而不是找回 lane。

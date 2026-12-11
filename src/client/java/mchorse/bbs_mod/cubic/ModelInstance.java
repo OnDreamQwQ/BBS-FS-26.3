@@ -13,8 +13,6 @@ import net.minecraft.world.level.pathfinder.Target;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.graphics.BBSRenderContext;
-import mchorse.bbs_mod.forms.WorldMeshLane;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -60,7 +58,6 @@ import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -75,42 +72,6 @@ import java.util.function.Function;
 
 public class ModelInstance implements IModelInstance
 {
-    /** Identity capture pose for the preview exit: the camera is baked into the vertices. */
-    private static final Matrix4f MESH_IDENTITY = new Matrix4f();
-    private static final Matrix3f MESH_IDENTITY_NORMAL = new Matrix3f();
-
-    /** Budget for the per-draw "[BBS mesh] captured ..." trace, shared by every instance. */
-    private static int MESH_LOG = 4;
-
-    /**
-     * Distinct fallback reasons already reported. Kept separate from {@link #MESH_LOG} so a world
-     * frame (which falls back on every model) cannot eat the capture budget the preview needs.
-     */
-    private static final java.util.Set<String> MESH_SAID = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-    private static void meshLog(String message)
-    {
-        if (MESH_LOG <= 0)
-        {
-            return;
-        }
-
-        MESH_LOG--;
-
-        System.out.println("[BBS mesh] " + message);
-    }
-
-    /** Report one fallback reason exactly once, capped so a bad frame cannot flood the log. */
-    private static void meshOnce(String key, String message)
-    {
-        if (MESH_SAID.size() >= 8 || !MESH_SAID.add(key))
-        {
-            return;
-        }
-
-        System.out.println("[BBS mesh] " + message);
-    }
-
     public final String id;
     public IModel model;
     public Animations animations;
@@ -691,11 +652,9 @@ public class ModelInstance implements IModelInstance
                     : (group) -> FormOverlay.slot(FormOverlay.combine(modelForm, tintMaterial, group)));
 
                 /* The immediate (non-VAO) cube geometry is built into a QUADS BufferBuilder in ENTITY format,
-                 * so the SAME bytes can feed either destination below: the picker (picker_models), the
-                 * in-panel preview capture (BBSModelCapture -> BBSRenderContext, replayed by BBSGuiRenderer)
-                 * or the world mesh lane (WorldMeshLane). RenderSystem.setShader +
-                 * BufferRenderer.drawWithGlobalProgram no longer exist in 26.3, which is why every path goes
-                 * through a recorded mesh instead of an immediate draw. */
+                 * so the SAME bytes can feed either destination below: the picker (picker_models) or the
+                 * translucent queue. RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram no longer
+                 * exist in 26.3, which is why both paths consume a recorded mesh instead of an immediate draw. */
                 BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
                 CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
 
@@ -729,37 +688,12 @@ public class ModelInstance implements IModelInstance
                     {
                         /* World (or any non-preview) draw.
                          *
-                         * WorldMeshLane owns a BBSRenderContext for the duration of the level pass
-                         * (LevelRenderer.render HEAD -> RETURN) and replays every recorded command into
-                         * the client's main render target. When the lane is armed this mesh is recorded
-                         * with its own vertex and index arrays - 26.3 keeps no CPU index table for an
-                         * engine mesh (MeshData#indexBuffer() is null), which is exactly the missing
-                         * second triangle these QUADS used to lose through FormTranslucentQueue.
-                         *
-                         * The lane disables itself on the first failure and then returns null here, so
-                         * every later draw takes the untouched queue below. Cases the capture path does
-                         * not model yet keep the queue unchanged, on purpose: translucent/tinted draws
-                         * rely on FormTranslucentQueue's texture-alpha split and the far-to-near sort, and
-                         * the stencil pass is the picker's. */
-                        BBSRenderContext context = WorldMeshLane.active();
-
-                        if (context == null)
-                        {
-                            meshOnce("world:inactive", "world-fallback (context inactive)");
-                        }
-                        else if (color.a < 1F || tinted)
-                        {
-                            meshOnce("world:blend", "world-fallback (translucent/tinted: engine queue keeps the sort)");
-                        }
-                        else if (WorldMeshLane.capture(built, BBSModClient.getTextures().getLastBound()))
-                        {
-                            meshLog("world-captured verts=" + built.drawState().vertexCount()
-                                + " idx=" + built.drawState().indexCount());
-
-                            built.close();
-
-                            continue;
-                        }
+                         * ref draws this cubic mesh in place: CubicRenderer.processRenderModel feeds a
+                         * buffer and this.drawImmediate(...) submits it right there (ref
+                         * ModelInstance.java:704-705). 26.3 forbids that immediate submission, so the same
+                         * mesh goes through FormTranslucentQueue, which owns the timing for this port. The
+                         * removed WorldMeshLane (a BBSRenderContext replayed at level-pass end) had no ref
+                         * counterpart; see docs/BBS2-PORT-NOTES.md. */
 
                         /* model.culling picks the layer variant. On 1.21.1 it was a global GL toggle
                          * (ModelFormRenderer disabled culling around the whole render when the model
