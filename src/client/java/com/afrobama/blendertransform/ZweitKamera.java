@@ -97,7 +97,10 @@ public final class ZweitKamera
             fenster.width = target.width;
             fenster.height = target.height;
             mc.gameRenderer.renderLevel();
-            mchorse.bbs_mod.arbeitsplatz.ArbeitsplatzKamera.merken();
+            /* The workplace camera stand is not part of this port: ref's ArbeitsplatzKamera needs
+             * Arbeitsplatz#kameraStand and a CameraRenderState hand-over that the pruned
+             * Arbeitsplatz does not have. The pass runs without it. */
+            arbeitsplatzKameraHinweis();
         }
         finally
         {
@@ -250,5 +253,16 @@ public final class ZweitKamera
     private static void halten() throws ReflectiveOperationException
     {
         Class.forName("dev.vitrail.render.GeometryHold").getMethod("flush", java.util.function.Supplier.class).invoke(null, (Object) null);
+    }
+
+    private static boolean kameraGemeldet;
+
+    private static void arbeitsplatzKameraHinweis()
+    {
+        if (!kameraGemeldet)
+        {
+            kameraGemeldet = true;
+            System.out.println("[bbs2-render-port] no workplace camera stand in this pass: ArbeitsplatzKamera is not carried (Arbeitsplatz has no kameraStand here).");
+        }
     }
 }

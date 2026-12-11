@@ -92,7 +92,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     /** Show the real form while its editor is open (the editor normally hides it and draws its
      * own preview); flipped by a keybind while editing. Session state of THIS panel — the block
      * renderer asks the panel instead of a mod-wide static. */
-    private boolean toggleRendering;
+    public static boolean toggleRendering;
 
     public boolean isRenderingToggled()
     {

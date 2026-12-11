@@ -28,6 +28,9 @@ public class Keys
     public static final KeyCombo SAVE = new KeyCombo("save", UIKeys.GENERAL_SAVE, BBSKeys.GLFW_KEY_S, BBSKeys.GLFW_KEY_LEFT_CONTROL);
     public static final KeyCombo DELETE = new KeyCombo("delete", UIKeys.GENERAL_REMOVE, BBSKeys.GLFW_KEY_DELETE);
     public static final KeyCombo CONFIRM = new KeyCombo("confirm", UIKeys.GENERAL_CONFIRM, BBSKeys.GLFW_KEY_ENTER, BBSKeys.GLFW_KEY_LEFT_CONTROL);
+    /** Block selection (film/blocks): ref keys it as ctrl+shift+B under the film category. */
+    public static final KeyCombo WORLD_BLOCK_SELECTION = new KeyCombo("block_selection", IKey.raw("World block selection"), BBSKeys.GLFW_KEY_B, BBSKeys.GLFW_KEY_LEFT_CONTROL, BBSKeys.GLFW_KEY_LEFT_SHIFT).categoryKey("film");
+
     public static final KeyCombo CLOSE = new KeyCombo("close", UIKeys.GENERAL_CLOSE, BBSKeys.GLFW_KEY_ESCAPE);
     public static final KeyCombo UI_SCALE_INC = new KeyCombo("ui_scale_inc", UIKeys.KEYS_UI_SCALE_INC, BBSKeys.GLFW_KEY_EQUAL, BBSKeys.GLFW_KEY_LEFT_CONTROL).repeatable();
     public static final KeyCombo UI_SCALE_DEC = new KeyCombo("ui_scale_dec", UIKeys.KEYS_UI_SCALE_DEC, BBSKeys.GLFW_KEY_MINUS, BBSKeys.GLFW_KEY_LEFT_CONTROL).repeatable();

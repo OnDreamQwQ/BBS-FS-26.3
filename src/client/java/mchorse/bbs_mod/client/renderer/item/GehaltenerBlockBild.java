@@ -77,7 +77,7 @@ public final class GehaltenerBlockBild
             return null;
         }
 
-        mchorse.bbs_mod.ui.dashboard.UIDashboardPanel current = dashboard.getPanels().panel;
+        mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel current = dashboard.getPanels().panel;
 
         return current instanceof UIFilmPanel panel && panel.getData() != null && panel.canBeSeen() ? panel : null;
     }
