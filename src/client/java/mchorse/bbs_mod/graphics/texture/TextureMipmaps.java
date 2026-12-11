@@ -23,10 +23,27 @@ public final class TextureMipmaps
     private TextureMipmaps()
     {}
 
+    private static boolean mipGewarnt;
+
     public static int levels(int width, int height)
     {
         if (width < 1 || height < 1) throw new IllegalArgumentException("Invalid mip dimensions");
         return 32 - Integer.numberOfLeadingZeros(Math.max(width, height));
+    }
+
+    /**
+     * Mip generation is an image-quality step: a device or backend that cannot do it leaves the
+     * texture at its base level, which must not kill the frame that uploaded it.
+     */
+    private static void verweigert(String grund)
+    {
+        if (mipGewarnt)
+        {
+            return;
+        }
+
+        mipGewarnt = true;
+        System.err.println("[BBS] " + grund + "; textures keep only their base level (no mipmaps)");
     }
 
     public static void generate(GpuTexture texture)
@@ -68,7 +85,11 @@ public final class TextureMipmaps
 
         if (!(texture instanceof VulkanGpuTexture image))
         {
-            throw new IllegalStateException("Unsupported Minecraft texture backend: " + texture.getClass().getName());
+            /* Not a texture this module knows how to generate mips for. The texture stays
+             * readable, just without mip levels — a quality loss, not a frame killer. */
+            verweigert("Unsupported Minecraft texture backend: " + texture.getClass().getName());
+
+            return;
         }
 
         try (MemoryStack stack = MemoryStack.stackPush())
@@ -81,7 +102,9 @@ public final class TextureMipmaps
             if (!depth) required |= VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
             if ((properties.optimalTilingFeatures() & required) != required)
             {
-                throw new IllegalStateException("The Vulkan device cannot generate GPU mipmaps for " + texture.getFormat());
+                verweigert("The Vulkan device cannot generate GPU mipmaps for " + texture.getFormat());
+
+                return;
             }
 
             VulkanCommandEncoder encoder = GpuBackend.vulkanEncoder();

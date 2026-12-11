@@ -8,6 +8,8 @@ public final class LegacyKeyboardKeys
     /** Preserved unsupported binding identity, never passed to SDL as a scancode. */
     public static final int UNMAPPED_F25 = Integer.MAX_VALUE;
 
+    private static boolean unbekanntGewarnt;
+
     public static boolean isUnmapped(int key)
     {
         return key == UNMAPPED_F25;
@@ -142,8 +144,25 @@ public final class LegacyKeyboardKeys
             case 346 -> SDLScancode.SDL_SCANCODE_RALT;
             case 347 -> SDLScancode.SDL_SCANCODE_RGUI;
             case 348 -> SDLScancode.SDL_SCANCODE_APPLICATION;
-            default -> throw new IllegalArgumentException("Unsupported pre-26.3 keyboard code: " + key);
+            default -> unbekannt(key);
         };
+    }
+
+    /**
+     * A persisted key code this build does not know. Dropping the binding to "unknown" keeps the
+     * rest of the key map loadable; throwing here used to abort the whole migration on startup.
+     * {@code UNMAPPED_F25} would preserve the identity better, but it must never reach SDL, and
+     * this value is handed straight to it by every caller of {@link #fromGlfw(int)}.
+     */
+    private static int unbekannt(int key)
+    {
+        if (!unbekanntGewarnt)
+        {
+            unbekanntGewarnt = true;
+            System.err.println("[BBS] unsupported pre-26.3 keyboard code " + key + " dropped (key becomes unbound)");
+        }
+
+        return SDLScancode.SDL_SCANCODE_UNKNOWN;
     }
 
     private LegacyKeyboardKeys()
