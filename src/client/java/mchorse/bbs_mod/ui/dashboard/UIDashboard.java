@@ -67,7 +67,7 @@ public class UIDashboard extends UIBaseMenu
      */
     private final Deque<Runnable> buildSteps = new ArrayDeque<>();
 
-    private UIDashboardPanels panels;
+    public UIDashboardPanels panels; /* public like BBS2's: film camera view reaches the panel through it */
 
     public UIIcon settings;
     public UIIcon selectors;

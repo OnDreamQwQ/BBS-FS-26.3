@@ -127,9 +127,12 @@ public final class FilmKameraAnsicht
             return false;
         }
 
-        if (durchgang != null && durchgang.getController().editorController != null)
+        /* BBS2 hands this pass to the editor controller (`renderPlain`), which belongs to the
+         * ui.film editor layer this port does not carry yet. Second camera passes therefore draw
+         * figures only; the editor overlay comes back with that layer. */
+        if (durchgang != null)
         {
-            durchgang.getController().editorController.renderPlain(context);
+            einmalMelden();
         }
 
         return true;
@@ -201,5 +204,19 @@ public final class FilmKameraAnsicht
         s.welt = new TextureTarget("bbs-camera-view-world", b, h,
             com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT);
         s.ziel = new TextureTarget("bbs-camera-view", b, h, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null);
+    }
+
+    private static boolean gemeldet;
+
+    /** One line, once: the editor overlay of the second camera pass is not part of this port yet. */
+    private static void einmalMelden()
+    {
+        if (gemeldet)
+        {
+            return;
+        }
+
+        gemeldet = true;
+        System.out.println("[bbs2-render-port] second camera pass draws figures only; the editor overlay needs the ui.film editor layer.");
     }
 }

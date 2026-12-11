@@ -1,151 +1,92 @@
 package mchorse.bbs_mod.ui.film;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
-import mchorse.bbs_mod.camera.clips.misc.VideoOverlay;
-import mchorse.bbs_mod.video.VideoPlayer;
+import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
-import com.mojang.blaze3d.vertex.PoseStack;
-import org.joml.Matrix3x2fStack;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 
 import java.util.List;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
+/**
+ * Draws the image clips over the frame, in the units of a 1080-tall frame (Placement). From BBS FS
+ * e898ba310 and 7f19dfbd5 (Wemppy4/bbs-fs, MIT); FS's video overlays are not part of this.
+ */
 public class UIImageRenderer
 {
-    /**
-     * The virtual frame's width in units: always {@link Placement#HEIGHT} tall,
-     * as wide as the frame's aspect ratio makes it.
-     */
+    /** The frame's width in units: always {@link Placement#HEIGHT} tall, as wide as its aspect makes it */
     public static float getUnitWidth()
     {
-        /* 26.3: no main framebuffer accessor; the frame is the whole physical window. */
-        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
+        com.mojang.blaze3d.pipeline.RenderTarget fb = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 
-        return window.getScreenWidth() * Placement.HEIGHT / window.getScreenHeight();
+        return fb.width * Placement.HEIGHT / (float) fb.height;
     }
 
-    public static void renderImages(PoseStack stack, Batcher2D batcher, List<ImageOverlay> images)
+    /**
+     * Draws into the frame rectangle (x, y, w, h) of the GUI: the film preview in the editor, the
+     * whole screen in the game. 26.3's GUI reads only its own 2D pose, so the frame's units are
+     * mapped there; a PoseStack translation is silently dropped.
+     */
+    public static void renderImages(Batcher2D batcher, List<ImageOverlay> images, float frameX, float frameY, float frameW, float frameH)
     {
-        if (images.isEmpty())
+        if (images.isEmpty() || frameW <= 0 || frameH <= 0)
         {
             return;
         }
 
         float width = getUnitWidth();
         float height = Placement.HEIGHT;
+        org.joml.Matrix3x2fStack pose = batcher.getContext().pose();
 
-        /* 1.21.11: the unit frame arrives as a scale on the GUI's own 2D stack rather than as a
-         * global ortho projection. There is no global projection left to swap, and Batcher2D draws
-         * through DrawContext#getMatrices() (a Matrix3x2fStack), so a projection swap would not
-         * reach it anyway; scaling unit coordinates onto the GUI's is what the ortho did. The
-         * depth/cull/blend bracket goes with it — the GUI pipeline owns that state now. */
-        Matrix3x2fStack matrices = batcher.getContext().pose();
-
-        matrices.pushMatrix();
-        matrices.scale(batcher.getContext().guiWidth() / width,
-            batcher.getContext().guiHeight() / height);
+        pose.pushMatrix();
+        pose.translate(frameX, frameY);
+        pose.scale(frameW / width, frameH / height);
 
         for (ImageOverlay image : images)
         {
-            float alpha = Colors.getA(image.color);
-
-            if (alpha <= 0)
+            if (Colors.getA(image.color) <= 0 || image.texture == null || !BBSModClient.getTextures().has(image.texture))
             {
                 continue;
             }
 
-            Texture texture;
+            Texture texture = BBSModClient.getTextures().getTexture(image.texture);
 
-            if (image instanceof VideoOverlay video)
+            if (texture == BBSModClient.getTextures().getError())
             {
-                /* The overlay is the clip's own object, so it IS the decoder's owner:
-                 * two clips playing the same file sit on different timestamps and
-                 * cannot share one. */
-                VideoPlayer player = video.video == null ? null : BBSModClient.getVideos().getPlayer(video, video.video);
-
-                texture = player == null ? null : player.getFrame(video.seconds);
-
-                if (texture == null)
-                {
-                    continue;
-                }
-            }
-            else
-            {
-                if (image.texture == null || !BBSModClient.getTextures().has(image.texture))
-                {
-                    continue;
-                }
-
-                texture = BBSModClient.getTextures().getTexture(image.texture);
-
-                if (texture == BBSModClient.getTextures().getError())
-                {
-                    continue;
-                }
+                continue;
             }
 
-            texture.bind();
             texture.setFilter(image.smooth ? GL11.GL_LINEAR : GL11.GL_NEAREST);
             texture.setWrap(GL13.GL_CLAMP_TO_EDGE);
 
             Placement placement = image.placement;
-            float w;
-            float h;
-            float x;
-            float y;
-            float anchorX;
-            float anchorY;
-
-            if (image.fullscreen)
-            {
-                w = width;
-                h = height;
-                x = width / 2F;
-                y = height / 2F;
-                anchorX = 0.5F;
-                anchorY = 0.5F;
-            }
-            else
-            {
-                w = texture.width * placement.scaleX;
-                h = texture.height * placement.scaleY;
-                x = width * placement.windowX + placement.offsetX;
-                y = height * placement.windowY + placement.offsetY;
-                anchorX = placement.anchorX;
-                anchorY = placement.anchorY;
-            }
+            float w = image.fullscreen ? width : texture.width * placement.scaleX;
+            float h = image.fullscreen ? height : texture.height * placement.scaleY;
+            float x = image.fullscreen ? width / 2F : width * placement.windowX + placement.offsetX;
+            float y = image.fullscreen ? height / 2F : height * placement.windowY + placement.offsetY;
+            float anchorX = image.fullscreen ? 0.5F : placement.anchorX;
+            float anchorY = image.fullscreen ? 0.5F : placement.anchorY;
 
             image.box.set(x - w * anchorX, y - h * anchorY, w, h, width);
 
+            /* The fade transform in 2D: offset, turn about the view axis, scale */
             Transform transform = new Transform();
 
             transform.lerp(image.transform, 1F - image.factor);
 
-            matrices.pushMatrix();
-            matrices.translate(x, y);
-
-            /* The overlay's placement transform, flattened onto the screen plane: an overlay lives
-             * in the frame, so of its three rotations only the one about the view axis has any
-             * meaning here, and the 2D GUI stack carries exactly that. Out-of-plane rotation of
-             * overlays was deferred when placement was built, so nothing is lost that worked. */
-            matrices.translate(transform.translate.x, transform.translate.y);
-            matrices.rotate(transform.rotate.z);
-            matrices.scale(transform.scale.x, transform.scale.y);
-
+            pose.pushMatrix();
+            pose.translate(x + transform.translate.x, y + transform.translate.y);
+            pose.rotate(transform.rotate.z);
+            pose.scale(transform.scale.x, transform.scale.y);
             batcher.texturedBox(texture, image.color, -w * anchorX, -h * anchorY, w, h, 0, 0, texture.width, texture.height, texture.width, texture.height);
-
-            matrices.popMatrix();
+            pose.popMatrix();
         }
 
-        matrices.popMatrix();
+        pose.popMatrix();
     }
 }

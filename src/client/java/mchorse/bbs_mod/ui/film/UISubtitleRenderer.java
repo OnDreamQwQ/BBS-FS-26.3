@@ -1,61 +1,41 @@
 package mchorse.bbs_mod.ui.film;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Overlay;
-
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
-import mchorse.bbs_mod.camera.data.Placement;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.framework.elements.utils.FontRenderer;
-import mchorse.bbs_mod.utils.MathUtils;
+import mchorse.bbs_mod.ui.utils.Area;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.pose.Transform;
-
-import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix3x2fStack;
 
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * Draws film subtitles over the frame.
- *
- * <p>Rebuilt for 1.21.11. The 1.21.1 renderer drew each subtitle into a private off-screen
- * framebuffer and composited that texture through the {@code subtitles} blur shader with a full 3D
- * transform. Both legs of that path died in the render rewrite: {@code Framebuffer.beginWrite} is
- * gone (the batcher records into the two-phase GUI — the "offscreen" content was actually landing
- * in the screen corner at framebuffer-local coordinates), and the recorded GUI path cannot carry
- * the blur pipeline's custom UBO. So the subtitle now draws DIRECTLY at its screen position through
- * the recorded GUI, applying the transform as the 2D affine the GUI stack supports (translate,
- * scale, Z rotation — the components subtitles actually animate).
- *
- * <p>TODO(1.21.11 render): the blur (subtitle.shadow) is the one part not restored — it needs the
- * whole subtitle as a texture, i.e. an off-screen text render, which on the two-phase GUI means a
- * {@code SpecialGuiElementRenderer} (the BbsFormGuiElementRenderer mechanism). The migrated
- * {@code bbs:core/subtitles} pipeline + SubtitlesInfo UBO + ScreenQuadPass dispatch are all ready
- * for it. Until then the text draws sharp, with its vanilla shadow flag.
+ * Subtitles over the frame. Until 1.21 they were drawn into a framebuffer of their own and that
+ * texture was put on the frame, through a shader that blurred its shadow. In 26.3 the GUI draws
+ * are deferred, so the text never reached that framebuffer: it landed on the screen at the
+ * framebuffer's local coordinates, and the composite's PoseStack translation was dropped as
+ * well, so every subtitle sat at the window's top-left. They are drawn into the GUI directly
+ * now, through its 2D pose, mapped onto the frame; the blurred shadow is gone, the text shadow
+ * stays. Positions keep their old space: half the main render target.
  */
 public class UISubtitleRenderer
 {
-    public static void renderSubtitles(PoseStack stack, Batcher2D batcher, List<Subtitle> subtitles)
+    public static void renderSubtitles(Batcher2D batcher, List<Subtitle> subtitles, Area frame)
     {
-        if (subtitles.isEmpty())
+        if (subtitles.isEmpty() || frame.w <= 0 || frame.h <= 0)
         {
             return;
         }
 
-        Minecraft mc = Minecraft.getInstance();
-
-        /* Overlay placement is authored on a virtual frame Placement.HEIGHT units tall (see
-         * UIImageRenderer#getUnitWidth). 1.21.1 gave that canvas its own ortho projection; the
-         * recorded GUI has no projection to set, so the unit canvas is mapped onto the GUI by a
-         * single scale on the 2D stack instead. */
+        /* Placement units: a frame 1080 high, as wide as the aspect makes it (BBS FS 7f19dfbd5) */
         float width = UIImageRenderer.getUnitWidth();
-        float height = Placement.HEIGHT;
-        float unitScale = mc.getWindow().getGuiScaledHeight() / height;
+        float height = mchorse.bbs_mod.camera.data.Placement.HEIGHT;
+        Matrix3x2fStack pose = batcher.getContext().pose();
 
         for (Subtitle subtitle : subtitles)
         {
@@ -67,96 +47,67 @@ public class UISubtitleRenderer
             }
 
             String label = StringUtils.processColoredText(subtitle.label);
-            /* The framebuffer is the subtitle's own size times its scale, so that scale is
-             * exactly how many pixels a unit of the layout below covers. */
-            FontRenderer font = BBSModClient.getFonts().get(subtitle.font, subtitle.fontSize, subtitle.placement.scaleX);
-
-            if (font == null)
-            {
-                font = Batcher2D.getDefaultTextRenderer();
-            }
-
-            /* Line spacing of 0 has always drawn every line on top of the previous one,
-             * so nothing out there means it - it's free to stand for "ask the font". */
+            /* Screen pixels per layout unit: the placement's scale over the frame's units, at the GUI scale */
+            float pixels = subtitle.placement.scaleX * frame.w / width * (float) net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
+            FontRenderer custom = subtitle.font == null || subtitle.font.path.isEmpty() ? null : mchorse.bbs_mod.fonts.FontManager.get().get(subtitle.font, subtitle.fontSize, pixels);
+            FontRenderer font = custom == null ? Batcher2D.getDefaultTextRenderer() : custom;
+            /* 0 has always drawn every line on top of the last, so it is free to mean "ask the font" (BBS FS fd189d58f) */
             int lineHeight = subtitle.lineHeight > 0 ? subtitle.lineHeight : font.getLineHeight();
-            Placement placement = subtitle.placement;
-            int w = 0;
-            int h;
-            float x = width * placement.windowX + placement.offsetX;
-            float y = height * placement.windowY + placement.offsetY;
-            float scaleX = placement.scaleX;
-            float scaleY = placement.scaleY;
-            int subColor = subtitle.color;
-
             List<String> strings = subtitle.maxWidth <= 10 ? Arrays.asList(label) : font.wrap(label, subtitle.maxWidth);
+            int w = 0;
 
             for (String string : strings)
             {
                 w = Math.max(w, font.getWidth(string.trim()));
             }
 
-            h = (strings.size() - 1) * lineHeight + font.getHeight();
-
-            Texture imgTex = null;
+            int h = (strings.size() - 1) * lineHeight + font.getHeight();
+            Texture image = null;
             float gap = 6F;
-            float imgW = 0F;
-            float imgH = 0F;
+            float imageW = 0F;
+            float imageH = 0F;
 
             if (subtitle.image != null && BBSModClient.getTextures().has(subtitle.image))
             {
-                imgTex = BBSModClient.getTextures().getTexture(subtitle.image);
+                image = BBSModClient.getTextures().getTexture(subtitle.image);
 
-                if (imgTex != BBSModClient.getTextures().getError())
+                if (image != BBSModClient.getTextures().getError())
                 {
-                    int base = lineHeight;
-
-                    imgH = base * subtitle.imageScale;
-
-                    if (imgH <= 0)
-                    {
-                        imgH = 0;
-                    }
-
-                    if (imgTex.height > 0)
-                    {
-                        imgW = imgTex.width * (imgH / imgTex.height);
-                    }
+                    imageH = Math.max(0, lineHeight * subtitle.imageScale);
+                    imageW = image.height > 0 ? image.width * (imageH / image.height) : 0F;
+                }
+                else
+                {
+                    image = null;
                 }
             }
 
-            float contentW = w + (imgTex != null && imgH > 0 ? (gap + imgW) : 0);
-            float contentH = Math.max(h, imgH);
-            float fw = contentW + 10;
-            float fh = contentH + 10;
-
-            /* The subtitle's animated pose. The GUI stack is a 2D affine, so the transform's
-             * translate.x/y, scale.x/y and rotate.z apply — the components subtitle animations
-             * actually drive. The placement's own scale folds into the same scale. */
+            boolean withImage = image != null && imageH > 0;
+            float contentW = w + (withImage ? gap + imageW : 0);
+            float contentH = Math.max(h, imageH);
             Transform transform = new Transform();
 
             transform.lerp(subtitle.transform, 1F - subtitle.factor);
 
-            Matrix3x2fStack matrices = batcher.getContext().pose();
+            pose.pushMatrix();
+            pose.translate(frame.x, frame.y);
+            pose.scale(frame.w / width, frame.h / height);
+            mchorse.bbs_mod.camera.data.Placement placement = subtitle.placement;
+            float x = width * placement.windowX + placement.offsetX;
+            float y = height * placement.windowY + placement.offsetY;
+            float fw = (contentW + 10) * placement.scaleX;
+            float fh = (contentH + 10) * placement.scaleY;
 
-            matrices.pushMatrix();
-            matrices.scale(unitScale, unitScale);
-            matrices.translate(x + transform.translate.x, y + transform.translate.y);
+            subtitle.box.set(x - fw * placement.anchorX, y - fh * placement.anchorY, fw, fh, width);
 
-            if (transform.rotate.z != 0)
-            {
-                matrices.rotate(MathUtils.toRad(transform.rotate.z));
-            }
-
-            matrices.scale(transform.scale.x * scaleX, transform.scale.y * scaleY);
-
-            /* Anchor: the content box hangs off the anchor point the way the 1.21.1 composite did. */
-            matrices.translate(-fw * placement.anchorX, -fh * placement.anchorY);
+            pose.translate(x + transform.translate.x, y + transform.translate.y);
+            pose.rotate(transform.rotate.z);
+            pose.scale(transform.scale.x * placement.scaleX, transform.scale.y * placement.scaleY);
+            pose.translate(-(contentW + 10) * placement.anchorX, -(contentH + 10) * placement.anchorY);
 
             float baseX = 5F;
-            float baseY = 5F;
-            float textLeft = baseX + ((imgTex != null && imgH > 0 && !subtitle.imageRight) ? (imgW + gap) : 0F);
-            float textAreaW = w;
-            float yy = baseY + (contentH - h) / 2F;
+            float textLeft = baseX + (withImage && !subtitle.imageRight ? imageW + gap : 0F);
+            float yy = 5F + (contentH - h) / 2F;
 
             if (Colors.getA(subtitle.backgroundColor) > 0)
             {
@@ -165,38 +116,32 @@ public class UISubtitleRenderer
                 batcher.box(baseX - o, yy - o, baseX + contentW + o - 1F, yy + h + o, Colors.mulA(subtitle.backgroundColor, alpha));
             }
 
-            if (imgTex != null && imgH > 0)
+            if (withImage)
             {
-                float imgX = subtitle.imageRight ? baseX + contentW - imgW : baseX;
-                float imgY = baseY + (contentH - imgH) / 2F;
+                float imageX = subtitle.imageRight ? baseX + contentW - imageW : baseX;
 
-                batcher.texturedBox(imgTex, Colors.mulA(Colors.WHITE, alpha), imgX, imgY, imgW, imgH, 0, 0, imgTex.width, imgTex.height, imgTex.width, imgTex.height);
+                batcher.texturedBox(image, Colors.setA(Colors.WHITE, alpha), imageX, 5F + (contentH - imageH) / 2F, imageW, imageH, 0, 0, image.width, image.height, image.width, image.height);
             }
 
-            FontRenderer previousFont = batcher.setFont(font);
+            FontRenderer previous = batcher.font;
+
+            batcher.font = font;
 
             try
             {
                 for (String string : strings)
                 {
                     string = string.trim();
-
-                    int xx = (int) (textLeft + (textAreaW - font.getWidth(string)) / 2F);
-
-                    batcher.text(string, xx, (int) yy, Colors.mulA(subColor, alpha), subtitle.textShadow);
-
+                    batcher.text(string, (int) (textLeft + (w - font.getWidth(string)) / 2F), (int) yy, Colors.setA(subtitle.color, alpha), subtitle.textShadow);
                     yy += lineHeight;
                 }
             }
             finally
             {
-                batcher.setFont(previousFont);
+                batcher.font = previous;
             }
 
-            matrices.popMatrix();
-
-            /* Where the overlay ended up, in unit space — what the placement editor drags. */
-            subtitle.box.set(x - fw * scaleX * placement.anchorX, y - fh * scaleY * placement.anchorY, fw * scaleX, fh * scaleY, width);
+            pose.popMatrix();
         }
     }
 }

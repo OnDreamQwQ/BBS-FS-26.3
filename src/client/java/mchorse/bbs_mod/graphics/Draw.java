@@ -118,6 +118,17 @@ public class Draw
      * Flush a triangle batch with depth testing off - editor overlays (structure wand boxes,
      * selection outlines) must stay visible through the geometry they annotate.
      */
+    /** Depth-tested sibling of {@link #flushTrianglesNoDepth(BufferBuilder)}. */
+    public static void flushTriangles(BufferBuilder builder)
+    {
+        SofortZeichner.zeichnen(
+            FormPipelines.holen(PrimitiveTopology.TRIANGLES, true, true, true),
+            builder.build(),
+            RenderSystem.getModelViewMatrixCopy(),
+            null,
+            null);
+    }
+
     public static void flushTrianglesNoDepth(BufferBuilder builder)
     {
         SofortZeichner.zeichnen(
