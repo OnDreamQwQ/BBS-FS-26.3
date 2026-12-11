@@ -353,6 +353,12 @@ ref 自己对这套的批注也值得抄进判断里（`FormRenderer.java` 的 �
 「Pose stack not empty」上崩过两次（`crash-2026-08-01_17.24.56`、`17.28.58`），结论是
 「一屏一个汇总状态，而不是每格一张纹理」—— 正是 `MiniaturSammelZustand` 的由来。
 
+**3a-1 已落地**（`65d3b4e` + `0d56c9d`，CI `48847237419` success，jar 10,156,188 B
+sha256 `bf3af2df…3ef04`）：六件字节一致搬入，`FormRenderer#renderLive` 改入队、
+`UIBaseMenu#renderMenu` 在 ref 的两个位置 `abgeben`、`GuiRendererMixin` 注册两个 PiP 渲染器；
+补了 `Batcher2D#aktuellerSchnitt()` 与 `FormRenderer#zeichneMiniatur(...)`（ref 文件未改）。
+信号 `[BBS-PREVIEW] pip.miniatur=<n> frames=<n>`（每 ~120 帧）。
+
 **因此 3a 的真实工序**（与 lead 的分批边界一致）：
 1. **3a-1**：把 `Miniatur*` 六个文件照 ref 搬进来（字节一致）+ `FormRenderer#renderUI` 改入队 +
    `BBSModClient` 注册两个 PiP 渲染器 + `UIBaseMenu` 尾部 `abgeben`。
