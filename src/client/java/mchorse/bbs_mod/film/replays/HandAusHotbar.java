@@ -10,13 +10,14 @@ import net.minecraft.world.item.ItemStack;
  * game and in BBS FS ({@code ReplayKeyframes.getMainHandStack}, Wemppy4/bbs-fs, MIT), so moving
  * the "Selected Slot" key changes the item in the hand (owner, 2026-10-14).
  *
- * <p>A replay without a single hotbar key keeps its own main-hand track: films recorded before
- * the hotbar tracks, and props, hold what that track says.</p>
+ * <p>Diese Fassung hat keinen eigenen Haupt-Hand-Kanal mehr: der Gegenstand in der Hand IST die
+ * gewaehlte Hotbar-Zelle (siehe {@code ReplayKeyframes.hotbar} und {@code GehaltenerPropDaten}).
+ * Steckt in keiner Zelle etwas, bleibt die Hand leer. Die Referenzfassung las hier zusaetzlich
+ * {@code hotbarSlots} und {@code mainHand} -- beides gibt es in diesem Baum nicht.</p>
  */
 public final class HandAusHotbar
 {
-    private HandAusHotbar()
-    {}
+    private HandAusHotbar() {}
 
     public static int slot(ReplayKeyframes keyframes, float tick)
     {
@@ -25,14 +26,14 @@ public final class HandAusHotbar
 
     public static ItemStack hand(ReplayKeyframes keyframes, float tick)
     {
-        for (KeyframeChannel<ItemStack> zelle : keyframes.hotbarSlots)
+        for (KeyframeChannel<ItemStack> zelle : keyframes.hotbar)
         {
             if (!zelle.isEmpty())
             {
-                return keyframes.hotbarSlots[slot(keyframes, tick)].interpolate(tick, ItemStack.EMPTY);
+                return keyframes.hotbar.get(slot(keyframes, tick)).interpolate(tick, ItemStack.EMPTY);
             }
         }
 
-        return keyframes.mainHand.interpolate(tick, ItemStack.EMPTY);
+        return ItemStack.EMPTY;
     }
 }
