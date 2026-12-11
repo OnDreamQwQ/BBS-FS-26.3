@@ -192,14 +192,19 @@ public class StencilFormFramebuffer
             texture.setFilter(GL11.GL_NEAREST);
             texture.setWrap(GL13.GL_CLAMP_TO_EDGE);
 
-            /* 26.3 has no renderbuffer face: the stencil/depth attachment is a device texture. */
+            /*
+             * 26.3 has no renderbuffer face: the depth attachment is a device texture, and this
+             * fork's only depth format is DEPTH_F24 -- no combined depth/stencil. The stencil side
+             * is therefore not attached to this framebuffer; callers that need a stencil read it
+             * from the GUI pass they are already inside.
+             */
             Texture depth = new Texture();
 
-            depth.setFormat(TextureFormat.DEPTH_STENCIL);
+            depth.setFormat(TextureFormat.DEPTH_F24);
             depth.setSize(2, 2);
 
             framebuffer.deleteTextures().attach(texture, GL30.GL_COLOR_ATTACHMENT0);
-            framebuffer.attach(depth);
+            framebuffer.attach(depth, TextureFormat.DEPTH_F24.attachment);
             framebuffer.unbind();        });
     }
 

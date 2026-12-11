@@ -9,6 +9,7 @@ import mchorse.bbs_mod.graphics.texture.TextureFilter;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.graphics.texture.TextureWrap;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.opengl.GL30;
 
 /**
  * The off-screen colour + depth pair a framebuffer form draws itself into, handed out by
@@ -20,11 +21,19 @@ import net.minecraft.resources.Identifier;
  * {@link #getIdentifier()}: BBS's render layers name their Sampler0 by {@link Identifier}, and
  * {@link AdoptedTexture} bridges the colour texture's GL name into the vanilla texture manager
  * without copying it.</p>
+ *
+ * <p>The filter and wrap enums of this mod carry their raw GL constant ({@link TextureFilter#gl},
+ * {@link TextureWrap#gl}) because 26.3's texture API speaks integers, and the depth attachment is
+ * {@link TextureFormat#DEPTH_F24} -- this fork has no combined depth/stencil format, and the only
+ * stencil user is {@code StencilFormFramebuffer}, which brings its own buffer.</p>
  */
 public class FormFramebuffer extends Framebuffer
 {
     public final int width;
     public final int height;
+
+    private final Texture colorTexture;
+    private final Texture depthTexture;
 
     public FormFramebuffer(int width, int height)
     {
@@ -34,16 +43,29 @@ public class FormFramebuffer extends Framebuffer
         Texture color = new Texture();
 
         color.setSize(width, height);
-        color.setFilter(TextureFilter.NEAREST);
-        color.setWrap(TextureWrap.CLAMP_TO_EDGE);
+        color.setFilter(TextureFilter.NEAREST.gl);
+        color.setWrap(TextureWrap.CLAMP_TO_EDGE.gl);
 
         Texture depth = new Texture();
 
-        depth.setFormat(TextureFormat.DEPTH_STENCIL);
+        depth.setFormat(TextureFormat.DEPTH_F24);
         depth.setSize(width, height);
 
-        this.attach(color);
-        this.attach(depth);
+        this.colorTexture = color;
+        this.depthTexture = depth;
+
+        /*
+         * attach(Texture, int) is the 26.3 shape: the attachment point is explicit, there is no
+         * attach(Texture) that guesses it. Depth goes to GL_DEPTH_ATTACHMENT, which is what
+         * TextureFormat.DEPTH_F24.attachment already names.
+         */
+        this.attach(color, GL30.GL_COLOR_ATTACHMENT0);
+        this.attach(depth, TextureFormat.DEPTH_F24.attachment);
+
+        /*
+         * Ownership, not deletion: delete() only frees the attachment textures of a framebuffer
+         * that declares this, and this one owns both -- nothing else holds a reference to them.
+         */
         this.deleteTextures();
     }
 
@@ -59,26 +81,27 @@ public class FormFramebuffer extends Framebuffer
 
     public GpuTexture getColor()
     {
-        return this.getMainTexture().getTexture();
+        return this.colorTexture.gpu();
     }
 
     public GpuTexture getDepth()
     {
-        Texture depth = this.getDepthTexture();
-
-        return depth == null ? null : depth.getTexture();
+        return this.depthTexture.gpu();
     }
 
     public GpuTextureView getColorView()
     {
-        return this.getMainTexture().getTextureView();
+        return this.colorTexture.view();
     }
 
     public GpuTextureView getDepthView()
     {
-        Texture depth = this.getDepthTexture();
+        return this.depthTexture.view();
+    }
 
-        return depth == null ? null : depth.getTextureView();
+    public Texture getDepthTexture()
+    {
+        return this.depthTexture;
     }
 
     /**
