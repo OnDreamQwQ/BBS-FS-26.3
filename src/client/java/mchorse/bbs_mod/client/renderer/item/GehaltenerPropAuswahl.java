@@ -1,11 +1,12 @@
 package mchorse.bbs_mod.client.renderer.item;
 
-import io.netty.util.collection.IntObjectMap;
+import java.util.Map;
 import java.util.List;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.BaseFilmController;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -16,7 +17,7 @@ import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 public final class GehaltenerPropAuswahl
 {
     record Kontext(Film film, float tick) {}
-    static Kontext kontext(IntObjectMap<IEntity> entities)
+    static Kontext kontext(Map<String, IEntity> entities)
     {
         for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
             if (controller.getEntities() == entities)
@@ -30,11 +31,15 @@ public final class GehaltenerPropAuswahl
         return null;
     }
 
-    static Replay replay(Film film, IntObjectMap<IEntity> entities, IEntity entity)
+    static Replay replay(Film film, Map<String, IEntity> entities, IEntity entity)
     {
-        for (IntObjectMap.PrimitiveEntry<IEntity> entry : entities.entries())
-            if (entry.value() == entity && entry.key() < film.replays.getList().size())
-                return film.replays.getList().get(entry.key());
+        for (Map.Entry<String, IEntity> entry : entities.entrySet())
+            if (entry.getValue() == entity)
+            {
+                Replay replay = film.replays.getById(entry.getKey());
+                if (replay != null)
+                    return replay;
+            }
         return null;
     }
 
@@ -42,7 +47,7 @@ public final class GehaltenerPropAuswahl
     {
         float start = -Float.MAX_VALUE;
         boolean previous = replay.form.get() != null && replay.form.get().visible.get();
-        KeyframeChannel<Boolean> channel = replay.properties.properties.get("visible");
+        KeyframeChannel<Boolean> channel = replay.properties.get(TrackId.property("", "visible"));
         if (channel != null)
             for (Keyframe<Boolean> key : channel.getKeyframes())
             {
@@ -57,7 +62,7 @@ public final class GehaltenerPropAuswahl
 
     static boolean sichtbar(Replay replay, float tick)
     {
-        KeyframeChannel<Boolean> channel = replay.properties.properties.get("visible");
+        KeyframeChannel<Boolean> channel = replay.properties.get(TrackId.property("", "visible"));
         boolean base = replay.form.get() != null && replay.form.get().visible.get();
         return channel == null ? base : channel.interpolate(tick, base);
     }
@@ -86,12 +91,12 @@ public final class GehaltenerPropAuswahl
         String bone = knochen(holder, off);
         if (bone.isEmpty())
             return null;
-        int index = film.replays.getList().indexOf(holder);
+        String holderId = holder.getId();
         Replay best = null;
         for (Replay candidate : film.replays.getList())
         {
             Form form = candidate.form.get();
-            if (candidate.enabled.get() && gleicheForm(source, form) && form.anchor.get().replay == index && bone.equals(form.anchor.get().attachment) &&
+            if (candidate.enabled.get() && gleicheForm(source, form) && holderId.equals(form.anchor.get().replay) && bone.equals(form.anchor.get().attachment) &&
                 sichtbar(candidate, tick) && (best == null || beginn(candidate, tick) >= beginn(best, tick)))
                 best = candidate;
         }

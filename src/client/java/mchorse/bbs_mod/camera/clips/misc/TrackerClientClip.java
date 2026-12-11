@@ -16,6 +16,14 @@ import java.util.List;
 public class TrackerClientClip extends TrackerClip
 {
     /**
+     * The entity this clip last tracked, i.e. whoever the camera is riding.
+     *
+     * <p>Ref's class keeps the same field; the held-prop, hand and HUD code read it to tell "we are
+     * rendering through a replay" apart from "we are rendering the player".</p>
+     */
+    public static volatile IEntity currentEntity;
+
+    /**
      * Position produced by the clips underneath at the tick this clip was last
      * applied at. Relative mode measures the camera's travel against it, and the
      * camera editor needs the same measurement to invert the placement — see
@@ -48,6 +56,8 @@ public class TrackerClientClip extends TrackerClip
         {
             return;
         }
+
+        currentEntity = entities.get(0);
 
         if (!context.applyUnderneath(this.tick.get(), 0F, this.position))
         {

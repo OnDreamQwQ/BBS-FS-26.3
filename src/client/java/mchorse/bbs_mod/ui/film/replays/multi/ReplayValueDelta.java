@@ -62,8 +62,10 @@ final class ReplayValueDelta
 
     private static void transform(Transform before, Transform after, Transform target, boolean relative)
     {
+        /* No pivot and no rig properties: BBS2 2.4.4 grew both on Transform/PoseTransform, and
+         * neither exists in this tree's pose format, so there is nothing to delta on. Everything
+         * the FS pose does carry is compared field by field below. */
         vector(before.translate, after.translate, target.translate, relative, false);
-        vector(before.pivot, after.pivot, target.pivot, relative, false);
         vector(before.scale, after.scale, target.scale, relative, true);
         Vector3f oldRotation = before.getEulerRotation(new Vector3f());
         Vector3f newRotation = after.getEulerRotation(new Vector3f());
@@ -87,14 +89,6 @@ final class ReplayValueDelta
             if (!a.color.equals(b.color)) c.color.set(b.color.r, b.color.g, b.color.b, b.color.a);
             if (!a.overlay.equals(b.overlay)) c.overlay.set(b.overlay.r, b.overlay.g, b.overlay.b, b.overlay.a);
             if (a.visible != b.visible) c.visible = b.visible;
-            Set<String> properties = new HashSet<>(a.rigProperties.keySet());
-            properties.addAll(b.rigProperties.keySet());
-            for (String key : properties)
-            {
-                if (java.util.Objects.equals(a.rigProperties.get(key), b.rigProperties.get(key))) continue;
-                if (b.rigProperties.containsKey(key)) c.rigProperties.put(key, b.rigProperties.get(key));
-                else c.rigProperties.remove(key);
-            }
         }
     }
 }

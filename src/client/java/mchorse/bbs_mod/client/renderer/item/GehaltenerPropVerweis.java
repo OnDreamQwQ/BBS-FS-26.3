@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.client.renderer.item;
 
-import io.netty.util.collection.IntObjectMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,32 +39,32 @@ public final class GehaltenerPropVerweis
             && (mode == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || mode == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
     }
 
-    public static IEntity aufloesen(ModelBlockItemRenderer.Item item, ItemDisplayContext mode, IntObjectMap<IEntity> entities, int holderIndex)
+    public static IEntity aufloesen(ModelBlockItemRenderer.Item item, ItemDisplayContext mode, Map<String, IEntity> entities, int holderIndex)
     {
         Kontext context = kontext(entities);
         Verweis link = ITEMS.get(item);
         if (context == null || link == null || link.off() != (mode == ItemDisplayContext.FIRST_PERSON_LEFT_HAND))
             return null;
         List<Replay> replays = context.film().replays.getList();
-        if (holderIndex >= replays.size() || !replays.get(holderIndex).uuid.get().equals(link.holder()))
+        if (holderIndex < 0 || holderIndex >= replays.size() || !replays.get(holderIndex).getId().equals(link.holder()))
             return null;
 
-        for (int i = 0; i < replays.size(); i++)
+        for (Map.Entry<String, IEntity> entry : entities.entrySet())
         {
-            Replay replay = replays.get(i);
-            IEntity entity = entities.get(i);
+            Replay replay = context.film().replays.getById(entry.getKey());
+            IEntity entity = entry.getValue();
             Form form = entity == null ? null : entity.getForm();
-            if (replay.uuid.get().equals(link.replay()) && replay.enabled.get() && form != null && form.visible.get() &&
-                form.anchor.get().replay == holderIndex && form.anchor.get().attachment.equals(link.bone()))
+            if (replay != null && replay.getId().equals(link.replay()) && replay.enabled.get() && form != null && form.visible.get() &&
+                form.anchor.get().replay.equals(replays.get(holderIndex).getId()) && form.anchor.get().attachment.equals(link.bone()))
                 return entity;
         }
         return null;
     }
 
-    public static IEntity neuer(ModelBlockItemRenderer.Item item, IntObjectMap<IEntity> entities, IEntity candidate, IEntity previous)
+    public static IEntity neuer(ModelBlockItemRenderer.Item item, Map<String, IEntity> entities, IEntity candidate, IEntity previous)
     {
         Kontext context = kontext(entities);
-        Form source = item.entity.getProperties().getForm(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        Form source = item.entity.getProperties().getFormThirdPerson();
         if (context == null || !gleicheForm(source, candidate.getForm()))
             return previous;
         Replay next = replay(context.film(), entities, candidate);
@@ -83,7 +82,7 @@ public final class GehaltenerPropVerweis
     {
         Verweis link = lesen(stack);
         Replay prop = ziel(list.panel.getData(), link);
-        if (prop == null || link.off() != off || !link.holder().equals(holder.uuid.get()) || !link.bone().equals(bone))
+        if (prop == null || link.off() != off || !link.holder().equals(holder.getId()) || !link.bone().equals(bone))
             return false;
         GehaltenerBlockPicker.zeigen(list.panel, prop);
         list.panel.getController().createEntities();
@@ -99,20 +98,20 @@ public final class GehaltenerPropVerweis
                     ItemStack stack = key.getValue();
                     if (lesen(stack) != null) continue;
                     ModelBlockItemRenderer.Item item = ModelBlockItemRenderer.get(stack);
-                    Form third = item == null ? null : item.entity.getProperties().getForm(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+                    Form third = item == null ? null : item.entity.getProperties().getFormThirdPerson();
                     if (third == null || third.visible.get()) continue;
                     Replay prop = alt(film, holder, off, key.getTick(), third);
-                    if (prop != null) key.setValue(schreiben(stack, new Verweis(holder.uuid.get(), prop.uuid.get(), prop.form.get().anchor.get().attachment, off)));
+                    if (prop != null) key.setValue(schreiben(stack, new Verweis(holder.getId(), prop.getId(), prop.form.get().anchor.get().attachment, off)));
                 }
     }
     public static void binden(Film film, Replay holder, Replay prop, boolean off, ItemStack hollow)
     {
-        Verweis link = new Verweis(holder.uuid.get(), prop.uuid.get(), prop.form.get().anchor.get().attachment, off);
+        Verweis link = new Verweis(holder.getId(), prop.getId(), prop.form.get().anchor.get().attachment, off);
         for (KeyframeChannel<ItemStack> channel : kanaele(holder.keyframes, off))
             for (Keyframe<ItemStack> key : channel.getKeyframes())
             {
                 Verweis existing = lesen(key.getValue());
-                if (existing != null && ziel(film, existing) != null && existing.off() == off && existing.holder().equals(holder.uuid.get())) continue;
+                if (existing != null && ziel(film, existing) != null && existing.off() == off && existing.holder().equals(holder.getId())) continue;
                 if (ItemStack.isSameItemSameComponents(unmark(key.getValue()), unmark(hollow))) key.setValue(schreiben(key.getValue(), link));
             }
     }

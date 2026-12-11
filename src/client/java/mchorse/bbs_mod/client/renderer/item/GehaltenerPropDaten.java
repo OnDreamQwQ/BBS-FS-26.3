@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.client.renderer.item;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -59,17 +58,16 @@ public final class GehaltenerPropDaten
     {
         if (off)
             return List.of(keys.offHand);
-        List<KeyframeChannel<ItemStack>> result = new ArrayList<>();
-        result.add(keys.mainHand);
-        Collections.addAll(result, keys.hotbarSlots);
-        return result;
+        /* A held prop lives in a hotbar cell here: this tree has no separate main-hand channel, the
+         * item in the main hand is the chosen hotbar cell (see ReplayKeyframes.getMainHandStack). */
+        return List.copyOf(keys.hotbar);
     }
 
     static Replay ziel(Film film, Verweis link)
     {
         if (link != null)
             for (Replay replay : film.replays.getList())
-                if (replay.uuid.get().equals(link.replay()))
+                if (replay.getId().equals(link.replay()))
                     return replay;
         return null;
     }

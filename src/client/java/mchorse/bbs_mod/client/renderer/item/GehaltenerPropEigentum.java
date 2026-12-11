@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.client.renderer.item;
 
-import io.netty.util.collection.IntObjectMap;
 import java.util.Map;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.BaseFilmController;
@@ -20,7 +19,7 @@ public final class GehaltenerPropEigentum
 {
     public static boolean darfZeichnen(Form form, mchorse.bbs_mod.forms.renderers.FormRenderingContext context)
     {
-        if (context.ui || context.entity == null || form.anchor.get().replay < 0 || context.entity.getForm() != form) return true;
+        if (context.ui || context.entity == null || form.anchor.get().replay.isEmpty() || context.entity.getForm() != form) return true;
         for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
         {
             Boolean allowed = zeichnen(controller.film, controller.getEntities(), controller.getActors(), controller.getTick() + context.transition, form, context);
@@ -38,13 +37,15 @@ public final class GehaltenerPropEigentum
         return true;
     }
 
-    private static Boolean zeichnen(Film film, IntObjectMap<IEntity> entities, Map<String, Integer> actors, float tick,
+    private static Boolean zeichnen(Film film, Map<String, IEntity> entities, Map<String, Integer> actors, float tick,
         Form form, mchorse.bbs_mod.forms.renderers.FormRenderingContext context)
     {
-        for (IntObjectMap.PrimitiveEntry<IEntity> entry : entities.entries())
+        for (Map.Entry<String, IEntity> entry : entities.entrySet())
         {
-            Replay replay = film.replays.getList().get(entry.key());
-            boolean same = entry.value() == context.entity;
+            Replay replay = film.replays.getById(entry.getKey());
+            if (replay == null)
+                continue;
+            boolean same = entry.getValue() == context.entity;
             if (!same && context.entity instanceof mchorse.bbs_mod.forms.entities.MCEntity entity && actors != null)
                 same = java.util.Objects.equals(actors.get(replay.getId()), entity.getMcEntity().getId());
             if (same) return aktiv(film, replay, form, tick);
@@ -54,8 +55,8 @@ public final class GehaltenerPropEigentum
 
     private static boolean aktiv(Film film, Replay replay, Form form, float filmTick)
     {
-        if (form.anchor.get().replay >= film.replays.getList().size()) return true;
-        Replay holder = film.replays.getList().get(form.anchor.get().replay);
+        Replay holder = film.replays.getById(form.anchor.get().replay);
+        if (holder == null) return true;
         for (boolean off : new boolean[] {false, true})
         {
             boolean managed = false;
@@ -63,7 +64,7 @@ public final class GehaltenerPropEigentum
                 for (Keyframe<ItemStack> key : channel.getKeyframes())
                 {
                     Verweis link = lesen(key.getValue());
-                    if (link != null && link.off() == off && link.holder().equals(holder.uuid.get()) && link.replay().equals(replay.uuid.get()))
+                    if (link != null && link.off() == off && link.holder().equals(holder.getId()) && link.replay().equals(replay.getId()))
                         managed = true;
                 }
             if (!managed)
@@ -71,8 +72,8 @@ public final class GehaltenerPropEigentum
             float holderTick = holder.getTick((int)filmTick) + (filmTick - (int)filmTick);
             ItemStack held = off ? holder.keyframes.offHand.interpolate(holderTick, ItemStack.EMPTY) : HandAusHotbar.hand(holder.keyframes, holderTick);
             Verweis active = lesen(held);
-            return active != null && active.off() == off && active.holder().equals(holder.uuid.get()) &&
-                active.replay().equals(replay.uuid.get()) && active.bone().equals(form.anchor.get().attachment);
+            return active != null && active.off() == off && active.holder().equals(holder.getId()) &&
+                active.replay().equals(replay.getId()) && active.bone().equals(form.anchor.get().attachment);
         }
         return true;
     }
