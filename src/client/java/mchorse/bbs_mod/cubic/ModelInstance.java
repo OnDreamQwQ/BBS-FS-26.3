@@ -568,7 +568,30 @@ public class ModelInstance implements IModelInstance
         }
     }
 
-    /**
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/tex");
+    private static final java.util.Set<String> TEXTURE_LOGGED = new java.util.HashSet<>();
+    /** Sampler0 diagnostic: which texture each material pass feeds the capture, versus what was bound
+     *  before and what the material itself names. One line per model+material, capped — the 18:53 report
+     *  ("one frame of the whole atlas") can only be judged from these three ids. */
+    private static void logTextureOnce(String key, Texture pass, Texture lastBound, Link materialLink, String material)
+    {
+        if (TEXTURE_LOGGED.size() >= 24 || !TEXTURE_LOGGED.add(key))
+        {
+            return;
+        }
+
+        Texture linkTex = materialLink == null ? null : BBSModClient.getTextures().getTexture(materialLink);
+
+        LOGGER.info("[BBS-TEX] material={} pass=#{} {}x{} lastBound=#{} link=#{} linkSize={}x{} {}",
+            material,
+            pass == null ? -1 : pass.id, pass == null ? 0 : pass.width, pass == null ? 0 : pass.height,
+            lastBound == null ? -1 : lastBound.id,
+            linkTex == null ? -1 : linkTex.id,
+            linkTex == null ? 0 : linkTex.width, linkTex == null ? 0 : linkTex.height,
+            pass == linkTex ? "match" : "MISMATCH");
+    }
+
+        /**
      * The materials to draw in turn, or a single null pass — "draw everything, with whatever is
      * bound" — for a model that has no materials to tell apart. The empty name comes first: it is
      * the model's own geometry, drawn with the texture the caller bound.
@@ -640,6 +663,8 @@ public class ModelInstance implements IModelInstance
 
                     if (materialTexture != null)
                     {
+                        logTextureOnce(this.id + "|" + material, materialTexture,
+                            BBSModClient.getTextures().getLastBound(), this.getMaterialTexture(material, this.getTexture()), material);
                         BBSModClient.getTextures().bindTexture(materialTexture);
                         passTexture = materialTexture;
 

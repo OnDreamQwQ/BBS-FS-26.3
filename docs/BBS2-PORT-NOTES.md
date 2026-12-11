@@ -103,3 +103,17 @@
 - 已知降级/未接：非索引三角汤（`ModelVAORenderer` 的 `[BBS mesh] fallback (context inactive)`）、
   `texture.vsh` 上 UV1/UV2/Normal 缺失（实体格式模型会走 `bbs:core/model`，见上表）、Iris/Sodium 通路未动。
 - 关闭泄漏：26.3 `CommandEncoder` 无 `close()`，必须 `submit()`；已在四处 encoder 与 `Minecraft.close` HEAD 兜底。
+
+## 专题：引擎缓存不认识我们的东西（第三次）
+
+同一个根因在项目里出现了三次，症状完全不同，排查时必须先想到它：**26.3 的引擎只认识「在它自己的注册表里、由它自己的源加载」的东西**，凡是我们自持的源/管线/纹理，必须显式进入它的注册表或走我们自己的编译入口，否则一律在首个 draw 静默失败。
+
+| # | 现象（日志原文） | 根因 | 我们的对策 |
+| --- | --- | --- | --- |
+| 1 | shader include 解析失败 / `FileNotFoundException` | 引擎的 shader reload 用自己的 ResourceManager 找 `bbs:shaders/core/*` | `BBSShaderSource` 从 jar 读并 **在 Java 侧 flatten**，不再依赖引擎 include |
+| 2 | `Couldn't preload shader` 42 行 + 黑屏（无字体/图集） | 把我们的管线塞进 `RenderPipelines.register`，reload 用**引擎的源**编译并整批中止 | `RenderPipelinesAccess` 延迟登记 + `BBSPipelineCache` 委派：引擎缓存查不到时用 `BBSShaderSource` 自己编 |
+| 3 | `IllegalStateException: Failed to find or load pipeline bbs:pipeline/bbs/core/texture_model/0` → `[BBS mesh] world-lane disabled` | 懒建的管线（`BBSShader.pipeline`）**从未进过** `RenderPipelinesAccess.register`，引擎按 location 在注册表查不到 | 产出即登记 + `BBSPipelineCache.get` 对 `bbs:` 管线「注册后重试一次」 |
+
+定式结论：**shader 源从来不是问题**。`BBSShader.this.source` 本来就是 `Identifier("bbs","core/<file>")`，`BBSShaderSource` 按 id 从 jar 读 `assets/bbs/shaders/core/<file>.vsh` 并 flatten。失败点永远是「这条路径没有登记 / 没走我们的编译入口」。
+
+排查口诀：日志里出现 `Failed to find or load pipeline bbs:` / `Couldn't preload shader` / `fallback (context inactive)`，先查**登记**，再查 GLSL。
