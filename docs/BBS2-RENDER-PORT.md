@@ -21,7 +21,7 @@
 | 补闭包峰值 | **1022** | `arbeitsplatz`+`afrobama`+`ui.film` 三批 new code 进树，**峰值，不是倒退** |
 | 递减（日志行口径） | 870 → 818 → 756 → 664 → 566 → 474 → 352 → 270 → 252 → 224 → 91 → 82 → 74 | 每批一个 commit，净增即 revert |
 | 递减（**不同 file:line 口径**） | 332 → 270 → 210 → 142 → 91 → 55 → **43 → 35 → 30** | 对外只报这一列；日志行数留 CI 做趋势 |
-| 当前 | **30**（不同 file:line，`cd0761e`，CI `48791431811`） | 见 §6 逐文件清单 |
+| 当前 | **30**（不同 file:line，`53a17fd` 回滚后仍是 30；`0f40dbc` 的 cubic 覆盖曾到 78） | 见 §6 逐文件清单 |
 
 > 峰值说明：1022 是因为先把 ref 的空缺类补进树（缺类错误变成成员错误），随后才逐批消解。看轨迹请从 1022 起看递减段。
 
@@ -192,7 +192,7 @@ git branch -D port/bbs2-render-p3
 |---|---|---|---|
 | `client/renderer/NativeMorphCapture.java:104` | `FormTranslucentQueue.NetzBefehl` | [本树自建] | 用队列现有入队 API |
 | `cubic/render/vao/PreviewBobjVertices.java:26` | `BOBJLoader.CompiledData` / `getMeshes` | [ref 有] | ref 同名文件覆盖（先 `closure.py`） |
-| `cubic/ModelInstance.java:867` | `ModelVAO#updateMesh/render` 是旧 FS VAO API | [ref 有] | ref 的 `ModelInstance`（closure 已过）整文件覆盖；旧 API 调用方随之消失 |
+| `cubic/ModelInstance.java:867` | `ModelVAO#updateMesh/render` 是旧 FS VAO API | **[ref 有·会拖依赖]** | 试过整文件覆盖（`0f40dbc`），净增 30→78，已 revert（`53a17fd`）：ref 的 ModelInstance 是整条 cubic 绘制路径入口，要 `FormTranslucentQueue.needsSplit/needsWholeDefer` 新签名、`integrations.vitrail` 三处、`ModelFormRenderer` 的调用形状。属「必须但会拖依赖」，待 lead 裁决 |
 | `film/capture/HudTextFrames.java:127` | `Style#withFont(font.description)` | [26.3 换代] | 26.3 `Style#withFont` 收 `ResourceLocation` |
 | `film/capture/PlayerActionRecording.java:188` | `Film#inventory.fromData` | [本树自建] | `Film` 补 2 行转发 |
 | `ui/utils/GizmoRings.java:247` | `Draw#arc3D` 11 参重载 | [本树自建] | 补该重载（body 是现有 9 参 + taper） |
@@ -216,7 +216,7 @@ git branch -D port/bbs2-render-p3
 | `client/renderer/entity/ActorEntityRenderer.java:117` | `entity.getEntity()` | [26.3 换代] | state 已带实体引用 |
 | `client/renderer/entity/GunProjectileEntityRenderer.java:51` | 同上 | [26.3 换代] | 同上 |
 | `blocks/ModelBlockUmwandlung.java:90` | `ModelBlockSound.of` | [本树自建] | 补静态工厂 |
-| `forms/renderers/ExtrudedFormRenderer.java:132,143` | `ModelVAORenderer.renderPicking` / `ModelVAO→RenderPipeline` | [ref 有] | ref 同名文件覆盖（`ModelInstance` 同批） |
+| `forms/renderers/ExtrudedFormRenderer.java:132,143` | `ModelVAORenderer.renderPicking` / `ModelVAO→RenderPipeline` | **[ref 有·会拖依赖]** | 跟着 ModelInstance 覆盖会连带 9 条新错（`FormColorBlend.blend` 新签名、`needsSplit/wholeDefer`、vitrail），已随 `53a17fd` 回滚 |
 
 > 处置顺序建议：先做两个 [ref 有] 覆盖（`ExtrudedFormRenderer`+`ModelInstance`、`PreviewBobjVertices`，一处 4 条），
 > 再做 [本树自建] 的补成员（12 条，机械），最后 [26.3 换代]（8 条，各需 javap 一次）。
