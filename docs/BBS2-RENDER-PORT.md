@@ -3,6 +3,12 @@
 > 目标：把渲染层**整层换成 BBS2 参考树**（`_tmp\_ref\bbs244_sources`，同包名 `mchorse.bbs_mod`、同 26.3 目标），
 > 不再逐处修自研层。本文件只记录事实：覆盖了什么、排除了什么、当前错误数、下一步。
 
+> **里程碑（2026-12-11）**：全仓**第一次没有 `package does not exist`**。11 个缺失包全部落地
+> （`arbeitsplatz`、`film.capture`、`sonden`、`ui.film.{blocks,replays.multi,selection}`、
+> `ui.framework.elements.utils.vektor`、`com.afrobama.{bbstools.client.{blender,solid},blendertransform}`），
+> `integrations.vitrail` 按裁决改为禁用而非补包。剩下的错误全部是**成员/签名级**的，不是整包缺失。
+
+
 ## 分支与提交
 
 | commit | 分支 | 内容 |
@@ -168,3 +174,44 @@ BBS2 的 `forms.entities.EntityState` 是一个 `final class`，里面是 **Stri
 不需要动。
 
 等哪天真要接 vitrail，按这张表反向恢复即可：类都还在，缺的只是 `integrations.vitrail` 包本身。
+
+---
+
+## 「ref 不是全部可编译」（2026-12-11，含 javap 证据）
+
+BBS2 2.4.4 的源码树是 **1.21 时代的编译产物**，而本 port 的目标是 26.3。少数类在 ref 里存在、
+在 26.3 上根本不成立——**照抄它们等于照抄一份坏代码**。已经踩过的三处（`javap -p` 直接核过）：
+
+| 类 | ref 怎么写的 | 26.3 的事实 | 结论 |
+|---|---|---|---|
+| `MobKnochen` | 遍历 `ModelPart.children` | `ModelPart.children` 是 **private**（`javap -p net.minecraft.client.model.geom.ModelPart` 只有 `getChild`），外部无法读取 | 1.21 残留，本 port 不采用 |
+| `MobMatrizen` | 用 `PoseStack#compile(...)` 直接拿矩阵 | `compile(...)` 在 26.3 **已删除**（`javap` 的 `PoseStack` 只剩 `pushPose`/`popPose`/`last`/`mulPose`/`translate`/`scale`/`mulPose` 一族） | 同上 |
+| `MobPickNetz` | 覆写 `bbs$setupRotations` | 26.3 的注入点是 `bbs$setupTransforms`（`LivingEntityRenderer` 的旋转入口改名/改形） | 同上 |
+
+处理：这三个类**不拷**。需要的能力在 FS 版 `MobFormRenderer` 上补（现在是四个一行访问器
+`getCache`/`getCurrentPose`/`getCurrentPoseOverlay`/`getCurrentOverlays`，配 `MobRigs` 提供的
+`ofRenderer`/`ordered`/`name`/`resolve`），`MobRig`/`MobRigMatrices` 不动。
+
+经验数字：`MobFormRenderer` 那一批整层覆盖后**净增**了错误（先增后撤，见 `4b05c7d` 的 revert）。
+这就是下面这条判据的由来。
+
+## 判据（2026-12-11 起，动手前先跑）
+
+> **整层照抄之前，先过一遍 `tools/ref/toteapi.py`。凡 ref 文件命中死 API，改为“在 FS 版上补最小接口”，
+> 不重写、不照抄。**
+
+```powershell
+# 在构建机（有 26.3 client jar）上跑，输出每个 ref 文件里“抄了必炸”的成员访问
+python tools/ref/toteapi.py --mc-jar <26.3 client jar> --json toteapi-263.json
+python tools/ref/toteapi.py --mc-jar <jar> --file mchorse/bbs_mod/forms/renderers/MobFormRenderer.java
+```
+
+- 判定方式：ref 源码里 `Type.member` 形式的访问，`Type` 若是 `net.minecraft.*` / `com.mojang.*`，
+  就用 `javap -p` 核对该类（含父类，深度 6）是否声明该成员；不声明 → 记一条 dead access。
+- 输出：`ref 文件:行 → 访问的成员 → 缺在哪个类`；`--json` 另存机读报告；`--quiet` 只要汇总行。
+- 退出码：有 dead access 返回 1，无则 0，缺 jar 返回 2（可作 CI 闸）。
+- 局限（故意的）：只查“成员是否存在”，不查重载签名/泛型/参数类型——那些当普通编译错误处理更便宜；
+  `import static` 只报告为“未检查”，不判死。
+
+本机没有 26.3 jar（`_gradle` 缓存只有 1.21.11），所以本机跑出来的数字**只能验证工具本身**，
+判决以构建机上那次为准。
