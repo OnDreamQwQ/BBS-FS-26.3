@@ -89,3 +89,17 @@
 - `BBSRenderState` 的字段表（随 P3-1c 一起抓）。
 - `BBSTransparency` 的管线键结构（随 P3-1b）。
 - 预览的 scissor / 视口坐标口径（现有 `ModelPreviewRenderState` 已实证可用，切路径时对齐）。
+
+## 2026-12-11 渲染侧四件（P3 收尾）
+
+| BBS2 2.3.1 API | 26.3 对接 | 备注 |
+| --- | --- | --- |
+| `SofortZeichner`（即时绘制） | `BBSRenderContext.capture(...)` + `BBSRenderContext.render(...)` | Gizmo 世界通路改为 capture（identity model-view，顶点已含 model-view）；`MeshReplay` 只回放引擎管线，自定义 pass 上会被丢 |
+| — | `BBSRenderContext.capture(MeshData/BBSGeometry, BBSShader)` 新重载 | 传上下文的 `modelView` + `normal()`，不再传 identity |
+| `ModelInfo` UBO 版 model.vsh | 我们的 `bbs:core/model.vsh`（vanilla 实体式 `Position/Color/UV0/ivec1/ivec2/Normal`） | `_ref` 里的 BBS2 2.3.1 `BBSModelGeometry` **不存在**（2593 文件零命中），无法原样搬 |
+| `TextureManager` 隐式当前贴图 | `passTexture`（本 pass 绑定值）→ 兜底 `getLastBound()` | 拖拽期间 lastBound 可能是 GUI 图集，造成图集闪帧 |
+| — | 26.3 无 `MeshData.indexBuffer()` 的 CPU 读 | `[BBS geo] path=indexed indexCount=N idx=[]` 为已知降级，见第 5 节 |
+
+- 已知降级/未接：非索引三角汤（`ModelVAORenderer` 的 `[BBS mesh] fallback (context inactive)`）、
+  `texture.vsh` 上 UV1/UV2/Normal 缺失（实体格式模型会走 `bbs:core/model`，见上表）、Iris/Sodium 通路未动。
+- 关闭泄漏：26.3 `CommandEncoder` 无 `close()`，必须 `submit()`；已在四处 encoder 与 `Minecraft.close` HEAD 兜底。
