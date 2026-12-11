@@ -95,6 +95,12 @@ public class Texture
         return this.storage.texture;
     }
 
+    /** FS-Alias: die Übernahme ruft den View über diesen Namen (ref nennt ihn view()). */
+    public GpuTextureView getTextureView()
+    {
+        return this.view();
+    }
+
     public GpuTextureView view()
     {
         this.gpu();

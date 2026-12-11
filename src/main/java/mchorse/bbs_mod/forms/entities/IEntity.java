@@ -343,6 +343,17 @@ public interface IEntity
 
     public void update();
 
+    /** Gegenstand im hotbar-slot, leer wenn die entity keine hotbar hat. */
+    public default ItemStack getHotbarItem(int slot)
+    {
+        return ItemStack.EMPTY;
+    }
+
+    public default net.minecraft.world.InteractionHand getActiveHand()
+    {
+        return net.minecraft.world.InteractionHand.MAIN_HAND;
+    }
+
     public default void copy(IEntity entity)
     {
         this.setForm(entity.getForm());

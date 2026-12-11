@@ -110,6 +110,14 @@ public class Recorder extends WorldFilmController
     public final int initialTick;
 
     /**
+     * Der Tick, in dem die Aufnahme wirklich beginnt — nach Countdown und Mark-Wartezeit.
+     * Die Capture- und HUD-Clips der Übernahme vergleichen {@code getTick() >= aufnahmeAb}
+     * statt gegen {@link #initialTick}, weil vor dem Take sonst Standbilder mitgeschnitten
+     * würden.
+     */
+    public int aufnahmeAb;
+
+    /**
      * Where the take is meant to begin, when starting the recording put the player on
      * the replay's own mark &mdash; see {@link #awaitMark(Vector3d)}. Dropped the moment
      * the player is standing on it, and the take is free to begin.
@@ -205,6 +213,7 @@ public class Recorder extends WorldFilmController
         this.tick = tick;
         this.countdown = TimeUtils.toTick(BBSSettings.recordingCountdown.get());
         this.initialTick = tick;
+        this.aufnahmeAb = tick;
     }
 
     /**
@@ -252,6 +261,7 @@ public class Recorder extends WorldFilmController
 
         if (this.lastPosition == null)
         {
+            this.aufnahmeAb = this.tick;
             this.lastPosition = new Vector3d(player.getX(), player.getY(), player.getZ());
             this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getYHeadRot(), player.yBodyRot);
 
