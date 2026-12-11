@@ -111,7 +111,11 @@ public final class MeshReplay
          * six indices of two triangles makes every following quad start four vertices early, which shows up
          * as one clipped triangle and then a cascading mess. Collapse the [a,b,c,a,c,d] pattern back to
          * [a,b,c,d] so a triangle mesh can be replayed into a quad layer without deforming it. */
-        if (topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS && indexCount > 0 && indices != null && indexCount % 6 == 0)
+        boolean quadsPath = topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS && indexCount > 0 && indices != null && indexCount % 6 == 0;
+
+        logPath(quadsPath, indexCount, indices, intIndices, vertexCount);
+
+        if (quadsPath)
         {
             replayQuads(vertices, indices, vertexCount, indexCount, intIndices, format, slots, pose, consumer);
 
@@ -346,6 +350,8 @@ public final class MeshReplay
 
     /** Structural census of the first meshes: "clipped triangle" and "scrambled" both start as a number here. */
     private static int GEO_LOG = 2;
+    private static int PATH_LOG = 4;
+    private static int CORNER_LOG = 4;
 
     private static void logStructure(RenderType layer, MeshData built)
     {
@@ -510,6 +516,13 @@ public final class MeshReplay
             int c = readIndex(indexBuffer, i + 2, width, intIndices, vertexCount);
             int f = readIndex(indexBuffer, i + 5, width, intIndices, vertexCount);
 
+            if (CORNER_LOG > 0)
+            {
+                CORNER_LOG--;
+
+                System.out.println("[BBS geo] quads i=" + i + " emitted corners a,b,c,f=[" + a + "," + b + "," + c + "," + f + "]");
+            }
+
             emitVertex(vertexBuffer, a, stride, slots, pose, consumer);
             emitVertex(vertexBuffer, b, stride, slots, pose, consumer);
             emitVertex(vertexBuffer, c, stride, slots, pose, consumer);
@@ -518,6 +531,44 @@ public final class MeshReplay
              * triangle - which is exactly the "bottom edge has one triangle missing" report. */
             emitVertex(vertexBuffer, f, stride, slots, pose, consumer);
         }
+    }
+
+    /**
+     * Proves which replay branch runs and what the index table actually holds. The old dump printed the
+     * first four SOURCE vertices, which for a triangle-soup quad are {@code A,B,C,A} by construction and
+     * therefore looks identical before and after any collapse fix. This line reports the branch decision
+     * plus the first eight indices, so the emitted corner set can be checked without guessing.
+     */
+    private static void logPath(boolean quadsPath, int indexCount, byte[] indices, boolean intIndices, int vertexCount)
+    {
+        if (PATH_LOG <= 0)
+        {
+            return;
+        }
+
+        PATH_LOG--;
+
+        StringBuilder values = new StringBuilder();
+        int width = intIndices ? 4 : 2;
+        int shown = Math.min(8, indexCount);
+
+        if (indices != null && shown > 0)
+        {
+            ByteBuffer buffer = ByteBuffer.wrap(indices).order(ByteOrder.LITTLE_ENDIAN);
+
+            for (int i = 0; i < shown; i++)
+            {
+                if (i > 0)
+                {
+                    values.append(',');
+                }
+
+                values.append(readIndex(buffer, i, width, intIndices, vertexCount));
+            }
+        }
+
+        System.out.println("[BBS geo] path=" + (quadsPath ? "quads" : (indexCount > 0 ? "indexed" : "soup"))
+            + " indexCount=" + indexCount + " idx=[" + values + "]");
     }
 
     private static int readIndex(ByteBuffer buffer, int index, int width, boolean intIndices, int vertexCount)
