@@ -196,6 +196,18 @@ git branch -D port/bbs2-render-p3
 `bbs-2.7-26.3port-26.3.jar`（10,141,952 B，
 sha256 `fe5646680252cdcdbb133bad1a504e1dbc5d0004a2d038cc3032aab7cf214d87`）。
 
+### 6.0 收尾状态（2026-12-12，②c 完成）
+
+- 错误数仍是 **0**（口径：不同 `file:line`；外部缺包 0），但这一轮清掉的是**编译层看不见的自造层**：
+  `BBSRenderContext` 重放簇、`BBSGuiRenderer`/`BBSGuiRenderState`、`BBSVAODraw`/`BBSFramebufferDraw`、
+  `WorldMeshLane`/`BBSModelCapture`、`ModelPreviewRenderer`、以及 2c-3 之后的五件孤儿。
+- 每一批的删除清单、ref 对应物、继承者与「恢复方式：不要恢复」都记在
+  `docs/BBS2-PORT-NOTES.md` 的 2c-0 … 2c-5 条目里。
+- 基线：分支 `port/bbs2-render-p3` 头 `b62c575`，CI `48855819462` = success，
+  产物 `bbs-2.7-26.3port-26.3.jar`（10,062,112 B，sha256
+  `6a063a960ab2c406a648625499f86869f96597b0d329e2ec9c2c1f4ed6f7c5d8`）。
+- 剩下的验收只能在客户端里做：编译绿不等于画对。五项肉眼清单见 `docs/BBS2-PORT-NOTES.md`
+  的 2c-6 条目。
 > 编译层清零之后的工作不再是「让代码编过」，而是**把自造的渲染上下文层换回 ref 的树形**
 > （§6.3）。它由用户运行期信号驱动，CI 只能证明没编坏。
 

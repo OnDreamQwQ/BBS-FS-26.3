@@ -243,3 +243,29 @@
   `RenderPipeline`（引擎）、`Framebuffer`/`FramebufferPool`、`SofortZeichner`（立即绘制）里。
 - 恢复方式：不要恢复。需要离屏目标时用引擎的 `RenderTarget`；需要混合状态时在
   `FormTranslucentQueue` 的 pipeline 上设，不要另起一层。
+### 2c-6 必须肉眼验的五项（编译绿 ≠ 画对）
+
+本批删掉的全是“编译期看不见”的层，CI 只能证明没编坏。用户验收请按这五条走，每条给出正常/异常判据：
+
+1. **半透明皮肤（world）**——路径 `ModelInstance` 的 world 分支 → `FormTranslucentQueue.submit(... PASS_SINGLE ..., color.a ...)`。
+   正常：带 alpha 的皮肤/染色的模型叠在场景上能透出后面的方块与天空，边缘不出现黑框或白边，转视角无 z-fighting 闪烁。
+   异常：整块变不透明（alpha 被吃掉）、模型在 `color.a < 1` 时直接消失、或同一模型出现双层描边（重复提交）。
+
+2. **带 alpha 贴图模型（cutout）**——路径 `ModelVAORenderer` + `ModelFormRenderer` 的 albedo 绑定。
+   正常：贴图里透明的像素保持透明（草叶、镂空盔甲、链条类），不透明处的颜色与 1.21.1 一致。
+   异常：透明像素被填成黑/白、整面被当成不透明矩形、或贴图丢失变成紫黑棋盘。
+
+3. **粒子**——路径 `ParticleFormRenderer` / `VanillaParticleFormRenderer`（直接提交，不走队列）。
+   正常：粒子按原速率生成、上浮/扩散、按寿命淡出；暂停表单动画时粒子也停。
+   异常：粒子静止在第一帧、完全不出现、或被世界几何挡住（深度比较错）。
+
+4. **framebuffer 表单**——路径 `FramebufferFormRenderer`：`QueueDispatch.colorOverride/depthOverride` + `FormTranslucentQueue.suspend()/restore()`。
+   正常：表单里嵌套的离屏画面显示实时内容（相机/其它表单的画面），离开该表先后不影响后续渲染。
+   异常：嵌套画面全黑或花屏、该表单之后整个屏幕被画进离屏目标（画面“粘”在角落）、或进出表单时崩溃。
+
+5. **film 回放**——路径 film 控制器把帧写进表单贴图，再由上面的 model/framebuffer 路径显示。
+   正常：播放时帧连续推进、拖动进度条能跳帧、离开回放后画面停止而不残留。
+   异常：停在第一帧、黑屏、帧率骤降（每帧重复上传）、或退出后仍在后台刷新。
+
+统一排查顺序：先看日志里 `[queue-dispatch]`（GUI 相位丢弃计数）与 `[BBS-MINI] <类型> drawn`，
+再确认对应渲染器是否真的走了 PiP/队列；不要先去恢复被删的类（`BBS2-PORT-NOTES.md` 每条都写了为什么）。
