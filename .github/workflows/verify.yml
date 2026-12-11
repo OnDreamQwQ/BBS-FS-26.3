@@ -47,6 +47,13 @@ jobs:
           chmod +x ./gradlew
           ./gradlew compileClientJava --no-daemon --console=plain
 
+      # Both source sets compile into one jar and the client one sees main. A class present in
+      # both therefore compiles twice and only fails at packaging time, as `:jar` duplicate
+      # entries -- too late and too obscure to point at the file pairs. Checked right after the
+      # compile that would have accepted it.
+      - name: No duplicate classes across source sets
+        run: python3 tools/check-duplicate-classes.py .
+
       - name: Source / mixin-entry consistency (HEAD)
         run: python3 tools/check-source-sync.py
 

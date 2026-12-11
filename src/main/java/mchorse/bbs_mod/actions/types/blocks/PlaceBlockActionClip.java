@@ -1,12 +1,4 @@
 package mchorse.bbs_mod.actions.types.blocks;
-import mchorse.bbs_mod.settings.Settings;
-import net.minecraft.world.entity.animal.equine.AbstractHorse;
-import net.minecraft.world.entity.animal.fox.Fox;
-import net.minecraft.util.StringRepresentable;
-import net.minecraft.world.level.block.SoundType;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.core.BlockPos;
-import mchorse.bbs_mod.BBSCommands;
 
 import mchorse.bbs_mod.actions.SuperFakePlayer;
 import mchorse.bbs_mod.film.Film;
@@ -14,8 +6,13 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.settings.values.mc.ValueBlockState;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.utils.clips.Clip;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.AbstractBedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
 
 public class PlaceBlockActionClip extends BlockActionClip
 {
@@ -37,11 +34,39 @@ public class PlaceBlockActionClip extends BlockActionClip
 
         if (this.state.get().getBlock() == Blocks.AIR)
         {
+            /* A bed breaks as two halves and only one of them drops: destroying the placed half with
+             * the player's own instabuild flag off asks vanilla for the pair behaviour instead of
+             * leaving the other half behind (owner, 2026-10-14: beds left a ghost half). */
+            BlockState previous = player.level().getBlockState(pos);
+
+            if (!this.drop.get() && previous.getBlock() instanceof AbstractBedBlock)
+            {
+                boolean creative = player.getAbilities().instabuild;
+
+                try
+                {
+                    player.getAbilities().instabuild = true;
+                    previous.getBlock().playerWillDestroy(player.level(), pos, previous, player);
+                }
+                finally
+                {
+                    player.getAbilities().instabuild = creative;
+                }
+            }
+
             player.level().destroyBlock(pos, this.drop.get());
         }
         else
         {
             player.level().setBlockAndUpdate(pos, this.state.get());
+
+            /* Laying a bed's foot reports the pair to that very block, which is what puts the head
+             * half down at all; without this a placed bed is a headless foot (ref parity). */
+            if (this.state.get().getBlock() instanceof AbstractBedBlock bed
+                && this.state.get().getValue(AbstractBedBlock.PART) == BedPart.FOOT)
+            {
+                bed.setPlacedBy(player.level(), pos, this.state.get(), player, new ItemStack(bed));
+            }
         }
     }
 
