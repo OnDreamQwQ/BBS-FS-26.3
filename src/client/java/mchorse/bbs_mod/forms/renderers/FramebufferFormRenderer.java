@@ -311,7 +311,9 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         try
         {
-            BBSRendering.renderOffscreen(() -> super.renderBodyParts(context));
+            /* ref draws the framebuffer form directly; the offscreen queue wrapper was an FS-only
+             * indirection that has no counterpart in the ref tree. */
+            super.renderBodyParts(context);
 
             /* The parts were *submitted*, not drawn: replay them now, while the ortho projection,
              * the identity model-view and the framebuffer target above are all still in effect. */

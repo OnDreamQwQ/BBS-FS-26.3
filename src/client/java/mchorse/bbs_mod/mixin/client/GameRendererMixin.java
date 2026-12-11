@@ -184,41 +184,6 @@ private void onWorldRenderEnd(CallbackInfo callbackInfo)
         BBSRendering.onWorldRenderEnd();
     }
 
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/Gui;render(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/DeltaTracker;)V", ordinal = 0), require = 0)
-    private void onBeforeHudRendering(CallbackInfo info)
-    {
-        ICameraController current = BBSModClient.getCameraController().getCurrent();
-
-        if (Minecraft.getInstance().gui.hud.isHidden() && current == null)
-        {
-            BBSRendering.onRenderBeforeScreen();
-        }
-    }
-
-    /**
-     * The interface has just been composited into {@code mc.getFramebuffer()}. A world recording holds its
-     * snapshot back until here so the hotbar and the rest of the HUD end up in the file, the way they did on
-     * 1.21.1 when Gui.render still drew instead of recording into a GuiRenderState.
-     */
-    /**
-     * The only moment in a 26.3 frame that is "world finished, interface not composited yet". 26.3 records the
-     * GUI during {@code Gui.extractRenderState} and composites it later in {@code GuiRenderer.render()}, into the
-     * same target - so capturing at the extractor's RETURN sampled a target that still carried the PREVIOUS
-     * frame's interface. That is what turned the film preview into a feedback mirror (snapshot contains the panel,
-     * panel draws the snapshot). Capture right before the composite instead.
-     */
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.BEFORE), require = 0)
-    private void bbs$beforeInterfaceComposite(CallbackInfo info)
-    {
-        BBSRendering.onRenderBeforeScreen();
-    }
-
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.AFTER))
-    private void onAfterInterfaceRendering(CallbackInfo info)
-    {
-        BBSRendering.onRenderAfterInterface();
-    }
-
     @Inject(method = "processBlurEffect", at = @At("HEAD"), cancellable = true)
     private void bbs$interfaceBlur(CallbackInfo info)
     {

@@ -246,7 +246,7 @@ public class FilmEntityRenderer
             stack.pushPose();
             stack.translate(shadowX - cx, shadowY - cy, shadowZ - cz);
 
-            ModelBlockEntityRenderer.renderShadow(context.consumers, stack, transition, shadowX, shadowY, shadowZ, 0F, 0F, 0F, context.shadowRadius, opacity);
+            ModelBlockEntityRenderer.renderShadow(QueueDispatch.queue(), stack, transition, shadowX, shadowY, shadowZ, 0F, 0F, 0F, context.shadowRadius, opacity);
 
             stack.popPose();
         }
