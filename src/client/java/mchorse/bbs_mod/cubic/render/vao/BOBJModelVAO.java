@@ -388,38 +388,42 @@ public class BOBJModelVAO
                  * ModelFormRenderer before the render; model-view is identity (camera baked into the vertices). */
                 BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
             }
-            else if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.TEXTURE != null)
+            else if (ModelPreviewRenderer.ACTIVE)
             {
                 /* In-panel form/replay list preview, keyed on the adopted model texture (the branch is also what
                  * restores the per-mesh texture for the idle preview path — the immediate-VAO port dropped the
                  * textureResolver bind). Draws through the BBS model layer, not vanilla entityCutoutNoCull: CUTOUT
                  * has no blending, so the form's colour alpha read as "lighter" instead of transparent and cliffed
                  * into invisibility at the 0.1 discard — see the matching branch in ModelInstance.render. */
-                if (ModelPreviewRenderer.TEXTURE != null)
+                /* Same capture as ModelInstance.render: a picture-in-picture pass runs the engine's
+                 * feature executor, which cannot execute a BBS pipeline (crash 2026-12-10 21:03:56),
+                 * and the engine collector cannot rebuild a 26.3 QUADS index table either
+                 * (MeshData#indexBuffer() is null), so both preview paths record into BBSRenderContext.
+                 *
+                 * The gate is ACTIVE alone: the legacy bracket only sets ACTIVE, so requiring TEXTURE as
+                 * well sent this branch into the FormTranslucentQueue fallback below — the mesh then showed
+                 * up in the "[BBS geo]" dump with no "[BBS mesh]" line anywhere. */
+                ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
+
+                BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
+                var bound = BBSModClient.getTextures().getLastBound();
+
+                ModelPreviewRenderer.enter("BOBJModelVAO", bound != null, context != null);
+
+                if (context == null)
                 {
-                    /* Same capture as ModelInstance.render: a picture-in-picture pass runs the engine's
-                     * feature executor, which cannot execute a BBS pipeline (crash 2026-12-10 21:03:56),
-                     * and the engine collector cannot rebuild a 26.3 QUADS index table either
-                     * (MeshData#indexBuffer() is null), so both preview paths record into BBSRenderContext. */
-                    ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
-
-                    BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
-
-                    if (context == null)
+                    if (SAID.add("inactive"))
                     {
-                        if (SAID.add("inactive"))
-                        {
-                            LOGGER.info("[BBS mesh] preview-fallback (context inactive) [BOBJModelVAO]");
-                        }
+                        LOGGER.info("[BBS mesh] preview-fallback (context inactive) [BOBJModelVAO]");
                     }
-                    else
-                    {
-                        BBSModelCapture.capture(context, built, BBSModClient.getTextures().getLastBound());
-                    }
-
-                    /* MeshReplay#submit handed the mesh back to the caller and this branch never closed it. */
-                    built.close();
                 }
+                else
+                {
+                    BBSModelCapture.capture(context, built, bound);
+                }
+
+                /* MeshReplay#submit handed the mesh back to the caller and this branch never closed it. */
+                built.close();
             }
             else
             {

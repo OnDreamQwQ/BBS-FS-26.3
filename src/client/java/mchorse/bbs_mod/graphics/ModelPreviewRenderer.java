@@ -118,6 +118,27 @@ public class ModelPreviewRenderer
                 + " vertices=" + vertices);
     }
 
+    private static boolean enterLogged;
+
+    /**
+     * One line per session when a preview draw actually reaches the capture branch. The gate used to require
+     * {@link #TEXTURE}, which the legacy bracket now sets to null, so the branch never ran and nothing at all
+     * was printed — "panel stays empty with zero diagnostics". This line proves the branch was entered.
+     */
+    public static void enter(String who, boolean texture, boolean context)
+    {
+        if (enterLogged)
+        {
+            return;
+        }
+
+        enterLogged = true;
+
+        org.slf4j.LoggerFactory.getLogger("BBS/preview").info(
+            "[BBS mesh] preview-enter who=" + who + " active=" + ACTIVE + " tex=" + (texture ? "bound" : "none")
+                + " ctx=" + (context ? "on" : "off"));
+    }
+
     public static net.minecraft.client.renderer.SubmitNodeCollector collector()
     {
         return COLLECTOR != null ? COLLECTOR : mchorse.bbs_mod.forms.QueueDispatch.queue();

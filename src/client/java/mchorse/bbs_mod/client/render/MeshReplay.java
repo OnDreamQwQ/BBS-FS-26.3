@@ -46,6 +46,8 @@ public final class MeshReplay
             return;
         }
 
+        noteCaller(layer, built);
+
         /* Everything the GUI draws goes through here, so this is the one place that can keep a pipeline the
          * engine cannot execute out of the preview's pass. Inside a preview the collector is the engine's own
          * SubmitNodeStorage, and FeatureRenderDispatcher executes it: a BBS pipeline there dies on a null
@@ -182,6 +184,64 @@ public final class MeshReplay
      * channel", so every 16-bit overlay/light coordinate read as ~0. That is a silent dark mesh, not
      * a compile error, so the parser now recognises both shapes explicitly.</p>
      */
+    /** Distinct submit call sites already reported, capped so a frame cannot flood the log. */
+    private static final java.util.Set<String> CALLERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * One line per distinct submit call site. The geometry dump below says <em>what</em> was submitted; this
+     * says <em>who</em> submitted it, which is what a "[BBS geo]" line with no matching "[BBS mesh]" capture
+     * line leaves open. Prints the two frames above every {@code MeshReplay} frame in the stack.
+     */
+    private static void noteCaller(RenderType layer, MeshData built)
+    {
+        if (CALLERS.size() >= 12)
+        {
+            return;
+        }
+
+        String first = "?";
+        String second = "?";
+        int found = 0;
+
+        for (StackTraceElement element : new Throwable().getStackTrace())
+        {
+            String name = element.getClassName() + ":" + element.getLineNumber();
+
+            if (name.startsWith("mchorse.bbs_mod.client.render.MeshReplay"))
+            {
+                continue;
+            }
+
+            if (found == 0)
+            {
+                first = name;
+            }
+            else
+            {
+                second = name;
+                break;
+            }
+
+            found = 1;
+        }
+
+        String key = first + "<-" + second;
+
+        if (!CALLERS.add(key))
+        {
+            return;
+        }
+
+        com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline =
+            layer == null ? null : layer.pipeline();
+
+        System.out.println("[BBS geo] caller=" + first + " <- " + second
+            + " pipeline=" + (pipeline == null || pipeline.getLocation() == null ? "?" : pipeline.getLocation())
+            + " verts=" + built.drawState().vertexCount()
+            + " idx=" + built.drawState().indexCount()
+            + " topology=" + built.drawState().primitiveTopology());
+    }
+
     private static final class Slot
     {
         public final String name;

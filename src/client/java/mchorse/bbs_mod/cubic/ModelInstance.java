@@ -694,7 +694,7 @@ public class ModelInstance implements IModelInstance
                          * vertices, same as the visible draw above). Target/Sampler0 were set by the renderer. */
                         BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
                     }
-                    else if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.TEXTURE != null)
+                    else if (ModelPreviewRenderer.ACTIVE)
                     {
                         /* In-panel preview (form editor viewport, list thumbnails). 26.3 keeps no CPU index
                          * table for a QUADS mesh (MeshData#indexBuffer() is null, proven by the
@@ -703,12 +703,24 @@ public class ModelInstance implements IModelInstance
                          * geometry does build that table itself (BBSGeometry#indices synthesises
                          * {0,1,2, 2,3,0} per quad), so the mesh is recorded into the active render context
                          * instead and replayed by BBSGuiRenderer's own pass. */
+                        /* The gate is ACTIVE alone on purpose: the legacy bracket only sets ACTIVE, so requiring
+                         * TEXTURE as well made this branch unreachable and the preview silently empty. The
+                         * texture comes from whatever the renderer bound for this draw. */
                         BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
                         Texture previewTexture = BBSModClient.getTextures().getLastBound();
 
+                        ModelPreviewRenderer.enter("ModelInstance", previewTexture != null, context != null);
+
                         if (context == null)
                         {
-                            meshOnce("preview:inactive", "preview-fallback (context inactive)");
+                            /* No capture context: drop the mesh rather than pushing it into the engine queue.
+                             * FormTranslucentQueue hands the pass an engine RenderType, and inside a
+                             * picture-in-picture pass that path cannot run a BBS pipeline at all (crash
+                             * 2026-12-10 21:03:56), so a fallback here would cost the frame, not the model.
+                             * Close it so the dropped draw does not leak, and say so once. */
+                            meshOnce("preview:inactive", "preview-fallback (context inactive; mesh dropped)");
+
+                            built.close();
                         }
                         else
                         {
