@@ -15,7 +15,9 @@
         "LimbAnimatorAccessor",
         "LevelPropertiesAccessor",
         "EntityInvoker",
-        "LivingEntityRollAccessor"
+        "LivingEntityRollAccessor",
+        "EntityFlagInvoker",
+        "LivingEntityFallFlyAccessor"
     ],
     "injectors": {
         "defaultRequire": 1

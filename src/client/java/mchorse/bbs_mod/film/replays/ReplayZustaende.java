@@ -23,7 +23,12 @@ import java.util.WeakHashMap;
  */
 public final class ReplayZustaende
 {
-    static final String[] IDS = {EntityState.SWIMMING, EntityState.FLYING, EntityState.GLIDING, EntityState.LEANING, EntityState.ROLL};
+    /* FS spells the body states as an enum carrying getter/setter pairs (grounded, riding
+       and sneaking joined after BBS2 split them apart), so the channel ids are read off the
+       constants instead of being the constants. Lean and roll only ever existed as BBS2
+       channels and stay plain ids. */
+    static final String LEAN_ID = "leaning", ROLL_ID = "roll";
+    static final String[] IDS = {EntityState.SWIMMING.id, EntityState.FLYING.id, EntityState.GLIDING.id, LEAN_ID, ROLL_ID};
     public static final String ARMOR = "armor", XP_LEVEL = "xp_level", XP_PROGRESS = "xp_progress", XP_AGE = "xp_display_age";
     private static Map<IEntity, HudSample> hudSamples;
 
@@ -133,11 +138,11 @@ public final class ReplayZustaende
 
     static void aufnehmen(ReplayKeyframes keyframes, IEntity entity, int tick, boolean complete)
     {
-        kanal(keyframes, EntityState.SWIMMING).insert(tick, entity.isSwimming() ? 1D : 0D);
-        kanal(keyframes, EntityState.FLYING).insert(tick, entity.isFlying() ? 1D : 0D);
-        kanal(keyframes, EntityState.GLIDING).insert(tick, entity.isFallFlying() ? 1D : 0D);
-        kanal(keyframes, EntityState.LEANING).insert(tick, (double) entity.getLeaningPitch(1F));
-        kanal(keyframes, EntityState.ROLL).insert(tick, (double) entity.getRoll());
+        kanal(keyframes, EntityState.SWIMMING.id).insert(tick, entity.isSwimming() ? 1D : 0D);
+        kanal(keyframes, EntityState.FLYING.id).insert(tick, entity.isFlying() ? 1D : 0D);
+        kanal(keyframes, EntityState.GLIDING.id).insert(tick, entity.isFallFlying() ? 1D : 0D);
+        kanal(keyframes, LEAN_ID).insert(tick, (double) entity.getLeaningPitch(1F));
+        kanal(keyframes, ROLL_ID).insert(tick, (double) entity.getRoll());
 
         if (complete)
         {
@@ -186,7 +191,7 @@ public final class ReplayZustaende
 
     static int roll(ReplayKeyframes keyframes, float tick)
     {
-        return kanal(keyframes, EntityState.ROLL).interpolate(tick).intValue();
+        return kanal(keyframes, ROLL_ID).interpolate(tick).intValue();
     }
 
     /** A mounted or sitting body neither swims nor flies. */
@@ -196,10 +201,10 @@ public final class ReplayZustaende
         ReplayHudEffects.apply(keyframes, entity, tick);
         if (keyframes.getParent() instanceof Replay replay)
             mchorse.bbs_mod.actions.types.PlayerActionState.bind(replay, tick, entity);
-        entity.setSwimming(!gesetzt && an(keyframes, EntityState.SWIMMING, tick));
-        entity.setFlying(!gesetzt && an(keyframes, EntityState.FLYING, tick));
-        entity.setFallFlying(!gesetzt && an(keyframes, EntityState.GLIDING, tick));
-        entity.setLeaningPitch(gesetzt ? 0F : kanal(keyframes, EntityState.LEANING).interpolate(tick).floatValue());
+        entity.setSwimming(!gesetzt && an(keyframes, EntityState.SWIMMING.id, tick));
+        entity.setFlying(!gesetzt && an(keyframes, EntityState.FLYING.id, tick));
+        entity.setFallFlying(!gesetzt && an(keyframes, EntityState.GLIDING.id, tick));
+        entity.setLeaningPitch(gesetzt ? 0F : kanal(keyframes, LEAN_ID).interpolate(tick).floatValue());
         entity.setRoll(roll(keyframes, tick));
         double armor = hudValue(keyframes, ARMOR, tick, -1D);
         double level = hudValue(keyframes, XP_LEVEL, tick, -1D);
@@ -222,7 +227,7 @@ public final class ReplayZustaende
      */
     public static void aufFigur(ReplayKeyframes keyframes, net.minecraft.world.entity.LivingEntity entity, float tick, boolean sneaking)
     {
-        boolean swimming = an(keyframes, EntityState.SWIMMING, tick), gliding = an(keyframes, EntityState.GLIDING, tick);
+        boolean swimming = an(keyframes, EntityState.SWIMMING.id, tick), gliding = an(keyframes, EntityState.GLIDING.id, tick);
 
         entity.setShiftKeyDown(sneaking);
         entity.setSwimming(swimming);
