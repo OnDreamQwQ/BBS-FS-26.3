@@ -180,6 +180,42 @@ public class ModelVAORenderer
             return;
         }
 
+        /* ⭐ IN EINEM BBS-KONTEXT WIRD NUR AUFGEZEICHNET (2026-12-12).
+         *
+         * Die Oberflaechen-Vorschau baut einen BBSRenderContext und erwartet, dass alles, was
+         * waehrenddessen gezeichnet wird, spaeter vom Bild-im-Bild-Zeichner wiederholt wird.
+         * Auf diesem Weg darf hier nichts gezeichnet werden: der gemeinsame Schreiber steht in
+         * Vanillas GUI-Pass, also wuerde sowohl der eigene Durchgang als auch der Upload des
+         * Modellblocks werfen (siehe Fremdpass). Der Zug wird stattdessen als Befehl
+         * eingereiht; die Wiederholung oeffnet ihren eigenen Durchgang. */
+        if (mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
+        {
+            GpuBuffer aufzeichnungsSkin = modelVAO instanceof BOBJModelVAO bobj ? bobj.skinMatrices() : null;
+            RenderPipeline aufgezeichnet = pipeline;
+
+            if (aufzeichnungsSkin != null)
+            {
+                RenderPipeline gpuPipeline = ModelVAOPipeline.gpuVariante(pipeline);
+
+                if (gpuPipeline != null)
+                {
+                    aufgezeichnet = gpuPipeline;
+                }
+            }
+
+            /* Gleicher Rueckfall wie unten: CubicVAORenderer#renderGroup bindet die Textur
+             * global und reicht sie hier nicht als Parameter durch. */
+            mchorse.bbs_mod.graphics.texture.Texture aufgezeichneteTextur = textur != null
+                ? textur
+                : mchorse.bbs_mod.BBSModClient.getTextures().getLastBound();
+
+            mchorse.bbs_mod.graphics.BBSRenderContext.current().captureVAO(aufgezeichnet, modelVAO,
+                modelView, normalMat, r, g, b, a, light, overlay, passMode, kennung, emission,
+                aufgezeichneteTextur, aufzeichnungsSkin);
+
+            return;
+        }
+
         /* ⛔ EIN FREMDER PASS (GUI-Phase) VERTRAEGT KEINEN EIGENEN PASS (2026-12-11 gemessen).
          *
          * 26.3 hat genau einen Kommandoschreiber (siehe Fremdpass): waehrend Vanilla seinen
@@ -190,7 +226,7 @@ public class ModelVAORenderer
          * entfaellt daher, solange ein fremder Pass offen ist; die Vorschau selbst zeichnet
          * ueber BBSGuiRenderers eigenen Pass (ModelInstance reicht seine Geometrie dort hinein).
          * Nicht verschluckt, sondern gezaehlt und einmal protokolliert. */
-        if (mchorse.bbs_mod.graphics.Fremdpass.guiPass())
+        if (mchorse.bbs_mod.graphics.Fremdpass.guiPass() && !mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
         {
             if (mchorse.bbs_mod.graphics.Messpunkt.istAn())
             {

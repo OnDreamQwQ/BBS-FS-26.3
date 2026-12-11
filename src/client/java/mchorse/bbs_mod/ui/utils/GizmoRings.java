@@ -152,7 +152,10 @@ public class GizmoRings
      */
     private static float[] capture(BufferBuilder builder)
     {
-        MeshData built = builder.buildOrThrow();
+        /* Same trap as Gizmo.flush: buildOrThrow() threw on an empty batch, so the null test
+         * below could never run. An empty sphere (degenerate matrix, clipped ring) is a frame
+         * without a highlight, not a crash. */
+        MeshData built = builder.build();
 
         if (built == null)
         {

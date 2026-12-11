@@ -287,7 +287,11 @@ public class Gizmo
     /** Submit visual geometry to the deferred interface target or the current scene layer. */
     static void flush(BufferBuilder builder)
     {
-        MeshData built = builder.buildOrThrow();
+        /* ⛔ build() STATT buildOrThrow() (2026-12-12): der null-Test darunter war toter Code,
+         * weil buildOrThrow() bei leerem Puffer wirft ("BufferBuilder was empty") - und ein
+         * Frame ohne Auswahl-/Griffgeometrie ist normal (kein Objekt unter dem Zeiger, leerer
+         * Kuchen). Gemessen als Absturz in crash-2026-12-12_01.12.29. */
+        MeshData built = builder.build();
 
         if (built == null)
         {
@@ -327,7 +331,8 @@ public class Gizmo
     /** Submit handle IDs through the same scene projection as the visible geometry. */
     private static void flushPick(BufferBuilder builder)
     {
-        MeshData built = builder.buildOrThrow();
+        /* Same reason as flush(): an empty picking batch is a valid frame, not an error. */
+        MeshData built = builder.build();
 
         if (built != null)
         {
@@ -696,7 +701,20 @@ public class Gizmo
          * sharing one texture would leave both showing the last write. */
         GpuTextureView target = this.sphereHighlight.ensureHighlightTarget(w, h);
 
-        if (BBSPickerRenderer.drawGeometryHighlight(builder.buildOrThrow(), target, this.lastSphereMatrix, projection))
+        /* ⛔ EIN LEERER PUFFER IST HIER KEIN FEHLER (2026-12-12).
+         *
+         * {@code buildOrThrow()} warf "BufferBuilder was empty", als writeSphere in einem Bild
+         * keinen einzigen Scheitel schrieb (abgeschnittene Kugel, entartete Matrix). Dann gibt
+         * es nichts zu zeichnen - der Umriss fehlt in genau diesem Bild, der Editor laeuft
+         * weiter. {@code build()} liefert fuer denselben Puffer {@code null}. */
+        MeshData sphere = builder.build();
+
+        if (sphere == null)
+        {
+            return;
+        }
+
+        if (BBSPickerRenderer.drawGeometryHighlight(sphere, target, this.lastSphereMatrix, projection))
         {
             int vw = this.sphereHighlight.getHighlightWidth();
             int vh = this.sphereHighlight.getHighlightHeight();

@@ -278,6 +278,27 @@ implements AutoCloseable {
         this.meshes.add(new BBSMesh(geometry, shader, this.drawState(geometry.getState().primitiveTopology()), this.samplers(shader), instanceFormat, instanceData, first, count));
     }
 
+    /**
+     * Records one VAO model draw instead of executing it.
+     *
+     * <p>{@link mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer} cannot draw in the GUI
+     * phase: the shared command encoder is inside Vanilla's pass, so both opening a pass and
+     * uploading the model uniform block throw (see {@code Fremdpass}). Recording the draw
+     * moves those actions to {@link mchorse.bbs_mod.graphics.gui.BBSGuiRenderer}'s replay,
+     * which owns the encoder. This is the VAO twin of {@link #capture(MeshData, BBSShader)},
+     * which does the same for CPU-built cubic geometry.</p>
+     */
+    public void captureVAO(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+        mchorse.bbs_mod.cubic.render.vao.IModelVAO modelVAO, Matrix4fc modelView, Matrix3fc normal,
+        float r, float g, float b, float a, int light, int overlay, int passMode, int kennung,
+        float emission, Texture texture, com.mojang.renderpearl.api.buffers.GpuBuffer skin)
+    {
+        this.checkCurrent();
+        this.meshes.add(new mchorse.bbs_mod.cubic.render.vao.BBSVAODraw(pipeline, modelVAO,
+            new Matrix4f(modelView), new Matrix3f(normal), r, g, b, a, light, overlay,
+            passMode, kennung, emission, texture, skin));
+    }
+
     public void collectBounds(Consumer<Vector3fc> bounds) {
         this.bounds = bounds;
     }
