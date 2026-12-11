@@ -328,3 +328,34 @@ sha256 `fe5646680252cdcdbb133bad1a504e1dbc5d0004a2d038cc3032aab7cf214d87`）。
 `BBSVAODraw` / `BBSGuiRenderer` + `ModelInstance` / `QueueDispatch` 的调用面。
 `MeshReplay`、`Draw`、`QueueDispatch` 本身这一轮不删（UI 立即绘制还共用，留给 ②c）。
 `UIModelEditorRenderer` 也不动：它的立即绘制同时承担 `captureBones` 的骨骼捕获。
+
+#### 3a 的实测前置：缩略图也是一条独立的 ref 子系统
+
+想删 `ModelPreviewRenderer` / `BBSModelCapture` / `BbsFormGuiElementRenderer`，先要回答「谁在给列表缩略图
+提供渲染目标」。本树的答案是 `BbsFormGuiElementRenderer`（每格一个 `FormFramebufferPool` 缓冲，
+`renderUIPreview` 回调），而 ref 的答案是另一套子系统 —— 不是「没有实现」，是**换了载体**：
+
+| ref 文件（`ui/framework/elements/utils/vorschau/`） | 作用 |
+|---|---|
+| `MiniaturZustand` | 一条缩略图状态：`FormRenderer` + `UIContext` + 单元格 + 裁剪面 |
+| `MiniaturSammelZustand` | **一屏一张**汇总状态（为什么不每格一张：见该文件注释） |
+| `Miniaturschlange` | 每帧收集队列，`abgeben()` 在 UI 回合末提交一次 PiP |
+| `MiniaturRenderer` / `MiniaturSammelRenderer` | 两个 PiP 渲染器（单条 / 汇总） |
+| `MiniaturGrenze` | 在 `UIBaseMenu` 末尾调 `abgeben` 的钩子 |
+| 调用面 | `FormRenderer#renderUI` → `Miniaturschlange.einreihen(...)`（`FormRenderer.java:133`） |
+
+**为什么这不是「一次删除」**：`ModelInstance` 的预览捕获分支、`Gizmo` 的 `PROJECTION` 回退、
+`MeshReplay#skipLayer`、`ModelFormRenderer` 的 `TEXTURE` 全都挂在 `ModelPreviewRenderer.ACTIVE` 上，
+而唯一置位它的是 `BbsFormGuiElementRenderer`。也就是说这条链是**自洽的一整套**，缩略图不换载体，
+其它四个引用点就删不掉。
+
+ref 自己对这套的批注也值得抄进判断里（`FormRenderer.java` 的 ⛔ 段）：排队的缩略图曾在
+「Pose stack not empty」上崩过两次（`crash-2026-08-01_17.24.56`、`17.28.58`），结论是
+「一屏一个汇总状态，而不是每格一张纹理」—— 正是 `MiniaturSammelZustand` 的由来。
+
+**因此 3a 的真实工序**（与 lead 的分批边界一致）：
+1. **3a-1**：把 `Miniatur*` 六个文件照 ref 搬进来（字节一致）+ `FormRenderer#renderUI` 改入队 +
+   `BBSModClient` 注册两个 PiP 渲染器 + `UIBaseMenu` 尾部 `abgeben`。
+2. **3a-2**：此时 `ModelPreviewRenderer.ACTIVE` 已无置位者，才能删 `ModelPreviewRenderer`、
+   `BBSModelCapture`、`BbsFormGuiElementRenderer`，并摘掉 `ModelInstance` 的捕获分支、
+   `Gizmo` 的 `PROJECTION` 回退、`MeshReplay#skipLayer`、`ModelFormRenderer` 的 `TEXTURE`。
