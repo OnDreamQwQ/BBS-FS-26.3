@@ -115,7 +115,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         /* A film running on this client draws its own actors, from their keyframes — drawing them
          * here as well would be a second body, a frame behind the first. This is for everyone else:
          * a player who happens to be standing in someone else's scene still sees the cast. */
-        if (entity != null && BBSModClient.getFilms().isActorDrawn(entity.getId()))
+        if (entity != null && BBSModClient.getFilms().isActorDrawn(EntityId.of(entity)))
         {
             return;
         }
