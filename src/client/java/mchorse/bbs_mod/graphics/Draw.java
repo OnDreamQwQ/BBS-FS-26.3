@@ -333,11 +333,31 @@ public class Draw
      */
     public static void arc3D(BufferBuilder builder, PoseStack stack, Axis axis, float radius, float thickness, float r, float g, float b, float startDeg, float sweepDeg)
     {
-        int segU = 96;
-        int segV = 24;
+        arc3D(builder, stack, axis, radius, thickness, r, g, b, startDeg, sweepDeg, 96, 24, 1F, 0F);
+    }
+
+    /**
+     * The full tube: segment counts and the pointed ends are caller's choice.
+     *
+     * <p>{@code segU} spans the arc, {@code segV} the tube's cross-section, {@code a} is the colour
+     * alpha and {@code taperDeg} is the angular length of the pointed ends (a partial ring fades to
+     * a point over that many degrees at each end instead of stopping as a cut tube — see
+     * {@code GizmoRings.RING_TAPER_DEGREES}). 0 leaves the ends cut.</p>
+     *
+     * <p>Signature taken from BBS 2.7's {@code graphics/Draw#arc3D(BufferBuilder, PoseStack, Axis,
+     * float radius, float thickness, float r, float g, float b, float startDeg, float sweepDeg,
+     * int segU, int segV, float a, float taperDeg)}; the tessellation is this tree's.</p>
+     */
+    public static void arc3D(BufferBuilder builder, PoseStack stack, Axis axis, float radius, float thickness, float r, float g, float b, float startDeg, float sweepDeg, int segU, int segV, float a, float taperDeg)
+    {
+        segU = Math.max(1, segU);
+        segV = Math.max(3, segV);
+
         double u0 = Math.toRadians(startDeg);
         double uStep = Math.toRadians(sweepDeg / (double) segU);
         double vStep = Math.PI * 2D / (double) segV;
+        double sweepRad = Math.toRadians(Math.abs(sweepDeg));
+        double taperRad = Math.min(Math.toRadians(Math.max(0F, taperDeg)), sweepRad * 0.5D);
 
         stack.pushPose();
 
@@ -352,40 +372,132 @@ public class Draw
             double u1 = u0 + uStep * iu;
             double u2 = u0 + uStep * (iu + 1);
 
+            /* Pointed ends: shrink the tube towards both arc ends. */
+            double d1 = Math.abs(uStep * iu);
+            double d2 = Math.abs(uStep * (iu + 1));
+            float f1 = (float) taperFaktor(d1, sweepRad, taperRad);
+            float f2 = (float) taperFaktor(d2, sweepRad, taperRad);
+            double tube1 = tubeR * f1;
+            double tube2 = tubeR * f2;
+
             for (int iv = 0; iv < segV; iv++)
             {
                 double v1 = vStep * iv;
                 double v2 = vStep * (iv + 1);
-                double cos1 = radius + tubeR * Math.cos(v1);
-                double cos2 = radius + tubeR * Math.cos(v2);
+                double cos1 = radius + tube1 * Math.cos(v1);
+                double cos2 = radius + tube2 * Math.cos(v2);
 
                 float x11 = (float) (cos1 * Math.cos(u1));
                 float z11 = (float) (cos1 * Math.sin(u1));
-                float y11 = (float) (tubeR * Math.sin(v1));
+                float y11 = (float) (tube1 * Math.sin(v1));
 
                 float x12 = (float) (cos2 * Math.cos(u1));
                 float z12 = (float) (cos2 * Math.sin(u1));
-                float y12 = (float) (tubeR * Math.sin(v2));
+                float y12 = (float) (tube2 * Math.sin(v2));
 
                 float x21 = (float) (cos1 * Math.cos(u2));
                 float z21 = (float) (cos1 * Math.sin(u2));
-                float y21 = (float) (tubeR * Math.sin(v1));
+                float y21 = (float) (tube1 * Math.sin(v1));
 
                 float x22 = (float) (cos2 * Math.cos(u2));
                 float z22 = (float) (cos2 * Math.sin(u2));
-                float y22 = (float) (tubeR * Math.sin(v2));
+                float y22 = (float) (tube2 * Math.sin(v2));
 
-                builder.addVertex(mat, x11, y11, z11).setColor(r, g, b, 1F);
-                builder.addVertex(mat, x12, y12, z12).setColor(r, g, b, 1F);
-                builder.addVertex(mat, x22, y22, z22).setColor(r, g, b, 1F);
+                builder.addVertex(mat, x11, y11, z11).setColor(r, g, b, a);
+                builder.addVertex(mat, x12, y12, z12).setColor(r, g, b, a);
+                builder.addVertex(mat, x22, y22, z22).setColor(r, g, b, a);
 
-                builder.addVertex(mat, x11, y11, z11).setColor(r, g, b, 1F);
-                builder.addVertex(mat, x22, y22, z22).setColor(r, g, b, 1F);
-                builder.addVertex(mat, x21, y21, z21).setColor(r, g, b, 1F);
+                builder.addVertex(mat, x11, y11, z11).setColor(r, g, b, a);
+                builder.addVertex(mat, x22, y22, z22).setColor(r, g, b, a);
+                builder.addVertex(mat, x21, y21, z21).setColor(r, g, b, a);
             }
         }
 
         stack.popPose();
+    }
+
+    /** 1 in the middle of the arc, falling to 0 over {@code taperRad} degrees at either end. */
+    private static double taperFaktor(double abstand, double sweepRad, double taperRad)
+    {
+        if (taperRad <= 0D)
+        {
+            return 1D;
+        }
+
+        return Math.max(0D, Math.min(1D, Math.min(abstand, sweepRad - abstand) / taperRad));
+    }
+
+    /**
+     * Flush a {@link PrimitiveTopology#DEBUG_LINES} + {@code POSITION_COLOR} batch as lines.
+     *
+     * <p>Replaces 1.21.1's {@code Draw.flushLines(BufferBuilder)} (that flush went through
+     * {@code RenderType.lines()} / {@code position_color}; here the same shape goes through
+     * {@link FormPipelines#holen} with the matching line topology, so the vertex layout of the
+     * builder is untouched).</p>
+     */
+    public static void flushLines(BufferBuilder builder)
+    {
+        SofortZeichner.zeichnen(
+            FormPipelines.holen(PrimitiveTopology.DEBUG_LINES, true, true, false),
+            builder.build(),
+            RenderSystem.getModelViewMatrixCopy(),
+            null,
+            null);
+    }
+
+    /**
+     * The same batch, but through <b>the given engine layer's own pipeline</b>.
+     *
+     * <p>The picture-in-picture preview runs our collector inside the engine's pass, where only the
+     * engine's own pipelines may run (crash 2026-12-10 21:03:56) — that caller passes
+     * {@code RenderTypes.lines()} and expects exactly that layer.</p>
+     */
+    public static void flushLines(BufferBuilder builder, net.minecraft.client.renderer.rendertype.RenderType layer)
+    {
+        SofortZeichner.zeichnen(
+            layer.pipeline(),
+            builder.build(),
+            RenderSystem.getModelViewMatrixCopy(),
+            null,
+            null);
+    }
+
+    /**
+     * A wireframe box with square-ish edges of {@code t} thickness, for selection outlines.
+     *
+     * <p>1.21.1 built one {@code DEBUG_LINES} batch and flushed it through the outline layer; this
+     * tree has no instance lines path that survives the collector pass, so the twelve edges are
+     * emitted as twelve thin boxes into one batch — same look, one draw.</p>
+     */
+    public static void renderBoxOutline(PoseStack stack, float x, float y, float z, float w, float h, float d, float r, float g, float b, float a, float t)
+    {
+        /* 12 Kanten a 6 Flaechen a 2 Dreiecke a 3 Ecken a 16 Byte — grosszuegig. */
+        try (ByteBufferBuilder speicher = new ByteBufferBuilder(12 * 36 * 16))
+        {
+            BufferBuilder builder = SofortZeichner.beginnen(speicher, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+
+            float ht = t * 0.5F;
+
+            /* Kanten entlang X */
+            renderBox(builder, stack, x, y - ht, z - ht, w, t, t, r, g, b, a);
+            renderBox(builder, stack, x, y + h - ht, z - ht, w, t, t, r, g, b, a);
+            renderBox(builder, stack, x, y - ht, z + d - ht, w, t, t, r, g, b, a);
+            renderBox(builder, stack, x, y + h - ht, z + d - ht, w, t, t, r, g, b, a);
+
+            /* Kanten entlang Y */
+            renderBox(builder, stack, x - ht, y, z - ht, t, h, t, r, g, b, a);
+            renderBox(builder, stack, x + w - ht, y, z - ht, t, h, t, r, g, b, a);
+            renderBox(builder, stack, x - ht, y, z + d - ht, t, h, t, r, g, b, a);
+            renderBox(builder, stack, x + w - ht, y, z + d - ht, t, h, t, r, g, b, a);
+
+            /* Kanten entlang Z */
+            renderBox(builder, stack, x - ht, y - ht, z, t, t, d, r, g, b, a);
+            renderBox(builder, stack, x + w - ht, y - ht, z, t, t, d, r, g, b, a);
+            renderBox(builder, stack, x - ht, y + h - ht, z, t, t, d, r, g, b, a);
+            renderBox(builder, stack, x + w - ht, y + h - ht, z, t, t, d, r, g, b, a);
+
+            flushTrianglesNoDepth(builder);
+        }
     }
 
     public static void sphere(BufferBuilder builder, PoseStack stack, float radius, int rings, int sectors, float r, float g, float b, float a)

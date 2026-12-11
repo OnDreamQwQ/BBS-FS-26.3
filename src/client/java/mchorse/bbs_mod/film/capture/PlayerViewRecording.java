@@ -145,9 +145,12 @@ public final class PlayerViewRecording
         }
         if (camera == null || !camera.get() || clips.isEmpty()) return;
         // Keep user-authored cameras. A take with no tracker gets a normal, fully editable tracker.
+        /* The marker is the replay this take belongs to: in this tree the entity map is keyed by
+         * replay id (BaseFilmController#entities), not by a numeric index as in the reference. */
+        String takeId = replay.getId();
         for (var clip : film.camera.get())
             if (clip instanceof mchorse.bbs_mod.camera.clips.modifiers.TrackerClip tracker
-                && tracker.selector.get() == recorder.exception && tracker.isInside(start))
+                && takeId.equals(tracker.selector.get()) && tracker.isInside(start))
             {
                 if (tracker.get("recorded_view") instanceof ValueBoolean automatic && automatic.get())
                     tracker.duration.set(Math.max(1, recorder.tick - tracker.tick.get()));
@@ -157,7 +160,7 @@ public final class PlayerViewRecording
         Clip created = type.create(mchorse.bbs_mod.resources.Link.bbs("tracker"));
         if (!(created instanceof mchorse.bbs_mod.camera.clips.modifiers.TrackerClip tracker))
             throw new IllegalStateException("Player recording requires the tracker camera factory");
-        tracker.selector.set(recorder.exception);
+        tracker.selector.set(takeId);
         tracker.showHand.set(true);
         tracker.showHud.set(true);
         tracker.tick.set(start);
