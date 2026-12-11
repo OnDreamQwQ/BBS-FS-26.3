@@ -69,9 +69,12 @@ public final class MeshReplay
         int indexCount = state.indexCount();
         boolean intIndices = String.valueOf(state.indexType()).contains("INT") && !String.valueOf(state.indexType()).contains("SHORT") && !String.valueOf(state.indexType()).contains("BYTE");
 
+        logStructure(layer, built);
         countLayer(layer);
+        com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology = layer.primitiveTopology();
+
         collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
-            replay(vertices, indices, vertexCount, indexCount, intIndices, format, pose, consumer));
+            replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, pose, consumer));
     }
 
     private static byte[] copy(ByteBuffer buffer)
@@ -90,7 +93,7 @@ public final class MeshReplay
     }
 
     private static void replay(byte[] vertices, byte[] indices, int vertexCount, int indexCount, boolean intIndices,
-        VertexFormat format, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer)
+        VertexFormat format, com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer)
     {
         int stride = format.getVertexSize();
         List<Slot> slots = new ArrayList<>();
@@ -103,6 +106,17 @@ public final class MeshReplay
         ByteBuffer vertexBuffer = ByteBuffer.wrap(vertices).order(ByteOrder.LITTLE_ENDIAN);
 
         int drawCount = indexCount > 0 ? indexCount : vertexCount;
+
+        /* A QUADS destination consumes four vertices per quad and ignores any index list. Feeding it the
+         * six indices of two triangles makes every following quad start four vertices early, which shows up
+         * as one clipped triangle and then a cascading mess. Collapse the [a,b,c,a,c,d] pattern back to
+         * [a,b,c,d] so a triangle mesh can be replayed into a quad layer without deforming it. */
+        if (topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS && indexCount > 0 && indices != null && indexCount % 6 == 0)
+        {
+            replayQuads(vertices, indices, vertexCount, indexCount, intIndices, format, slots, pose, consumer);
+
+            return;
+        }
 
         for (int i = 0; i < drawCount; i++)
         {
@@ -119,59 +133,7 @@ public final class MeshReplay
                 }
             }
 
-            int base = vertexIndex * stride;
-
-            if (base < 0 || base + stride > vertices.length)
-            {
-                break;
-            }
-
-            float[] position = null;
-            float[] color = null;
-            float[] uv0 = null;
-            float[] uv1 = null;
-            float[] uv2 = null;
-            float[] normal = null;
-
-            for (Slot slot : slots)
-            {
-                switch (slot.name)
-                {
-                    case "Position" -> position = slot.read(vertexBuffer, base);
-                    case "Color" -> color = slot.readNormalized(vertexBuffer, base);
-                    case "UV0" -> uv0 = slot.read(vertexBuffer, base);
-                    case "UV1" -> uv1 = slot.read(vertexBuffer, base);
-                    case "UV2" -> uv2 = slot.read(vertexBuffer, base);
-                    case "Normal" -> normal = slot.read(vertexBuffer, base);
-                    default -> {}
-                }
-            }
-
-            if (position == null || position.length < 3)
-            {
-                continue;
-            }
-
-            com.mojang.blaze3d.vertex.VertexConsumer out = consumer.addVertex(pose, position[0], position[1], position[2]);
-
-            /* The destination layer owns the vertex format, not the captured mesh. Writing only the
-             * elements the source happened to carry leaves the rest unset, and 26.3 treats "unset" as a
-             * hard error: BufferBuilder.endLastVertex() throws "Missing elements in vertex: UV2, UV3,
-             * Normal, LineWidth" and takes the WHOLE frame down (it escapes the preview's own flush and
-             * kills the game while a form is drawn). So every element is written unconditionally, with
-             * the value that means "no data": white, zero UVs, no overlay, full-bright lightmap, up
-             * normal, unit line width. */
-            out.setColor(color == null ? 1F : (color.length > 0 ? color[0] : 1F),
-                color == null ? 1F : (color.length > 1 ? color[1] : 1F),
-                color == null ? 1F : (color.length > 2 ? color[2] : 1F),
-                color == null ? 1F : (color.length > 3 ? color[3] : 1F));
-            out.setUv(uv0 != null && uv0.length >= 2 ? uv0[0] : 0F, uv0 != null && uv0.length >= 2 ? uv0[1] : 0F);
-            out.setOverlay(uv1 != null && uv1.length >= 2 ? pack(uv1[0], uv1[1]) : 0);
-            out.setLight(uv2 != null && uv2.length >= 2 ? pack(uv2[0], uv2[1]) : PACKED_FULL_BRIGHT);
-            out.setNormal(pose, normal != null && normal.length >= 3 ? normal[0] : 0F,
-                normal != null && normal.length >= 3 ? normal[1] : 1F,
-                normal != null && normal.length >= 3 ? normal[2] : 0F);
-            out.setLineWidth(1.0F);
+            emitVertex(vertexBuffer, vertexIndex, stride, slots, pose, consumer);
         }
     }
 
@@ -379,5 +341,196 @@ public final class MeshReplay
         {
             System.out.println("[BBS layer] " + key + (hits == 1 ? "  (first)" : "  (second)"));
         }
+    }
+    /* ---------------------------------------------------------------------------------------------- */
+
+    /** Structural census of the first meshes: "clipped triangle" and "scrambled" both start as a number here. */
+    private static int GEO_LOG = 2;
+
+    private static void logStructure(RenderType layer, MeshData built)
+    {
+        if (GEO_LOG <= 0)
+        {
+            return;
+        }
+
+        GEO_LOG--;
+
+        MeshData.DrawState state = built.drawState();
+        VertexFormat format = state.format();
+        int stride = format.getVertexSize();
+        StringBuilder elements = new StringBuilder();
+        int elementBytes = 0;
+
+        for (VertexFormatElement element : format.getElements())
+        {
+            Slot slot = new Slot(element);
+
+            elements.append(element.name()).append("@").append(element.offset())
+                .append("(").append(slot.channels * slot.bytesPerChannel).append(") ");
+            elementBytes += slot.channels * slot.bytesPerChannel;
+        }
+
+        int vertexBytes = built.vertexBuffer() == null ? 0 : built.vertexBuffer().remaining();
+        var topology = layer.primitiveTopology();
+        int group = topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS ? 6 : 3;
+
+        System.out.println("[BBS geo] fmt=" + format + " elements=[" + elements.toString().trim() + "] stride=" + stride
+            + " vertexCount=" + state.vertexCount() + " indexCount=" + state.indexCount() + " topology=" + topology
+            + " indexType=" + state.indexType());
+
+        if (stride != elementBytes)
+        {
+            System.out.println("[BBS geo] ERROR stride " + stride + " != sum(elements) " + elementBytes);
+        }
+
+        if (vertexBytes != state.vertexCount() * stride)
+        {
+            System.out.println("[BBS geo] ERROR vertexBuffer " + vertexBytes + " != vertexCount*stride " + (state.vertexCount() * stride));
+        }
+
+        if (state.indexCount() > 0 && state.indexCount() % group != 0)
+        {
+            System.out.println("[BBS geo] ERROR indexCount " + state.indexCount() + " is not a multiple of " + group + " for " + topology);
+        }
+
+        logFirstQuad(built, format);
+    }
+
+    /** Dump the first quad so a short index list or an out-of-range UV is visible without a debugger. */
+    private static void logFirstQuad(MeshData built, VertexFormat format)
+    {
+        int stride = format.getVertexSize();
+        ByteBuffer vertices = built.vertexBuffer() == null ? null : built.vertexBuffer().duplicate();
+
+        if (vertices == null)
+        {
+            return;
+        }
+
+        vertices.order(ByteOrder.LITTLE_ENDIAN);
+        vertices.position(0);
+
+        List<Slot> slots = new ArrayList<>();
+
+        for (VertexFormatElement element : format.getElements())
+        {
+            slots.add(new Slot(element));
+        }
+
+        for (int vertex = 0; vertex < 4 && (vertex + 1) * stride <= vertices.capacity(); vertex++)
+        {
+            int base = vertex * stride;
+            float[] position = null;
+            float[] uv = null;
+
+            for (Slot slot : slots)
+            {
+                if ("Position".equals(slot.name))
+                {
+                    position = slot.read(vertices, base);
+                }
+                else if ("UV0".equals(slot.name))
+                {
+                    uv = slot.read(vertices, base);
+                }
+            }
+
+            System.out.println("[BBS geo] v" + vertex
+                + " pos=" + (position == null ? "-" : position[0] + "," + position[1] + "," + position[2])
+                + " uv=" + (uv == null ? "-" : uv[0] + "," + uv[1]));
+        }
+    }
+
+    /** Emit one destination vertex from a vertex index in the captured buffer. */
+    private static void emitVertex(ByteBuffer vertexBuffer, int vertexIndex, int stride, List<Slot> slots,
+        PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer)
+    {
+        int base = vertexIndex * stride;
+
+        if (base < 0 || base + stride > vertexBuffer.capacity())
+        {
+            return;
+        }
+
+        float[] position = null;
+        float[] color = null;
+        float[] uv0 = null;
+        float[] uv1 = null;
+        float[] uv2 = null;
+        float[] normal = null;
+
+        for (Slot slot : slots)
+        {
+            switch (slot.name)
+            {
+                case "Position" -> position = slot.read(vertexBuffer, base);
+                case "Color" -> color = slot.readNormalized(vertexBuffer, base);
+                case "UV0" -> uv0 = slot.read(vertexBuffer, base);
+                case "UV1" -> uv1 = slot.read(vertexBuffer, base);
+                case "UV2" -> uv2 = slot.read(vertexBuffer, base);
+                case "Normal" -> normal = slot.read(vertexBuffer, base);
+                default -> {}
+            }
+        }
+
+        if (position == null || position.length < 3)
+        {
+            return;
+        }
+
+        com.mojang.blaze3d.vertex.VertexConsumer out = consumer.addVertex(pose, position[0], position[1], position[2]);
+
+        out.setColor(color == null ? 1F : (color.length > 0 ? color[0] : 1F),
+            color == null ? 1F : (color.length > 1 ? color[1] : 1F),
+            color == null ? 1F : (color.length > 2 ? color[2] : 1F),
+            color == null ? 1F : (color.length > 3 ? color[3] : 1F));
+        out.setUv(uv0 != null && uv0.length >= 2 ? uv0[0] : 0F, uv0 != null && uv0.length >= 2 ? uv0[1] : 0F);
+        out.setOverlay(uv1 != null && uv1.length >= 2 ? pack(uv1[0], uv1[1]) : 0);
+        out.setLight(uv2 != null && uv2.length >= 2 ? pack(uv2[0], uv2[1]) : PACKED_FULL_BRIGHT);
+        out.setNormal(pose, normal != null && normal.length >= 3 ? normal[0] : 0F,
+            normal != null && normal.length >= 3 ? normal[1] : 1F,
+            normal != null && normal.length >= 3 ? normal[2] : 0F);
+        out.setLineWidth(1.0F);
+    }
+
+    /** Replay an indexed triangle mesh into a QUADS destination by collapsing each pair of triangles back. */
+    private static void replayQuads(byte[] vertices, byte[] indices, int vertexCount, int indexCount, boolean intIndices,
+        VertexFormat format, List<Slot> slots, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer)
+    {
+        int stride = format.getVertexSize();
+        ByteBuffer vertexBuffer = ByteBuffer.wrap(vertices).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer indexBuffer = ByteBuffer.wrap(indices).order(ByteOrder.LITTLE_ENDIAN);
+        int width = intIndices ? 4 : 2;
+
+        for (int i = 0; i + 5 < indexCount; i += 6)
+        {
+            int a = readIndex(indexBuffer, i, width, intIndices, vertexCount);
+            int b = readIndex(indexBuffer, i + 1, width, intIndices, vertexCount);
+            int c = readIndex(indexBuffer, i + 2, width, intIndices, vertexCount);
+            int d = readIndex(indexBuffer, i + 3, width, intIndices, vertexCount);
+            int e = readIndex(indexBuffer, i + 4, width, intIndices, vertexCount);
+            int f = readIndex(indexBuffer, i + 5, width, intIndices, vertexCount);
+            boolean twoTriangles = a == d && c == e;
+
+            emitVertex(vertexBuffer, a, stride, slots, pose, consumer);
+            emitVertex(vertexBuffer, b, stride, slots, pose, consumer);
+            emitVertex(vertexBuffer, c, stride, slots, pose, consumer);
+            emitVertex(vertexBuffer, twoTriangles ? f : d, stride, slots, pose, consumer);
+        }
+    }
+
+    private static int readIndex(ByteBuffer buffer, int index, int width, boolean intIndices, int vertexCount)
+    {
+        int at = index * width;
+
+        if (at + width > buffer.capacity())
+        {
+            return 0;
+        }
+
+        int value = intIndices ? buffer.getInt(at) : (buffer.getShort(at) & 0xFFFF);
+
+        return value >= 0 && value < vertexCount ? value : 0;
     }
 }
