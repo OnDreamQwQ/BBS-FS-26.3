@@ -14,6 +14,9 @@ import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.camera.clips.misc.CurveClip;
+import mchorse.bbs_mod.camera.clips.CameraClipContext;
+import mchorse.bbs_mod.film.BaseFilmController;
+import mchorse.bbs_mod.film.WorldFilmController;
 import mchorse.bbs_mod.camera.controller.CameraWorkCameraController;
 import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.api.events.ModelBlockEntityUpdateCallback;
@@ -31,13 +34,11 @@ import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
-import mchorse.bbs_mod.utils.iris.ShaderCurves;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.GameRenderer;
-import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 
@@ -63,11 +64,37 @@ public class BBSRendering
     public static boolean canRender;
 
     public static boolean renderingWorld;
+    /** FS: HUD ist gerade von einem Menü verdeckt (InGameHudMixin / ExportHud lesen das). */
+    public static boolean hudHiddenByMenu;
     public static int lastAction;
     public static com.mojang.renderpearl.api.textures.GpuTextureView outputColorTextureOverride;
     public static com.mojang.renderpearl.api.textures.GpuTextureView outputDepthTextureOverride;
 
     public static final Matrix4f camera = new Matrix4f();
+
+    /**
+     * Die Projektion, mit der die Welt gezeichnet wird — FS-Name aus der BBS2-Übernahme.
+     * Wird von {@code GameRendererMixin#onSetWorldProjection} gestempelt; {@link #setWorldProjection}
+     * hält {@link #zeichenProjektion} und dieses Feld zusammen, damit beide Namen dieselbe Matrix liefern.
+     */
+    private static final Matrix4f worldProjection = new Matrix4f();
+
+    public static void setWorldProjection(Matrix4f projection)
+    {
+        if (projection == null)
+        {
+            return;
+        }
+
+        worldProjection.set(projection);
+
+        zeichenProjektionStempeln(projection);
+    }
+
+    public static Matrix4f getWorldProjection()
+    {
+        return worldProjection;
+    }
 
     /**
      * Die Projektion, mit der die Welt in DIESEM Bild wirklich gezeichnet wird.
@@ -128,6 +155,7 @@ public class BBSRendering
         }
 
         m.set(projektion);
+        worldProjection.set(projektion);
     }
 
     private static boolean customSize;
@@ -884,6 +912,57 @@ public class BBSRendering
         IrisUtils.setMainBound(bound);
     }
 
+    /**
+     * True, solange Figuren in den Welt-Rahmen zeichnen (AFTER_ENTITIES-Pass des Films und der
+     * Vanilla-Pass des Modellblocks). {@link BBSShaders} liest das über {@link #isIrisWorldForms()},
+     * um diesen Zeichnungen die Welt-Varianten seiner Pipelines zu geben.
+     *
+     * <p>Die Spannen verschachteln sich (eine Morph-Figur im Welt-Rahmen hält ein Item, dessen
+     * eigene Figur wieder eine öffnet), darum geben begin/suspend den vorherigen Zustand zurück
+     * und end/restore setzen ihn wieder — ein pauschales "aus" würde die äußere Spanne vorzeitig
+     * beenden.
+     */
+    private static boolean worldForms;
+
+    public static boolean beginWorldForms()
+    {
+        boolean prev = worldForms;
+
+        worldForms = true;
+
+        return prev;
+    }
+
+    public static void endWorldForms(boolean prev)
+    {
+        worldForms = prev;
+    }
+
+    /** Pausiert die Welt-Spanne für einen verschachtelten Offscreen-Render (eigener Target). */
+    public static boolean suspendWorldForms()
+    {
+        boolean prev = worldForms;
+
+        worldForms = false;
+
+        setIrisMainBound(false);
+
+        return prev;
+    }
+
+    public static void restoreWorldForms(boolean prev)
+    {
+        setIrisMainBound(true);
+
+        worldForms = prev;
+    }
+
+    /** Ob Figuren-Zeichnungen gerade ein Shaderpack-Programm tragen sollen. */
+    public static boolean isIrisWorldForms()
+    {
+        return worldForms && isIrisShadersEnabled();
+    }
+
     public static void trackTexture(Texture texture)
     {
         if (!iris)
@@ -984,6 +1063,49 @@ public class BBSRendering
         }
 
         return null;
+    }
+
+    private static <T> T getCurveValue(String key, Function<CameraClipContext, Map<String, T>> values)
+    {
+        if (!Minecraft.getInstance().isSameThread())
+        {
+            return null;
+        }
+
+        if (BBSModClient.getCameraController().getCurrent() instanceof CameraWorkCameraController controller)
+        {
+            T value = values.apply(controller.getContext()).get(key);
+
+            if (value != null)
+            {
+                return value;
+            }
+        }
+
+        if (BBSModClient.getFilms() != null)
+        {
+            for (BaseFilmController controller : BBSModClient.getFilms().getControllers())
+            {
+                if (controller instanceof WorldFilmController worldFilm)
+                {
+                    T value = values.apply(worldFilm.getContext()).get(key);
+
+                    if (value != null)
+                    {
+                        return value;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static float getSunHorizontalRotation()
+    {
+        Double value = getCurveValue(ShaderCurves.SUN_HORIZONTAL_ROTATION, CurveClip::getValues);
+
+        return value == null ? 0F : value.floatValue();
     }
 
     public static Double getWeather()
