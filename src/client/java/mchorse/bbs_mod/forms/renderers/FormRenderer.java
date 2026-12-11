@@ -170,6 +170,12 @@ public abstract class FormRenderer <T extends Form>
         return queued;
     }
 
+    /** Draws this form's picture alone, called by the queued thumbnail renderers. */
+    public final void zeichneMiniatur(UIContext context, int x1, int y1, int x2, int y2)
+    {
+        this.renderInUI(context, x1, y1, x2, y2);
+    }
+
     /** Whether this preview draws flat (texture/box) and therefore belongs on the immediate path. */
     protected boolean flacheVorschau()
     {

@@ -189,6 +189,15 @@ private static int DEBUG_QUAD;
     }
 
     /**
+     * The live GUI scissor rectangle, or {@code null} when no clip is active. The thumbnail collector
+     * hands it to each queued preview as its {@code scissorArea}; the reference reads the same stack.
+     */
+    public net.minecraft.client.gui.navigation.ScreenRectangle aktuellerSchnitt()
+    {
+        return this.context.scissorStack.peek();
+    }
+
+    /**
      * Queue a picture-in-picture state for the engine's GUI pass. Form previews are submitted here
      * and blitted inside the GUI stream (after the panel background) instead of being drawn
      * immediately, which the two-phase GUI would overpaint.
