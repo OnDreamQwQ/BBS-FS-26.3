@@ -289,6 +289,12 @@ public class UIFilmPreview extends UIElement
         UIUtils.playClick();
     }
 
+    /** Das Film-Panel, dem diese Vorschau gehoert (BBS2 hatte diesen Zugriff, die eigene Fassung nicht). */
+    public UIFilmPanel getFilmPanel()
+    {
+        return this.panel;
+    }
+
     public void openOnionSkin()
     {
         this.getContext().replaceContextMenu(new UIOnionSkinContextMenu(this.panel, this.panel.getController().getOnionSkin()));

@@ -14,7 +14,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 public class Window
 {
@@ -28,6 +30,11 @@ public class Window
     private static long lastScroll;
     private static final Map<Integer, Long> standardCursors = new HashMap<>();
     private static int currentCursorShape = -1;
+
+    /* Portierung: die Halter-Menge kam bei der Uebernahme abhanden (sie stand nur in der eigenen
+     * Fassung). 26.3 selbst uebernimmt das Verstecken des Zeigers, darum merkt sie sich hier nur,
+     * wer den Zeiger gerade beansprucht -- mehrere Stellen koennen es gleichzeitig wollen. */
+    private static final Set<Object> cursorHolders = new HashSet<>();
 
     public static long getWindow()
     {
@@ -227,6 +234,26 @@ public class Window
     public static void moveCursor(int x, int y)
     {
         SDLMouse.SDL_WarpMouseInWindow(getWindow(), x, y);
+    }
+
+    /**
+     * Wer den Zeiger gerade versteckt haelt. Die Maus ist fuer mehr als eine Sache eine Eingabe --
+     * ein gesteuerter Akteur, der Freiblick der Flugkamera -- und beide koennen es gleichzeitig
+     * wollen, darum fragt jede Stelle mit ihrem eigenen Schluessel und der Zeiger kommt erst
+     * zurueck, wenn der letzte loslaesst.
+     *
+     * <p>26.3: das tatsaechliche Verstecken uebernimmt Minecraft/SDL, hier wird nur gezaehlt.</p>
+     */
+    public static void setCursorHidden(Object holder, boolean hidden)
+    {
+        if (hidden)
+        {
+            cursorHolders.add(holder);
+        }
+        else
+        {
+            cursorHolders.remove(holder);
+        }
     }
 
     public static void setStandardCursor(int shape)

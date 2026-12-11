@@ -59,6 +59,11 @@ public class BBSSettings {
 	public static ValueBoolean listModelPreview;
 	public static ValueBoolean morphingFocusSearch;
 	public static ValueInt formCellSize;
+	/* BBS2-Einstellungen, die beim Uebernehmen des Referenzstandes fehlten (die Aufrufer aus dem
+	 * Referenzbaum lesen sie schon). */
+	public static ValueBoolean vectorUi;
+	public static ValueInt videoSupersampling;
+	public static ValueBoolean solidPreview;
 	public static ValueInt textureCellSize;
 	public static ValueString textureSort;
 	public static ValueLinkList texturePins;
@@ -657,6 +662,9 @@ public class BBSSettings {
 		colorPickerHsvTab = builder.getBoolean("hsv_color_picker", true);
 		forceQwerty = builder.getBoolean("force_qwerty", false);
 		morphingFocusSearch = builder.getBoolean("morphing_focus_search", false);
+		vectorUi = builder.getBoolean("vector_ui", true);
+		videoSupersampling = builder.getInt("supersampling", 1, 1, 4).slider();
+		solidPreview = builder.getBoolean("solid_preview", false);
 		formCellSize = builder.getInt("form_cell_size", 60, 40, 140).slider();
 		textureCellSize = builder.getInt("texture_cell_size", 80, 40, 200).slider();
 		textureSort = builder.getString("texture_sort", "name");

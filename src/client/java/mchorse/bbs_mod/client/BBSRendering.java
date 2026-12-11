@@ -4,6 +4,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import mchorse.bbs_mod.graphics.InverseView;
 import com.mojang.blaze3d.pipeline.MainTarget;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -910,6 +911,40 @@ public class BBSRendering
         }
 
         IrisUtils.setMainBound(bound);
+    }
+
+    /**
+     * bbs2-render-port: BBS2 weist jedem eigenen Pipeline-Objekt ein Programm des Shaderpacks zu
+     * (ueber eine eigene Zuordnungstabelle). Der 26.3-Port hat nur den Zugang ueber
+     * {@link IrisUtils}/IrisApi, nicht jene Tabelle -- die Zuweisung bleibt darum abgeschaltet:
+     * es wird nichts zugewiesen, nur einmal protokolliert. Wird beim Iris-Durchgang neu bewertet.
+     */
+    public enum IrisProgramKind
+    {
+        ENTITY, ENTITY_TRANSLUCENT, PARTICLE, TEXTURED, LINES, BASIC
+    }
+
+    private static boolean irisPipelineGemeldet;
+
+    public static void assignIrisPipeline(RenderPipeline pipeline, IrisProgramKind kind)
+    {
+        if (!irisPipelineGemeldet)
+        {
+            irisPipelineGemeldet = true;
+            LOGGER.warn("[bbs2-render-port] Iris-Pipeline-Zuweisung abgeschaltet (kind={}, pipeline={})",
+                kind, pipeline == null ? "null" : pipeline.toString());
+        }
+    }
+
+    public static void mirrorIrisPipeline(RenderPipeline pipeline, RenderPipeline prototype)
+    {
+        if (!irisPipelineGemeldet)
+        {
+            irisPipelineGemeldet = true;
+            LOGGER.warn("[bbs2-render-port] Iris-Pipeline-Spiegelung abgeschaltet (pipeline={}, prototype={})",
+                pipeline == null ? "null" : pipeline.toString(),
+                prototype == null ? "null" : prototype.toString());
+        }
     }
 
     /**
