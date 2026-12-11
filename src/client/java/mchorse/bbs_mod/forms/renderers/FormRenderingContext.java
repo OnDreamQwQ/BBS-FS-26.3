@@ -28,7 +28,7 @@ public class FormRenderingContext
      * null means "no node pipeline here" (UI preview, picking pass), and anything that can only
      * be submitted (armor) then has nowhere to go. */
     /**
-     * Collector used by contexts that do not carry one explicitly. {@code ModelPreviewRenderer.begin()}
+     * Collector used by contexts that do not carry one explicitly. The (removed) preview capture bracket
      * installs the queue it is about to flush into its own framebuffer, so an in-panel preview submits
      * through the same path as the world instead of falling into every "no collector -> skip" branch.
      * Those branches are why editor previews stayed blank while the code read as correct.

@@ -48,7 +48,7 @@ public final class MeshReplay
 
         noteCaller(layer, built);
 
-        /* Nothing to filter out any more: the old capture bracket (ModelPreviewRenderer.ACTIVE) that made a
+        /* Nothing to filter out any more: the old preview capture bracket that made a
          * BBS pipeline die inside the engine's own SubmitNodeStorage is gone with the off-screen base. The
          * picture-in-picture pass runs the pass's own sampler, so a layer submitted here is executed in a
          * frame that can carry it. */

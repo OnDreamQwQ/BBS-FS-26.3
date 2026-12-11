@@ -217,3 +217,17 @@
   `BBSScene`/`BBSNativeBounds` 除簇内互引外零调用方；`BBSMesh` 仅被 `BBSRenderContext` 引用。
 - 恢复方式：不要恢复。世界路模型不显示先查 `FormTranslucentQueue` 的提交计数与
   `[BBS-MINI]`/`[queue-dispatch]` 日志，不要重建命令表。
+### `ModelPreviewRenderer` 及其门闸（2c-4）
+
+- 删的是预览的最后一层“全局开关”：`graphics/ModelPreviewRenderer.java`（`ACTIVE`/`TEXTURE`/`PROJECTION`/
+  `COLLECTOR`/`IDENTITY` + `isEngineLayer`/`enter`/`collector`/`skipLayer`/`trace`）。
+- 为什么是空壳：3a-2 把面板预览搬进 PiP 之后，**没有任何地方再把 `ACTIVE` 置真**（最后一个置真是
+  `UIFormRenderer` 的捕获括号）；`TEXTURE` 只有写入没有读取；`isEngineLayer`/`enter`/`collector`/
+  `skipLayer`/`trace` 全树 0 调用。
+- ref 无对应：预览在 ref 里就是一次 `bildImBild(new VorschauModellZustand(...))`，
+  由 `VorschauModellRenderer` 在引擎的 PiP pass 里画（`ref ui/framework/elements/utils/vorschau/VorschauModellRenderer.java`），
+  没有进程级的全局预览开关。
+- 随本批清掉的死代码：`ModelFormRenderer` 的 `if (ACTIVE) { TEXTURE = ... }`（`render3D` 内）与
+  `renderUIPreview` 里同一句赋值；三处 import；七处注释改指 PiP。
+- 恢复方式：不要恢复。缩略图/预览空白先查 `[BBS-MINI]` 与 `MiniaturSammelRenderer.abgeben`，
+  世界模型先查 `FormTranslucentQueue` 的提交计数。

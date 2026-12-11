@@ -39,7 +39,7 @@ import java.util.Map;
  * target (a {@link GpuTextureView}), not whatever FBO is bound by hand, so the picker draws are now driven by
  * {@link BBSPickerRenderer} through an explicit {@code CommandEncoder.createRenderPass} whose colour/depth come
  * from a device-owned colour ({@link #colorTexture}) + depth ({@link #depthTexture}) pair built here — the same
- * mechanism {@code ModelPreviewRenderer} uses for the in-panel model preview. For read-back the colour texture's
+ * mechanism the removed preview capture used for the in-panel model preview. For read-back the colour texture's
  * GL id is attached to a private raw-GL framebuffer and {@code glReadPixels} samples the pixel under the cursor
  * (faithful to the original). The legacy raw-GL {@link Framebuffer} is retained only so {@code getMainTexture}
  * keeps working for callers (e.g. the picker-preview highlight overlay).</p>

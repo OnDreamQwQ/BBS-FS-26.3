@@ -17,7 +17,6 @@ import com.mojang.renderpearl.api.GpuFormat;
 
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.InverseView;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.client.BBSRendering;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
@@ -435,7 +434,7 @@ public abstract class UIModelRenderer extends UIElement
      * Build the per-vertex {@link PoseStack} pre-loaded with the camera model-view
      * ({@code camera.view (rotation) * translate(-position) * transform}). The cubic geometry
      * (CubicCubeRenderer) transforms its model-space vertices by this stack, so positions end up in
-     * VIEW space; {@link ModelPreviewRenderer#begin} keeps the global model-view identity and supplies
+     * VIEW space; the preview capture bracket kept the global model-view identity and supplies
      * only the perspective projection. This matches vanilla world entity rendering (camera baked into the
      * per-vertex position matrix, ModelViewMat ~identity) and the old 1.21.1 BBS recipe. Subclasses must
      * use this for the {@code FormRenderingContext} stack instead of a fresh identity {@code PoseStack}.

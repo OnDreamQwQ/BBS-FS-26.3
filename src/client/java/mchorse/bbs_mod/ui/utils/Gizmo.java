@@ -952,10 +952,9 @@ public class Gizmo
      * {@code GameRendererMixin#onSetWorldProjection} — and it is the right one here because the
      * gizmo's world pass draws inside the same frame that upload describes.</p>
      *
-     * <p>Inside a model preview the bound projection is the preview camera's, not the world's:
      * <p>Inside a model preview the projection used to be the preview camera's, published through
-     * {@code ModelPreviewRenderer}; that capture bracket is gone (thumbnails now draw in a
-     * picture-in-picture pass with its own projection), so the world's matrix is the only one left.</p>
+     * the old capture bracket; that bracket is gone (thumbnails now draw in a picture-in-picture
+     * pass with its own projection), so the world's matrix is the only one left.</p>
      */
     private static Matrix4f currentProjection()
     {

@@ -232,7 +232,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
             /* Gizmo handle picking: re-draw the gizmo into the stencil AFTER the form so the handle ids overwrite
              * the form/bone ids where they overlap (the handles must win the pick — faithful to the original
-             * depth-test-disabled gizmo stencil). This whole block runs inside ModelPreviewRenderer.begin/end, so
+             * depth-test-disabled gizmo stencil). This whole block runs inside the preview capture bracket (removed in 2c-4), so
              * the perspective preview projection and identity global model-view are still active here — the same
              * frame the visible gizmo (renderAxes, below) draws in, so the pick aligns 1:1 with it. Matrix stack is
              * built exactly as renderAxes does (stripScale of the editor origin).

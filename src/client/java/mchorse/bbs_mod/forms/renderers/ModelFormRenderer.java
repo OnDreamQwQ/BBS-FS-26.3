@@ -24,7 +24,6 @@ import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
 import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.cubic.animation.ActionsConfig;
@@ -385,13 +384,13 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
     /**
-     * Render this model form into the special-element off-screen FBO bound by {@code the picture-in-picture pass}
+     * Render this model form into the picture-in-picture target the engine binds
      * (vanilla's 3D-in-GUI mechanism), for a form-list thumbnail. The base renderer has set an ORTHOGRAPHIC
      * projection and pre-translated {@code stack} to the cell (origin at the horizontal centre, getYOffset =
      * 0.85*height down). Here we apply the rest of the original {@link #getUIMatrix} framing (cell scale, 22.5°
      * forward tilt, cursor-driven yaw), the form transform + uiScale, set the adopted model texture so
      * {@link ModelInstance#render} takes the entityCutoutNoCull immediate branch, then draw. The caller manages
-     * {@code ModelPreviewRenderer.ACTIVE} + diffuse lighting + restore.
+     * diffuse lighting + restore.
      */
     public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
     {
@@ -409,13 +408,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         Color contextColor = Color.white();
         Color formColor = this.form.color.get();
         float scale = this.form.uiScale.get() * model.getUiScale();
-
-        /* Route cubic geometry through the BBS model layer keyed on the bound texture, exactly like
-         * render3D — the flag is what makes ModelInstance.render take the preview branch, and the bind
-         * is what that branch resolves its layer from (per material, once the model has several). */
-        BBSModClient.getTextures().bindTexture(this.albedo("", texture));
-
-        ModelPreviewRenderer.TEXTURE = AdoptedTexture.identifier(BBSModClient.getTextures().getTexture(texture));
 
         model.model.resetPose();
         this.animator.applyActions(null, model, transition);
@@ -938,13 +930,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             }
 
             BBSModClient.getTextures().bindTexture(this.albedo("", texture));
-
-            if (ModelPreviewRenderer.ACTIVE)
-            {
-                /* In-panel 3D preview: route cubic geometry through a vanilla entity layer keyed on this
-                 * model's texture (adopted zero-copy into the vanilla TextureManager). */
-                ModelPreviewRenderer.TEXTURE = AdoptedTexture.identifier(BBSModClient.getTextures().getTexture(texture));
-            }
 
             if (context.isPicking())
             {
