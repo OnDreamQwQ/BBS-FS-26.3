@@ -3,8 +3,6 @@ package mchorse.bbs_mod.graphics.shader;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
 import org.slf4j.Logger;
 
 import com.mojang.blaze3d.vertex.MeshData;
@@ -30,8 +28,6 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 public final class BBSModelCapture
 {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Matrix4f IDENTITY = new Matrix4f();
-    private static final Matrix3f IDENTITY_NORMAL = new Matrix3f();
 
     /** Successful captures are logged this many times, fallbacks once per distinct reason. */
     private static final int CAPTURE_LOG = 4;
@@ -69,7 +65,7 @@ public final class BBSModelCapture
             try
             {
                 context.setTexture(0, texture);
-                context.capture(converted, BBSShaders.getModelTexture(), IDENTITY, IDENTITY_NORMAL);
+                context.capture(converted, BBSShaders.getModelTexture());
                 logCaptured(converted);
 
                 return true;
@@ -82,7 +78,7 @@ public final class BBSModelCapture
         }
 
         /* Never a blank frame: an unsupported layout still records the original mesh in vertex colours. */
-        context.capture(source, BBSShaders.getColor(), IDENTITY, IDENTITY_NORMAL);
+        context.capture(source, BBSShaders.getColor());
 
         String key = reason == null ? "unknown" : reason;
 

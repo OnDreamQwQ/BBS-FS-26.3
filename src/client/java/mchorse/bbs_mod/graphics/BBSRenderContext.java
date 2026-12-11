@@ -250,6 +250,20 @@ implements AutoCloseable {
         this.capture(new BBSGeometry(mesh, false), shader, modelView, normal);
     }
 
+    /**
+     * Records a mesh with the context's own model-view (the one the context was armed with) instead of
+     * a per-draw override. Callers whose vertices already carry their pose — every cubic/BOBJ model,
+     * because ModelVAO#writeImmediate bakes it — must use this: an identity override projects world
+     * coordinates straight through, which is the "flat overlapping slices" artefact.
+     */
+    public void capture(MeshData mesh, BBSShader shader) {
+        this.capture(mesh, shader, (Matrix4fc) this.modelView.last().pose(), (Matrix3fc) this.modelView.last().normal());
+    }
+
+    public void capture(BBSGeometry geometry, BBSShader shader) {
+        this.capture(geometry, shader, (Matrix4fc) this.modelView.last().pose(), (Matrix3fc) this.modelView.last().normal());
+    }
+
     public void capture(BBSGeometry geometry, BBSShader shader, Matrix4fc modelView, Matrix3fc normal) {
         this.checkCurrent();
         this.applyUniforms(shader, modelView, normal);

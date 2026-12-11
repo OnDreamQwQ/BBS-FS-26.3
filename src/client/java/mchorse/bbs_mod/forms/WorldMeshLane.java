@@ -57,6 +57,8 @@ public final class WorldMeshLane
     private static boolean offscreenWarned;
     private static boolean cameraWarned;
     private static boolean staleWarned;
+    private static boolean poseWarned;
+    private static String armedPos = "unknown";
     private static int attempts;
     private static int captures;
     private static int frames;
@@ -130,7 +132,8 @@ public final class WorldMeshLane
 
         try
         {
-            Matrix4f view = new Matrix4f(camera.viewRotationMatrix);
+            Matrix4f view = new Matrix4f(camera.viewRotationMatrix).translate(-(float) camera.pos.x, -(float) camera.pos.y, -(float) camera.pos.z);
+            armedPos = String.format("(%.2f, %.2f, %.2f)", camera.pos.x, camera.pos.y, camera.pos.z);
             GpuFormat format = mc.gameRenderer.mainRenderTarget().getColorTexture().getFormat();
             BBSRenderContext armed = new BBSRenderContext(projection, view, format, true);
 
@@ -171,6 +174,19 @@ public final class WorldMeshLane
         if (armed == null)
         {
             return false;
+        }
+
+        /* submitCustomGeometry(MeshData, RenderType) carries a mesh and a layer, but no pose: the cubic
+         * and BOBJ builders bake the pose into the vertices (ModelVAO#writeImmediate), so the mesh is
+         * already in world space. The model-view this lane arms must therefore be the camera's full
+         * world->view transform (rotation * translation), not viewRotationMatrix alone and certainly not
+         * identity: with identity the geometry is projected straight from world coordinates, which is
+         * the "flat overlapping slices / camera not where it should be" artefact in the 2026-12-11
+         * report. CameraRenderState carries pos and viewRotationMatrix, so the transform is exact. */
+        if (!poseWarned)
+        {
+            poseWarned = true;
+            LOGGER.info("[BBS mesh] world view=rotation*translation pos={}", armedPos);
         }
 
         attempts++;
