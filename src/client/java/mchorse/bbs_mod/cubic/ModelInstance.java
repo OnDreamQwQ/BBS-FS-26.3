@@ -627,6 +627,11 @@ public class ModelInstance implements IModelInstance
              * UVs into ITS OWN texture (the model sheet stays 1x1, see CubicModelLoader), so a
              * single pass would sample every material against one sheet. A model with at most one
              * material keeps its single unfiltered pass. */
+            /* The texture this pass bound last. The capture below samples Sampler0 from it, so a leftover
+             * atlas binding (GUI, item sheets) can no longer end up as the model's Sampler0 — that is
+             * the "one frame of the whole atlas" flash the 2026-12-11 report described. */
+            Texture passTexture = null;
+
             for (String material : this.renderPasses(textureResolver))
             {
                 if (material != null && !material.isEmpty())
@@ -636,6 +641,7 @@ public class ModelInstance implements IModelInstance
                     if (materialTexture != null)
                     {
                         BBSModClient.getTextures().bindTexture(materialTexture);
+                        passTexture = materialTexture;
 
                         /* The pick pass cuts out against Sampler0, so it follows the same texture —
                          * otherwise a material's UVs would be judged against the form's sheet. */
@@ -707,7 +713,7 @@ public class ModelInstance implements IModelInstance
                          * TEXTURE as well made this branch unreachable and the preview silently empty. The
                          * texture comes from whatever the renderer bound for this draw. */
                         BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
-                        Texture previewTexture = BBSModClient.getTextures().getLastBound();
+                        Texture previewTexture = passTexture != null ? passTexture : BBSModClient.getTextures().getLastBound();
 
                         ModelPreviewRenderer.enter("ModelInstance", previewTexture != null, context != null);
 
