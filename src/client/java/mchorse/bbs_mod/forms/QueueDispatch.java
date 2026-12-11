@@ -52,6 +52,11 @@ public class QueueDispatch
 
     /** Der GUI-Pass-Hinweis wird einmal protokolliert, nicht je Vorschau-Kachel. */
     private static boolean guiPassGemeldet;
+    /** Summe der in der GUI-Phase verworfenen Flushes, gemeldet pro {@link #GUI_PHASE_MELDE_INTERVALL}. */
+    private static long guiPhaseVerworfenSeit;
+    private static long guiPhaseLetzteMeldung;
+    private static long guiPhaseSeit;
+    private static final long GUI_PHASE_MELDE_INTERVALL = 60_000L;
 
     /**
      * True from LevelRenderer.render() HEAD to RETURN. 26.3 runs the whole world inside one
@@ -59,7 +64,7 @@ public class QueueDispatch
      * ("Close the existing render pass before creating a new one!"). Form renderers call flush()
      * from inside that pass, so the call only parks the nodes; the pass is opened once on RETURN.
      */
-    private static boolean inLevelPass;
+    private static int levelPassTiefe;
 
     /** One deferred flush: nodes plus the off-screen target they were recorded for. */
     private static final class Pending
@@ -168,7 +173,15 @@ public class QueueDispatch
      */
     public static void beginLevelPass()
     {
-        inLevelPass = true;
+        /* Tiefe statt Flag: ein zweiter LevelRenderer.render() waehrend des ersten (Zweitkamera,
+         * Bild-in-Bild-Ansicht, Filmexport) darf den ersten nicht beim eigenen RETURN
+         * "beenden" - sonst meldet levelPassOpen() mitten im aeusseren Weltpass "zu". */
+        levelPassTiefe++;
+
+        if (levelPassTiefe != 1)
+        {
+            return;
+        }
 
         /* Arm the world capture lane for the whole level pass: form models drawn while the world renders
          * are recorded here instead of going through a RenderType whose 26.3 mesh has no CPU indices. */
@@ -177,7 +190,12 @@ public class QueueDispatch
 
     public static void endLevelPass()
     {
-        inLevelPass = false;
+        if (levelPassTiefe == 0)
+        {
+            return;
+        }
+
+        levelPassTiefe--;
     }
 
     /**
@@ -191,7 +209,7 @@ public class QueueDispatch
      */
     public static boolean levelPassOpen()
     {
-        return inLevelPass;
+        return levelPassTiefe > 0;
     }
 
     /**
@@ -216,7 +234,7 @@ public class QueueDispatch
             return;
         }
 
-        if (inLevelPass)
+        if (levelPassTiefe > 0)
         {
             /* The level owns the only pass this frame until LevelRenderer.render() returns. Park the
              * nodes; a scoped off-screen target (framebuffer form, editor preview) must be parked with
@@ -224,7 +242,7 @@ public class QueueDispatch
             if (colorOverride != null || depthOverride != null)
             {
                 /* Bounded on purpose. If LevelRenderer's RETURN never runs (an exception thrown between the HEAD and
-                 * RETURN injections leaves inLevelPass stuck), every preview would park one more Pending per frame
+                 * RETURN injections leaves levelPassTiefe stuck), every preview would park one more Pending per frame
                  * and drainPending would bail out on the same flag: memory climbs until the client freezes, and the
                  * log shows nothing. Drop past the cap instead, and say so once. */
                 if (pending.size() >= 64)
@@ -265,6 +283,28 @@ public class QueueDispatch
                         + " submitted there instead of opening a second pass");
             }
 
+            /* Nicht nur einmal melden: waechst der Zaehler staendig, routet etwas Massives aus der
+             * Weltphase in die GUI-Phase und das Verwerfen deckt einen Routing-Fehler zu. Darum eine
+             * Summe pro Intervall statt einer Zeile pro Frame. */
+            guiPhaseVerworfenSeit++;
+
+            long jetzt = System.currentTimeMillis();
+
+            if (guiPhaseLetzteMeldung == 0L)
+            {
+                guiPhaseLetzteMeldung = jetzt;
+                guiPhaseSeit = jetzt;
+            }
+            else if (jetzt - guiPhaseLetzteMeldung >= GUI_PHASE_MELDE_INTERVALL)
+            {
+                org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
+                    "[BBS queue] gui-phase dropped=" + guiPhaseVerworfenSeit + " in " + (jetzt - guiPhaseSeit) + " ms");
+
+                guiPhaseVerworfenSeit = 0L;
+                guiPhaseLetzteMeldung = jetzt;
+                guiPhaseSeit = jetzt;
+            }
+
             storage = new SubmitNodeStorage();
 
             return;
@@ -277,7 +317,7 @@ public class QueueDispatch
     /** Replay everything parked while the level's pass was open, then the main-target nodes. */
     public static void drainPending()
     {
-        if (inLevelPass)
+        if (levelPassTiefe > 0)
         {
             return;
         }
