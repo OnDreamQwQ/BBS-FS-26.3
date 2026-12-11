@@ -231,3 +231,15 @@
   `renderUIPreview` 里同一句赋值；三处 import；七处注释改指 PiP。
 - 恢复方式：不要恢复。缩略图/预览空白先查 `[BBS-MINI]` 与 `MiniaturSammelRenderer.abgeben`，
   世界模型先查 `FormTranslucentQueue` 的提交计数。
+### 渲染簇的残件（2c-5）
+
+- 删的是 2c-3 那一簇删完之后留下的无主文件：`graphics/BBSRenderCommand.java`、
+  `graphics/BBSRenderTargets.java`、`graphics/BBSTransparency.java`、
+  `graphics/shader/BBSModelGeometry.java`、`graphics/shader/BBSNativePicker.java`。
+- 判定：`\b类名\b` 全树（`src/`，排除自身文件）**0 命中**；它们只被 2c-3 删掉的
+  `BBSRenderContext`/`BBSMesh`/`BBSNativeDraw` 消费。
+- ref 无对应：`BBSRenderCommand`、`BBSRenderTargets`、`BBSTransparency`、`BBSModelGeometry`、
+  `BBSNativePicker` 在 `bbs244_sources` 里均 0 命中；ref 的对应职责分别在
+  `RenderPipeline`（引擎）、`Framebuffer`/`FramebufferPool`、`SofortZeichner`（立即绘制）里。
+- 恢复方式：不要恢复。需要离屏目标时用引擎的 `RenderTarget`；需要混合状态时在
+  `FormTranslucentQueue` 的 pipeline 上设，不要另起一层。
