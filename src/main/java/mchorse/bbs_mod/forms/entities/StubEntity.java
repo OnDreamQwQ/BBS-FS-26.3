@@ -153,7 +153,6 @@ public class StubEntity implements IEntity
     }
 
     @Override
-    @Override
     public int getItemUseTimeLeft()
     {
         return this.itemUseTimeLeft;
