@@ -692,12 +692,12 @@ public class ModelInstance implements IModelInstance
                 renderProcessor.setOverlayPalette(modelForm == null ? null
                     : (group) -> FormOverlay.slot(FormOverlay.combine(modelForm, tintMaterial, group)));
 
-                /* TODO(1.21.11 render): RenderSystem.setShader(...) + BufferRenderer.drawWithGlobalProgram(...)
-                 * were removed in 1.21.5+. The immediate (non-VAO) cube geometry is built into a BufferBuilder
-                 * in QUADS mode (CubicCubeRenderer now emits 4 verts/face) so it can be drawn through a vanilla
-                 * entity RenderLayer (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL + QUADS). During an in-panel
-                 * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
-                 * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
+                /* The immediate (non-VAO) cube geometry is built into a QUADS BufferBuilder in ENTITY format,
+                 * so the SAME bytes can feed either destination below: the picker (picker_models), the
+                 * in-panel preview capture (BBSModelCapture -> BBSRenderContext, replayed by BBSGuiRenderer)
+                 * or the world mesh lane (WorldMeshLane). RenderSystem.setShader +
+                 * BufferRenderer.drawWithGlobalProgram no longer exist in 26.3, which is why every path goes
+                 * through a recorded mesh instead of an immediate draw. */
                 BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
                 CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
 

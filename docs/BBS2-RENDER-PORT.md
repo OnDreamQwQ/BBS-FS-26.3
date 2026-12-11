@@ -269,3 +269,31 @@ sha256 `0031efaa47e03e44df47ce329ebb34c58be282f0d91a927a6b29568aecfbbbbc`）。
 6. `ui/model_editor/{UIModelGeometryEditor:1592,UIModelEditorPanel:371,UIModelConfigEditor:756}` 的成员面。
 
 预期：一次从 ~27 反弹到 ~78 后再收敛；这条路线**只在有用户验过的基线之后**才值得走。
+
+### 6.2 着色器 include 的洞（`2d54f78` / `3beede8` / `931ac23`）
+
+`06accde` 只搬了 `assets/bbs/shaders/core`，没搬 `shaders/include`。于是：
+
+- `bbs:core/color.*`（`BBSMesh` 的兜底）、`texture.*`（捕获/取消预乘）、`picker_native.vsh`
+  引用了 `bbs:color_uniforms.glsl` / `bbs:texture_uniforms.glsl` / `bbs:picker_native_uniforms.glsl`，
+  三者全都不存在 → 每个程序链接失败，日志每帧刷 `undeclared identifier`；
+- `color.fsh` / `texture.fsh` / `unlit.fsh` / `oit_glint.fsh` 引用 `bbs:transparency.glsl`（同样不存在）；
+- **ref 无法照抄**：ref 的 `shaders/include/` 只有 `vitrail_*` 两个文件，ref 的 core shader 直接
+  `#include <minecraft:projection.glsl>`；`bbs:core/color` 与 `bbs:core/texture` 是 FS 2.7 遗留，
+  ref 里没有这两个来源。
+- 处置：补 `color_uniforms` / `texture_uniforms` / `picker_native_uniforms` / `transparency` 四个文件
+  （前三个是 std140 块 `BBSShaderUniforms`，`transparency` 只有 `fragColor` + `bbs_write_color`），
+  并由 `BBSShader` 构造时读 glsl、逐项比对 `BBSUniform[]` 的**名字+类型+顺序**，不等就 `throw`
+  并打印两边（`BBSShaderQuellen`）。静态文件不动，漂移不可能静默。
+- 为什么不是"运行时拼 include"：26.3 的 `ShaderSource.getInclude` 只在全局资源源里查表
+  （`ShaderManager.listAllIncludes` 一次读盘），`RenderPipeline.Builder` 只有
+  `withVertexShader/withFragmentShader(Identifier)`，没有 per-pipeline 源钩子。
+
+**永不编译的着色器资源（不要当坏件）**：`structure.*`、`film_color.*`、`picker_block.*`、
+`texture_model_brush.*`、`texture_model_pick.*` —— 没有任何 Java 代码用这些 source 构造
+`BBSShader`（全树只有 4 个：`color`、`texture_uniforms` 的 `texture`×2、`picker_native`），
+所以它们不参与链接；`structure` 的 `bbs:fog.glsl` 同属这一族。
+
+**③ 挂错单元**：`BillboardFormRenderer` 两处 `texture.bind(0)` 把 GL 枚举位置传成了 0，
+`GlStateManager._activeTexture(0)` 让 `lastActiveUnit - GL_TEXTURE0 = -33984` 越界。ref 的
+`renderQuad` 没有这行（纹理随管线走），删掉即可，`setFilterMipmap` 不依赖 active unit。
