@@ -376,74 +376,72 @@ public abstract class UIModelRenderer extends UIElement
      */
     private void renderModel(UIContext context)
     {
-        if (this.area.w > 0 && this.area.h > 0)
+        /* 26.3: the depth test is not a switch any more, it lives in the pipeline of every draw. The
+         * model's own draw carries it (GREATER_THAN_OR_EQUAL, because 26.3 computes depth reversed);
+         * the grid brings its own. A switch here could not reach either. */
+
+        if (this.area.w <= 0 || this.area.h <= 0)
         {
-            this.setupPosition();
-            this.setupViewport(context);
+            this.processInputs(context);
 
-            /* Flush the element's own quad batch first, so the preview composites at the point in the
-             * layer order where it was recorded instead of after whatever chrome is still pending in the
-             * batcher — the same order the form-list thumbnails use. */
-            context.batcher.flush();
-
-            GuiGraphicsExtractor dc = context.batcher.getContext();
-
-            /* 26.3 cannot execute a BBS pipeline from the engine's collector (see
-             * ModelPreviewRenderer#isEngineLayer), so the panel stops submitting geometry to the engine
-             * and BBS replays it itself: the geometry is recorded into BBSRenderContext here, carried in
-             * BBSGuiRenderState, and drawn by BBSGuiRenderer's own pass. Same split as BBS2 2.3.1. */
-            Matrix4f projection = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
-
-            try (BBSRenderContext render = new BBSRenderContext(projection, new Matrix4f(), BBS_GUI_COLOR_FORMAT, true))
-            {
-                render.setInverseViewRotation(new Matrix3f(this.camera.view).invert());
-
-                /* The legacy bracket is kept as the "this is an in-panel preview" marker: the cubic
-                 * builders read ModelPreviewRenderer.ACTIVE to pick their preview exit, and TEXTURE is
-                 * filled in by the model form renderer while it walks the bones. Only the collector is
-                 * gone — geometry now lands in this context. Restored in a finally so an exception in the
-                 * walk can never leak ACTIVE into the world phase. */
-                var previousActive = ModelPreviewRenderer.ACTIVE;
-                var previousTexture = ModelPreviewRenderer.TEXTURE;
-
-                ModelPreviewRenderer.ACTIVE = true;
-                ModelPreviewRenderer.TEXTURE = null;
-
-                try
-                {
-                    /* Grid first, model second: the grid is depth-tested, so the model occludes the
-                     * lines behind it — the 1.21.1 ordering. */
-                    if (this.grid)
-                    {
-                        this.renderGrid(context);
-                    }
-
-                    this.renderUserModel(context);
-                }
-                finally
-                {
-                    ModelPreviewRenderer.TEXTURE = previousTexture;
-                    ModelPreviewRenderer.ACTIVE = previousActive;
-                }
-
-                dc.guiRenderState.addPicturesInPictureState(new BBSGuiRenderState(
-                    render.snapshot(),
-                    context.globalX(this.area.x), context.globalY(this.area.y),
-                    context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
-                    dc.scissorStack.peek()));
-            }
+            return;
         }
+
+        this.setupPosition();
+        this.setupViewport(context);
+
+        PoseStack stack = context.render.batcher.pose();
+
+        /* Cache the global stuff */
+        MatrixStackUtils.cacheMatrices();
+
+        /* Reversed, because the pipeline above tests GREATER_THAN_OR_EQUAL while camera.projection
+         * still carries the old OpenGL form — see Projektion#setzenUndUmkehren. Without it the farther
+         * face wins. */
+        mchorse.bbs_mod.graphics.Projektion.setzenUndUmkehren(this.camera.projection, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+        InverseView.set(new Matrix3f(this.camera.view).invert());
+
+        /* The light turns with the orbit camera — as in 1.21.1; the evidence lives at UiLicht#ansicht. */
+        mchorse.bbs_mod.graphics.UiLicht.ansicht(new Matrix3f(this.camera.view));
+
+        /* Rendering begins... */
+        stack.pushPose();
+        MatrixStackUtils.multiply(stack, this.camera.view);
+        stack.translate(-this.camera.position.x, -this.camera.position.y, -this.camera.position.z);
+        MatrixStackUtils.multiply(stack, this.transform);
+
+        /* 26.3: the two light directions are fixed presets now (Lighting.Entry); there is no public
+         * way left to set a custom pair. LEVEL is vanilla's own choice for exactly this case, so the
+         * light stands still instead of turning with the camera. */
+        Minecraft mc = Minecraft.getInstance();
+
+        mc.gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
+
+        /* The collector has to wrap the whole scene: the form walk submits orders into it, and without
+         * this bracket nobody executes them (a silent black rectangle, no error, no log). The grid
+         * draws into the same scene and needs the same collector. */
+        mchorse.bbs_mod.forms.FormSammler.mitEigenemSammler(() ->
+        {
+            if (this.grid)
+            {
+                this.renderGrid(context);
+            }
+
+            this.renderUserModel(context);
+        });
+
+        mc.gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
+
+        stack.popPose();
+
+        /* Release the rectangle announced by setupViewport: it is per-pass state, and a stale one
+         * would be inherited by every later mesh drawn this frame. */
+        mchorse.bbs_mod.graphics.Zeichenbereich.freigeben();
+
+        MatrixStackUtils.restoreMatrices();
 
         this.processInputs(context);
     }
-
-    /**
-     * Colour format of the target {@link mchorse.bbs_mod.graphics.gui.BBSGuiRenderer} replays into: it
-     * creates its picture-in-picture colour attachment as {@code RGBA8_UNORM}, so every mesh recorded
-     * here has to be compiled for that format or its pipeline does not match the pass.
-     */
-    private static final GpuFormat BBS_GUI_COLOR_FORMAT = GpuFormat.RGBA8_UNORM;
-
     /**
      * Build the per-vertex {@link PoseStack} pre-loaded with the camera model-view
      * ({@code camera.view (rotation) * translate(-position) * transform}). The cubic geometry
@@ -602,6 +600,10 @@ public abstract class UIModelRenderer extends UIElement
 
             vw = (int) (this.area.w * rx);
             vh = (int) (this.area.h * ry);
+
+            /* The rect is per-pass state now (no global viewport any more): announce it here and
+             * release it at the end of renderModel. */
+            mchorse.bbs_mod.graphics.Zeichenbereich.setzen(vx, vy, vw, vh);
         }
         finally
         {

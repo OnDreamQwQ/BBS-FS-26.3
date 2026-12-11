@@ -84,6 +84,9 @@ public class Batcher2D
 
     private GuiGraphicsExtractor context;
 
+    /** Spatial stack for everything that draws three-dimensionally inside the interface; see {@link #pose()}. */
+    private final PoseStack stapel = new PoseStack();
+
 /* TEMP(debug): 一次性打印前 8 次贴图提交，用来分辨"没提交"和"提交了但画不出来"。
      * 默认关闭，排查时加 JVM 参数 -Dbbs.debug=true。 */
 private static final boolean DEBUG = Boolean.getBoolean("bbs.debug");
@@ -155,6 +158,44 @@ private static int DEBUG_QUAD;
     public GuiGraphicsExtractor getContext()
     {
         return this.context;
+    }
+
+    /**
+     * BBS' spatial stack in the interface. 26.3 turned {@code GuiGraphics.pose()} into a
+     * {@link org.joml.Matrix3x2fStack} (flat, no depth/normals), so model/form/item previews that
+     * need to follow the element offset (+scroll/scale) keep their own {@link PoseStack} carrying
+     * the 2D transform as a 4x4 basis.
+     *
+     * <p>While nothing is pushed, the bottom level is refilled from the interface's 2D transform on
+     * every call — it changes throughout a frame as elements push their offsets. Once a caller has
+     * pushed a pose the stack is left alone, so a nested call cannot wipe the outer offset.
+     */
+    public PoseStack pose()
+    {
+        if (this.stapel.isEmpty())
+        {
+            this.stapel.setIdentity();
+
+            /* No extractor, no interface transform: it only lives for one extraction pass. The
+             * identity matrix is the honest answer there; callers outside a pass have no element
+             * offset to inherit. */
+            if (this.context != null)
+            {
+                this.stapel.last().pose().mul(this.context.pose());
+            }
+        }
+
+        return this.stapel;
+    }
+
+    /**
+     * Queue a picture-in-picture state for the engine's GUI pass. Form previews are submitted here
+     * and blitted inside the GUI stream (after the panel background) instead of being drawn
+     * immediately, which the two-phase GUI would overpaint.
+     */
+    public void bildImBild(net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState zustand)
+    {
+        this.context.guiRenderState.addPicturesInPictureState(zustand);
     }
 
     /**

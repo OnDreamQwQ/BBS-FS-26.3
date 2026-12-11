@@ -170,22 +170,6 @@ public class ModelVAORenderer
 
     public static void render(RenderPipeline pipeline, IModelVAO modelVAO, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, int passMode, int kennung, mchorse.bbs_mod.graphics.texture.Texture textur, float emission)
     {
-        /* ⛔ ÜBERGANGSSCHUTZ — NUR BIS SCHRITT ② (2026-12-12).
-         *
-         * Diese Datei ist jetzt WOERTLICH die von BBS 2.4.4. In der GUI-Phase haelt Vanilla
-         * seinen Durchgang offen; sowohl das Oeffnen eines eigenen Durchgangs als auch das
-         * Schreiben des Modellblocks wuerden dort werfen ("Close the existing render pass
-         * before ..."). Ein offenes Panel wuerde also abstuerzen, statt nur nichts zu zeigen.
-         *
-         * Diese eine Wache haelt die Oberflaeche am Leben, solange die Vorschau noch ueber
-         * diesen Weg laeuft. Sobald {@code VorschauModellRenderer} sie uebernimmt (Schritt ②),
-         * faellt sie ersatzlos weg -- dann zeichnet die Vorschau in ihrem eigenen Durchgang
-         * und dieser Weg wird dort gar nicht mehr aufgerufen. */
-        if (mchorse.bbs_mod.graphics.Fremdpass.guiPass() || mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
-        {
-            return;
-        }
-
         if (modelVAO.eckenZahl() <= 0)
         {
             return;

@@ -1,18 +1,17 @@
 package mchorse.bbs_mod.ui.forms.editors.utils;
 
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import org.joml.Matrix4f;
 
 import mchorse.bbs_mod.api.client.events.FormPreviewEvents;
 
-import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.graphics.Standbild;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.UISkala;
 import mchorse.bbs_mod.ui.framework.elements.utils.UIModelRenderer;
-import mchorse.bbs_mod.client.renderer.LightTexture;
-import net.minecraft.client.renderer.SubmitNodeCollector;
+import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand;
 
 public class UIFormRenderer extends UIModelRenderer
 {
@@ -32,14 +31,24 @@ public class UIFormRenderer extends UIModelRenderer
             return;
         }
 
-        /* 1.21.11 render: seed the per-vertex PoseStack with the camera model-view (createCameraStack)
-         * so the cubic geometry lands in view space; the global model-view stays identity + perspective
-         * projection is set in ModelPreviewRenderer.begin. */
-        FormRenderingContext formContext = new FormRenderingContext()
-            .set(FormRenderType.PREVIEW, this.entity, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
-            .camera(this.camera)
-            .modelRenderer(context.getTick());
+        /* Rank the model as a picture-in-picture instead of drawing it immediately.
+         *
+         * The immediate draw lands BEFORE the whole GUI (26.3 collects the interface first and
+         * composites afterwards), so the panel background covers it. The queued crop is blitted
+         * INSIDE the GUI stream, i.e. after the background. Proven on the ground grid first.
+         *
+         * The pose and the projection are copied: the element keeps moving its stack, and the
+         * camera is drawn from in the same frame. */
+        Matrix4f pose = new Matrix4f(context.batcher.pose().last().pose());
+        ScreenRectangle flaeche = UISkala.nachMinecraft(this.area);
 
-        FormUtilsClient.render(this.form, formContext);
+        context.batcher.bildImBild(new VorschauModellZustand(
+            this.form, this.entity, this.camera,
+            new Matrix4f(this.camera.projection), pose,
+            /* Freeze-frame: 0 instead of the real transition, so the drawer does not interpolate
+             * between two poses while the tick stands still. */
+            Standbild.uebergang(context.getTransition()),
+            flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+            flaeche, flaeche));
     }
 }
