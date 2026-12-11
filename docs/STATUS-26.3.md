@@ -151,3 +151,5 @@ prepare/record 相位，拿不到 `RenderPass`（客户端没有“取当前 pas
 
 - 每个 commit 都跑 `verify.yml`（编译门禁 + mixin 目标检查 + 打包），下载 artifact 后覆盖实例 `mods/bbs-26.3-ci.jar`；本轮最后一次安装：`9,194,970 B`，sha256 `E4096E7770E1B00D27090D842AD27C5734A87B1BE7CB2A7B6C5EEE12407EEB50`。
 - 参考实现（`_tmp/_ref/bbs244_sources`，BBS 2.4.4-26.3）**没有** `FilmStencilPicker`/`IrisFormPipelines`/`FormTranslucentQueue`；它的拾取走「离屏涂 ID + `Bildfilter.kennstHervorheben` 合成」，与我们的 stencil 方案不同。因此这三块不能照抄，需要按 26.3 的 pass 模型重写。
+
+- P3 接线（2026-12-11）：预览几何不再走引擎 collector，改由 `BBSRenderContext.capture(...)` 录制、`BBSGuiRenderer` 在自己的 pass 里回放（`BBSGeometry#indices` 自建 QUADS 索引，绕开 26.3 的 `MeshData#indexBuffer()==null`）；`UIModelRenderer#renderModel` 的 legacy bracket（`ModelPreviewRenderer.ACTIVE/TEXTURE`）用 `try/finally` 围回。世界表单出口已留同一条 capture 分支 + 一次性日志，但**默认仍走 `FormTranslucentQueue` → 引擎 RenderType**（世界侧仍缺一个三角）。补齐需要 `BBSScene.capture(...)` 包住世界 form pass，并在 `LevelRenderer` RETURN 用 `BBSRenderCommand#render` 冲刷到主目标——这是一条新 lane，本轮未做。
