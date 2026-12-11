@@ -270,9 +270,9 @@ public class QueueDispatch
              * Panels und nicht auf den Bildschirm; ein spaeteres Nachholen wuerde es an der
              * falschen Stelle malen, ein sofortiges Oeffnen eines Passes wirft
              * ("Close the existing render pass before creating a new one!"). Die Vorschau selbst
-             * zeichnet ihre BBS-Geometrie ueber BBSGuiRenderers eigenen Pass, diese Knoten sind
-             * daher zu verwerfen - gezaehlt und einmal protokolliert statt still verschluckt. */
-            if (!guiPassGemeldet)
+             * zeichnet ihre BBS-Geometrie im PiP-Durchgang (Miniaturschlange, ref
+             * ui/framework/elements/utils/vorschau/Miniatursammler), diese Knoten sind
+             * ui/framework/elements/utils/vorschau/MiniaturSammelRenderer), diese Knoten sind
             {
                 guiPassGemeldet = true;
                 org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(

@@ -186,3 +186,17 @@
   它自己的删除留给 2c-3。
 - 恢复方式：不要恢复。要排查世界路模型问题，先看 `[BBS-MINI]`/`FormTranslucentQueue` 的提交日志，
   而不是找回 lane。
+### `BBSGuiRenderer` + `BBSGuiRenderState`（2c-2）
+
+- 一对离屏 GUI 重放器：`BBSGuiRenderState` 只是 `PictureInPictureRenderer` 的状态壳，`BBSGuiRenderer`
+  在它自己的 pass 里把面板录下的 `BBSRenderCommand` 重放一遍；注册点是 `GuiRendererMixin`。
+- ref 无对应：ref 的 GUI 侧几何走 `ui/framework/elements/utils/vorschau/` 的 PiP 三件套
+  （`VorschauModellRenderer` 面板预览、`VorschauGitterRenderer` 地面网格、`MiniaturRenderer` 表单缩略图），
+  没有“录制-重放”的 GUI 中间层。
+- 现在谁接手：`GuiRendererMixin` 保留 PiP 注册（那三行是缩略图/预览的唯一入口），只删掉
+  `renderers.add(new BBSGuiRenderer())`；`Gizmo.flush` 的 `BBSRenderContext.isActive()` 分支改为
+  直接 `MeshReplay.submit(...)`（ref `ui/utils/Gizmo` 同样在 flush 时直提网格）。
+- 顺带清理：`UIModelRenderer` 两个无用 import、`Gizmo.gizmoViaContext`、`QueueDispatch`/`ModelPreviewRenderer`
+  里指向旧渲染器的注释。
+- 恢复方式：不要恢复。GUI 里若仍有几何不显示，先查对应 PiP 状态的 `abgeben`/`queued` 日志，
+  而不是重建重放器。

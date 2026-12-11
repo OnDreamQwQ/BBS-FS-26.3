@@ -4,7 +4,6 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.graphics.gui.BBSGuiRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauGitterRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellRenderer;
 import mchorse.bbs_mod.ui.utils.InterfaceBlur;
@@ -30,13 +29,13 @@ import java.util.List;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 /**
- * Inject BBS's own {@link SpecialGuiElementRenderer} into the otherwise-CLOSED special-element registry.
+ * Register BBS's picture-in-picture renderers into the otherwise-CLOSED PiP registry.
  * Vanilla freezes the {@code List<PictureInPictureRenderer<?>>} constructor argument into an ImmutableMap
  * keyed by {@code getElementClass()} ({@code GuiRenderer.<init>}), with no Fabric hook. We widen the
- * (immutable) {@code List.of(...)} into a mutable copy at HEAD of the constructor and append our renderer,
- * built from the shared {@code VertexConsumerProvider.Immediate} — the same instance vanilla passes to every
- * built-in renderer (GameRenderer uses {@code buffers.getEntityVertexConsumers()}; we fetch the identical
- * object via {@code client.getBufferBuilders().getEntityVertexConsumers()}).
+ * (immutable) {@code List.of(...)} into a mutable copy at HEAD of the constructor and append our
+ * renderers. The built-in ones cover BBS's preview model, its ground grid and the form-list
+ * thumbnails; the old off-screen GUI replay renderer (BBSGuiRenderer) is gone -- thumbnails draw
+ * through the same PiP pass now (see docs/BBS2-PORT-NOTES.md).
  */
 @Mixin(GuiRenderer.class)
 public class GuiRendererMixin
@@ -51,10 +50,6 @@ public class GuiRendererMixin
          * pass-through, with no error anywhere. */
         List<PictureInPictureRenderer<?>> renderers = new ArrayList<>(original);
 
-        /* BBS-replayed GUI geometry (BBSGuiRenderState): the panel records its own meshes in the UI
-         * phase and this renderer draws them in a pass of its own. A state whose class no renderer
-         * claims is dropped silently by the engine, so leaving this out blanks every preview. */
-        renderers.add(new BBSGuiRenderer());
 
         /* Preview models (VorschauModellZustand): the panel queues the model as a picture-in-picture
          * from UIFormRenderer#renderUserModel, and this renderer is what actually draws it. */

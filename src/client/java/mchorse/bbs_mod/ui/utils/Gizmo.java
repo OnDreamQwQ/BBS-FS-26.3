@@ -161,7 +161,6 @@ public class Gizmo
     private static RenderType gizmoLayer;
 
     /** One-shot log guard for the context capture route (see flush). */
-    private static boolean gizmoViaContext;
     /** Identity pose for collector submissions: the gizmo bakes the model-view into its vertices. */
     private static final PoseStack IDENTITY = new PoseStack();
 
@@ -305,19 +304,6 @@ public class Gizmo
                 interfaceDrew ? OptionalInt.empty() : OptionalInt.of(0x00000000));
 
             interfaceDrew = true;
-        }
-        else if (mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
-        {
-            /* 2026-12-11: the frame collector only replays engine pipelines, so this batch was
-             * dropped on our own passes and the handles never appeared. Record it into the active
-             * BBSRenderContext instead; the vertices already carry the model-view, hence identity. */
-            if (!gizmoViaContext)
-            {
-                gizmoViaContext = true;
-                org.slf4j.LoggerFactory.getLogger("BBS/gizmo").info("[BBS mesh] gizmo -> BBSRenderContext capture (identity model-view)");
-            }
-
-            mchorse.bbs_mod.graphics.BBSRenderContext.current().capture(built, mchorse.bbs_mod.client.BBSShaders.getColor());
         }
         else
         {
