@@ -161,6 +161,7 @@ public class BBSRendering
 
     private static boolean customSize;
     private static boolean iris;
+    private static boolean shaderOptionenGemeldet;
     private static boolean sodium;
     private static boolean optifine;
 
@@ -1046,14 +1047,26 @@ public class BBSRendering
         IrisUtils.addUniforms(list, variableMap);
     }
 
+    /**
+     * Die Schieberegler der Shaderpaket-Optionen. BBS2 holt sie über {@code ShaderOptionBackend},
+     * das an Vitrail hängt; diese Brücke gibt es hier (noch) nicht, deshalb bleibt die Liste leer
+     * und der Aufrufer zeigt keine Regler. Einmaliges Log, damit die Lücke sichtbar ist.
+     */
     public static List<String> getShadersSliderOptions()
     {
-        return mchorse.bbs_mod.utils.iris.ShaderOptionBackend.sliders(iris);
+        if (!shaderOptionenGemeldet)
+        {
+            shaderOptionenGemeldet = true;
+            LOGGER.warn("[bbs2-render-port] Shader-Optionen (Iris/Vitrail) sind deaktiviert: getShadersSliderOptions liefert eine leere Liste");
+        }
+
+        return List.of();
     }
 
+    /** Siehe {@link #getShadersSliderOptions()}: ohne die Iris-Brücke keine Übersetzungen. */
     public static Map<String, String> getShadersLanguageMap(String language)
     {
-        return mchorse.bbs_mod.utils.iris.ShaderOptionBackend.language(iris, language);
+        return Map.of();
     }
 
     /* Curves */

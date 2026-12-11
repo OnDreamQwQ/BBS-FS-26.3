@@ -9,6 +9,7 @@ import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.graphics.texture.TextureFilter;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.graphics.texture.TextureWrap;
+import org.lwjgl.opengl.GL30;
 
 /**
  * Recycles off-screen targets by size, ported from BBS 2.3.1. The budget is computed from the
@@ -30,7 +31,7 @@ public class FramebufferPool
 
         for (Texture texture : framebuffer.textures)
         {
-            bytes += (long) texture.width * (long) texture.height * (long) texture.getFormat().gpu.blockSize();
+            bytes += (long) texture.width * (long) texture.height * (long) texture.getFormat().bytesProPixel();
         }
 
         return bytes;
@@ -42,18 +43,25 @@ public class FramebufferPool
 
         try
         {
+            /*
+             * 26.3-Form: der Anhängepunkt ist explizit (kein attach(Texture) mehr, das ihn
+             * errät), Filter und Wrap sind rohe GL-Konstanten ({@link TextureFilter#gl}), und
+             * Tiefe liegt in einer eigenen Textur mit eigenem Format statt in einem
+             * kombinierten DEPTH_STENCIL. Genau wie in {@link FormFramebuffer}.
+             */
             Texture texture = new Texture();
 
-            framebuffer.attach(texture);
             texture.setSize(width, height);
-            texture.setFilter(TextureFilter.NEAREST);
-            texture.setWrap(TextureWrap.CLAMP_TO_EDGE);
+            texture.setFilter(TextureFilter.NEAREST.gl);
+            texture.setWrap(TextureWrap.CLAMP_TO_EDGE.gl);
+            framebuffer.attach(texture, GL30.GL_COLOR_ATTACHMENT0);
 
             Texture depth = new Texture();
 
-            depth.setFormat(TextureFormat.DEPTH_STENCIL);
-            framebuffer.attach(depth);
+            depth.setFormat(TextureFormat.DEPTH_F24);
             depth.setSize(width, height);
+            framebuffer.attach(depth, TextureFormat.DEPTH_F24.attachment);
+
 
             return framebuffer;
         }

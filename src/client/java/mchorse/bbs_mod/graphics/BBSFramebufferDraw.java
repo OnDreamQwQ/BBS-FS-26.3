@@ -12,7 +12,6 @@ import com.mojang.renderpearl.util.TextureViewAndSampler;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalDouble;
 
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
@@ -21,7 +20,6 @@ import mchorse.bbs_mod.graphics.shader.BBSMesh;
 import mchorse.bbs_mod.graphics.shader.BBSShader;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.joml.Matrix4fc;
-import org.joml.Vector4f;
 
 /**
  * Draws a group of render commands into a pooled off-screen target and then composites that target
@@ -51,7 +49,7 @@ public final class BBSFramebufferDraw implements BBSRenderCommand
     private static void unpremultiply(CommandEncoder encoder, Framebuffer source, Framebuffer output)
     {
         TextureViewAndSampler texture = new TextureViewAndSampler(source.getMainTexture().getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-        BBSShader.DrawState state = new BBSShader.DrawState(PrimitiveTopology.QUADS, false, Optional.empty(), Optional.empty(), output.getMainTexture().getFormat().gpu, 15);
+        BBSShader.DrawState state = new BBSShader.DrawState(PrimitiveTopology.QUADS, false, Optional.empty(), Optional.empty(), source.getMainTexture().gpu().getFormat(), 15);
         BBSMesh.Prepared mesh = new BBSMesh(QUAD, BBSShaders.getUnpremultiply(), state, Map.of("Sampler0", texture)).prepare(encoder);
 
         try (RenderPass pass = encoder.createRenderPass(() -> "BBS framebuffer alpha", output.getMainTexture().getTextureView(), Optional.empty()))
@@ -88,25 +86,26 @@ public final class BBSFramebufferDraw implements BBSRenderCommand
 
         try
         {
-            BBSRendering.renderOffscreen(() ->
+            /*
+             * 26.3 zeichnet nur noch in explizite render-passes; es gibt keinen "aktuell
+             * gebundenen" Framebuffer mehr, den ein globaler Schalter umschalten muesste. Der
+             * fruehere BBSRendering.renderOffscreen(() -> ...)-Mantel entfaellt deshalb und die
+             * beiden Schritte stehen direkt hier.
+             */
+            try (RenderPass clear = encoder.createRenderPass(framebuffer.descriptor("BBS form clear", true)))
             {
-                /* A clear-only pass: 26.3 clears a render target by opening a pass, there is no
-                 * standalone "clear this framebuffer" call for the colour+depth pair. */
-                RenderPass clear = framebuffer.createRenderPass(encoder, "BBS form clear", Optional.of(new Vector4f(0F)), OptionalDouble.of(0D));
+                /* Leerer Pass: das Oeffnen eines Passes mit clear=true ist in 26.3 das Loeschen
+                 * des Zieles, einen "clear this framebuffer"-Aufruf fuer das Farb+Tiefe-Paar
+                 * gibt es nicht mehr. */
+            }
 
-                if (clear != null)
-                {
-                    clear.close();
-                }
+            BBSRenderContext.render(this.children, encoder, framebuffer.colorView(), framebuffer.depthView(), null);
 
-                BBSRenderContext.render(this.children, encoder, framebuffer.getMainTexture().getTextureView(), framebuffer.getDepthTexture().getTextureView(), null);
-            });
-
-            if (BBSRendering.isIrisWorldShadersEnabled())
+            if (BBSRendering.isIrisShadersEnabled())
             {
                 Framebuffer output = resolved = this.pool.get(this.width, this.height);
 
-                BBSRendering.renderOffscreen(() -> unpremultiply(encoder, framebuffer, output));
+                unpremultiply(encoder, framebuffer, output);
             }
 
             TextureViewAndSampler texture = new TextureViewAndSampler((resolved == null ? framebuffer : resolved).getMainTexture().getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));

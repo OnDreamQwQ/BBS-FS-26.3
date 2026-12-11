@@ -68,3 +68,21 @@ has the field name. A clean run of all four means "no missing declarations I can
 
 Measured on this port: 1022 → 870 → 818 → 756 errors, with `drift.py` naming the responsible
 symbols for every batch after the first.
+
+## parse_log.py — turning a CI run into a worklist
+
+gh run view <id> --log prints the javac output twice (the mixin-targets job compiles
+the same sources again) and splits each message over three lines (rror: header, then
+symbol:, then location:). Grepping that log therefore counts every problem twice and
+never says *what* is missing. 	ools/ref/parse_log.py rebuilds the records and folds the
+duplicates:
+
+    python tools/ref/parse_log.py                    # newest run on this branch
+    python tools/ref/parse_log.py 48786078804        # one specific run
+    python tools/ref/parse_log.py --log _tmp/full.log  # a log already on disk
+
+It writes _tmp/errs.json (one entry per {file, line, msg, symbol, location}, ile
+relative to src/) and prints the worst files plus the most frequent symbols. That is the
+list the batches are built from: "missing class" clusters go to missingsibling.py, member
+drift inside an existing class goes to drift.py, and a symbol that only *sounds* like it
+should exist goes to 	oteapi.py before anyone copies it.
