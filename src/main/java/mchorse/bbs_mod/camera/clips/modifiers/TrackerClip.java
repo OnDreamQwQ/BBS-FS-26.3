@@ -19,10 +19,20 @@ public class TrackerClip extends EntityClip
     public final ValueBoolean relative = new ValueBoolean("relative");
     public final ValueInt active = new ValueInt("active", 0b1111111, 0, 0b1111111);
 
+    /**
+     * Ob die Hand und das HUD mitlaufen. Aus BBS2 uebernommen: die Tracker-Clips lesen den
+     * Zustand aus diesen beiden Schaltern (und nur, wenn die Aufnahme ihn nicht ohnehin
+     * mitschreibt).
+     */
+    public final ValueBoolean showHand = new ValueBoolean("show_hand", false);
+    public final ValueBoolean showHud = new ValueBoolean("show_hud", false);
+
     public TrackerClip()
     {
         super();
 
+        this.add(this.showHand);
+        this.add(this.showHud);
         this.add(this.angle);
         this.add(this.fov);
         this.add(this.group);

@@ -7,6 +7,7 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.film.markers.FilmMarkers;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.Replays;
+import mchorse.bbs_mod.settings.values.base.BaseValue;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.settings.values.core.ValueString;
 import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
@@ -16,6 +17,7 @@ import mchorse.bbs_mod.utils.categories.Categories;
 import mchorse.bbs_mod.utils.clips.Clips;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 
+import java.util.function.BiConsumer;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -25,6 +27,13 @@ import java.util.Locale;
 
 public class Film extends ValueGroup
 {
+    /**
+     * Optionale Laufzeit-Regel fuer Aenderungen an einem Film (BBS2). Sie wird nie mit dem Film
+     * gespeichert: die Lease-Verwaltung haengt hier ihre Pruefung ein, damit fremde Aenderungen
+     * an einem gerade verliehenen Film abgelehnt werden.
+     */
+    public static BiConsumer<Film, BaseValue> editGuard;
+
     public final Clips camera = new Clips("camera", BBSMod.getFactoryCameraClips());
     public final Replays replays = new Replays("replays");
     /**
@@ -79,6 +88,17 @@ public class Film extends ValueGroup
         this.add(this.description);
         this.add(this.createdAt);
         this.add(this.timeSpentActive);
+    }
+
+    @Override
+    public void preNotify(BaseValue value, int flag)
+    {
+        if (editGuard != null)
+        {
+            editGuard.accept(this, value);
+        }
+
+        super.preNotify(value, flag);
     }
 
     @Override
