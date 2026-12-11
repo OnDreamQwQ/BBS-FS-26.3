@@ -28,8 +28,6 @@
         "TextureTransformMixin",
         "KeyboardInputMixin",
         "EntityRendererMixin",
-        "FrontendCommandEncoderMixin",
-        "FrontendRenderPassMixin",
         "EntityRenderStateMixin",
         "LivingEntityRendererMorphMixin",
         "PlayerEntityRendererArmMixin",
