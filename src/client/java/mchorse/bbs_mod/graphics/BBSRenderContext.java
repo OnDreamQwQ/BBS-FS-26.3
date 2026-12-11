@@ -367,7 +367,6 @@ implements AutoCloseable {
         this.captureNative(pose, submit, tint, target, new BBSNativeDraw.Settings(null, false, null));
     }
 
-    /**
     public void captureNative(PoseStack pose, BiConsumer<PoseStack, SubmitNodeCollector> submit, Color tint, int target, BBSNativeDraw.Settings settings) {
         this.checkCurrent();
         if (this.bounds != null) {
