@@ -29,6 +29,7 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -788,6 +789,16 @@ public class BBSShaders
          * defined uniform (Sampler1)" when the layout has no such uniform. Without this line the
          * pipeline comes back null and the whole model/lit/textured family silently stops drawing. */
         builder.withBindGroupLayout(BindGroupLayouts.SAMPLER1);
+        /* model.vsh:17 / model.fsh:8 declare `layout(std140) uniform ModelInfo { … }` (NormalMat0..2,
+         * LichtOverlay, Modus, Material) — the block ModelVAOPipeline.GRUPPE_MODELL carries for the
+         * ModelVAO lane. ENTITY_SNIPPET cannot supply it: it is vanilla's entity contract, so the first
+         * compile of model_tex_opaque died with "Unable to find shader defined uniform (ModelInfo)" and
+         * 26.3 aborts the entire shader reload on the first failed pipeline. Only the block goes in here;
+         * Sampler0/Sampler1/Sampler2 already arrive through the snippet and SAMPLER1 above, and naming a
+         * sampler twice would be the next compile failure. */
+        builder.withBindGroupLayout(BindGroupLayout.builder()
+            .withUniform(ModelVAOPipeline.MODELL_BLOCK, UniformType.UNIFORM_BUFFER)
+            .build());
         /* 26.3: RenderPipeline.Builder 不再有 withSampler（**旧 per-pipeline sampler 已不存在**）——
          * 采样器改由 RenderType/RenderSetup 的 withTexture("SamplerN", ...) 声明，别再按旧写法加回来。 */
 
