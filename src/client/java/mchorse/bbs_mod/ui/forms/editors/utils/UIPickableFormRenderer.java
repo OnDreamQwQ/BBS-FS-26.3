@@ -1,18 +1,13 @@
 package mchorse.bbs_mod.ui.forms.editors.utils;
 
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.level.pathfinder.Target;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
-import mchorse.bbs_mod.forms.FormTranslucentQueue;
-import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -32,7 +27,13 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
+
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderType;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.graphics.Standbild;
 
 import java.util.function.Supplier;
 
@@ -162,28 +163,36 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
         this.formEditor.preFormRender(context, this.form);
 
-        /* 1.21.11 render: seed the per-vertex PoseStack with the camera model-view (createCameraStack)
-         * so the cubic geometry lands in view space; the global model-view stays identity + perspective
-         * projection is set in ModelPreviewRenderer.begin. */
-        FormRenderingContext formContext = new FormRenderingContext()
-            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
-            .camera(this.camera)
-            .modelRenderer(context.getTick());
-
         if (this.renderForm == null || this.renderForm.get())
         {
-            /* The form editor viewport gets the same deferred translucency as the world: the
-             * form's semi-transparent pixels draw after all its opaque ones, sorted, without
-             * hiding bones behind them. */
-            FormTranslucentQueue.begin();
-            FormUtilsClient.render(this.form, formContext);
-            FormTranslucentQueue.flush();
+            /* The model is QUEUED, not drawn: an immediately opened pass lands before the whole
+             * GUI in 26.3 and the panel background paints over it (same cause as the panel
+             * preview, see UIFormRenderer). The gizmo and the picking pass below stay immediate
+             * on purpose -- the reference keeps them on their own paths, they are UI state and
+             * not part of the picture. */
+            Matrix4f pose = new Matrix4f(context.batcher.pose().last().pose());
+            net.minecraft.client.gui.navigation.ScreenRectangle flaeche =
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+
+            context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
+                this.form, this.target == null ? this.entity : this.target, this.camera,
+                new Matrix4f(this.camera.projection), pose,
+                Standbild.uebergang(context.getTransition()),
+                flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+                flaeche, flaeche));
 
             if (this.form.hitbox.get())
             {
                 this.renderFormHitbox(context);
             }
         }
+
+        /* Context for the PICKING pass only (further down): that pass is immediate on purpose, as
+         * in the reference. The visible model travels through the picture-in-picture state above. */
+        FormRenderingContext formContext = new FormRenderingContext()
+            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
+            .camera(this.camera)
+            .modelRenderer(context.getTick());
 
         /* Keep the gizmo the same on-screen size as in the film preview (see
          * Gizmo#setViewportHeight); set before both the visual (renderAxes) and the
