@@ -14,8 +14,8 @@ import org.joml.Matrix4f;
  * {@code VorschauModellRenderer}; what is left here is the thin state the form primitives still read,
  * plus the projection the gizmo lens borrows.</p>
  * <p>{@link #ACTIVE} + {@link #TEXTURE} form the gate {@code ModelInstance.render} and the BOBJ path check
- * to route cubic geometry into the active {@code BBSRenderContext} instead of the
- * world's deferred queue. {@code ModelFormRenderer.render3D} sets {@link #TEXTURE} to the adopted model
+ * to pick the preview bracket for cubic geometry instead of the world queue.
+ * {@code ModelFormRenderer.render3D} sets {@link #TEXTURE} to the adopted model
  * texture while {@link #ACTIVE}.</p>
  */
 public class ModelPreviewRenderer

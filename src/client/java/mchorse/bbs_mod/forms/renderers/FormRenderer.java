@@ -213,11 +213,10 @@ public abstract class FormRenderer <T extends Form>
         stack.translate((x1 + x2) / 2F, y1 + (y2 - y1) * 0.85F, 40F);
         stack.scale(1F, 1F, -1F);
 
-        /* ACTIVE is deliberately NOT set: it is the old capture bracket
-         * ({@code ModelPreviewRenderer}), and the picture-in-picture pass hands this render every draw through
-         * the pass's own sampler instead. Leaving it alone also keeps {@code ModelInstance} on ref's path: with
-         * ACTIVE set and no {@code BBSRenderContext} open it drops the mesh ("preview:inactive", ModelInstance:754),
-         * which is exactly the empty cell this batch removes. */
+        /* ACTIVE is deliberately NOT set: this draw happens inside the picture-in-picture pass,
+         * which binds its own sampler. ModelInstance would otherwise route the cubic mesh into the
+         * preview bracket and skip the world queue, which is what emptied the cell before.
+         */
         try
         {
             this.renderUIPreview(stack, angle, transition, x1, y1, x2, y2);

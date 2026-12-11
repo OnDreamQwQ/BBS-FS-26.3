@@ -200,3 +200,20 @@
   里指向旧渲染器的注释。
 - 恢复方式：不要恢复。GUI 里若仍有几何不显示，先查对应 PiP 状态的 `abgeben`/`queued` 日志，
   而不是重建重放器。
+### `BBSRenderContext` + replay cluster（2c-3）
+
+- 删的是整簇：`graphics/BBSRenderContext.java`（命令表 + 自己的 pass）、`graphics/shader/BBSMesh.java`、
+  `graphics/BBSNativeDraw.java`、`graphics/BBSNativeBounds.java`、`graphics/BBSScene.java`。
+- ref 无对应：ref 的模型提交是 `CubicRenderer.processRenderModel(...)` 之后就地
+  `this.drawImmediate(builder, shader, stack, null, stencilMap, texture, color.a)`
+  （`ref ModelInstance.java:704-705`），没有“录命令-开 pass-重放”的中间态；
+  `BBSRenderContext`/`BBSMesh`/`BBSNativeDraw`/`BBSScene` 在 `bbs244_sources` 里 0 命中。
+- 谁接手（时序已在前两批搬完，本批只删空壳）：
+  - 世界侧：`FormTranslucentQueue.submit(...)`（`ModelInstance` 唯一出口，`ref ModelInstance.java:705` 的对应物）；
+  - GUI 侧：PiP 三件套 `VorschauModellRenderer` / `VorschauGitterRenderer` / `MiniaturRenderer`；
+  - gizmo：`Gizmo.flush` 直接 `MeshReplay.submit(...)`；
+  - 立方模型本体：`ModelVAORenderer`（已字节一致）。
+- 删除前可达性证据：`BBSRenderContext.current()` 的最后一个调用方是 `Gizmo.flush`，已在 2c-2 删除；
+  `BBSScene`/`BBSNativeBounds` 除簇内互引外零调用方；`BBSMesh` 仅被 `BBSRenderContext` 引用。
+- 恢复方式：不要恢复。世界路模型不显示先查 `FormTranslucentQueue` 的提交计数与
+  `[BBS-MINI]`/`[queue-dispatch]` 日志，不要重建命令表。

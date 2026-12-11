@@ -1132,11 +1132,10 @@ public class BBSShaders
     /* ------------------------------------------------------------------ *
      * BBS2 shader descriptors
      *
-     * BBSRenderContext.State defaults its shader to BBSShaders.getColor(), so
-     * the descriptor below is copied from BBS2 (name/format/samplers/uniforms)
-     * while the pipeline itself still comes from the RenderType path above.
-     * The wholesale switch to BBS2's BBSShaders happens once the three draw
-     * paths have been moved onto BBSRenderContext.
+     * These descriptors are what the 26.3 submission paths (FormTranslucentQueue,
+     * ModelVAORenderer) build their RenderPipeline from: name/format/samplers/
+     * uniforms are copied from BBS2, the pipeline object comes from the engine.
+     * BBSRenderContext and its replay cluster are gone (see docs/BBS2-PORT-NOTES.md).
      * ------------------------------------------------------------------ */
 
     private static final float[] IDENTITY_MAT4 = {

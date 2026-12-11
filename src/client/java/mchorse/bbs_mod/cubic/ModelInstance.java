@@ -692,7 +692,7 @@ public class ModelInstance implements IModelInstance
                          * buffer and this.drawImmediate(...) submits it right there (ref
                          * ModelInstance.java:704-705). 26.3 forbids that immediate submission, so the same
                          * mesh goes through FormTranslucentQueue, which owns the timing for this port. The
-                         * removed WorldMeshLane (a BBSRenderContext replayed at level-pass end) had no ref
+                         * removed WorldMeshLane (an off-screen context replayed at level-pass end) had no ref
                          * counterpart; see docs/BBS2-PORT-NOTES.md. */
 
                         /* model.culling picks the layer variant. On 1.21.1 it was a global GL toggle
