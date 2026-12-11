@@ -1,147 +1,92 @@
 package mchorse.bbs_mod.client.renderer.item;
-import net.minecraft.world.item.ItemStack;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.forms.FormRenderCapture;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.items.GunProperties;
-import mchorse.bbs_mod.ui.framework.UIScreen;
-import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEditorMenu;
-import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.util.function.Consumer;
 
-import net.minecraft.world.item.Item;
 /**
- * Gun item rendering on the 1.21.5+ item-model system: renders the gun's BBS {@link Form}
- * (with the first-person zoom form and the zoom-section editor preview, as the 1.21.1
- * {@code GunItemRenderer} did) by capturing the immediate form pipeline and replaying it
- * into the item command queue — see {@link FormRenderCapture}.
+ * Haengt {@link GunItemRenderer} an Vanillas Sonderzeichner-Weg (26.2).
+ *
+ * <p>Aufbau und Begruendung sind dieselben wie bei {@link ModelBlockSpecialRenderer} —
+ * dort steht ausfuehrlich, warum die Anzeigeart in der Modell-Beschreibung steht und nicht
+ * von Vanilla gereicht wird. Die Kennung hier ist {@code bbs:gun}, die Beschreibung liegt
+ * in {@code assets/bbs/items/gun.json}.
  */
-public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRenderer.Key>
+public class GunSpecialRenderer implements SpecialModelRenderer<GunItemRenderer.Item>
 {
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/item");
+    private final ItemDisplayContext anzeige;
 
-    /* The view this entry was baked for. 26.3's SpecialModelRenderer.submit is NOT handed an
-     * ItemDisplayContext (pose, collector, light, overlay, glint, colour - that is all), and BBS
-     * picks both the form and the transform per view. Vanilla's way through that is
-     * minecraft:select on minecraft:display_context: assets/bbs/items/gun.json names one
-     * minecraft:special per view, each carrying its own "context", so vanilla bakes one instance
-     * of this class per view. Keep this field, it is the only place the view survives. */
-    private final ItemDisplayContext context;
-
-    public GunSpecialRenderer(ItemDisplayContext context)
+    public GunSpecialRenderer(ItemDisplayContext anzeige)
     {
-        this.context = context;
+        this.anzeige = anzeige;
     }
-
-    private static int generation;
 
     /**
-     * Per-stack render data plus the GUI cache key — same invalidation rule as
-     * {@link ModelBlockSpecialRenderer.Key}: a stable key caches the GUI atlas entry, a per-frame
-     * generation while the transform editor is open keeps hotbar edits live.
+     * ⚠️ Hier haengen die Waffen-Eigenschaften dran: {@link GunItemRenderer#get} liest sie
+     * aus {@code DataComponents.CUSTOM_DATA} des Stapels (Unterknoten {@code GunData}) und
+     * merkt sie sich je Stapel. Ohne diesen Weg zeigt jede Waffe die Standardwaffe.
      */
-    public record Key(GunItemRenderer.Item item, int generation)
-    {}
-
-    
-    public Key extractArgument(ItemStack stack)  /* 26.3 接口名：原 getData */
+    @Override
+    public GunItemRenderer.Item extractArgument(ItemStack stack)
     {
-        GunItemRenderer.Item item = BBSModClient.getGunItemRenderer().get(stack);
-
-        if (item == null)
-        {
-            return null;
-        }
-
-        if (UIModelBlockEditorMenu.isEditing(item.properties))
-        {
-            /* See ModelBlockSpecialRenderer.getData — the edited entry must not expire mid-edit. */
-            item.expiration = 20;
-
-            return new Key(item, ++generation);
-        }
-
-        return new Key(item, 0);
+        return GunItemRenderer.get(stack);
     }
 
-    
-    public void render(Key key, ItemDisplayContext displayContext, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
+    @Override
+    public void submit(GunItemRenderer.Item item, PoseStack matrices, SubmitNodeCollector sammler, int light, int overlay, boolean glitzern, int farbe)
     {
-        /* The item model bakes this renderer with no "context" field (see assets/bbs/items/*.json,
-         * which follow the reference mod), so the view arrives as NONE. BBS still needs one to pick
-         * the form and its transform; GUI is the view that is always defined. */
-        if (displayContext == ItemDisplayContext.NONE)
-        {
-            displayContext = ItemDisplayContext.GUI;
-        }
-        if (key == null)
+        if (item == null)
         {
             return;
         }
 
-        GunItemRenderer.Item item = key.item();
-        GunProperties properties = item.properties;
-        Form form = properties.getForm(displayContext);
-        Transform transform = properties.getTransform(displayContext);
-        boolean zoom = false;
-
-        if (zoom)
-        {
-            form = properties.getZoomForm();
-            transform = properties.zoomTransform;
-        }
-
-        /* Preview zoom form */
-        if (UIScreen.getCurrentMenu() instanceof UIModelBlockEditorMenu editorMenu && editorMenu.currentSection == editorMenu.sectionZoom)
-        {
-            form = editorMenu.getGunProperties().getZoomForm();
-            transform = editorMenu.getGunProperties().zoomTransform;
-        }
-
-        if (form != null)
-        {
-            item.expiration = 20;
-
-            FormRenderCapture.submitForm(form, transform, item.formEntity, displayContext, matrices, queue, light, overlay);
-        }
+        /* glitzern/farbe absichtlich ungenutzt — siehe ModelBlockSpecialRenderer. */
+        GunItemRenderer.submit(item, this.anzeige, matrices, sammler, light, overlay);
     }
 
-    
-    public void getExtents(Consumer<Vector3fc> consumer)  /* 26.3 接口名：原 collectVertices */
-    {
-        FormRenderCapture.collectItemBounds(consumer);
-    }
-
+    /**
+     * Naeherung wie beim Modell-Block: Einheitswuerfel. Eine Waffenform ist meist flacher
+     * als ein Block, also ist der gemeldete Umriss eher zu gross als zu klein — das ist die
+     * unschaedlichere Richtung (nichts wird faelschlich weggeschnitten).
+     */
     @Override
-    public void submit(Key key, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
+    public void getExtents(Consumer<Vector3fc> verbraucher)
     {
-        this.render(key, this.context, matrices, queue, light, overlay, glint, outlineColor);
+        for (int x = 0; x <= 1; x ++)
+        {
+            for (int y = 0; y <= 1; y ++)
+            {
+                for (int z = 0; z <= 1; z ++)
+                {
+                    verbraucher.accept(new Vector3f(x, y, z));
+                }
+            }
+        }
     }
 
-    public record Unbaked(ItemDisplayContext context) implements SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>
+    /** @param anzeige die Ansicht, fuer die dieser Eintrag gilt; Feld {@code context} in der JSON. */
+    public record Unbaked(ItemDisplayContext anzeige) implements SpecialModelRenderer.Unbaked<GunItemRenderer.Item>
     {
         public static final MapCodec<Unbaked> MAP_CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
-            ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::context)
+            ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::anzeige)
         ).apply(instance, Unbaked::new));
 
         @Override
-        public SpecialModelRenderer<GunSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext bakeContext)
+        public SpecialModelRenderer<GunItemRenderer.Item> bake(SpecialModelRenderer.BakingContext kontext)
         {
-            return new GunSpecialRenderer(this.context);
+            return new GunSpecialRenderer(this.anzeige);
         }
 
         @Override
-        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>> type()
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunItemRenderer.Item>> type()
         {
             return MAP_CODEC;
         }

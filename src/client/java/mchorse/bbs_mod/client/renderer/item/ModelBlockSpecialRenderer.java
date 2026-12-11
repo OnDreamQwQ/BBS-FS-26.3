@@ -1,136 +1,130 @@
 package mchorse.bbs_mod.client.renderer.item;
-import net.minecraft.world.item.ItemStack;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.blocks.entities.ModelProperties;
-import mchorse.bbs_mod.forms.FormRenderCapture;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.ui.model_blocks.UIModelBlockEditorMenu;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.util.function.Consumer;
 
-import net.minecraft.client.model.Model;
-import net.minecraft.world.item.Item;
 /**
- * Model-block item rendering on the 1.21.5+ item-model system: renders the block's BBS
- * {@link Form} (as the 1.21.1 {@code ModelBlockItemRenderer} did) by capturing the immediate
- * form pipeline and replaying it into the item command queue — see {@link FormRenderCapture}.
+ * Haengt {@link ModelBlockItemRenderer} an Vanillas Sonderzeichner-Weg (26.2).
+ *
+ * <h2>Wie das Modell auf diesen Zeichner zeigt</h2>
+ *
+ * <p>{@code assets/bbs/items/model.json} beschreibt ein Modell vom Typ
+ * {@code minecraft:special}, dessen Feld {@code model.type} auf {@code bbs:model_block}
+ * steht. Diese Kennung traegt {@code BBSModClient} beim Start in Vanillas Tabelle ein
+ * (ueber {@code SpecialModelRenderersAccessor}, das Feld ist privat). Vanilla liest die
+ * Kennung, holt sich hier {@link Unbaked#MAP_CODEC}, liest damit den Rest des Objekts und
+ * baeckt daraus einen Zeichner.
+ *
+ * <h2>⚠️ Warum die Anzeigeart im MODELL steht</h2>
+ *
+ * <p>{@code SpecialModelRenderer.submit} bekommt die Anzeigeart NICHT gereicht (Pose,
+ * Sammler, Licht, Overlay, Glitzern, Farbe — mehr nicht, im Bytecode von
+ * {@code ItemStackRenderState.LayerRenderState.submit} nachgelesen). BBS braucht sie aber:
+ * daran haengen Formwahl und Transformation je Ansicht (Inventar/erste/dritte Person/Boden).
+ *
+ * <p>Vanillas Weg dafuer ist {@code minecraft:select} ueber
+ * {@code minecraft:display_context}: die Modell-Beschreibung nennt je Ansicht ein eigenes
+ * {@code minecraft:special}, und jedes traegt seine Anzeigeart als Feld. Vanilla baeckt
+ * dadurch je Ansicht ein eigenes Exemplar dieser Klasse — genau deshalb darf der
+ * Zwischenspeicher in {@link ModelBlockItemRenderer} nicht am Exemplar haengen.
  */
-public class ModelBlockSpecialRenderer implements SpecialModelRenderer<ModelBlockSpecialRenderer.Key>
+public class ModelBlockSpecialRenderer implements SpecialModelRenderer<ModelBlockItemRenderer.Item>
 {
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/item");
+    private final ItemDisplayContext anzeige;
 
-    /* The view this entry was baked for. 26.3's SpecialModelRenderer.submit is NOT handed an
-     * ItemDisplayContext (pose, collector, light, overlay, glint, colour - that is all), and BBS
-     * picks both the form and the transform per view. Vanilla's way through that is
-     * minecraft:select on minecraft:display_context: assets/bbs/items/model.json names one
-     * minecraft:special per view, each carrying its own "context", so vanilla bakes one instance
-     * of this class per view. Keep this field, it is the only place the view survives. */
-    private final ItemDisplayContext context;
-
-    public ModelBlockSpecialRenderer(ItemDisplayContext context)
+    public ModelBlockSpecialRenderer(ItemDisplayContext anzeige)
     {
-        this.context = context;
+        this.anzeige = anzeige;
     }
-
-    private static int generation;
 
     /**
-     * The per-stack render data plus the GUI cache key. Vanilla stores whatever {@link #getData}
-     * returns in the item render state's model key, and the 1.21.6+ GUI re-renders a cached item
-     * atlas entry only when that key changes — the record's equality IS the invalidation rule.
-     * Outside the editor the generation is 0 and the key is stable (atlas caching works as for any
-     * item); while the transform editor is open on this item's properties every lookup mints a
-     * fresh generation, so the hotbar re-renders each frame and edits show live.
+     * ⚠️ HIER haengt das NBT-Modell dran. Was diese Methode herausgibt, ist das Einzige,
+     * was {@code submit} spaeter zu sehen bekommt — {@link ModelBlockItemRenderer#get}
+     * baut aus {@code DataComponents.BLOCK_ENTITY_DATA} des Stapels eine
+     * {@code ModelBlockEntity} und merkt sie sich je Stapel. Wer hier den Stapel ignoriert
+     * und etwas Festes herausgibt, bekommt lautlos das Standardmodell statt des
+     * gespeicherten.
+     *
+     * <p>Gibt {@code null} fuer alles heraus, was nicht der Modell-Block-Gegenstand ist.
+     * Vanilla ruft {@code submit} auch mit {@code null} auf, darum die Pruefung dort.
      */
-    public record Key(ModelBlockItemRenderer.Item item, int generation)
-    {}
-
-    
-    public Key extractArgument(ItemStack stack)  /* 26.3 接口名：原 getData */
+    @Override
+    public ModelBlockItemRenderer.Item extractArgument(ItemStack stack)
     {
-        ModelBlockItemRenderer.Item item = BBSModClient.getModelBlockItemRenderer().get(stack);
-
-        if (item == null)
-        {
-            return null;
-        }
-
-        if (UIModelBlockEditorMenu.isEditing(item.entity.getProperties()))
-        {
-            /* Keep the entry alive while it is being edited: with the GUI atlas re-rendering every
-             * frame the render() call refreshes expiration anyway, but an item that is briefly not
-             * drawn (menu covering the hotbar slot, etc.) must not expire mid-edit — the menu holds
-             * a reference to THESE properties, and a respawned entry would re-read the stale NBT. */
-            item.expiration = 20;
-
-            return new Key(item, ++generation);
-        }
-
-        return new Key(item, 0);
+        return ModelBlockItemRenderer.get(stack);
     }
 
-    
-    public void render(Key key, ItemDisplayContext displayContext, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
+    @Override
+    public void submit(ModelBlockItemRenderer.Item item, PoseStack matrices, SubmitNodeCollector sammler, int light, int overlay, boolean glitzern, int farbe)
     {
-        /* The item model bakes this renderer with no "context" field (see assets/bbs/items/*.json,
-         * which follow the reference mod), so the view arrives as NONE. BBS still needs one to pick
-         * the form and its transform; GUI is the view that is always defined. */
-        if (displayContext == ItemDisplayContext.NONE)
-        {
-            displayContext = ItemDisplayContext.GUI;
-        }
-        if (key == null)
+        if (item == null)
         {
             return;
         }
 
-        ModelBlockItemRenderer.Item item = key.item();
-        ModelProperties properties = item.entity.getProperties();
-        Form form = properties.getForm(displayContext);
+        /* glitzern/farbe kommen aus Vanillas Gegenstands-Zustand (Verzauberungsschimmer,
+         * Toenung). BBS-Formen tragen ihre eigene Farbe und ihren eigenen Zeichenweg; der
+         * alte Fabric-Zeichner bekam beides gar nicht erst gereicht. Absichtlich ungenutzt,
+         * damit sich am Bild nichts aendert. */
+        ModelBlockItemRenderer.submit(item, this.anzeige, matrices, sammler, light, overlay);
+    }
 
-        if (form != null)
+    /**
+     * Vanilla misst daraus den Umriss des Gegenstands (Bildschirmkasten im Inventar,
+     * Huellkoerper des liegenden Gegenstands). Ein Modell-Block ist einen Block gross, also
+     * die acht Ecken des Einheitswuerfels im Zeichenraum dieser Klasse (Ursprung =
+     * Blockecke).
+     *
+     * <p>⚠️ NAEHERUNG: welche Form wirklich drinsteckt, weiss erst der Gegenstands-Stapel,
+     * und den sieht diese Methode nicht (Vanilla merkt sich das Ergebnis einmal je
+     * gebackenem Zeichner, {@code Suppliers.memoize}). Eine Form, die groesser als ein
+     * Block ist, ragt also ueber den gemeldeten Umriss hinaus.
+     */
+    @Override
+    public void getExtents(Consumer<Vector3fc> verbraucher)
+    {
+        for (int x = 0; x <= 1; x ++)
         {
-            item.expiration = 20;
-
-            FormRenderCapture.submitForm(form, properties.getTransform(displayContext), item.formEntity, displayContext, matrices, queue, light, overlay);
+            for (int y = 0; y <= 1; y ++)
+            {
+                for (int z = 0; z <= 1; z ++)
+                {
+                    verbraucher.accept(new Vector3f(x, y, z));
+                }
+            }
         }
     }
 
-    
-    public void getExtents(Consumer<Vector3fc> consumer)  /* 26.3 接口名：原 collectVertices */
-    {
-        FormRenderCapture.collectItemBounds(consumer);
-    }
-
-    @Override
-    public void submit(Key key, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
-    {
-        this.render(key, this.context, matrices, queue, light, overlay, glint, outlineColor);
-    }
-
-    public record Unbaked(ItemDisplayContext context) implements SpecialModelRenderer.Unbaked<ModelBlockSpecialRenderer.Key>
+    /**
+     * Die noch nicht gebackene Fassung — das, was in der Modell-Beschreibung steht.
+     *
+     * @param anzeige die Ansicht, fuer die dieser Eintrag gilt; Feld {@code context} in der
+     *                JSON. Fehlt es, gilt {@code none} — dieselbe Behandlung wie Kopf/Rahmen,
+     *                also Grundform und Transformation der dritten Person.
+     */
+    public record Unbaked(ItemDisplayContext anzeige) implements SpecialModelRenderer.Unbaked<ModelBlockItemRenderer.Item>
     {
         public static final MapCodec<Unbaked> MAP_CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
-            ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::context)
+            ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::anzeige)
         ).apply(instance, Unbaked::new));
 
         @Override
-        public SpecialModelRenderer<ModelBlockSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext bakeContext)
+        public SpecialModelRenderer<ModelBlockItemRenderer.Item> bake(SpecialModelRenderer.BakingContext kontext)
         {
-            return new ModelBlockSpecialRenderer(this.context);
+            return new ModelBlockSpecialRenderer(this.anzeige);
         }
 
         @Override
-        public MapCodec<? extends SpecialModelRenderer.Unbaked<ModelBlockSpecialRenderer.Key>> type()
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<ModelBlockItemRenderer.Item>> type()
         {
             return MAP_CODEC;
         }

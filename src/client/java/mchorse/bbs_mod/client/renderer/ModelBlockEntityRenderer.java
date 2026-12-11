@@ -1,21 +1,14 @@
 package mchorse.bbs_mod.client.renderer;
-import java.util.ArrayList;
-import mchorse.bbs_mod.client.renderer.LightTexture;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.util.RandomSource;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import mchorse.bbs_mod.utils.GuiSubmitStub;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.LightLayer;
-import com.mojang.blaze3d.systems.RenderSystem;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
-import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
+import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.model.View;
+import mchorse.bbs_mod.entity.ActorEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -26,7 +19,6 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.graphics.Draw;
-import mchorse.bbs_mod.mixin.client.WorldRendererAccessor;
 import mchorse.bbs_mod.ui.dashboard.UIDashboard;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
@@ -35,60 +27,100 @@ import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.pose.Transform;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.client.Camera;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-
-import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.resources.model.ModelBakery;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import com.mojang.blaze3d.vertex.PoseStack;
-
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import java.util.List;
-import java.util.SortedSet;
-import net.minecraft.client.multiplayer.ClientLevel;
-
-import net.minecraft.world.entity.Pose;
+/**
+ * ⚠️ 26.2 — ZWEI PHASEN STATT EINER, wie bei den Entity-Renderern. {@code
+ * BlockEntityRenderer} hat jetzt zwei Typargumente (Blockentity, Zustand): {@code
+ * extractRenderState} zieht einmal pro Bild alles Noetige aus der Blockentity, {@code submit}
+ * sieht nur noch den Zustand. Das ist der Grund, warum die Blick-Animation (die auf BBS'
+ * IEntity schreibt) hier ins Einsammeln gewandert ist — sie ist Zustands-Ermittlung, kein
+ * Zeichnen.
+ */
 public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockEntity, ModelBlockEntityRenderer.ModelBlockRenderState>
 {
-    /**
-     * BufferSource-context shadow (the film's AFTER_ENTITIES rendering): build the vanilla-style
-     * shadow pieces under (x, y, z) and draw them through the entity-shadow layer right away —
-     * see {@link FormShadows}. The provider parameter is a 1.21.1 leftover, kept for the call
-     * sites; the draw is immediate either way.
-     */
-    public static void renderShadow(MultiBufferSource provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz)
+    static
+    {
+        /* While the dashboard is open or a model block is in hand, model blocks are targetable as at
+         * least a full cube even with a tiny hitbox (BBS FS 996eb0adc). Set here, the client side
+         * class every model block goes through. */
+        mchorse.bbs_mod.blocks.ModelBlock.editingCheck = () -> mchorse.bbs_mod.ui.framework.UIScreen.getCurrentMenu() instanceof mchorse.bbs_mod.ui.dashboard.UIDashboard
+            || net.minecraft.client.Minecraft.getInstance().player != null && net.minecraft.client.Minecraft.getInstance().player.getMainHandItem().is(mchorse.bbs_mod.BBSMod.MODEL_BLOCK_ITEM);
+    }
+
+    private static ActorEntity entity;
+
+    public static void renderShadow(SubmitNodeCollector provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz)
     {
         renderShadow(provider, matrices, tickDelta, x, y, z, tx, ty, tz, 0.5F, 1F);
     }
 
-    public static void renderShadow(MultiBufferSource provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz, float radius, float opacity)
+    /**
+     * ⚠️ SIGNATUR IST FESTGENAGELT: {@code ModelShadowTimingMixin} nennt sie mit vollem
+     * Deskriptor, {@code BaseFilmController} ruft genau diese Ueberladung. Nicht umbauen.
+     */
+    public static void renderShadow(SubmitNodeCollector provider, PoseStack matrices, float tickDelta, double x, double y, double z, float tx, float ty, float tz, float radius, float opacity)
     {
         ClientLevel world = Minecraft.getInstance().level;
 
-        if (world == null)
+        if (entity == null || entity.level() != world)
+        {
+            entity = new ActorEntity(BBSMod.ACTOR_ENTITY, world);
+        }
+
+        /* Never spawned, so it has no network id, and a mod mixing into createRenderState (Polytone) asks for
+         * one: "Tried to access entity ID before ID assignment". A fixed client-only id, set on every call so an
+         * instance made before this line also gets it */
+        entity.setId(-1048576);
+        entity.setPos(x, y, z);
+        entity.xOld = x;
+        entity.yOld = y;
+        entity.zOld = z;
+        entity.xo = x;
+        entity.yo = y;
+        entity.zo = z;
+
+        /* ⚠️ EntityRenderDispatcher.renderShadow(...) — das Ziel des bisherigen Invokers —
+         * gibt es nicht mehr. Der Schatten ist in 26.2 ein Auftrag: die Bodenstuecke unter
+         * ihm werden beim EINSAMMELN ermittelt (EntityRenderer.extractShadow) und mit
+         * SubmitNodeCollector.submitShadow eingereicht.
+         *
+         * ⚠️ ZWEI ZEILEN SIND DABEI ENTFALLEN, WEIL VANILLA SIE JETZT SELBST MACHT — wer sie
+         * stehen laesst, rechnet doppelt:
+         *   - `distanceToSqr(x, y, z)` gibt es nicht mehr (nur noch distanceToSqr(Entity)),
+         *     UND wird nicht mehr gebraucht: extractShadow liest state.distanceToCameraSq.
+         *   - `opacity = (1 - distanz/256) * opacity` steht wortgleich in extractShadow
+         *     (Bytecode geprueft), mit getShadowStrength() als zweitem Faktor. Deshalb geht
+         *     `opacity` hier als STAERKE in die Sammlung und wird nicht vorher verrechnet.
+         *
+         * ⚠️ VERHALTENSAENDERUNG: extractShadow prueft zusaetzlich die Video-Einstellung
+         * "Entity Shadows" und state.isInvisible. Modellblock-Schatten folgen dieser
+         * Einstellung jetzt, vorher taten sie es nicht. */
+        EntityRenderer<? super ActorEntity, ?> renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+
+        if (!(renderer instanceof ActorEntityRenderer actorRenderer))
         {
             return;
         }
 
-        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
-        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.distanceToSqr(x, y, z));
+        ActorEntityRenderer.ActorRenderState zustand = actorRenderer.zustandFuerSchatten(entity, tickDelta, radius, opacity);
 
-        if (pieces.isEmpty())
+        if (zustand.shadowPieces.isEmpty())
         {
             return;
         }
@@ -96,7 +128,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         matrices.pushPose();
         matrices.translate(tx, ty, tz);
 
-        FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F));
+        provider.submitShadow(matrices, zustand.shadowRadius, zustand.shadowPieces);
 
         matrices.popPose();
     }
@@ -121,80 +153,58 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     public ModelBlockEntityRenderer(BlockEntityRendererProvider.Context ctx)
     {}
 
+    /**
+     * ⚠️ VERHALTENSAENDERUNG, NICHT UEBERSEHEN: {@code shouldRenderOffScreen} nimmt in 26.2
+     * KEINE Blockentity mehr — die Antwort gilt fuer den ganzen RENDERER, nicht mehr je
+     * Block. Die Einstellung "global" pro Modellblock kann sie darum nicht mehr steuern.
+     *
+     * <p>Gewaehlt ist {@code true}, damit ein als global markierter Modellblock weiterhin
+     * ausserhalb des Sichtkegels gezeichnet wird (sonst waere ein sichtbares Feature still
+     * verschwunden). Preis: auch NICHT-globale Modellbloecke landen jetzt im globalen
+     * Durchgang und werden nicht mehr am Sichtkegel weggeschnitten — die Entfernungsgrenze
+     * aus {@link #getViewDistance()} (512) gilt weiter. Bei vielen Modellbloecken ist das
+     * eine Mehrlast, die gemessen gehoert.
+     */
+    @Override
+    public boolean shouldRenderOffScreen()
+    {
+        return true;
+    }
+
     @Override
     public ModelBlockRenderState createRenderState()
     {
         return new ModelBlockRenderState();
     }
 
-    
-    public void extractRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumblingOverlay)
+    @Override
+    public void extractRenderState(ModelBlockEntity entity, ModelBlockRenderState zustand, float teilTick, Vec3 kameraPos, ModelFeatureRenderer.CrumblingOverlay bruchOverlay)
     {
-        BlockEntityRenderer.super.extractRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
+        BlockEntityRenderer.super.extractRenderState(entity, zustand, teilTick, kameraPos, bruchOverlay);
 
-        state.entity = blockEntity;
-        state.tickDelta = tickDelta;
-    }
-
-    
-    public boolean rendersOutsideBoundingBox()
-    {
-        /* TODO(1.21.11 render): rendersOutsideBoundingBox no longer receives the block entity; global
-         * model blocks must always be allowed to render outside their bounding box, so report true. */
-        return true;
-    }
-
-    
-    public void submit(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
-    {
-        ModelBlockEntity entity = state.entity;
-
-        if (entity == null)
-        {
-            return;
-        }
-
-        /* The form below draws into the world's frame, so under a shaderpack it must carry the pack's
-         * programs — the span makes BBSShaders hand it the world pipeline variants (see
-         * BBSRendering#beginWorldForms). Block entities render in their own vanilla pass, so this
-         * needs its own span; the one around the film's AFTER_ENTITIES drawing has already closed. */
-        boolean prevWorldForms = BBSRendering.beginWorldForms();
-
-        try
-        {
-            this.renderBlock(state, entity, matrices, queue, cameraState);
-        }
-        finally
-        {
-            BBSRendering.endWorldForms(prevWorldForms);
-        }
-    }
-
-    private void renderBlock(ModelBlockRenderState state, ModelBlockEntity entity, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
-    {
-
-        float tickDelta = state.tickDelta;
-        int overlay = OverlayTexture.NO_OVERLAY;
         Minecraft mc = Minecraft.getInstance();
         ModelProperties properties = entity.getProperties();
         Transform transform = properties.getTransform();
         BlockPos pos = entity.getBlockPos();
 
-        /* While the matrices still sit at the cell's corner. */
-        this.renderBreakingOverlay(mc, entity, matrices, queue);
+        zustand.teilTick = teilTick;
+        zustand.risse = zustand.breakProgress == null ? null : risse(entity.getShape().bounds());
+        zustand.form = properties.getForm();
+        zustand.bbsEntity = entity.getEntity();
+        zustand.zeichnen = zustand.form != null && this.canRender(entity);
+        zustand.debugKasten = mc.getDebugOverlay().showDebugScreen();
+        zustand.achsen = false;
+        zustand.schatten = properties.isShadow();
 
-        matrices.pushPose();
-        matrices.translate(0.5F, 0F, 0.5F);
-
-        if (properties.getForm() != null && this.canRender(entity))
+        if (zustand.zeichnen)
         {
-            matrices.pushPose();
-
-            Transform applied = transform;
-
+            /* ⚠️ Die Blick-Animation SCHREIBT auf BBS' IEntity (Kopfdrehung/Neigung). Das ist
+             * Zustands-Ermittlung und gehoert deshalb hierher — im submit-Zweig wuerde sie
+             * die Entity zu einem anderen Zeitpunkt lesen und schreiben als der Rest des
+             * Bildes. Der else-Zweig (zuruecksetzen) muss aus demselben Grund mit. */
             if (properties.isLookAt())
             {
-                applied = this.applyLookingAnimation(mc, entity, properties, tickDelta);
+                zustand.transform = this.applyLookingAnimation(mc, entity, properties, teilTick);
             }
             else
             {
@@ -203,31 +213,114 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
                 entity.resetLookYaw();
                 iEntity.setHeadYaw(0F);
                 iEntity.setPrevHeadYaw(0F);
-                iEntity.setXRot(0F);
+                iEntity.setPitch(0F);
                 iEntity.setPrevPitch(0F);
+
+                zustand.transform = transform;
             }
 
-            MatrixStackUtils.applyTransform(matrices, applied);
+            /* ⚠️ LevelRenderer.getLightColor(Level, BlockPos) ist umgezogen und heisst jetzt
+             * LightCoordsUtil.getLightCoords(BlockAndLightGetter, BlockPos). Level erfuellt
+             * BlockAndLightGetter (ueber LevelReader), der Aufruf ist sonst unveraendert. */
+            zustand.lichtOben = LightCoordsUtil.getLightCoords(entity.getLevel(),
+                pos.offset((int) transform.translate.x, (int) transform.translate.y, (int) transform.translate.z));
 
-            /* The form is lit by the block ABOVE the model block, like the 1.21.1 code did with
-             * LevelRenderer#getLightColor. 26.3 has no such helper, so pack the two light layers
-             * ourselves (LightTexture delegates to vanilla LightCoordsUtil). This used to be a hard 0, which the
-             * model shader multiplies into the texel -> every model block in the world rendered
-             * pitch black regardless of the light around it. */
-            var level = entity.getLevel();
-            BlockPos lightPos = entity.getBlockPos().above();
-            int lightAbove = level == null
-                ? LightTexture.FULL_BRIGHT
-                : LightTexture.pack(level.getBrightness(LightLayer.BLOCK, lightPos),
-                                level.getBrightness(LightLayer.SKY, lightPos));
-            Camera camera = mc.gameRenderer.mainCamera();
+            zustand.achsen = this.canRenderAxes(entity) && UIBaseMenu.shouldRenderAxes();
+        }
 
-            /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
-            FormUtilsClient.render(properties.getForm(), new FormRenderingContext()
-                .set(FormRenderType.MODEL_BLOCK, entity.getEntity(), matrices, lightAbove, overlay, tickDelta)
-                .camera(camera));
+        if (zustand.schatten)
+        {
+            zustand.schattenTx = 0.5F + transform.translate.x;
+            zustand.schattenTy = transform.translate.y;
+            zustand.schattenTz = 0.5F + transform.translate.z;
+            zustand.schattenX = pos.getX() + zustand.schattenTx;
+            zustand.schattenY = pos.getY() + zustand.schattenTy;
+            zustand.schattenZ = pos.getZ() + zustand.schattenTz;
+        }
+    }
 
-            if (this.canRenderAxes(entity) && UIBaseMenu.shouldRenderAxes())
+    /** Form draws kept from submit for BBS' world pass, cleared there each frame. */
+    private static final java.util.List<Runnable> WELTZUEGE = new java.util.ArrayList<>();
+
+    /**
+     * Draws the model blocks kept since the last frame; called from Films.render, which runs
+     * twice per frame. Like the film actors (NativeCrowdPreparation.renderOrCollect) nothing is
+     * drawn in the collect pass: the main pass clears color and depth after it, so immediate
+     * draws there were lost -- the first version of this did exactly that.
+     */
+    public static void weltzuegeZeichnen()
+    {
+        if (mchorse.bbs_mod.film.FilmControllerContext.sammelDurchgang)
+        {
+            return;
+        }
+
+        for (Runnable zug : WELTZUEGE)
+        {
+            zug.run();
+        }
+
+        WELTZUEGE.clear();
+    }
+
+    @Override
+    public void submit(ModelBlockRenderState zustand, PoseStack matrices, SubmitNodeCollector vertexConsumers, CameraRenderState kamera)
+    {
+        /* The block renders invisible, so vanilla's cracks have nothing to draw on: they go onto
+         * the hitbox here, through vanilla's own crumbling pass (BBS FS 996eb0adc) */
+        if (zustand.risse != null)
+        {
+            vertexConsumers.submitCrumblingOverlay(zustand.risse, matrices, net.minecraft.client.renderer.rendertype.RenderTypes.entitySolid(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS),
+                zustand.lightCoords, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, -1, zustand.breakProgress);
+        }
+
+        matrices.pushPose();
+        matrices.translate(0.5F, 0F, 0.5F);
+
+        if (zustand.zeichnen)
+        {
+            matrices.pushPose();
+
+            MatrixStackUtils.applyTransform(matrices, zustand.transform);
+
+            /* Das Paar enableDepthTest/disableDepthTest um die Form faellt ersatzlos weg.
+             * Die Form zeichnet ueber ihre eigene Pipeline (ModelVAOPipeline.DURCHSICHTIG,
+             * DepthStencilState(GREATER_THAN_OR_EQUAL, true) — das ist der normale Tiefentest
+             * unter dem umgekehrten Z von 26.2) bzw. ueber einen RenderType, der ihn mitbringt.
+             * Das anschliessende Abschalten galt Draw.coolerAxes darunter, und der bringt
+             * seinen Tiefenzustand ebenfalls selbst mit. */
+
+            /* ⚠️ Der Ueberlagerungs-Wert kam bis 1.21.1 als render()-Parameter herein — und war
+             * dort IMMER OverlayTexture.NO_OVERLAY (BlockEntityRenderDispatcher reichte
+             * nichts anderes durch). Der Bruch-Fortschritt liegt in 26.2 als
+             * zustand.breakProgress separat vor und ist kein Ueberlagerungs-UV mehr.
+             * Es geht also nichts verloren. */
+            /* Not drawn here: submit runs before the level is drawn, and BBS models draw
+             * immediately -- they were painted over (task 122). The pose is kept and the form
+             * drawn in BBS' world pass with the film actors (BBSRendering.renderCoolStuff). */
+            Form form = zustand.form;
+            IEntity bbsEntity = zustand.bbsEntity;
+            int licht = zustand.lichtOben;
+            float teilTick = zustand.teilTick;
+            PoseStack.Pose pose = matrices.last().copy();
+
+            /* Bounded: should the draw pass ever not run, the list must not grow. */
+            if (WELTZUEGE.size() > 4096)
+            {
+                WELTZUEGE.clear();
+            }
+
+            WELTZUEGE.add(() ->
+            {
+                PoseStack stapel = new PoseStack();
+
+                stapel.last().set(pose);
+                FormUtilsClient.render(form, new FormRenderingContext()
+                    .set(FormRenderType.MODEL_BLOCK, bbsEntity, stapel, licht, OverlayTexture.NO_OVERLAY, teilTick)
+                    .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
+            });
+
+            if (zustand.achsen)
             {
                 matrices.pushPose();
                 MatrixStackUtils.scaleBack(matrices);
@@ -238,47 +331,21 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             matrices.popPose();
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard
-            && dashboard.getPanels().panel instanceof UIModelBlockPanel modelBlockPanel)
-        {
-            modelBlockPanel.renderWorldGizmo(matrices, entity);
-        }
+        /* 26.2: disableDepthTest ist entfallen -- der Zustand steckt in der Pipeline
+         * des Zuges. Absicht war: Tiefentest aus. */
 
-        if (mc.getDebugOverlay().showDebugScreen())
+        if (zustand.debugKasten)
         {
             Draw.renderBox(matrices, -0.5D, 0, -0.5D, 1, 1, 1, 0, 0.5F, 1F, 0.5F);
         }
 
         matrices.popPose();
 
-        if (properties.isShadow())
+        if (zustand.schatten)
         {
-            float tx = 0.5F + transform.translate.x;
-            float ty = transform.translate.y;
-            float tz = 0.5F + transform.translate.z;
-            double x = pos.getX() + tx;
-            double y = pos.getY() + ty;
-            double z = pos.getZ() + tz;
-
-            /* Queue-context shadow: record the pieces for the entity-shadow pass. Same pieces
-             * the immediate overload draws (FormShadows), submitted the vanilla 1.21.5+ way. */
-            ClientLevel world = mc.level;
-
-            if (world != null)
-            {
-                Vec3 cameraPos = mc.gameRenderer.mainCamera().position();
-                List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.distanceToSqr(x, y, z));
-
-                if (!pieces.isEmpty())
-                {
-                    matrices.pushPose();
-                    matrices.translate(tx, ty, tz);
-
-                    queue.submitShadow(matrices, 0.5F, pieces);
-
-                    matrices.popPose();
-                }
-            }
+            renderShadow(vertexConsumers, matrices, zustand.teilTick,
+                zustand.schattenX, zustand.schattenY, zustand.schattenZ,
+                zustand.schattenTx, zustand.schattenTy, zustand.schattenTz);
         }
     }
 
@@ -366,7 +433,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             iEntity.setHeadYaw(headYaw);
             iEntity.setPrevHeadYaw(headYaw);
-            iEntity.setXRot(pitch);
+            iEntity.setPitch(pitch);
             iEntity.setPrevPitch(pitch);
         }
 
@@ -409,70 +476,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         transform.rotate.y = yaw;
     }
 
-    /**
-     * The vanilla mining cracks, painted over the block's hitbox box. The
-     * block renders INVISIBLE, so vanilla's own crumbling pass (which redraws
-     * the block model) has nothing to draw on — instead the cracks go onto the
-     * body's shape here, through the same decal machinery vanilla uses: the
-     * per-stage block-breaking layers on the effect buffers, UVs projected
-     * from positions by {@code OverlayVertexConsumer} (blaze3d 里已无此类, 26.3 用 SheetedDecalTextureGenerator).
-     */
-    private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices, SubmitNodeCollector queue)
-    {
-        /* 26.3 keeps the per-block break progress on ClientLevel#destructionProgress (a
-         * long-keyed map of SortedSet<BlockDestructionProgress>), NOT on LevelRenderer as it was
-         * in 1.20 (LevelRenderer#blockBreakingProgressions). The draw call equivalent is
-         * OrderedSubmitNodeCollector#submitBreakingBlockModel(pose, parts, progress, flag), which
-         * submits the destroy-stage decal for the given block model parts -- exactly what vanilla's
-         * LevelRenderer#submitBlockDestroyAnimation ends up doing. */
-        if (mc.level == null)
-        {
-            return;
-        }
-
-        BlockPos pos = entity.getBlockPos();
-        java.util.SortedSet<BlockDestructionProgress> progression = mc.level.destructionProgress().get(pos.asLong());
-
-        if (progression == null || progression.isEmpty())
-        {
-            return;
-        }
-
-        int progress = progression.last().getProgress();
-
-        if (progress <= 0)
-        {
-            return;
-        }
-
-        BlockState state = mc.level.getBlockState(pos);
-        List<BlockStateModelPart> parts = new ArrayList<>();
-
-        mc.getModelManager().getBlockStateModelSet().get(state).collectParts(RandomSource.create(42L), parts);
-
-        if (parts.isEmpty())
-        {
-            return;
-        }
-
-        queue.submitBreakingBlockModel(matrices, parts, progress, false);
-    }
-
-    private static void quad(VertexConsumer consumer, PoseStack.Pose entry, int light, float nx, float ny, float nz, float... xyz)
-    {
-        for (int i = 0; i < 4; i++)
-        {
-            consumer.addVertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
-                .setColor(255, 255, 255, 255)
-                .setUv(0F, 0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(light)
-                .setNormal(entry, nx, ny, nz);
-        }
-    }
-
-    
-    public int getRenderDistance()
+    @Override
+    public int getViewDistance()
     {
         return 512;
     }
@@ -507,7 +512,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         {
             if (dashboard.getPanels().panel instanceof UIModelBlockPanel modelBlockPanel)
             {
-                return !modelBlockPanel.isEditing(entity) || modelBlockPanel.isRenderingToggled();
+                return !modelBlockPanel.isEditing(entity) || UIModelBlockPanel.toggleRendering;
             }
         }
 
@@ -515,14 +520,51 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     /**
-     * Carries the live block entity + tick delta through the render-state model.
+     * Alles, was {@link #submit} braucht, EINMAL pro Bild aus der Blockentity gezogen.
      *
-     * TODO(1.21.11 render): carrying the live entity is a build-only bridge until the BBS form
-     * pipeline is adapted to read off the render state.
+     * <p>⚠️ Nur {@link #extractRenderState} fuellt diese Felder; Zustandsobjekte werden
+     * wiederverwendet, ein nicht gesetztes Feld traegt den Wert des vorherigen Bildes.
      */
+    /** One cube over the hitbox, in the model units (1/16 block) a model part takes */
+    private static net.minecraft.client.model.geom.ModelPart risse(net.minecraft.world.phys.AABB box)
+    {
+        return new net.minecraft.client.model.geom.ModelPart(java.util.List.of(new net.minecraft.client.model.geom.ModelPart.Cube(0, 0,
+            (float) box.minX * 16F, (float) box.minY * 16F, (float) box.minZ * 16F, (float) box.getXsize() * 16F, (float) box.getYsize() * 16F, (float) box.getZsize() * 16F,
+            0F, 0F, 0F, false, 16F, 16F, java.util.EnumSet.allOf(net.minecraft.core.Direction.class))), java.util.Map.of());
+    }
+
     public static class ModelBlockRenderState extends BlockEntityRenderState
     {
-        public ModelBlockEntity entity;
-        public float tickDelta;
+        public Form form;
+        public IEntity bbsEntity;
+
+        /** Die tatsaechlich angewandte Transformation (Blick-Animation schon eingerechnet). */
+        public Transform transform;
+
+        /** Licht am Ort ueber dem Block — der Modellblock beleuchtet sich nicht am Boden. */
+        public int lichtOben;
+
+        public float teilTick;
+
+        /** A box at the hitbox for the mining cracks, only while the block is being broken */
+        public net.minecraft.client.model.geom.ModelPart risse;
+
+        /** Ob die Form ueberhaupt gezeichnet wird (Einstellungen + Editor-Zustand). */
+        public boolean zeichnen;
+
+        /** Ob die Achsenkreuz-Hilfe dazu kommt. */
+        public boolean achsen;
+
+        /** Ob der Debug-Kasten gezeichnet wird (F3). */
+        public boolean debugKasten;
+
+        /** Ob dieser Block einen Schatten wirft, und wo. */
+        public boolean schatten;
+        public double schattenX;
+        public double schattenY;
+        public double schattenZ;
+        public float schattenTx;
+        public float schattenTy;
+        public float schattenTz;
     }
 }

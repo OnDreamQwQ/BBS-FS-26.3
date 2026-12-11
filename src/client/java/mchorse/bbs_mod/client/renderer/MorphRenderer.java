@@ -1,16 +1,9 @@
 package mchorse.bbs_mod.client.renderer;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
-
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.film.BaseFilmController;
-import mchorse.bbs_mod.film.FilmMatrices;
-import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
@@ -23,62 +16,47 @@ import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
 import mchorse.bbs_mod.ui.framework.UIScreen;
 import mchorse.bbs_mod.ui.morphing.UIMorphingPanel;
-import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-
-
-import net.minecraft.client.Camera;
-import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.world.entity.LivingEntity;
-import com.mojang.math.Axis;
-import org.joml.Matrix4f;
-
-import java.util.ArrayList;
-import java.util.List;
+import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 
-/**
- * Morph rendering for the 1.21.11 (render-state) pipeline.
- *
- * <p>1.21.2+ made entity {@code render()} a build phase that only enqueues into the
- * SubmitNodeCollector, so a morph form cannot be drawn there (the BBS immediate form pipeline
- * needs the camera transform supplied through the LevelRenderContext PoseStack, which only holds
- * once the entity queue is flushed). So {@code LivingEntityRendererMorphMixin} COLLECTS each morph
- * and cancels the vanilla render, then {@link #renderQueued(LevelRenderContext)} draws the collected
- * forms from LevelRenderEvents.AFTER_ENTITIES (via {@code BBSRendering.renderCoolStuff}) — the same
- * proven path as replay/film forms ({@link BaseFilmController#renderEntity}).
- */
 public class MorphRenderer
 {
     public static boolean hidePlayer = false;
 
-    private static final List<Queued> QUEUE = new ArrayList<>();
-
     /**
-     * Set while vanilla draws an entity INTO THE GUI — the inventory's little player window and
-     * everything else built on {@code EntityGuiElementRenderer}.
+     * ⚠️ 26.2 — DIE ENTITY FEHLT IM ZEICHEN-ZWEIG. Ein Renderer sieht beim Einreichen nur
+     * noch einen Zustand; die Entity gibt es ausschliesslich beim Einsammeln. Beide
+     * BBS-Haken hier brauchen sie aber (Morph am Spieler, SelectorOwner am Mob), und der
+     * Vanilla-Zustand traegt weder Entity noch UUID.
      *
-     * <p>That draw reaches the same {@code LivingEntityRenderer.render} the world does, so a morph is
-     * collected there too — but the queue is drained from {@code WorldRenderEvents.AFTER_ENTITIES},
-     * which does not fire for the GUI. The entry therefore sat in the queue with the vanilla render
-     * already cancelled: the inventory window came out empty, and the stale entry was then drawn by the
-     * next world frame, which in first person is the one place the player is not submitted at all — so
-     * the morph appeared in front of the camera as well.</p>
+     * <p>Der vorgesehene Weg dafuer ist Fabrics {@code RenderStateDataKey}: eine
+     * Zusatzablage, die Fabric per Mixin an JEDEN Render-Zustand haengt (geprueft:
+     * {@code RenderStateMixin implements FabricRenderState} listet
+     * {@code EntityRenderState} unter seinen Zielen). Gefuellt wird sie EINMAL, am Ende von
+     * {@code EntityRenderDispatcher.extractEntity} — siehe {@code EntityRenderDispatcherMixin}.
+     *
+     * <p>⚠️ Grenze: gefuellt ist der Schluessel nur fuer Zustaende, die ueber den
+     * Dispatcher gelaufen sind (das ist der ganze Welt-Zeichenweg). Wer einen Zustand
+     * direkt ueber {@code renderer.createRenderState(entity, delta)} baut, bekommt {@code
+     * null} zurueck — dann gilt Vanilla-Verhalten, nicht der Absturz.
      */
-    private static boolean guiPass;
+    public static final RenderStateDataKey<Entity> ENTITY_AM_ZUSTAND = RenderStateDataKey.create(() -> "bbs:entity");
 
-    /** See {@link #guiPass}. Set by {@code EntityGuiElementRendererMixin} around that one draw. */
-    public static void setGuiPass(boolean pass)
+    /** Liest die beim Einsammeln hinterlegte Entity, oder {@code null}. */
+    public static Entity entityVon(EntityRenderState zustand)
     {
-        guiPass = pass;
+        return zustand == null ? null : ((FabricRenderState) zustand).getData(ENTITY_AM_ZUSTAND);
     }
 
-    /**
-     * Collect a player morph for deferred rendering. Returns true to suppress the vanilla render.
-     */
-    public static boolean collectPlayer(AbstractClientPlayer player, PoseStack matrices, int light, int overlay, float tickDelta, LivingEntityRenderState state)
+    public static boolean renderPlayer(AbstractClientPlayer player, float f, float g, PoseStack matrixStack, SubmitNodeCollector vertexConsumerProvider, int i)
     {
         if (hidePlayer)
         {
@@ -94,7 +72,57 @@ public class MorphRenderer
         {
             if (canRender())
             {
-                submit(morph.getForm(), morph.entity, matrices, light, overlay, tickDelta, player.deathTime, state);
+                /* 26.2: der Tiefentest ist kein globaler Schalter mehr, sondern Teil der
+                 * Pipeline. Das enableDepthTest hier und das disableDepthTest hinter dem
+                 * popPose entfallen deshalb ersatzlos: gezeichnet wird ueber
+                 * FormUtilsClient.render mit FormRenderType.ENTITY, und dort bringt jeder
+                 * Zeichenweg seinen Tiefenzustand selbst mit — die Pipeline des jeweiligen
+                 * RenderType, beim Modell-Zeichenweg ModelVAOPipeline.DURCHSICHTIG
+                 * (GREATER_THAN_OR_EQUAL mit Tiefenschreiben, reversed-Z). */
+                float bodyYaw = Lerps.lerp(player.yBodyRotO, player.yBodyRot, g);
+
+                /* ⚠️ LivingEntityRenderer.getOverlayCoords nimmt in 26.2 einen
+                 * LivingEntityRenderState statt der Entity und liest daraus genau ein Feld:
+                 * hasRedOverlay. Wir haben hier keinen solchen Zustand — also packen wir
+                 * dasselbe Ergebnis direkt. Das ist Zeile fuer Zeile, was
+                 * getOverlayCoords(player, 0F) bis 1.21.1 tat. */
+                int overlay = OverlayTexture.pack(0F, player.hurtTime > 0 || player.deathTime > 0);
+
+                matrixStack.pushPose();
+                try
+                {
+                matrixStack.rotate(Axis.YP.rotationDegrees(-bodyYaw));
+
+                /* ⛔ OHNE mitSammler STIRBT DAS SPIEL — derselbe Fehler wie beim Actor
+                 * (ActorEntityRenderer, 2026-08-10), hier auf dem SPIELER-Weg. Vanilla
+                 * rendert den Spieler ueber submitEntities; dort ist kein FormSammler
+                 * angemeldet, FormRenderer.render greift per pflicht() danach und wirft.
+                 * Die Ausnahme verschwindet im leeren catch in FormUtilsClient.render, das
+                 * popPose() darunter wird nie erreicht, und ein Bild spaeter stirbt das
+                 * Spiel an "Pose stack not empty" (LevelRenderer.checkPoseStack) — mit einem
+                 * Stapelabzug ohne eine einzige BBS-Zeile.
+                 *
+                 * Gemeldet 2026-08-11: Morph-Panel oeffnen genuegt,
+                 * crash-2026-08-11_01.14.00-client.txt nennt die Kette
+                 * MorphRenderer.renderPlayer -> FormUtilsClient.render ->
+                 * FormRenderer.render -> FormSammler.pflicht. */
+                FormRenderingContext formContext = new FormRenderingContext()
+                    .set(FormRenderType.ENTITY, morph.entity, matrixStack, i, overlay, g)
+                    .camera(Minecraft.getInstance().gameRenderer.mainCamera());
+                FormSammler.mitSammler(vertexConsumerProvider, () -> NativeMorphCapture.original(morph.getForm(), formContext,
+                    () -> FormUtilsClient.render(morph.getForm(), formContext)));
+
+                /* ⛔ ZWEITRENDER ZUR ZEICHEN-ZEIT — ohne ihn sind MODELL-Morphs in der Welt
+                 * unsichtbar. Der Aufruf darueber laeuft in der SAMMELphase: sein
+                 * VAO-Sofortzug wird vom Hauptpass uebermalt (RenderDoc-belegt), nur seine
+                 * Collector-Anteile (Ruestung, Item-/Block-Teile) stimmen. MorphAufschub
+                 * zeichnet dieselbe Gestalt in AFTER_SOLID_FEATURES noch einmal — dann
+                 * sitzt der Sofortzug UEBER Himmel und Terrain, und die Collector-Anteile
+                 * des Zweitrenders fallen in einen Wegwerf-Speicher (sonst doppelt). */
+                MorphAufschub.einreichen(morph.getForm(), morph.entity, matrixStack, i, overlay, g);
+
+                }
+                finally { matrixStack.popPose(); }
             }
 
             return true;
@@ -103,11 +131,24 @@ public class MorphRenderer
         return false;
     }
 
-    /**
-     * Collect a selector-owner (mob) morph for deferred rendering. Returns true to suppress the
-     * vanilla render.
-     */
-    public static boolean collectLivingEntity(LivingEntity livingEntity, PoseStack matrices, int light, int overlay, float tickDelta, LivingEntityRenderState state)
+    private static boolean canRender()
+    {
+        UIBaseMenu menu = UIScreen.getCurrentMenu();
+        
+        if (menu instanceof UIDashboard dashboard)
+        {
+            UIDashboardPanel panel = dashboard.getPanels().panel;
+
+            if (panel instanceof UIMorphingPanel morphingPanel)
+            {
+                return !morphingPanel.palette.editor.isEditing();
+            }
+        }
+
+        return true;
+    }
+
+    public static boolean renderLivingEntity(LivingEntity livingEntity, float f, float g, PoseStack matrixStack, SubmitNodeCollector vertexConsumerProvider, int i, int o)
     {
         if (!(livingEntity instanceof ISelectorOwnerProvider))
         {
@@ -122,278 +163,32 @@ public class MorphRenderer
 
         if (form != null)
         {
-            submit(form, owner.entity, matrices, light, overlay, tickDelta, livingEntity.deathTime, state);
+            /* Tiefentest wie in renderPlayer: seit 26.2 Sache der Pipeline, nicht mehr ein
+             * globaler Schalter. Das Paar enableDepthTest/disableDepthTest um den Formaufruf
+             * entfaellt ersatzlos — der Zustand kommt aus dem Zeichenweg von
+             * FormRenderType.ENTITY. */
+            float bodyYaw = Lerps.lerp(livingEntity.yBodyRotO, livingEntity.yBodyRot, g);
+
+            matrixStack.pushPose();
+            try
+            {
+            matrixStack.rotate(Axis.YP.rotationDegrees(-bodyYaw));
+
+            FormRenderingContext formContext = new FormRenderingContext()
+                .set(FormRenderType.ENTITY, owner.entity, matrixStack, i, o, g)
+                .camera(Minecraft.getInstance().gameRenderer.mainCamera());
+            NativeMorphCapture.original(form, formContext, () -> FormUtilsClient.render(form, formContext));
+
+            /* Zweitrender wie in renderPlayer: der Aufruf darueber liegt in der
+             * Sammelphase, sein Modell-Sofortzug wird uebermalt. */
+            MorphAufschub.einreichen(form, owner.entity, matrixStack, i, o, g);
+
+            }
+            finally { matrixStack.popPose(); }
 
             return true;
         }
 
         return false;
-    }
-
-    /**
-     * Route one collected morph: straight to the shadow map during Iris's shadow pass, into the queue
-     * otherwise.
-     *
-     * <p>The two passes cannot share a path. Iris renders shadows itself, without going through
-     * {@code LevelRenderer.render}, so {@code LevelRenderEvents.AFTER_ENTITIES} — where {@link
-     * #renderQueued} drains — never fires there. Queueing a shadow-pass morph therefore did two wrong
-     * things at once, and they were the two reported bugs:
-     *
-     * <ul>
-     *   <li><b>No shadow.</b> The vanilla render was cancelled and the form was only drawn later, in the
-     *       main pass, so nothing at all reached the shadow map.</li>
-     *   <li><b>Own body visible in first person.</b> Iris's shadow pass submits the player
-     *       unconditionally ({@code ShadowRenderer.extractVisibleEntities}), while vanilla skips the
-     *       camera entity in first person. So the shadow pass was the only thing putting the player's
-     *       own morph into the queue — and the main pass then drew it in front of the camera. Not
-     *       queueing here is what removes the body; nothing else has to change.</li>
-     * </ul>
-     */
-    private static void submit(Form form, IEntity entity, PoseStack matrices, int light, int overlay, float tickDelta, int deathTime, LivingEntityRenderState state)
-    {
-        if (BBSRendering.isIrisShadowPass())
-        {
-            renderShadow(form, entity, matrices, light, overlay, tickDelta, deathTime);
-        }
-        else if (guiPass)
-        {
-            renderGui(form, entity, matrices, light, overlay, tickDelta, deathTime, state);
-        }
-        else
-        {
-            queue(form, entity, light, overlay, tickDelta, deathTime);
-        }
-    }
-
-    /**
-     * Draw a morph into the GUI, where the entity preview is being rendered.
-     *
-     * <p>BufferSource, like the shadow pass and unlike the main pass: the special-element renderer has
-     * already pointed the output at its own off-screen target and set the preview's projection, and it
-     * flushes what we draw as soon as this call returns — there is no later point to defer to. The
-     * translucent queue is suspended for the span for the same reason (its flush belongs to the world).</p>
-     *
-     * <p>The preview's rotations live in the render state, not on the entity: 1.21.5 stopped writing
-     * them onto the entity for the duration of the draw (which is exactly what 1.21.1's
-     * {@code drawEntity} did, and why the morph simply worked there). BBS's form rendering reads the
-     * entity, so we do that write ourselves — and put the real values back — instead of letting a
-     * preview show the body yaw and head tracking of the world.</p>
-     */
-    private static void renderGui(Form form, IEntity entity, PoseStack matrices, int light, int overlay, float tickDelta, int deathTime, LivingEntityRenderState state)
-    {
-        float yaw = entity.getYRot();
-        float prevYaw = entity.getPrevYaw();
-        float headYaw = entity.getHeadYaw();
-        float prevHeadYaw = entity.getPrevHeadYaw();
-        float yBodyRot = entity.getBodyYaw();
-        float prevBodyYaw = entity.getPrevBodyYaw();
-        float pitch = entity.getXRot();
-        float prevPitch = entity.getPrevPitch();
-
-        float previewBodyYaw = state == null ? Lerps.lerp(prevBodyYaw, yBodyRot, tickDelta) : state.bodyRot;
-
-        if (state != null)
-        {
-            /* 26.3 keeps three angles on the render state — bodyRot / yRot / xRot — and no separate
-             * relative head yaw: the head tracks yRot. So both the entity's yaw and its head yaw take
-             * yRot, which is what the preview should show. */
-            float previewHeadYaw = state.yRot;
-
-            /* No interpolation to do in a preview — prev and current are the same pose. */
-            entity.setBodyYaw(state.bodyRot);
-            entity.setPrevBodyYaw(state.bodyRot);
-            entity.setYaw(previewHeadYaw);
-            entity.setPrevYaw(previewHeadYaw);
-            entity.setHeadYaw(previewHeadYaw);
-            entity.setPrevHeadYaw(previewHeadYaw);
-            entity.setPitch(state.xRot);
-            entity.setPrevPitch(state.xRot);
-        }
-
-        boolean wasActive = FormTranslucentQueue.suspend();
-
-        matrices.pushPose();
-        matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-previewBodyYaw));
-
-        /* This render replaces LivingEntityRenderer's own transforms, so the fall of a dead body has to
-         * be repeated here — the same reason as in renderShadow. */
-        DeathPose.apply(matrices, deathTime, tickDelta);
-
-        try
-        {
-            FormUtilsClient.render(form, new FormRenderingContext()
-                .set(FormRenderType.ENTITY, entity, matrices, light, overlay, tickDelta)
-                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-        }
-        finally
-        {
-            matrices.popPose();
-
-            FormTranslucentQueue.restore(wasActive);
-
-            if (state != null)
-            {
-                entity.setBodyYaw(yBodyRot);
-                entity.setPrevBodyYaw(prevBodyYaw);
-                entity.setYRot(yaw);
-                entity.setPrevYaw(prevYaw);
-                entity.setHeadYaw(headYaw);
-                entity.setPrevHeadYaw(prevHeadYaw);
-                entity.setXRot(pitch);
-                entity.setPrevPitch(prevPitch);
-            }
-        }
-    }
-
-    /**
-     * Draw a morph form into the shadow map, from the entity-submission phase Iris's shadow pass runs.
-     *
-     * <p>Drawing immediately is correct here even though it is wrong in the main pass: Iris makes every
-     * render pass keep the bound framebuffer and viewport while shadows render
-     * ({@code MixinGlCommandEncoder}), so an immediate draw lands in the shadow map rather than in the
-     * screen target, and {@code FormTranslucentQueue} already refuses to defer during the shadow pass
-     * for the same reason.
-     *
-     * <p>The matrices arrive shadow-ready — the submission stack carries the shadow camera's model-view
-     * with the entity's position already translated in — so only the body rotation is missing, the one
-     * piece {@link FilmMatrices#getMatrixForRenderWithRotation} adds on top of position in the main
-     * path. The world-forms span matters as much as the draw: it hands the form the world pipeline
-     * variant, which is the one that carries a shadow-pass program assignment (see
-     * {@code BBSRendering#mirrorIrisPipeline}). Without the span the form would draw with BBS's own
-     * shader and never appear in the pack's shadow map.
-     *
-     * <p>A form that opts out of casting shadows is filtered further down, in {@code FormRenderer}.
-     */
-    private static void renderShadow(Form form, IEntity entity, PoseStack matrices, int light, int overlay, float tickDelta, int deathTime)
-    {
-        float yBodyRot = Lerps.lerp(entity.getPrevBodyYaw(), entity.getBodyYaw(), tickDelta);
-
-        matrices.pushPose();
-        matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-yBodyRot));
-
-        /* This render replaces LivingEntityRenderer's own transforms, so the fall of a dead body has to
-         * be repeated here - without it a morphed player never went down when they died. */
-        DeathPose.apply(matrices, deathTime, tickDelta);
-
-        boolean prevWorldForms = BBSRendering.beginWorldForms();
-
-        try
-        {
-            FormUtilsClient.render(form, new FormRenderingContext()
-                .set(FormRenderType.ENTITY, entity, matrices, light, overlay, tickDelta)
-                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-        }
-        finally
-        {
-            BBSRendering.endWorldForms(prevWorldForms);
-
-            matrices.popPose();
-        }
-    }
-
-    private static void queue(Form form, IEntity entity, int light, int overlay, float tickDelta, int deathTime)
-    {
-        /* One entry per entity per drain: the collect hooks fire from the entity submission phase,
-         * which can run more than once before AFTER_ENTITIES drains the queue (an extra render pass —
-         * e.g. a shader mod's shadow pass — submits entities too). Without the dedup the same morph
-         * draws twice in one frame, which doubles every translucent alpha. */
-        for (Queued queued : QUEUE)
-        {
-            if (queued.entity == entity)
-            {
-                queued.form = form;
-                queued.light = light;
-                queued.overlay = overlay;
-                queued.tickDelta = tickDelta;
-                queued.deathTime = deathTime;
-
-                return;
-            }
-        }
-
-        Queued queued = new Queued();
-
-        queued.form = form;
-        queued.entity = entity;
-        queued.light = light;
-        queued.overlay = overlay;
-        queued.tickDelta = tickDelta;
-        queued.deathTime = deathTime;
-
-        QUEUE.add(queued);
-    }
-
-    /**
-     * Draw all collected morph forms. Called from LevelRenderEvents.AFTER_ENTITIES, where the entity
-     * command queue has already flushed and the LevelRenderContext PoseStack carries the camera
-     * transform — the only world context where the BBS immediate form pipeline lands correctly. This
-     * mirrors {@link BaseFilmController#renderEntity}: build the camera-relative matrix from the
-     * entity's world position and multiply it onto the context PoseStack.
-     */
-    public static void renderQueued(LevelRenderContext context)
-    {
-        if (QUEUE.isEmpty())
-        {
-            return;
-        }
-
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        double cx = camera.position().x;
-        double cy = camera.position().y;
-        double cz = camera.position().z;
-        PoseStack stack = context.poseStack();
-
-        try
-        {
-            for (Queued queued : QUEUE)
-            {
-                Matrix4f target = FilmMatrices.getMatrixForRenderWithRotation(queued.entity, cx, cy, cz, queued.tickDelta);
-
-                stack.pushPose();
-                MatrixStackUtils.scale(stack, target);
-
-                /* The target matrix carries position and body yaw, the way vanilla's setupTransforms
-                 * does - the fall of a dead body goes on top of it, as it does there. */
-                DeathPose.apply(stack, queued.deathTime, queued.tickDelta);
-
-                FormUtilsClient.render(queued.form, new FormRenderingContext()
-                    .set(FormRenderType.ENTITY, queued.entity, stack, queued.light, queued.overlay, queued.tickDelta)
-                    .camera(camera));
-
-                stack.popPose();
-            }
-        }
-        finally
-        {
-            /* Always drain: a throw mid-loop must not leave stale entries replaying next frame. */
-            QUEUE.clear();
-        }
-    }
-
-    private static boolean canRender()
-    {
-        UIBaseMenu menu = UIScreen.getCurrentMenu();
-
-        if (menu instanceof UIDashboard dashboard)
-        {
-            UIDashboardPanel panel = dashboard.getPanels().panel;
-
-            if (panel instanceof UIMorphingPanel morphingPanel)
-            {
-                return !morphingPanel.palette.editor.isEditing();
-            }
-        }
-
-        return true;
-    }
-
-    private static class Queued
-    {
-        public Form form;
-        public IEntity entity;
-        public int light;
-        public int overlay;
-        public float tickDelta;
-        public int deathTime;
     }
 }

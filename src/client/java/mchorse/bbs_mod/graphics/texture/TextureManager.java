@@ -1,14 +1,11 @@
 package mchorse.bbs_mod.graphics.texture;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.resources.AssetProvider;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.colors.Color;
-import mchorse.bbs_mod.utils.resources.GifFrames;
 import mchorse.bbs_mod.utils.resources.MultiLink;
 import mchorse.bbs_mod.utils.resources.MultiLinkThread;
 import mchorse.bbs_mod.utils.resources.Pixels;
@@ -18,45 +15,31 @@ import org.lwjgl.opengl.GL11;
 
 import java.io.InputStream;
 import java.nio.file.Path;
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.model.Model;
 public class TextureManager implements IWatchDogListener
 {
-    public final Map<Link, Texture> textures = new WeakHashMap<>();
-    public final Map<Link, AnimatedTexture> animatedTextures = new WeakHashMap<>();
+    public final Map<Link, Texture> textures = new HashMap<>();
+    public final Map<Link, AnimatedTexture> animatedTextures = new HashMap<>();
+    public AssetProvider provider;
 
     /**
-     * Variant copies of loaded textures (link &rarr; variant key &rarr; texture), used by the
-     * material PBR sliders: Iris caches PBR holders by the albedo's GL id, so a material with
-     * its own slider values needs its own GL texture. The variant key encodes the slider
-     * values — moving a slider lands on a NEW id, which is how edits invalidate Iris' cache.
-     * A few variants per link are kept; older ones are deleted.
-     */
-    private final Map<Link, LinkedHashMap<String, Texture>> variants = new WeakHashMap<>();
-
-    /**
-     * Links whose asset couldn't be read. The error texture stands in for them, but it must NEVER
-     * be stored as their value: it is ONE shared texture, while everything inside {@link #textures},
-     * {@link #animatedTextures} and {@link #variants} is owned there and deleted with its link.
-     * Storing the stand-in among them let a single link's deletion (Iris closing a PBR wrapper, the
-     * watchdog seeing a file change, the reload button) kill it for every other missing texture at
-     * once — and a deleted texture keeps id -1, which the shader binds on every draw that follows.
+     * Links whose asset couldn't be read. The error texture stands in for them but is never stored as
+     * their value: it is ONE shared texture, while everything in {@link #textures} is owned there and
+     * deleted with its link. Stored among them, deleting one missing link (Iris closing a PBR wrapper,
+     * the watchdog, a reload) killed the stand-in for every other missing texture (BBS FS dec486b16).
      */
     private final Set<Link> failed = new HashSet<>();
-
-    public AssetProvider provider;
 
     private Texture error;
     private TextureExtruder extruder = new TextureExtruder();
     private int tick;
     private Texture lastBound;
+    /** Requested inside an open render pass, where uploads are refused; loaded on the next tick. */
+    private final Map<Link, Integer> aufgeschoben = new java.util.LinkedHashMap<>();
 
     public TextureManager(AssetProvider provider)
     {
@@ -72,11 +55,11 @@ public class TextureManager implements IWatchDogListener
     {
         if (this.error != null && !this.error.isValid())
         {
-            /* Somebody deleted the stand-in — rebuild it instead of handing out a dead GL id. */
+            /* Somebody deleted the stand-in: rebuild it instead of handing out a dead GL id */
             this.error = null;
         }
 
-        if (this.error == null)
+        if (this.error == null && !mchorse.bbs_mod.graphics.FramebufferUtils.inPass())
         {
             try
             {
@@ -104,7 +87,6 @@ public class TextureManager implements IWatchDogListener
                 Texture texture = new Texture();
                 texture.setFilter(GL11.GL_NEAREST);
                 texture.uploadTexture(pixels);
-                texture.unbind();
 
                 this.error = texture;
             }
@@ -132,6 +114,23 @@ public class TextureManager implements IWatchDogListener
         this.bindTexture(texture, 0);
     }
 
+    /**
+     * ⚠️ 26.2: Das Binden selbst ist ersatzlos entfallen — {@code RenderSystem.setShaderTexture}
+     * setzte globalen Zustand, den der naechste Zeichenaufruf erbte. Eine Textur wird jetzt IM
+     * Durchgang gebunden (TextureSetup/Pipeline), also dort, wo BBS zeichnet, und nicht mehr
+     * vorher hier. Dieselbe Aufloesung wie in {@code ModelInstance} und {@code MCEFWebScreen}.
+     *
+     * <p>Was BLEIBT und der Grund, warum die Methode nicht geloescht wird: die Buchfuehrung.
+     * {@code trackTexture} zaehlt fuer die Statistik mit, und {@link #getLastBound()} ist die
+     * Vorgabetextur, die die Modell-Zeichner abholen, wenn ein Material keine eigene aufloest —
+     * die Aufrufer sagen mit diesem Aufruf also weiterhin etwas Wahres: "das ist ab jetzt die
+     * Textur dieses Formes". Nur die GL-Bindung reist jetzt als Parameter mit, statt hier
+     * global gesetzt zu werden.
+     *
+     * <p>⚠️ Der {@code unit}-Parameter hat damit keine Wirkung mehr; er bleibt stehen, weil die
+     * Aufrufstellen zeigen, welcher Zeichenweg welche Einheit meinte — genau die Liste, die man
+     * braucht, wenn die Bindung je Durchgang nachgezogen wird.
+     */
     public void bindTexture(Texture texture, int unit)
     {
         BBSRendering.trackTexture(texture);
@@ -140,12 +139,6 @@ public class TextureManager implements IWatchDogListener
         {
             this.lastBound = texture;
         }
-
-        /* TODO(1.21.11 render): RenderSystem.setShaderTexture(unit, id) was removed by the GPU-pipeline
-         * rewrite (samplers are now bound through the RenderPipeline). Falling back to a raw GL active-
-         * texture bind to preserve the legacy unit-binding behaviour; verify at runtime that custom
-         * shaders that relied on this still pick the texture up. */
-        texture.bind(unit);
     }
 
     /**
@@ -190,74 +183,6 @@ public class TextureManager implements IWatchDogListener
         {
             animatedTexture.delete();
         }
-
-        this.deleteVariants(link);
-    }
-
-    private void deleteVariants(Link link)
-    {
-        LinkedHashMap<String, Texture> byKey = this.variants.remove(link);
-
-        if (byKey != null)
-        {
-            for (Texture variant : byKey.values())
-            {
-                variant.delete();
-            }
-        }
-    }
-
-    /**
-     * A separate GL copy of the texture under the given variant key, loaded from the same
-     * pixels. Returns the error texture when the source can't be read.
-     */
-    public Texture getVariant(Link link, String key)
-    {
-        if (this.failed.contains(link))
-        {
-            return this.getError();
-        }
-
-        LinkedHashMap<String, Texture> byKey = this.variants.computeIfAbsent(link, (l) -> new LinkedHashMap<>());
-        Texture texture = byKey.get(key);
-
-        if (texture == null)
-        {
-            Pixels pixels;
-
-            try
-            {
-                pixels = this.getPixels(link);
-            }
-            catch (Exception e)
-            {
-                pixels = null;
-            }
-
-            if (pixels == null)
-            {
-                this.failed.add(link);
-
-                return this.getError();
-            }
-
-            texture = Texture.textureFromPixels(pixels, GL11.GL_NEAREST);
-
-            byKey.put(key, texture);
-
-            /* Slider drags walk through many intermediate values; keep the tail short. */
-            Iterator<Texture> it = byKey.values().iterator();
-
-            while (byKey.size() > 4 && it.hasNext())
-            {
-                Texture old = it.next();
-
-                it.remove();
-                old.delete();
-            }
-        }
-
-        return texture;
     }
 
     public Texture createTexture(Link link)
@@ -323,39 +248,25 @@ public class TextureManager implements IWatchDogListener
     {
         Texture texture = this.get(link);
 
+        if (texture == null && mchorse.bbs_mod.graphics.FramebufferUtils.inPass())
+        {
+            /* 26.3: inside a pass the upload throws, and the error texture could not be made
+             * either -- the next frame tried again with a full stack trace (692 MB of log). */
+            this.aufgeschoben.putIfAbsent(link, filter);
+
+            return this.error;
+        }
+
         if (texture == null)
         {
             if (this.failed.contains(link))
             {
-                /* Asked before and the asset wasn't there — don't re-read the file every frame. */
+                /* Asked before and the asset wasn't there: don't re-read the file every frame */
                 return this.getError();
             }
 
             try
             {
-                if (GifFrames.isGif(link))
-                {
-                    /* The file itself says how it plays. One that can't be read as a GIF
-                     * is shown as a picture below, by whatever it turns out to be. */
-                    try (InputStream stream = this.provider.getAsset(link))
-                    {
-                        AnimatedTexture animatedTexture = AnimatedTexture.fromGif(stream);
-
-                        System.out.println("Animated texture \"" + link + "\" was loaded!");
-
-                        this.animatedTextures.put(link, animatedTexture);
-
-                        return animatedTexture.getTexture(this.tick);
-                    }
-                    catch (Exception e)
-                    {
-                        if (!silent)
-                        {
-                            e.printStackTrace();
-                        }
-                    }
-                }
-
                 Pixels pixels = this.getPixels(link);
 
                 if (pixels != null)
@@ -371,9 +282,6 @@ public class TextureManager implements IWatchDogListener
                             System.out.println("Animated texture \"" + link + "\" was loaded!");
 
                             this.animatedTextures.put(link, animatedTexture);
-
-                            /* Cut into frames by now; the strip itself is nobody's */
-                            pixels.delete();
 
                             return texture;
                         }
@@ -434,24 +342,37 @@ public class TextureManager implements IWatchDogListener
             animatedTexture.delete();
         }
 
-        for (LinkedHashMap<String, Texture> byKey : this.variants.values())
-        {
-            for (Texture variant : byKey.values())
-            {
-                variant.delete();
-            }
-        }
-
-        this.variants.clear();
         this.textures.clear();
         this.animatedTextures.clear();
         this.failed.clear();
         this.extruder.deleteAll();
+        if (this.error != null)
+        {
+            this.error.delete();
+            this.error = null;
+        }
+        this.lastBound = null;
     }
 
     public void update()
     {
         this.tick += 1;
+    }
+
+    /** Client tick, outside every render pass: load what was requested inside one. */
+    public void ladeAufgeschobene()
+    {
+        this.getError();
+
+        if (this.aufgeschoben.isEmpty())
+        {
+            return;
+        }
+
+        Map<Link, Integer> jetzt = new java.util.LinkedHashMap<>(this.aufgeschoben);
+
+        this.aufgeschoben.clear();
+        jetzt.forEach(this::getTexture);
     }
 
     /**
@@ -489,7 +410,6 @@ public class TextureManager implements IWatchDogListener
             remove.delete();
         }
 
-        this.deleteVariants(link);
         this.extruder.delete(link);
     }
 }

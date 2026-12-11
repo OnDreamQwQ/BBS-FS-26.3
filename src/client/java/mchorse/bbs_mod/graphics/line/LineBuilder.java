@@ -1,37 +1,19 @@
 package mchorse.bbs_mod.graphics.line;
 
-import mchorse.bbs_mod.client.renderer.Tesselator;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.rendertype.RenderType;
-
-import mchorse.bbs_mod.graphics.GuiQuadMesh;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import mchorse.bbs_mod.client.FormPipelines;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
-import org.joml.Matrix3x2fc;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.renderer.state.gui.GuiRenderState;
 /**
  * Line builder 2D
  *
  * This class provides a neat way to construct 2D line
  * segments that is thicker than default OpenGL3 line renderer.
- *
- * <p>Ported to 1.21.11: the original immediate-mode path
- * ({@code Tesselator.begin(TRIANGLE_STRIP) -> RenderType.draw}) is dropped by the two-phase GUI
- * (1.21.6+), which only composites the {@link net.minecraft.client.renderer.state.gui.GuiRenderState}
- * attached to the live {@code GuiGraphicsExtractor}. So each polyline is recorded into a {@link GuiQuadMesh} and
- * submitted through {@link Batcher2D#drawQuadMesh(GuiQuadMesh)} — the same deferred, scissor-aware path
- * the keyframe shapes and {@code context.fill} use, so lines composite and clip in lock-step with the
- * batcher's solid fills.</p>
- *
- * <p>The GUI renderer composites every simple element through the hard-wired {@code QUADS} sequential
- * index buffer, so the thick-line {@code TRIANGLE_STRIP} produced by {@link Line#build(float)} is
- * expanded into independent quads here (one quad per pair of consecutive strip "rungs"). A real strip
- * would (a) stitch adjacent, unrelated polylines together with degenerate triangles and (b) mismatch the
- * QUADS index buffer.</p>
  */
 public class LineBuilder <T>
 {
@@ -91,31 +73,116 @@ public class LineBuilder <T>
         return output;
     }
 
+    /**
+     * Zeichnet die Linien in die Oberflaeche.
+     *
+     * <h2>⛔ WARUM HIER KEIN {@code SofortZeichner} STEHT (2026-07-31 gemessen)</h2>
+     *
+     * <p>Bis zu diesem Tag oeffnete diese Methode einen eigenen Zeichendurchgang
+     * ({@code SofortZeichner.beginnen} + {@code zeichnen}). Das kompiliert, laeuft ohne
+     * Fehler, wirft nichts — und man sieht KEINE EINZIGE LINIE.
+     *
+     * <p>26.2 zeichnet die Oberflaeche in zwei Phasen: der Durchlauf, in dem diese Methode
+     * laeuft, SAMMELT nur; gezeichnet wird alles spaeter in {@code GuiRenderer.render()}.
+     * Ein sofort geoeffneter Durchgang malt also, BEVOR das GUI gezeichnet wird — und
+     * verschwindet danach unter dem Panel-Hintergrund. {@link Batcher2D#netz} warnt
+     * woertlich davor; dieser Aufrufer hielt sich als einziger nicht daran.
+     *
+     * <p>Gemessen im Graph-Panel: dieselbe Methode zeichnete Gitter (ueber Batcher2D,
+     * sichtbar) und Kurve (ueber SofortZeichner, unsichtbar). Der Wechsel der Funktion von
+     * {@code sin(x)} auf {@code sin(x)*3} aenderte NUR das Textfeld; die Graphflaeche blieb
+     * Pixel fuer Pixel gleich. Betroffen waren ausserdem UIKeyframeGraph,
+     * UIVector3KeyframeGraph, UICurve und InterpolationRenderer -- also die Keyframe-Kurven
+     * des Film-Editors.
+     *
+     * <p>⚠️ Das Lambda laeuft SPAETER. Alles, was es liest, muss bis dahin gueltig sein:
+     * {@code matrix} und {@code points} werden hier fertig berechnet und danach nicht mehr
+     * angefasst.
+     */
     public void render(Batcher2D batcher2D, ILineRenderer<T> renderer)
     {
-        /* The mesh folds the live 2D GUI pose into every vertex as it is recorded (the VertexConsumer
-         * default vertex(Matrix3x2fc, ...) transforms CPU-side), so recording synchronously against the
-         * live matrix is correct. */
-        Matrix3x2fc matrix = batcher2D.getContext().pose();
-        GuiQuadMesh mesh = new GuiQuadMesh();
+        /* P2: geglaettete Polylinie fuer die Einfarb-Zeichnung (Kurven des Editors);
+         * Renderer mit eigener Punktlogik behalten den alten Weg. Farbe SOFORT
+         * einfrieren — der Renderer ist ein je Aufruf umgefaerbter Singleton. */
+        if (mchorse.bbs_mod.ui.framework.elements.utils.vektor.VektorZeichner.an() && renderer instanceof SolidColorLineRenderer solid)
+        {
+            int farbe = solid.argb();
+
+            for (Line<T> line : this.lines)
+            {
+                if (line.points.size() < 2)
+                {
+                    continue;
+                }
+
+                float[] xy = new float[line.points.size() * 2];
+
+                for (int i = 0; i < line.points.size(); i++)
+                {
+                    xy[i * 2] = line.points.get(i).x;
+                    xy[i * 2 + 1] = line.points.get(i).y;
+                }
+
+                mchorse.bbs_mod.ui.framework.elements.utils.vektor.VektorZeichner.linie(batcher2D, xy, this.thickness, farbe, this.bereichVon(line.points));
+            }
+
+            return;
+        }
+
+        Matrix4f matrix = new Matrix4f().mul(batcher2D.getContext().pose());
         List<List<LinePoint<T>>> build = this.build();
 
         for (List<LinePoint<T>> points : build)
         {
-            /* Each pair of consecutive strip "rungs" (k, k+1) is one quad. Strip rung k = (points[2k],
-             * points[2k+1]); perimeter order a -> b -> d -> c keeps the quad convex (cull is off, so the
-             * winding is irrelevant). Need at least two rungs (4 vertices) to form a quad. */
-            int rungs = points.size() / 2;
-
-            for (int k = 0; k < rungs - 1; k++)
+            if (points.isEmpty())
             {
-                renderer.render(mesh, matrix, points.get(2 * k));
-                renderer.render(mesh, matrix, points.get(2 * k + 1));
-                renderer.render(mesh, matrix, points.get(2 * k + 3));
-                renderer.render(mesh, matrix, points.get(2 * k + 2));
+                continue;
             }
+
+            /* mischen = true: die Linienfarben kommen mit Alpha herein. tiefePruefen und
+             * culling = false: beides koennte eine 2D-Linie nur unsichtbar machen, und
+             * Tiefe aus heisst auch Tiefenschreiben aus -- es bleibt keine Wand vor
+             * spaeteren Zeichnungen stehen. */
+            batcher2D.netz(
+                FormPipelines.holen(PrimitiveTopology.TRIANGLE_STRIP, true, false, false),
+                (ecken) ->
+                {
+                    for (LinePoint<T> point : points)
+                    {
+                        renderer.render(ecken, matrix, point);
+                    }
+                },
+                bereichVon(points));
+        }
+    }
+
+    /**
+     * Die Bildschirmflaeche, die dieser Linienzug belegt.
+     *
+     * <p>{@code Batcher2D.netz} braucht sie zum Keulen und zum Sortieren innerhalb einer
+     * Ebene. ⚠️ Zu KLEIN angegeben heisst: das Netz wird weggekeult und man sucht den
+     * Fehler wieder im Zeichencode. Darum grosszuegig aufgerundet und um die halbe
+     * Linienbreite erweitert -- die Ecken liegen quer zur Linie ausserhalb der Punkte.
+     */
+    private ScreenRectangle bereichVon(List<LinePoint<T>> points)
+    {
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+
+        for (LinePoint<T> point : points)
+        {
+            minX = Math.min(minX, point.x);
+            minY = Math.min(minY, point.y);
+            maxX = Math.max(maxX, point.x);
+            maxY = Math.max(maxY, point.y);
         }
 
-        batcher2D.drawQuadMesh(mesh);
+        int rand = (int) Math.ceil(this.thickness) + 2;
+        int x = (int) Math.floor(minX) - rand;
+        int y = (int) Math.floor(minY) - rand;
+
+        return new ScreenRectangle(x, y,
+            (int) Math.ceil(maxX) + rand - x,
+            (int) Math.ceil(maxY) + rand - y);
     }
 }

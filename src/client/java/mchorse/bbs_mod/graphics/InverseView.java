@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.graphics;
-import com.mojang.blaze3d.systems.RenderSystem;
 
 import org.joml.Matrix3f;
 

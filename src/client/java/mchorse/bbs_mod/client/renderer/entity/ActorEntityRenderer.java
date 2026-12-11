@@ -1,74 +1,105 @@
 package mchorse.bbs_mod.client.renderer.entity;
-import net.minecraft.client.renderer.LevelRenderer;
-import com.mojang.blaze3d.systems.RenderSystem;
 
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.DeathPose;
-import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.forms.FormUtilsClient;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import mchorse.bbs_mod.cubic.render.vanilla.ArmorRenderer;
+import mchorse.bbs_mod.client.renderer.MorphAufschub;
+import mchorse.bbs_mod.entity.ActorEntity;
+import mchorse.bbs_mod.forms.FormSammler;
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-
-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
-
-
-import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.world.entity.Pose;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
-import com.mojang.math.Axis;
+import net.minecraft.world.entity.Pose;
 
+/**
+ * ⚠️ 26.2 — ZWEI PHASEN STATT EINER. Ein EntityRenderer bekommt die Entity nicht mehr beim
+ * Zeichnen, sondern EINMAL PRO BILD beim Einsammeln: {@code extractRenderState} zieht alles,
+ * was das Bild braucht, aus der Entity in einen Zustand; {@code submit} sieht nur noch diesen
+ * Zustand und reicht daraus Zeichenauftraege ein. Deshalb hat {@code EntityRenderer} jetzt
+ * ZWEI Typargumente (Entity, Zustand).
+ *
+ * <p>Wer im submit-Zweig doch wieder auf die Entity zugreift, liest sie zu einem anderen
+ * Zeitpunkt als der Rest des Bildes — genau das soll die Umstellung verhindern. Alles, was
+ * hier gebraucht wird, steht darum in {@link ActorRenderState}.
+ */
 public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntityRenderer.ActorRenderState>
 {
-
-    /**
-     * The form + vanilla-entity context cannot be carried on a vanilla render state, so the actual
-     * BBS form rendering still reads off the live {@link ActorEntity}. It rides on the state the
-     * frame is drawn from and never on the renderer: 1.21.11 fills the render states of every entity
-     * first (LevelRenderer#fillEntityRenderStates) and draws them only afterwards
-     * (LevelRenderer#pushEntityRenders), so a field on the renderer holds whichever actor was
-     * extracted last - and every actor of the film gets drawn with that one's form and pose.
-     */
-    public static class ActorRenderState extends LivingEntityRenderState
-    {
-        public ActorEntity entity;
-        public float tickDelta;
-    }
-
-    /**
-     * Armor on an actor is drawn by the same class the vanilla humanoid renderer uses. It needs
-     * the actor's model set, which only the renderer context carries, so it is built once here
-     * and handed to {@code ModelFormRenderer.renderArmor()} through this static (the reference
-     * build does exactly the same, bytecode-verified: {@code new ArmorRenderer(new HumanoidModel(
-     * ctx.bakeLayer(ModelLayers.PLAYER_ARMOR.legs())), new HumanoidModel(ctx.bakeLayer(
-     * ModelLayers.PLAYER_ARMOR.chest())), ctx)}).
-     */
     public static ArmorRenderer armorRenderer;
 
     public ActorEntityRenderer(EntityRendererProvider.Context ctx)
     {
         super(ctx);
 
+        /* ⚠️ HumanoidArmorModel ist ersatzlos weg — die Ruestungsmodelle SIND jetzt normale
+         * HumanoidModel, und ihre Ebenen liegen als Vierersatz je Ausruestungsplatz in
+         * ModelLayers.PLAYER_ARMOR (head/chest/legs/feet) statt als PLAYER_INNER_ARMOR /
+         * PLAYER_OUTER_ARMOR.
+         *
+         * ⚠️ VERHALTENSAENDERUNG: BBS' ArmorRenderer kennt weiterhin nur ZWEI Modelle
+         * (innen/aussen, Auswahl ueber usesInnerModel(slot) = nur LEGS ist innen). Vanilla
+         * hat jetzt VIER. Wir bilden ab: innen = legs(), aussen = chest(). Damit zeichnen
+         * Helm und Stiefel ueber das BRUSTMODELL statt ueber ihr eigenes — bis 1.21.1 taten
+         * sie das ebenfalls (beide hingen am selben OUTER-Modell), der Unterschied entsteht
+         * nur, falls Vanilla head/feet inzwischen anders aufblaest. Sichtpruefung offen. */
+        /* ⚠️ Dritter Parameter ist jetzt der KONTEXT selbst, nicht mehr ein ModelManager:
+         * ctx.getModelManager() gibt es nicht mehr, und der EquipmentAssetManager, den
+         * ArmorRenderer inzwischen zusaetzlich braucht, haengt ausschliesslich am Kontext. */
         armorRenderer = new ArmorRenderer(
             new HumanoidModel(ctx.bakeLayer(ModelLayers.PLAYER_ARMOR.legs())),
             new HumanoidModel(ctx.bakeLayer(ModelLayers.PLAYER_ARMOR.chest())),
             ctx
         );
 
+        this.shadowRadius = 0.5F;
+    }
 
-        /* The film draws an actor's shadow itself, sized and offset by the replay. A vanilla shadow
-         * underneath would be a second one, at a fixed size nobody asked for. */
-        this.shadowRadius = 0F;
+    /**
+     * Sammelt den Zustand fuer EINEN Schattenwurf eines Modellblocks — mit abweichendem
+     * Radius und abweichender Staerke.
+     *
+     * <p>⚠️ In 26.2 ist der Schatten kein Zeichenaufruf mehr, sondern ein Auftrag: die
+     * Bodenstuecke darunter werden beim EINSAMMELN ermittelt ({@code
+     * EntityRenderer.extractShadow}, am Bytecode geprueft), und zwar aus {@link
+     * #getShadowRadius} und {@link #getShadowStrength} — also aus den Renderer-Feldern.
+     * Radius und Deckkraft sind damit Sammel-Eingaben, keine Zeichen-Eingaben.
+     * {@code ModelBlockEntityRenderer.renderShadow} waehlt beide aber pro Aufruf
+     * (BaseFilmController gibt eigene mit), deshalb werden sie hier fuer die Dauer EINER
+     * Sammlung gesetzt und danach zurueckgestellt.
+     *
+     * <p>⚠️ JEDER Aufruf bekommt einen EIGENEN Zustand, absichtlich. Der eingereichte
+     * Auftrag haelt die Stueckliste als Referenz und zeichnet sie SPAETER; ein
+     * wiederverwendeter Zustand wuerde jeden zuvor eingereichten Schatten nachtraeglich auf
+     * die Bodenstuecke des letzten umbiegen.
+     */
+    public ActorRenderState zustandFuerSchatten(ActorEntity entity, float teilTick, float radius, float staerke)
+    {
+        float altRadius = this.shadowRadius;
+        float altStaerke = this.shadowStrength;
+
+        this.shadowRadius = radius;
+        this.shadowStrength = staerke;
+
+        try
+        {
+            return this.createRenderState(entity, teilTick);
+        }
+        finally
+        {
+            this.shadowRadius = altRadius;
+            this.shadowStrength = altStaerke;
+        }
     }
 
     @Override
@@ -77,112 +108,138 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         return new ActorRenderState();
     }
 
-    
-    /**
-     * 26.3 names the state-filling hook {@code extractRenderState} and the draw hook
-     * {@code submit}. The 1.21.x spellings this file carried ({@code updateRenderState},
-     * {@code render}) override nothing, so the entity system never called them - compiles
-     * clean, draws nothing.
-     */
     @Override
-    public void extractRenderState(ActorEntity entity, ActorRenderState state, float tickDelta)
+    public void extractRenderState(ActorEntity entity, ActorRenderState zustand, float teilTick)
     {
-        /* The vanilla extraction is the outer half of the per-entity task that the engine aborts wholesale
-         * ("Extracting render state for an entity in world"), so a throw in here costs the whole level and
-         * leaves the screen showing only the sky. Guard it, and prove where the id is actually read. */
-        try
-        {
-            super.extractRenderState(entity, state, tickDelta);
-        }
-        catch (IllegalStateException unassigned)
-        {
-            EntityId.reportOnce("ActorEntityRenderer.extractRenderState/super", unassigned);
-        }
+        super.extractRenderState(entity, zustand, teilTick);
 
-        state.entity = entity;
-        state.tickDelta = tickDelta;
+        zustand.form = entity.getForm();
+        zustand.bbsEntity = entity.getEntity();
+        zustand.koerperDrehung = Mth.rotLerp(teilTick, entity.yBodyRotO, entity.yBodyRot);
+        zustand.teilTick = teilTick;
+        mchorse.bbs_mod.film.replays.ReplayScaleKeyframes.sample(zustand.bbsEntity, teilTick, zustand.rootScale);
+        zustand.schlaeft = entity.hasPose(Pose.SLEEPING);
+        zustand.todesZeit = entity.deathTime;
 
-        /* 26.3's LivingEntityRenderState field is {@code bodyRot}, and the helper is
-         * Mth.rotLerp - there is no lerpAngleDegrees in this version. */
-        state.bodyRot = Mth.rotLerp(tickDelta, entity.yBodyRotO, entity.yBodyRot);
-        state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0F;
-
-        /* The red damage flash, exactly as LivingEntityRenderer derives it: a blow OR a death. The
-         * death half is what keeps the body red for the whole fall - this renderer extends
-         * EntityRenderer and fills the living state itself, so nothing else was setting it.
-         * The field is {@code hasRedOverlay} in 26.3, not {@code hurt}. */
-        state.hasRedOverlay = entity.hurtTime > 0 || entity.deathTime > 0;
-        state.pose = entity.getPose();
-        state.isInvisible = entity.isInvisible();
+        /* ⚠️ LivingEntityRenderer.getOverlayCoords nimmt in 26.2 einen LivingEntityRenderState
+         * (nicht mehr die Entity) und liest daraus GENAU EIN Feld: hasRedOverlay. Unser
+         * Zustand ist keiner — statt einen kuenstlich danebenzustellen, packen wir dasselbe
+         * Ergebnis direkt. Das ist Zeile fuer Zeile das, was getOverlayCoords(entity, 0F) bis
+         * 1.21.1 tat: kein Weiss-Anteil, roter Anteil bei Schaden oder Tod. */
+        zustand.ueberlagerung = OverlayTexture.pack(0F, entity.hurtTime > 0 || entity.deathTime > 0);
     }
 
-    
     @Override
-    public void submit(ActorRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    public void submit(ActorRenderState zustand, PoseStack matrices, SubmitNodeCollector sammler, CameraRenderState kamera)
     {
-        ActorEntity entity = state.entity;
-
-        /* A film running on this client draws its own actors, from their keyframes — drawing them
-         * here as well would be a second body, a frame behind the first. This is for everyone else:
-         * a player who happens to be standing in someone else's scene still sees the cast. */
-        if (entity != null && BBSModClient.getFilms().isActorDrawn(EntityId.of(entity)))
-        {
-            return;
-        }
-
-        super.submit(state, matrices, queue, cameraState);
-
-        if (entity == null || !this.isVisible(state))
-        {
-            return;
-        }
-
         matrices.pushPose();
-
-        int overlay = 0;
-
-        this.setupTransforms(state, matrices);
-
-        /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; the explicit
-         * RenderSystem.enableBlend/enableDepthTest toggles were removed. */
-        Form form = entity.getForm();
-
-        /* An actor standing in the world is a world draw, so it goes inside the world-forms span —
-         * the same rule the morph's first-person arm and a held model item already follow. Outside it
-         * the draw takes the shared {@code bbs:pipeline/model}, which carries no shaderpack program
-         * assignment ("Missing program bbs:pipeline/model in override list" in the log), so under a
-         * pack the actor came out ghosted while every replay the film editor draws itself — those go
-         * through the span — stayed solid. That asymmetry was the whole bug report: the actor turns
-         * see-through the moment shaders are on. */
-        boolean prevWorldForms = BBSRendering.beginWorldForms();
 
         try
         {
-            FormUtilsClient.render(form, new FormRenderingContext()
-                .set(FormRenderType.ENTITY, entity.getFormEntity(), matrices, state.lightCoords, overlay, state.tickDelta)
-                .camera(Minecraft.getInstance().gameRenderer.mainCamera())
-                .collector(queue));
+            this.setupTransforms(zustand, matrices);
+
+            /* 26.2: das Paar enableBlend()/enableDepthTest() und seine Gegenstuecke hinter dem
+             * Draw sind ersatzlos entfallen. Sie richteten nur den globalen Vorgabezustand fuer
+             * das ein, was FormUtilsClient.render() zeichnet - und das bringt seinen Zustand
+             * selbst mit: Item-, Block- und Mob-Formen ueber die Pipeline ihres RenderType
+             * (RenderType#pipeline()), BBS' eigene Modelle ueber ModelVAOPipeline (dort Blend,
+             * Tiefe und Cull fest verbaut, siehe ModelVAORenderer#render). Einen globalen
+             * Schalter, den man setzen oder zuruecksetzen koennte, gibt es nicht mehr. */
+
+            /* ⛔ OHNE DAS mitSammler() STIRBT DAS SPIEL (2026-08-10, gemessen, halbe nacht).
+             * Diese Methode laeuft in VANILLAS entity-weg (LevelRenderer.submitEntities), nicht
+             * im film-weg von BBS. Der FormSammler wird aber nur in den LevelRenderEvents
+             * angemeldet (BBSModClient) — hier war also keiner aktiv. ModelFormRenderer.
+             * renderArmor greift per FormSammler.pflicht() danach und warf
+             *
+             *     IllegalStateException: Kein Sammler angemeldet.
+             *
+             * Der uebergebene `sammler` ist genau der richtige; er war nur nie angemeldet.
+             * Betroffen waren ausschliesslich Actor-Replays, weil nur die Ruestung zeichnen. */
+            FormSammler.mitSammler(sammler, () ->
+                FormUtilsClient.render(zustand.form, new FormRenderingContext()
+                    .set(FormRenderType.ENTITY, zustand.bbsEntity, matrices, zustand.lightCoords, zustand.ueberlagerung, zustand.teilTick)
+                    .camera(Minecraft.getInstance().gameRenderer.mainCamera())));
+
+            /* Like morphs, standalone actors submit collector features here and draw
+             * immediate model geometry again after the world main pass begins. */
+            MorphAufschub.einreichen(zustand.form, zustand.bbsEntity, matrices,
+                zustand.lightCoords, zustand.ueberlagerung, zustand.teilTick);
         }
         finally
         {
-            BBSRendering.endWorldForms(prevWorldForms);
-
+            /* ⛔ DAS finally IST DER ZWEITE HALBE FEHLER. Vorher stand popPose() nackt hier
+             * unten: wirft irgendetwas dazwischen, wird es uebersprungen, der push aus Z132
+             * bleibt offen — und vanilla stirbt ein BILD SPAETER an checkPoseStack, mit einem
+             * stapelabzug, in dem weder bbs noch bbstools vorkommt. Genau so gemessen:
+             * lastIndex=1, und die matrix darin zeigte exakt auf die position des actors. */
             matrices.popPose();
         }
+
+        /* Zeichnet den Namensschild-Auftrag; hiess bis 1.21.1 super.render(...). */
+        super.submit(zustand, matrices, sammler, kamera);
     }
 
-    protected boolean isVisible(LivingEntityRenderState state)
+    protected boolean isVisible(ActorEntity entity)
     {
-        return !state.isInvisible;
+        return !entity.isInvisible();
     }
 
-    protected void setupTransforms(LivingEntityRenderState state, PoseStack matrices)
+    /**
+     * ⚠️ Nimmt den Zustand statt der Entity — sonst liefe die Drehung aus einem anderen
+     * Zeitpunkt als der Rest des Bildes.
+     */
+    protected void setupTransforms(ActorRenderState zustand, PoseStack matrices)
     {
-        if (!state.hasPose(Pose.SLEEPING))
+        if (!zustand.schlaeft)
         {
-            matrices.rotateDegrees(Axis.YP, -state.bodyRot);
+            matrices.rotate(Axis.YP.rotationDegrees(-zustand.koerperDrehung));
         }
 
-        DeathPose.apply(matrices, state.deathTime);
+        if (zustand.todesZeit > 0)
+        {
+            float deathAngle = (zustand.todesZeit + zustand.teilTick - 1F) / 20F * 1.6F;
+
+            matrices.rotate(Axis.ZP.rotationDegrees(Math.min(Mth.sqrt(deathAngle), 1F) * 90F));
+        }
+        matrices.scale(zustand.rootScale.x, zustand.rootScale.y, zustand.rootScale.z);
+    }
+
+    /* ⚠️ getTextureLocation(ActorEntity) ist ersatzlos entfallen: EntityRenderer hat in 26.2
+     * ueberhaupt keine Textur mehr, nur LivingEntityRenderer kennt eine — und dort nimmt sie
+     * den Zustand, nicht die Entity. Die Methode war hier ohnehin tot: dieser Renderer
+     * zeichnet ausschliesslich BBS-Formen, die ihre Texturen selbst mitbringen, und niemand
+     * im Baum ruft sie auf (geprueft). */
+
+    /**
+     * Alles, was {@link #submit} braucht, EINMAL pro Bild aus der Entity gezogen.
+     *
+     * <p>⚠️ Diese Felder fuellt NIEMAND ausser {@link #extractRenderState} — die Basisklasse
+     * kennt sie nicht. Der Bildgraph verwendet Zustandsobjekte wieder, ein hier nicht
+     * gesetztes Feld traegt also den Wert des VORHERIGEN Bildes.
+     */
+    public static class ActorRenderState extends EntityRenderState
+    {
+        public final org.joml.Vector3f rootScale = new org.joml.Vector3f(1F);
+        /** Die BBS-Form, die statt eines Vanilla-Modells gezeichnet wird. */
+        public Form form;
+
+        /** BBS' eigene Entity-Sicht, die der Form-Zeichenweg als Kontext braucht. */
+        public IEntity bbsEntity;
+
+        /** Interpolierte Koerperdrehung (Grad), frueher direkt in render() gerechnet. */
+        public float koerperDrehung;
+
+        /** Teil-Tick des Bildes; die Form-Animation braucht ihn. */
+        public float teilTick;
+
+        /** Gepackte Ueberlagerung (Schaden/Tod), siehe Kommentar in extractRenderState. */
+        public int ueberlagerung;
+
+        /** Ob die Entity liegt — dann faellt die Koerperdrehung aus. */
+        public boolean schlaeft;
+
+        /** Todes-Tickzaehler fuer das Umkippen. */
+        public float todesZeit;
     }
 }

@@ -1,26 +1,31 @@
 package mchorse.bbs_mod.client.renderer.entity;
-import net.minecraft.world.level.Level;
-import com.mojang.blaze3d.systems.RenderSystem;
 
-import mchorse.bbs_mod.client.BBSRendering;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import mchorse.bbs_mod.entity.GunProjectileEntity;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.items.GunProperties;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
+import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
-import com.mojang.math.Axis;
 
+/**
+ * ⚠️ 26.2 — ZWEI PHASEN STATT EINER, siehe Klassendoc von {@link ActorEntityRenderer}.
+ * {@code EntityRenderer} braucht zwei Typargumente, die Entity gibt es nur noch beim
+ * Einsammeln, gezeichnet wird aus dem Zustand.
+ */
 public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEntity, GunProjectileEntityRenderer.GunProjectileRenderState>
 {
     public GunProjectileEntityRenderer(EntityRendererProvider.Context ctx)
@@ -34,80 +39,79 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
         return new GunProjectileRenderState();
     }
 
-    
-    /**
-     * 26.3 hook names: {@code extractRenderState} / {@code submit}. The 1.21.x spellings
-     * ({@code updateRenderState} / {@code render}) are not overrides and are never called.
-     */
     @Override
-    public void extractRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
+    public void extractRenderState(GunProjectileEntity projectile, GunProjectileRenderState zustand, float teilTick)
     {
-        super.extractRenderState(entity, state, tickDelta);
-
-        GunProperties properties = entity.getProperties();
-        int out = properties.lifeSpan - 2;
-
-        state.entity = entity;
-        state.tickDelta = tickDelta;
-        state.yBodyRot = Mth.rotLerp(tickDelta, entity.yRotO, entity.getYRot());
-        state.entityPitch = Mth.rotLerp(tickDelta, entity.xRotO, entity.getXRot());
-        state.fadeScale = Lerps.envelope(entity.tickCount + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out);
-    }
-
-    
-    @Override
-    public void submit(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
-    {
-        super.submit(state, matrices, queue, cameraState);
-
-        GunProjectileEntity projectile = state.entity;
-
-        if (projectile == null)
-        {
-            return;
-        }
+        super.extractRenderState(projectile, zustand, teilTick);
 
         GunProperties properties = projectile.getProperties();
+        int out = properties.lifeSpan - 2;
 
-        matrices.pushPose();
+        zustand.form = projectile.getForm();
+        zustand.bbsEntity = projectile.getEntity();
+        zustand.teilTick = teilTick;
 
-        if (properties.yaw) matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(state.yBodyRot));
-        if (properties.pitch) matrices.rotate(com.mojang.math.Axis.XP.rotationDegrees(-state.entityPitch));
-        matrices.scale(state.fadeScale, state.fadeScale, state.fadeScale);
-        MatrixStackUtils.applyTransform(matrices, properties.projectileTransform);
-
-        /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
-
-        /* Level draw, so it needs the world-forms span — same rule (and same ghosting under a
-         * shaderpack without it) as the actor next door. */
-        boolean prevWorldForms = BBSRendering.beginWorldForms();
-
-        try
-        {
-            FormUtilsClient.render(projectile.getForm(), new FormRenderingContext()
-                .set(FormRenderType.ENTITY, projectile.getWrappingEntity(), matrices, state.lightCoords, OverlayTexture.NO_OVERLAY, state.tickDelta)
-                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-        }
-        finally
-        {
-            BBSRendering.endWorldForms(prevWorldForms);
-
-            matrices.popPose();
-        }
+        /* Die komplette Flugbahn-Mathematik wandert vom Zeichnen ins Einsammeln — sie liest
+         * ausschliesslich Entity-Felder (yRotO/xRotO/tickCount) und die Waffen-Einstellung. */
+        zustand.drehen = properties.yaw;
+        zustand.neigen = properties.pitch;
+        zustand.koerperDrehung = Mth.rotLerp(teilTick, projectile.yRotO, projectile.getYRot());
+        zustand.neigung = Mth.rotLerp(teilTick, projectile.xRotO, projectile.getXRot());
+        zustand.skalierung = Lerps.envelope(projectile.tickCount + teilTick, 0, properties.fadeIn, out - properties.fadeOut, out);
+        zustand.transform = properties.projectileTransform;
     }
 
+    @Override
+    public void submit(GunProjectileRenderState zustand, PoseStack matrices, SubmitNodeCollector sammler, CameraRenderState kamera)
+    {
+        matrices.pushPose();
+
+        if (zustand.drehen) matrices.rotate(Axis.YP.rotationDegrees(zustand.koerperDrehung));
+        if (zustand.neigen) matrices.rotate(Axis.XP.rotationDegrees(-zustand.neigung));
+        matrices.scale(zustand.skalierung, zustand.skalierung, zustand.skalierung);
+        MatrixStackUtils.applyTransform(matrices, zustand.transform);
+
+        /* Das enableDepthTest/disableDepthTest-Paar um den Form-Aufruf entfaellt: seit 26.2
+         * ist der Tiefentest Teil der Pipeline des jeweiligen Zeichenwegs und nicht mehr
+         * umschaltbar. Die Form bringt ihn selbst mit — Modellformen ueber ModelVAOPipeline,
+         * gepufferte Formen ueber die Pipeline ihres RenderType. Auch das Abschalten danach
+         * hat kein Ziel mehr: der Namensschild-Draw in super.submit erbt keinen globalen
+         * Zustand, sondern zieht seinen aus der eigenen Pipeline. */
+        FormUtilsClient.render(zustand.form, new FormRenderingContext()
+            .set(FormRenderType.ENTITY, zustand.bbsEntity, matrices, zustand.lightCoords, OverlayTexture.NO_OVERLAY, zustand.teilTick)
+            .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
+
+        matrices.popPose();
+
+        /* Namensschild; hiess bis 1.21.1 super.render(...). */
+        super.submit(zustand, matrices, sammler, kamera);
+    }
+
+    /* ⚠️ getTextureLocation(GunProjectileEntity) ist ersatzlos entfallen — EntityRenderer hat
+     * in 26.2 keine Textur mehr. War hier ohnehin tot (die Form bringt ihre Textur mit). */
+
     /**
-     * Carries the projectile-specific per-frame data + the live entity through the render-state model.
-     *
-     * TODO(1.21.11 render): carrying the live entity is a build-only bridge until the BBS form
-     * pipeline is adapted to read off the render state.
+     * ⚠️ Wie bei {@link ActorEntityRenderer.ActorRenderState}: nur {@code extractRenderState}
+     * fuellt diese Felder. Zustandsobjekte werden wiederverwendet — ein nicht gesetztes Feld
+     * traegt den Wert des vorherigen Bildes.
      */
     public static class GunProjectileRenderState extends EntityRenderState
     {
-        public GunProjectileEntity entity;
-        public float tickDelta;
-        public float yBodyRot;
-        public float entityPitch;
-        public float fadeScale;
+        public Form form;
+        public IEntity bbsEntity;
+        public float teilTick;
+
+        /** Ob die Waffe das Geschoss um Hoch- bzw. Querachse ausrichtet. */
+        public boolean drehen;
+        public boolean neigen;
+
+        public float koerperDrehung;
+        public float neigung;
+
+        /** Ein-/Ausblend-Skalierung ueber die Lebenszeit. */
+        public float skalierung;
+
+        /** Feste Zusatz-Transformation aus der Waffen-Einstellung. */
+        public Transform transform;
     }
 }

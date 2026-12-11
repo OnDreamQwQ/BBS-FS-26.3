@@ -1,8 +1,8 @@
 package mchorse.bbs_mod.graphics.line;
 
-import mchorse.bbs_mod.utils.colors.Color;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import org.joml.Matrix3x2fc;
+import mchorse.bbs_mod.utils.colors.Color;
+import org.joml.Matrix4f;
 
 public class SolidColorLineRenderer implements ILineRenderer
 {
@@ -34,9 +34,17 @@ public class SolidColorLineRenderer implements ILineRenderer
         return this;
     }
 
-    @Override
-    public void render(VertexConsumer builder, Matrix3x2fc matrix, LinePoint point)
+    /** Farbe als ARGB-Schnappschuss — der Singleton wird je Aufruf umgefaerbt,
+     *  ein spaeter laufendes Lambda darf ihn deshalb nie selbst lesen. */
+    public int argb()
     {
-        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, matrix, point.x, point.y).setColor(this.color.r, this.color.g, this.color.b, this.color.a);
+        return ((int) (this.color.a * 255F) << 24) | ((int) (this.color.r * 255F) << 16)
+            | ((int) (this.color.g * 255F) << 8) | (int) (this.color.b * 255F);
+    }
+
+    @Override
+    public void render(VertexConsumer builder, Matrix4f matrix, LinePoint point)
+    {
+        builder.addVertex(matrix, point.x, point.y, 0F).setColor(this.color.r, this.color.g, this.color.b, this.color.a);
     }
 }
