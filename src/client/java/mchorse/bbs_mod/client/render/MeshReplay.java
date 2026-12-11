@@ -508,15 +508,15 @@ public final class MeshReplay
             int a = readIndex(indexBuffer, i, width, intIndices, vertexCount);
             int b = readIndex(indexBuffer, i + 1, width, intIndices, vertexCount);
             int c = readIndex(indexBuffer, i + 2, width, intIndices, vertexCount);
-            int d = readIndex(indexBuffer, i + 3, width, intIndices, vertexCount);
-            int e = readIndex(indexBuffer, i + 4, width, intIndices, vertexCount);
             int f = readIndex(indexBuffer, i + 5, width, intIndices, vertexCount);
-            boolean twoTriangles = a == d && c == e;
 
             emitVertex(vertexBuffer, a, stride, slots, pose, consumer);
             emitVertex(vertexBuffer, b, stride, slots, pose, consumer);
             emitVertex(vertexBuffer, c, stride, slots, pose, consumer);
-            emitVertex(vertexBuffer, twoTriangles ? f : d, stride, slots, pose, consumer);
+            /* Positions 0, 1, 2 and 5 are the four distinct corners: [a,b,c, a,c,d] lists corner d
+             * LAST, so taking position 3 would re-emit corner a and collapse the quad into a zero-area
+             * triangle - which is exactly the "bottom edge has one triangle missing" report. */
+            emitVertex(vertexBuffer, f, stride, slots, pose, consumer);
         }
     }
 
