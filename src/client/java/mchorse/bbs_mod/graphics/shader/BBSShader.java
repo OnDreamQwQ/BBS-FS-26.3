@@ -45,6 +45,9 @@ public final class BBSShader
     private final Map<String, BBSUniform> uniforms = new LinkedHashMap<>();
     private final Map<String, Integer> offsets = new LinkedHashMap<>();
     private final Map<PipelineKey, RenderPipeline> pipelines = new HashMap<>();
+
+    /** One-shot per shader path, so a missing pipeline is visible once and not every frame. */
+    private static final java.util.Set<String> pipelineLogged = new java.util.HashSet<>();
     private final BindGroupLayout layout;
     private final int uniformSize;
 
@@ -220,7 +223,21 @@ public final class BBSShader
                 builder.withVertexBinding(i, format);
             }
 
-            return builder.build();
+            /* 2026-12-11: an unregistered pipeline is looked up by LOCATION in vanilla's registry, which is
+             * what produced "Failed to find or load pipeline bbs:pipeline/bbs/core/texture_model/0" and
+             * silently disabled the whole world lane. Registering records it for the first-tick validation
+             * (RenderPipelinesAccess.validateOnce) and for the late-registration retry in BBSPipelineCache,
+             * so a lazily built pipeline can still be resolved. */
+            RenderPipeline pipeline = mchorse.bbs_mod.client.RenderPipelinesAccess.register(builder.build());
+
+            if (!pipelineLogged.contains(this.id.getPath()))
+            {
+                pipelineLogged.add(this.id.getPath());
+                org.slf4j.LoggerFactory.getLogger("BBS/shaders").info("[BBS mesh] pipeline built {} ({})",
+                    pipeline.getLocation(), this.id);
+            }
+
+            return pipeline;
         });
     }
 

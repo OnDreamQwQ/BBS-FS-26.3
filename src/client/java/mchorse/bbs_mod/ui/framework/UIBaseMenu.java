@@ -198,11 +198,114 @@ public abstract class UIBaseMenu
             + " owner=" + bbs$describe(owner)
             + " consumed=" + bbs$describe(element)
             + " focus " + bbs$describe(before) + "->" + bbs$describe(this.context.activeElement));
+
+        this.bbs$logHit(mouseX, mouseY);
     }
 
     private static String bbs$describe(Object element)
     {
-        return element == null ? "none" : element.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(element));
+        if (element == null)
+        {
+            return "none";
+        }
+
+        String name = element.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(element));
+
+        /* Saying whether the element that took the click is a container is what separates "a real
+         * widget claimed this click" from "a pane claimed it on its way back out" at a glance. */
+        return element instanceof UIElement ui && ui.isContainer() ? name + "{container}" : name;
+    }
+
+    /**
+     * Report every element whose rectangle contains the click, in tree order (a parent before its
+     * children; siblings are dispatched in reverse of the order printed here), capped so one click
+     * cannot flood the log.
+     */
+    private void bbs$logHit(int mouseX, int mouseY)
+    {
+        StringBuilder builder = new StringBuilder("[BBS-HIT] at ").append(mouseX).append(',').append(mouseY);
+
+        this.bbs$collectHits(this.root, mouseX, mouseY, builder, new int[]{0});
+
+        System.out.println(builder);
+
+        this.bbs$logFields();
+    }
+
+    private void bbs$collectHits(UIElement element, int mouseX, int mouseY, StringBuilder builder, int[] counter)
+    {
+        for (IUIElement child : element.getChildren())
+        {
+            if (counter[0] >= 12)
+            {
+                return;
+            }
+
+            if (!(child instanceof UIElement ui) || !ui.isEnabled() || !ui.area.isInside(mouseX, mouseY))
+            {
+                continue;
+            }
+
+            counter[0] += 1;
+
+            builder.append(" <").append(bbs$describe(ui)).append(' ').append(bbs$describeArea(ui.area)).append('>');
+
+            this.bbs$collectHits(ui, mouseX, mouseY, builder, counter);
+        }
+    }
+
+    /** How many times the text-field inventory is dumped (see bbs$logFields). */
+    private static int fieldLogs;
+
+    /**
+     * List every text field in the tree with the rectangle it believes it occupies, once, so the
+     * click log can be read against where the fields actually are. A field that reports a stale or
+     * zero rectangle is the answer to "the click missed the box" without needing a screenshot.
+     */
+    private void bbs$logFields()
+    {
+        if (fieldLogs >= 3)
+        {
+            return;
+        }
+
+        fieldLogs += 1;
+
+        StringBuilder builder = new StringBuilder("[BBS-FIELDS]");
+
+        this.bbs$collectFields(this.root, builder, new int[]{0});
+
+        System.out.println(builder);
+    }
+
+    private void bbs$collectFields(UIElement element, StringBuilder builder, int[] counter)
+    {
+        for (IUIElement child : element.getChildren())
+        {
+            if (counter[0] >= 24)
+            {
+                return;
+            }
+
+            if (!(child instanceof UIElement ui))
+            {
+                continue;
+            }
+
+            String name = ui.getClass().getSimpleName();
+
+            if (name.contains("Textbox") || name.contains("NumericInput") || name.contains("StringInput"))
+            {
+                counter[0] += 1;
+
+                builder.append(" | ").append(bbs$describe(ui)).append(' ').append(bbs$describeArea(ui.area))
+                    .append(ui.isVisible() ? " vis" : " hidden")
+                    .append(ui.isEnabled() ? " on" : " off")
+                    .append(" parent=").append(bbs$describe(ui.getParent()));
+            }
+
+            this.bbs$collectFields(ui, builder, counter);
+        }
     }
 
     public boolean mouseClicked(int mouseX, int mouseY, int mouseButton)
@@ -402,6 +505,10 @@ public abstract class UIBaseMenu
             + " focus=" + bbs$describe(focused)
             + (focused instanceof UIElement ? " " + bbs$describeArea(((UIElement) focused).area) : "")
             + " rootEnabled=" + this.root.isEnabled());
+
+        /* Typing with nothing focused is also when the field inventory is worth printing: it says
+         * where every field sits even if the user never managed to click one. */
+        this.bbs$logFields();
     }
 
     private static String bbs$describeArea(Area area)

@@ -60,6 +60,31 @@ public final class BBSPipelineCache extends PipelineCache
             }
             catch (Throwable error)
             {
+                /* A pipeline built lazily (BBSShader.pipeline) is not in vanilla's registry, and the plain cache
+                 * resolves by LOCATION there: "Failed to find or load pipeline bbs:pipeline/bbs/...". Register
+                 * it once and retry; the retry still compiles from BBSShaderSource, so the engine's own source
+                 * is never asked for a bbs shader. */
+                try
+                {
+                    net.minecraft.client.renderer.RenderPipelines.register(pipeline);
+
+                    CompiledRenderPipeline late = super.get(pipeline);
+
+                    if (late != null)
+                    {
+                        if (lateRetries ++ < 8)
+                        {
+                            System.out.println("[BBS shaders] " + pipeline.getLocation() + " registered late and compiled");
+                        }
+
+                        return late;
+                    }
+                }
+                catch (Throwable lateError)
+                {
+                    /* Fall through: the original error names the pipeline the caller asked for. */
+                }
+
                 if (failures ++ < 8)
                 {
                     System.out.println("[BBS shaders] " + pipeline.getLocation() + " failed to compile: " + error);
@@ -90,6 +115,9 @@ public final class BBSPipelineCache extends PipelineCache
      * cache is left alone. Call it after every shader reload (we do it from the client tick).
      */
     private static int failures;
+
+    /** Late registrations that needed a registry entry to resolve (diagnostic counter). */
+    private static int lateRetries;
     private static boolean reportedMissing;
     private static boolean reportedInstallFailure;
 
