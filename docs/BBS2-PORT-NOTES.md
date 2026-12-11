@@ -156,7 +156,10 @@
   入队的是 `Miniaturschlange`，出一张屏幕大小的汇总图（`MiniaturSammelZustand`）。
 - 顺带删掉的死支路：`ModelInstance` 的 `ModelPreviewRenderer.ACTIVE` 预览分支（预览不再走捕获）、
   `MeshReplay` 里"预览里丢掉 BBS pipeline"的过滤、`Gizmo` 借用预览投影的分支。
-- **仍保留**（还活着，属世界路/编辑器，归 ②c）：`ModelPreviewRenderer`（`ModelFormRenderer` 的
-  `render3D` 分支仍在用 `ACTIVE`/`TEXTURE` 路由）、`BBSModelCapture`（`WorldMeshLane:197` 仍在调）。
+- **仍在使用中，归 ②c，勿当作残留删除**：`ModelPreviewRenderer`（`ModelFormRenderer.render3D` 的
+  `:942`/`:946` 仍在用 `ACTIVE`/`TEXTURE` 路由；它同时是 `UIModelRenderer:21` 的 import）、
+  `BBSModelCapture`（`WorldMeshLane:197` 仍在调）。这两个是**活路径**，不是这次换掉的那条——
+  下一轮谁看到 `ACTIVE`/`TEXTURE` 想清掉，请先看 `ModelFormRenderer.render3D` 与 `WorldMeshLane`
+  的调用面，以及 ②c 的批次计划。
 - 恢复方式：不要恢复。若缩略图再次空白，先看 `[BBS-MINI] <类型> drawn` 有没有打出来，
   再查 `MiniaturSammelRenderer` 的 `abgeben` 是否在 `UIBaseMenu` 尾部被调用。
