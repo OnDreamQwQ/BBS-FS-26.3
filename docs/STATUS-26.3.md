@@ -170,3 +170,19 @@ prepare/record 相位，拿不到 `RenderPass`（客户端没有“取当前 pas
 - `ModelInstance` and `BOBJModelVAO` preview branches both use it; the BOBJ branch additionally stopped
   leaking its `MeshData` (`MeshReplay#submit` never closed it).
 - Still open: world lane (`BBSScene` + `BBSRenderCommand`), non-indexed `ModelVAORenderer` geometry, Iris/Sodium.
+## P3-1e — world capture lane (2026-12-11)
+
+- `forms/WorldMeshLane`: one `BBSRenderContext` per level pass. `begin()` is called from
+  `QueueDispatch.beginLevelPass()` (LevelRenderer HEAD), arms the context with the level camera's
+  `projectionMatrix` + `viewRotationMatrix` and the main target's colour format; `capture()` records a world
+  model through `BBSModelCapture`; `end()` runs at LevelRenderer RETURN (after `endLevelPass()`), snapshots,
+  closes, and replays into `mainRenderTarget()`'s colour/depth views with `BBSRenderContext.render`.
+- `ModelInstance`'s world branch now takes that exit: solid, untinted draws with the lane armed are captured
+  and `continue`; everything else keeps `FormTranslucentQueue` verbatim.
+- Never silent: `-Dbbs.world.capture=false` keeps the engine queue; an off-screen target
+  (`QueueDispatch.colorOverride/depthOverride`) never arms the lane; the first failure (begin/capture/snapshot/
+  close/render) disables it for the session with one `[BBS mesh] world-lane disabled (<reason>)` warn, after
+  which every draw takes the old queue. `[BBS mesh] world-lane drew N mesh(es)` (first 3 frames, then every 600)
+  and `world-fallback (...)` lines tell a single run which path each model took.
+- Still open: translucent/tinted world draws still go through the engine queue (its alpha split and far-to-near
+  sort), non-indexed `ModelVAORenderer` geometry, Iris/Sodium.
