@@ -191,9 +191,13 @@ git branch -D port/bbs2-render-p3
 
 ## 6. 剩余 30 条 —— 逐文件清单（`cd0761e` 开单 → `3483966` 收官）
 
-**实际剩余：0。** 30 条全部落地，外部缺包 0，`compileJava` + `compileClientJava` + `:jar` 全绿
-（CI `48797352830` = success）。产物 `bbs-2.7-26.3port-26.3.jar`（10,114,824 B，
-sha256 `0031efaa47e03e44df47ce329ebb34c58be282f0d91a927a6b29568aecfbbbbc`）。
+**实际剩余：0。** 30 条全部落地，外部缺包 0，`compileJava` + `compileClientJava` + `:jar`
++ `:apiCheck` 全绿（CI `48844534283` = success，分支头 `770a95a`）。产物
+`bbs-2.7-26.3port-26.3.jar`（10,141,952 B，
+sha256 `fe5646680252cdcdbb133bad1a504e1dbc5d0004a2d038cc3032aab7cf214d87`）。
+
+> 编译层清零之后的工作不再是「让代码编过」，而是**把自造的渲染上下文层换回 ref 的树形**
+> （§6.3）。它由用户运行期信号驱动，CI 只能证明没编坏。
 
 清账路径（下面这张表是开单记录，处置列已按收官批回填）：
 
@@ -297,3 +301,30 @@ sha256 `0031efaa47e03e44df47ce329ebb34c58be282f0d91a927a6b29568aecfbbbbc`）。
 **③ 挂错单元**：`BillboardFormRenderer` 两处 `texture.bind(0)` 把 GL 枚举位置传成了 0，
 `GlStateManager._activeTexture(0)` 让 `lastActiveUnit - GL_TEXTURE0 = -33984` 越界。ref 的
 `renderQuad` 没有这行（纹理随管线走），删掉即可，`setFilterMipmap` 不依赖 active unit。
+
+### 6.3 编译清零后的渲染后端归位（② 系列，用户运行期验证驱动）
+
+编译红线已过，但「我们的树 = ref 的树」这条判据在渲染后端上还不成立：`BBSRenderContext`、
+`BBSGuiRenderState`、`BBSModelCapture`、`BBSFramebufferDraw`、`WorldMeshLane`、`BBSGuiRenderer`、
+`ModelPreviewRenderer` 在 ref 里都没有对应物，它们是「面板预览画不出来」那类运行期 bug 的温床。
+
+| 批 | 内容 | commit | 状态 |
+|---|---|---|---|
+| ① | `ModelVAORenderer` 换成 ref 原文（字节一致 29,597 B），删 `Fremdpass` 守卫 / `AnhaengendeUploads` 写入闸门 / `captureVAO` 分支 / 诊断日志 | `b37cdbb` | 绿（CI `48838916940`） |
+| ②a-1 | `UIModelRenderer#renderModel` 照抄 ref（`FormSammler` + `Projektion.setzenUndUmkehren` + `UiLicht.ansicht` + `Zeichenbereich.setzen`）；`UIFormRenderer`/`UIPickableFormRenderer` 的预览走 `bildImBild(new VorschauModellZustand(...))`；删 `editorLights()` 的 Std140 UBO 重传 | `83a3112` → `731ce0e` | 绿（CI `48841268021`） |
+| ②a-2 | `renderGrid` 换 ref PiP（`VorschauGitterZustand`），删 `LIGHT_A/LIGHT_B`、`renderUserModelOverlay`、`api/client/events/FormPreviewEvents.java`（含 `api/bbs-api.txt` 两条快照） | `6b2211d` → `81a57e0` → `6b07643` | 绿（CI `48843351030`） |
+| ②a-3 | 表单编辑器视口改 PiP（`VorschauModellZustand`）；gizmo/拾取 stencil 保持立即绘制（ref 亦然） | `770a95a` | 绿（CI `48844534283`） |
+
+**一次实测否定**：整类照抄 ref 的 `UIPickableFormRenderer`（`e003c49`）CI 红在三个周边缺口上，
+已 revert（`5cea358`）。这三处缺口就是「搬 picking/gizmo 子系统」的估量表：
+
+- `Gizmo` 没有 `setViewportScale(float)`（ref `Gizmo.java`），本树是 `setViewportHeight(float)`；
+- `StencilFormFramebuffer.setup` 本树收 `HandleMask`，ref 传 `StencilMap`；
+- `StencilFormFramebuffer` 本树没有 `zwischenbild()`。
+
+**未做（下一批，按 lead 划的边界）**：
+3a「表单合成」= `BBSRenderContext` / `BBSGuiRenderState` / `BBSModelCapture` / `BbsFormGuiElementRenderer`
+的预览用途 + `ModelPreviewRenderer`；3b「世界网格 lane」= `BBSFramebufferDraw` / `WorldMeshLane` /
+`BBSVAODraw` / `BBSGuiRenderer` + `ModelInstance` / `QueueDispatch` 的调用面。
+`MeshReplay`、`Draw`、`QueueDispatch` 本身这一轮不删（UI 立即绘制还共用，留给 ②c）。
+`UIModelEditorRenderer` 也不动：它的立即绘制同时承担 `captureBones` 的骨骼捕获。

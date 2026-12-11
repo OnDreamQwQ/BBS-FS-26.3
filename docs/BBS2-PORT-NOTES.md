@@ -117,3 +117,30 @@
 定式结论：**shader 源从来不是问题**。`BBSShader.this.source` 本来就是 `Identifier("bbs","core/<file>")`，`BBSShaderSource` 按 id 从 jar 读 `assets/bbs/shaders/core/<file>.vsh` 并 flatten。失败点永远是「这条路径没有登记 / 没走我们的编译入口」。
 
 排查口诀：日志里出现 `Failed to find or load pipeline bbs:` / `Couldn't preload shader` / `fallback (context inactive)`，先查**登记**，再查 GLSL。
+
+## 专题：渲染后端归位时删掉的 API（ref 无对应）
+
+「我们的树 = ref 的树」这条判据要求：ref 里没有的东西，删掉并在这里立碑，否则下一轮会有人
+把它当缺失补回来。本节的条目全部来自 ② 系列（`docs/BBS2-RENDER-PORT.md` §6.3）。
+
+### `api/client/events/FormPreviewEvents`（②a-2，`6b07643`）
+
+- **删了什么**：`FormPreviewEvents` 与内部接口 `FormPreviewEvents$Overlay`，连同 `api/bbs-api.txt`
+  的两条快照；唯一触发者是 `UIModelRenderer#renderUserModelOverlay`，而那个钩子在本树没有调用方。
+- **理由**：ref 没有这个扩展点。它存在的年代，面板预览走「立即绘制 + 手挂钩子」；改成
+  `bildImBild(new VorschauModellZustand(...))` 之后，预览的合成时机由引擎的 PiP 通道决定，
+  钩子既无位置也无意义。
+- **想恢复怎么做**：先确认恢复的动机不是「API 表少了一行」。要真做，按
+  (1) 在 `UIModelRenderer#renderUserModel` 的 PiP 入队**之后**同步调用监听器（不是渲染之后，
+       PiP 是异步提交的，画完再回调已无意义）；
+  (2) 新增 `api/client/events/FormPreviewEvents.java` 并把事件抛进 `api/bbs-api.txt`（`:apiCheck`
+       会逐行比对，少一行红一次）；
+  (3) 写清「这是本树自造扩展点，ref 无对应」，否则下一轮归位批会再删掉它。
+
+### `UIModelRenderer#editorLights()` + `LIGHT_A`/`LIGHT_B`（②a-1/②a-2）
+
+- 删的是每帧重传 Std140 环境光 UBO 的那套；`renderModel` 照抄 ref 后没有调用方。
+- ref 的编辑器光照由 `FormRenderingContext` 的光照参数 + `Lighting.Entry` 承担，`UIModelRenderer`
+  层不做 UBO 重传。
+- 恢复方式：不要恢复这个 UBO；若某个体渲染缺光，先查该渲染的 `FormRenderingContext` 是否带对
+  `LightTexture` 与 `Lighting.Entry`。
