@@ -56,6 +56,11 @@ public final class BBSPipelineCache extends PipelineCache
                     System.out.println("[BBS shaders] " + pipeline.getLocation() + " compiled to null (the device rejected it)");
                 }
 
+                if (routed.add(pipeline.getLocation().toString()))
+                {
+                    System.out.println("[BBS shaders] route=ours location=" + pipeline.getLocation());
+                }
+
                 return compiled;
             }
             catch (Throwable error)
@@ -66,6 +71,11 @@ public final class BBSPipelineCache extends PipelineCache
                  * is never asked for a bbs shader. */
                 try
                 {
+                    if (routed.add("engine|" + pipeline.getLocation()))
+                    {
+                        System.out.println("[BBS shaders] route=engine location=" + pipeline.getLocation() + " (our cache missed, engine registry lookup failed)");
+                    }
+
                     net.minecraft.client.renderer.RenderPipelines.register(pipeline);
 
                     CompiledRenderPipeline late = super.get(pipeline);
@@ -118,6 +128,9 @@ public final class BBSPipelineCache extends PipelineCache
 
     /** Late registrations that needed a registry entry to resolve (diagnostic counter). */
     private static int lateRetries;
+
+    /** Locations already reported, so the route log stays one line per pipeline. */
+    private static final java.util.Set<String> routed = new java.util.HashSet<>();
     private static boolean reportedMissing;
     private static boolean reportedInstallFailure;
 
