@@ -107,17 +107,23 @@ public final class MobFormPose
         }
 
         /* Bones by vanilla's names, per model (BBS FS e341fa733) */
-        mchorse.bbs_mod.forms.renderers.mob.MobKnochen rig = mchorse.bbs_mod.forms.renderers.mob.MobKnochen.von(entity);
+        mchorse.bbs_mod.forms.renderers.mob.MobRig rig = mchorse.bbs_mod.forms.renderers.mob.MobRigs.ofRenderer(entity);
 
         if (rig == null)
         {
             return;
         }
 
-        for (Map.Entry<String, ModelPart> entry : rig.teile.entrySet())
+        for (ModelPart value : rig.ordered())
         {
-            ModelPart value = entry.getValue();
-            PoseTransform poseTransform = rig.wert(pose.transforms, entry.getKey());
+            String knochen = rig.name(value);
+
+            if (knochen == null)
+            {
+                continue;
+            }
+
+            PoseTransform poseTransform = rig.resolve(pose, knochen);
 
             if (poseTransform == null)
             {

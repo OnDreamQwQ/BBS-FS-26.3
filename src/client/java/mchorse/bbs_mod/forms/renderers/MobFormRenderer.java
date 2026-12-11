@@ -35,6 +35,8 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.pose.Transform;
+import mchorse.bbs_mod.settings.values.core.ValuePose;
 
 import net.minecraft.client.model.geom.ModelPart;
 import mchorse.bbs_mod.client.renderer.LightTexture;
@@ -55,6 +57,7 @@ import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -63,6 +66,23 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 {
     private final MatrixCache bones = new MatrixCache();
+
+    /**
+     * The parts a pose has pulled away from their rest values, with the values they had before —
+     * written by {@code MobFormPose.auflegen} and unwound by {@code MobFormPose.zuruecksetzen} in
+     * the same call that laid them down.
+     *
+     * <p>Keyed by part identity: the parts belong to the renderer's shared model, so two entities
+     * of one kind hand out the same instances, and a name-interned map would collide.</p>
+     */
+    private static final Map<ModelPart, Transform> CACHE = new IdentityHashMap<>();
+
+    /**
+     * Whoever is drawing a mob form right now, for {@link #getCurrentPose()} and its two
+     * companions. Set at the top of {@link #render3D} and cleared at its end, which is the window
+     * the state snapshot is taken in — see {@code MobFormPose.stempeln}.
+     */
+    private static MobFormRenderer aktuell;
 
     /** The vanilla entity this form renders through, kept in step with the form's actor — see {@link MobStandIn}. */
     private final MobStandIn standIn = new MobStandIn();
@@ -77,6 +97,33 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     public MobFormRenderer(MobForm form)
     {
         super(form);
+    }
+
+    /**
+     * The table {@code MobFormPose} saves vanished part values in before laying a pose on, and
+     * reads back when it unwinds one.
+     */
+    public static Map<ModelPart, Transform> getCache()
+    {
+        return CACHE;
+    }
+
+    /** The pose of the form being drawn right now, or null when no mob form is drawing. */
+    public static Pose getCurrentPose()
+    {
+        return aktuell == null ? null : aktuell.form.pose.get();
+    }
+
+    /** Its pose overlay, the track that blends over the pose. */
+    public static Pose getCurrentPoseOverlay()
+    {
+        return aktuell == null ? null : aktuell.form.poseOverlay.get();
+    }
+
+    /** The extra pose tracks stamped over both, in their own order. */
+    public static List<ValuePose> getCurrentOverlays()
+    {
+        return aktuell == null ? List.of() : aktuell.form.additionalOverlays;
     }
 
     private Pose getCombinedPose()
@@ -346,12 +393,32 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
             return;
         }
 
+        /* The window MobFormPose.stempeln reads the pose in: open for the whole draw, so the
+         * snapshot taken while the entity is submitted sees this form and nobody else's. */
+        MobFormRenderer previous = aktuell;
+        aktuell = this;
+
+        try
+        {
+            this.render3DWindow(context, cached0());
+        }
+        finally
+        {
+            aktuell = previous;
+        }
+    }
+
+    private Matrix4f cached0()
+    {
+        return new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+    }
+
+    private void render3DWindow(FormRenderingContext context, Matrix4f cached)
+    {
         if (context.isPicking())
         {
             this.setupTarget(context);
         }
-
-        Matrix4f cached = new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
 
         context.stack.pushPose();
 
