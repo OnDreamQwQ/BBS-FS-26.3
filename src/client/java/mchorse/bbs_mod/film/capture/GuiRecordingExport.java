@@ -55,7 +55,10 @@ public final class GuiRecordingExport
         finally
         {
             active = false;
-            ExportHud.guiGroesse(saved);
+            if (saved != null)
+            {
+                ExportHud.guiGroesse(saved);
+            }
             window.width = width;
             window.height = height;
             window.guiScale = scale;

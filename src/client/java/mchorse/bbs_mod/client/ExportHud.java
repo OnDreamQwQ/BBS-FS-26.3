@@ -24,6 +24,7 @@ public final class ExportHud
     private static GuiRenderState zustand;
     private static GuiRenderer zeichner;
     private static boolean aktiv;
+    private static boolean guiGroesseGewarnt;
 
     private ExportHud()
     {}
@@ -83,7 +84,11 @@ public final class ExportHud
         finally
         {
             mc.options.setCameraType(perspektive);
-            guiGroesse(gespeichert);
+            /* null means the window's GUI size was never changed this frame. */
+            if (gespeichert != null)
+            {
+                guiGroesse(gespeichert);
+            }
             TrackerClientClip.endHudRendering(hud);
             HudSichtbarkeit.verstecken(versteckt);
         }
@@ -107,7 +112,10 @@ public final class ExportHud
         }
     }
 
-    /** Sets the window's GUI width, height and scale; returns the previous ones. */
+    /**
+     * Sets the window's GUI width, height and scale; returns the previous ones, or {@code null}
+     * when this Minecraft no longer exposes them (the HUD then keeps the window's GUI size).
+     */
     public static int[] guiGroesse(int[] werte)
     {
         try
@@ -129,7 +137,14 @@ public final class ExportHud
         }
         catch (ReflectiveOperationException fehler)
         {
-            throw new IllegalStateException("Minecraft changed: cannot size the export HUD", fehler);
+            if (!guiGroesseGewarnt)
+            {
+                guiGroesseGewarnt = true;
+                System.err.println("[BBS] Minecraft changed: cannot size the export HUD (" + fehler
+                    + "); the video HUD keeps the window's GUI size");
+            }
+
+            return null;
         }
     }
 

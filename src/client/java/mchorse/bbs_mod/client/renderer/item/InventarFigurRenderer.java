@@ -21,6 +21,7 @@ import java.util.Map;
 public class InventarFigurRenderer extends GuiEntityRenderer
 {
     private static Object registriertesGui;
+    private static boolean fremdGewarnt;
     private static Field farbFeld;
     private static Field tiefenFeld;
 
@@ -57,7 +58,16 @@ public class InventarFigurRenderer extends GuiEntityRenderer
 
         if (figur == null || figur.getClass() != GuiEntityRenderer.class)
         {
-            throw new IllegalStateException("Cannot scope foreign inventory entity renderer: " + figur);
+            /* Some other mod (or a future vanilla change) owns the PiP renderer. Skipping means
+             * the inventory figure keeps whatever that renderer draws; it must not kill the
+             * frame that opens the panel. */
+            if (!fremdGewarnt)
+            {
+                fremdGewarnt = true;
+                System.err.println("[BBS] inventory figure scope skipped: foreign picture-in-picture renderer " + figur);
+            }
+
+            return;
         }
 
         Map<Class<? extends PictureInPictureRenderState>, PictureInPictureRenderer<?>> nachher = new HashMap<>(vorher);

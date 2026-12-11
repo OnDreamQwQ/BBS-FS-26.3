@@ -18,6 +18,29 @@ import java.util.function.Consumer;
 
 public class ContextMenuManager
 {
+    private static boolean gewarnt;
+
+    /**
+     * A null icon or label only means the entry cannot be drawn; the menu around it is still
+     * fine. Skipping the entry keeps a content mistake from killing the frame that opens the
+     * menu (this used to throw, and the builder has ~49 call sites).
+     */
+    private static boolean fehlt(Icon icon, IKey label)
+    {
+        if (icon != null && label != null)
+        {
+            return false;
+        }
+
+        if (!gewarnt)
+        {
+            gewarnt = true;
+            System.err.println("[BBS] context menu entry skipped: icon (" + icon + ") and/or label (" + label + ") is null");
+        }
+
+        return true;
+    }
+
     public List<ContextAction> actions = new ArrayList<>();
     public List<MenuIcon> icons = new ArrayList<>();
     public Consumer<UIRemovedEvent> onClose;
@@ -61,9 +84,9 @@ public class ContextMenuManager
 
     public ContextAction action(Icon icon, IKey label, Runnable runnable)
     {
-        if (icon == null || label == null)
+        if (fehlt(icon, label))
         {
-            throw new IllegalStateException("Icon (" + icon + ") and/or label (" + label + ") is null!");
+            return null;
         }
 
         return this.action(new ContextAction(icon, label, runnable));
@@ -81,9 +104,9 @@ public class ContextMenuManager
             return action(icon, label, runnable);
         }
 
-        if (icon == null || label == null)
+        if (fehlt(icon, label))
         {
-            throw new IllegalStateException("Icon (" + icon + ") and/or label (" + label + ") is null!");
+            return null;
         }
 
         return this.action(new ColorfulContextAction(icon, label, runnable, color));

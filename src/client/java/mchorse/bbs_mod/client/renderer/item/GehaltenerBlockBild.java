@@ -49,6 +49,7 @@ public final class GehaltenerBlockBild
     private static boolean angemeldet;
     private static Field handProjektion;
     private static Field KAMERA_PROJEKTION;
+    private static boolean projektionGewarnt;
     private static Film egoFilm;
     private static IEntity egoEntity;
     private static String egoId;
@@ -158,6 +159,13 @@ public final class GehaltenerBlockBild
             return;
         }
         Matrix4f projektion = ego ? handProjektion() : kameraProjektion(FilmControllerContext.instance.camera);
+
+        /* No projection means no usable matrix for this hand image: skip the frame instead of
+         * drawing with a wrong one (a wrong matrix fills the screen with triangles). */
+        if (projektion == null)
+        {
+            return;
+        }
         Camera kamera = new Camera();
         kamera.copy(context.camera);
         BILDER.put(new Hand(halter.getId(), nebenhand), new Bild(halter, nebenhand, stack, form, context.entity,
@@ -213,7 +221,9 @@ public final class GehaltenerBlockBild
         }
         catch (ReflectiveOperationException e)
         {
-            throw new IllegalStateException("Cannot read the actual hand projection for model-block picking", e);
+            warnProjektion("hand", e);
+
+            return null;
         }
     }
 
@@ -236,8 +246,27 @@ public final class GehaltenerBlockBild
         }
         catch (ReflectiveOperationException e)
         {
-            throw new IllegalStateException("Cannot read the actual film camera projection", e);
+            warnProjektion("film camera", e);
+
+            return null;
         }
+    }
+
+    /**
+     * 26.3 does not guarantee either projection field; a missing one only means the held block
+     * image cannot be positioned this frame, which must not kill the frame. Warn once, then stay
+     * quiet — the render thread calls this every frame.
+     */
+    private static void warnProjektion(String was, ReflectiveOperationException e)
+    {
+        if (projektionGewarnt)
+        {
+            return;
+        }
+
+        projektionGewarnt = true;
+        System.err.println("[BBS] cannot read the actual " + was + " projection for model-block picking ("
+            + e + "); the held block image will not be drawn");
     }
 
     private GehaltenerBlockBild()
