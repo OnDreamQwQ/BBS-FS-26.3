@@ -4,8 +4,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.joml.Matrix4f;
 
-import mchorse.bbs_mod.api.client.events.FormPreviewEvents;
-
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.Standbild;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -16,12 +14,6 @@ import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustan
 public class UIFormRenderer extends UIModelRenderer
 {
     public Form form;
-
-    @Override
-    protected void renderUserModelOverlay(UIContext context)
-    {
-        FormPreviewEvents.OVERLAY.invoker().render(this, context);
-    }
 
     @Override
     protected void renderUserModel(UIContext context)

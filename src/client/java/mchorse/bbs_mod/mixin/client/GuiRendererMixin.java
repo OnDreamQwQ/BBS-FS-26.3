@@ -6,6 +6,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderer;
 import mchorse.bbs_mod.graphics.gui.BBSGuiRenderer;
+import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauGitterRenderer;
 import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellRenderer;
 import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import net.minecraft.client.Minecraft;
@@ -59,6 +60,9 @@ public class GuiRendererMixin
         /* Preview models (VorschauModellZustand): the panel queues the model as a picture-in-picture
          * from UIFormRenderer#renderUserModel, and this renderer is what actually draws it. */
         renderers.add(new VorschauModellRenderer());
+
+        /* Ground grid of the previews (VorschauGitterZustand), queued by UIModelRenderer#renderGrid. */
+        renderers.add(new VorschauGitterRenderer());
 
         bbs$reportRegistry(renderers);
 
