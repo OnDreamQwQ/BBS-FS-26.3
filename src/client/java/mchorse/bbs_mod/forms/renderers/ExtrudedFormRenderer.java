@@ -12,6 +12,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
 import mchorse.bbs_mod.graphics.texture.Texture;
@@ -129,7 +130,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
                 /* The picker shader still samples Sampler0 for its alpha cutout, so the extruded
                  * silhouette stays pickable exactly where it is visible. */
                 BBSPickerRenderer.setSampler0(textureObject);
-                ModelVAORenderer.renderPicking(data, matrices, color.r, color.g, color.b, color.a, light, overlay, picker);
+                ModelVAORenderer.render(picker, data, matrices, color.r, color.g, color.b, color.a, light, overlay, textureObject);
 
                 return;
             }
@@ -140,7 +141,8 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
              * seen from the inside, and its back faces are pure overdraw (doubled alpha where the
              * texture is translucent). ExtrudedFormRenderer never touched the global GL cull, so on
              * 1.21.1 it drew with vanilla's culling on. */
-            ModelVAORenderer.render(data, matrices, color.r, color.g, color.b, color.a, light, overlay, true);
+            ModelVAORenderer.render(ModelVAOPipeline.waehlen(true, true), data, matrices,
+                color.r, color.g, color.b, color.a, light, overlay, textureObject);
         }
     }
 }

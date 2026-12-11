@@ -2,6 +2,7 @@ package mchorse.bbs_mod.cubic;
 
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import net.minecraft.client.Minecraft;
 
@@ -30,6 +31,7 @@ import mchorse.bbs_mod.cubic.render.CubicMatrixRenderer;
 import mchorse.bbs_mod.cubic.render.CubicRenderer;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.cubic.weld.ModelWeld;
 import mchorse.bbs_mod.cubic.weld.WeldBinding;
@@ -863,8 +865,19 @@ public class ModelInstance implements IModelInstance
                         FormOverlay.swatch(tint);
                     }
 
-                    vao.updateMesh(stencilMap);
-                    vao.render(stack, color.r, color.g, color.b, color.a, stencilMap, light, overlay, this.isCulling(), tint);
+                    /* 26.3: das Netz zeichnet nicht mehr selbst -- ModelVAORenderer oeffnet den
+                     * Zug. Picking laeuft weiter ueber die Picker-Pipeline (dort gibt es eine
+                     * GPU-Variante), sonst die Model-Pipeline mit dem alten culling/depth. */
+                    RenderPipeline pipeline = stencilMap != null
+                        ? BBSShaders.getPickerModelsProgram()
+                        : ModelVAOPipeline.waehlen(this.isCulling(), true);
+
+                    /* gpuAllowed bleibt false: dieser Batch repariert nur die Signatur. GPU-Skinning
+                     * haengt an der Iris-Durchsetzung und gehoert in die spaetere Layer-Uebernahme;
+                     * so zeichnet weiterhin die CPU-gebackene Geometrie wie am 1.21.1-Pfad. */
+                    vao.updateMesh(stencilMap, keys, false);
+                    ModelVAORenderer.render(pipeline, vao, stack, color.r, color.g, color.b, color.a, light, overlay,
+                        BBSModClient.getTextures().getLastBound(), 0, 0F);
                 }
 
                 stack.popPose();
