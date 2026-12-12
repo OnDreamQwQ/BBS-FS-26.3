@@ -96,13 +96,49 @@ public class ModelVAORenderer
         return new Matrix4f(RenderSystem.getModelViewMatrixCopy()).mul(stack.last().pose());
     }
 
+    /** Sampling so a scene with hundreds of forms does not flood the log: the first samples of
+     *  a state say WHERE it comes from, the every-200th says it is still happening. */
+    private static final java.util.Map<String, java.util.concurrent.atomic.AtomicInteger> TEXTUR_ZAHLEN
+        = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final StackWalker STAPEL = StackWalker.getInstance();
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
+    /**
+     * Three outcomes, three repairs -- they must not share a counter:
+     *
+     *   parameter     the caller passed a texture                      nothing to do
+     *   rueckfall     the fallback produced one                        the caller forgot to pass it
+     *   rueckfallLeer the fallback produced nothing either             nothing was ever bound
+     *
+     * "rueckfall" alone cannot tell a dirty global state from a missing bind, and those two get
+     * opposite repairs. Logged by default (the earlier Messpunkt switch is off unless -Dbbs.mess is
+     * set, which made this probe useless), under [BBS tex] so it can be grepped on its own.
+     */
+    private static void texturZaehlen(boolean durchgereicht, mchorse.bbs_mod.graphics.texture.Texture textur)
+    {
+        String zustand = durchgereicht ? "parameter" : (textur == null ? "rueckfallLeer" : "rueckfall");
+        int n = TEXTUR_ZAHLEN.computeIfAbsent(zustand, (k) -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+
+        if (n > 8 && n % 200 != 0)
+        {
+            return;
+        }
+
+        LOGGER.info("[BBS tex] {} n={} tag={} caller={} textur={}", zustand, n,
+            mchorse.bbs_mod.client.BBSRendering.isRenderingWorld() ? "Welt" : "GUI",
+            aufrufer(),
+            textur == null ? "NULL" : "id=" + textur.id + " " + textur.width + "x" + textur.height);
+    }
+
     /** Which mchorse caller reached this draw -- the one fact that says WHERE a missing texture
      *  comes from. Only walked while the probe is on, so the cost is the probe's, not the draw's. */
     private static String aufrufer()
     {
         try
         {
-            return StackWalker.getInstance().walk((strom) -> strom
+            return STAPEL.walk((strom) -> strom
                 .limit(32)
                 .filter((rahmen) -> rahmen.getClassName().startsWith("mchorse.")
                     && !rahmen.getClassName().contains("ModelVAORenderer"))
@@ -239,39 +275,7 @@ public class ModelVAORenderer
             textur = mchorse.bbs_mod.BBSModClient.getTextures().getLastBound();
         }
 
-        /* Messfuehler Aufgabe 99 (Figur erscheint magenta = Fehltextur): kommt eine Textur
-         * hier an, und ueber welchen Weg -- als Parameter oder ueber den globalen Rueckfall,
-         * vor dem der Kommentar oben warnt? */
-        /* ⛔ GETRENNTE SCHLUESSEL, NICHT EINE ~-PROBE (2026-08-05). Vorher stand beides unter
-         * EINEM Schluessel, und die ~-Probe zeigt nur den LETZTEN Aufruf. In der Formpalette
-         * laufen 22 Kacheln verschiedener Typen je Bild -- der letzte Wert gehoerte dort
-         * einer fremden Kachel, und "rueckfall" sah nach einem Modell-Befund aus. Getrennt
-         * gezaehlt sagen die ZAHLEN, welcher Weg wie oft geht. */
-        /* Einzelheiten nur bei laufender Messung bauen (siehe Messpunkt.istAn): ungeschuetzt
-         * kosteten die drei Einzelheiten dieses Zugs 0,8-1,0 % des Renderthreads (27.09.2026). */
-        if (mchorse.bbs_mod.graphics.Messpunkt.istAn())
-        {
-            /* Three outcomes, three fixes -- they must not share a counter:
-             *
-             *   parameter     the caller passed a texture                      (nothing to do)
-             *   rueckfall     the fallback produced one                        (the caller is wrong)
-             *   rueckfallLeer the fallback produced nothing either             (nobody ever bound)
-             *
-             * "rueckfall" alone cannot tell a dirty global state from a missing bind, and those
-             * two get opposite repairs. */
-            String zustand = durchgereicht
-                ? "parameter"
-                : (textur == null ? "rueckfallLeer" : "rueckfall");
-
-            mchorse.bbs_mod.graphics.Messpunkt.zaehle(
-                "modell.textur." + zustand,
-                "tag=" + (mchorse.bbs_mod.client.BBSRendering.isRenderingWorld() ? "Welt" : "GUI")
-                    + " caller=" + aufrufer()
-                    + " textur=" + (textur == null
-                        ? "NULL"
-                        : "id=" + textur.id + " " + textur.width + "x" + textur.height));
-        }
-
+        texturZaehlen(durchgereicht, textur);
 
         RenderTarget ziel = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         CommandEncoder schreiber = mchorse.bbs_mod.graphics.PassGuard.encoder();

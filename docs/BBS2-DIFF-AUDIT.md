@@ -322,6 +322,32 @@ collector.submitCustomGeometry(IDENTITY, this.layer, (pose, consumer) -> FormRen
 `parameter`（传参正常）/ `rueckfall`（兜底命中，说明调用方漏传）/ `rueckfallLeer`（兜底也是空，
 说明根本没绑过）。三者修法不同，不能共用一条。
 
+## R4｜粒子轨迹不对 —— **判据不成立：`IDENTITY` 是对的**
+
+`ParticleEmitter` 两条路径都在**写入顶点时**就把 pose 烘焙进坐标，提交时再乘一次才是双重变换：
+
+```java
+// renderUI（面板预览）
+Matrix4f matrix = stack.last().pose();                       // :463
+render.renderUI(this.uiParticle, builder, matrix, ...);      // :474  顶点已含 pose
+MeshReplay.submit(QueueDispatch.queue(), IDENTITY, ...);     // :481  正确
+
+// render（世界）
+Matrix4f matrix = stack.last().pose();                       // :505
+component.render(this, format, particle, builder, matrix, ...) // :517  顶点已含 pose
+MeshReplay.submit(QueueDispatch.queue(), IDENTITY, layer, built); // :530 正确
+```
+
+⇒ 「把 `IDENTITY` 换成 native 视图重表达」会**双重变换**，不是修复。审计这条要撤回。
+
+真正的疑点变成两处，按证据强弱排序：
+
+1. **贴图没接到 layer 的 Sampler0**（`:521-525` 的 TODO 原文）：「the per-emitter texture binding (bindTexture above, old GL-style) still needs to be wired to the layer's Sampler0; until then the geometry is built faithfully but may sample the wrong texture」。
+   ⇒ 与 R3 的「贴图随机」同族，优先查这条。
+2. **调用方传进来的 `stack`**：面板路径若传的是面板原点而非实体在 native 视图中的位置，粒子就会钉在面板原点——但那是 caller 的问题，不是 `submit` 的 `IDENTITY`。
+
+`Tesselator` 保留：它在这里是 `BufferBuilder` 的工厂，与 ref 删除的不是同一层东西；替换会牵动两条路径的 builder 生命周期，收益为零。
+
 ## R4｜粒子轨迹不对
 
 | # | 子系统 | ref 文件:行 | 我们文件:行 | 差异 | 后果 | 建议动作 |
