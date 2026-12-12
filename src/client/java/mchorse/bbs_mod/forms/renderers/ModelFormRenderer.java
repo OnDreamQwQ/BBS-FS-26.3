@@ -1016,10 +1016,23 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     {
         Texture resolution = FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
 
+        /* B3: a model form whose texture link resolves to nothing binds no albedo and draws black,
+         * which is the "gun is black in the world" report. Name the form, the link and the material
+         * once per distinct pair, and bind the pack error texture instead of null so a missing asset
+         * is visible rather than unlit. */
+        boolean fehlend = link != null && BBSModClient.getTextures().getTexture(link) == null;
+
+        if (resolution == null && fehlend)
+        {
+            resolution = BBSModClient.getTextures().getTexture(Link.bbs("textures/error.png"));
+        }
+
         if (ALBEDO_PROBED.size() < 8 && ALBEDO_PROBED.add(material + "|" + link))
         {
-            System.out.println("[BBS-TEX] albedo model=" + (this.form == null ? "-" : String.valueOf(this.form))
-                + " mat=" + material + " link=" + link + " -> " + (resolution == null ? "null" : "ok"));
+            System.out.println("[BBS tex] gun form=" + (this.form == null ? "-" : this.form.getClass().getSimpleName())
+                + " tex=" + (link == null ? "null" : String.valueOf(link))
+                + " path=" + (link == null ? "-" : String.valueOf(link))
+                + (fehlend ? " fallback" : ""));
         }
 
         return resolution;
