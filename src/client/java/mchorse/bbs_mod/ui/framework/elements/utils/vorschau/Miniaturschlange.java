@@ -85,31 +85,6 @@ public final class Miniaturschlange
 
         ScreenRectangle flaeche = new ScreenRectangle(px1, py1, px2 - px1, py2 - py1);
 
-        /* ▣ ABWEICHUNG VON REF (2026-12-12, vom Auftraggeber freigegeben, genau EINE Stelle):
-         *
-         * ref reiht JEDE Miniatur des Frames ein, ohne Blick auf den Viewport (`FormRenderer#renderUI`
-         * ruft `Miniaturschlange.einreihen` bedingungslos; `pip.miniatur=3789 frames=120` bei einem
-         * offenen Panel = ~31 Kacheln pro Bild, bei einer Liste ~85). Auf dem Desktop traegt das,
-         * unsere 26.3-Pipeline nicht -- die Vorschauen kosten dort mehr als das Zeichnen der Liste.
-         *
-         * Deshalb: Kachel gegen den aktuellen Viewport schneiden und ausserhalb gar nicht erst
-         * einreihen. Die Geometrie-Umrechnung oben bleibt UNBERUEHRT (Pose, s, Scroll); hier wird
-         * nur verglichen, und zwar im selben Bildpunkt-Raum wie `flaeche`. */
-        mchorse.bbs_mod.ui.utils.Area sichtfeld = kontext.getViewport();
-
-        if (sichtfeld != null)
-        {
-            int vx = Math.round(sichtfeld.x * s);
-            int vy = Math.round(sichtfeld.y * s);
-            int vr = Math.round((sichtfeld.x + sichtfeld.w) * s);
-            int vb = Math.round((sichtfeld.y + sichtfeld.h) * s);
-
-            if (px2 <= vx || px1 >= vr || py2 <= vy || py1 >= vb)
-            {
-                return;
-            }
-        }
-
         /* ⛔ DEN SCHNITT DES AUFRUFERS MITNEHMEN (2026-08-05, im A/B gegen 1.21.1 gefunden).
          *
          * `batcher.clip(...)` wirkt nur auf SOFORT gezeichnete Zuege. Hier wird eingereiht und
