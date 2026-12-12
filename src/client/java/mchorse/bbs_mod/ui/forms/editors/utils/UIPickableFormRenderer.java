@@ -132,7 +132,11 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     @Override
     public Matrix4f getGizmoProjection()
     {
-        return this.camera.projection;
+        /* BBS axes are handed to Gizmo and not set as the render projection: the gizmo's vertices
+         * are built in BBS depth convention, so the matrix goes through Projektion.umgekehrt exactly
+         * as in ref (UIPickableFormRenderer:142). Without it the handles land at the wrong depth
+         * and get clipped or scaled by the vanilla range. */
+        return mchorse.bbs_mod.graphics.Projektion.umgekehrt(this.camera.projection);
     }
 
     @Override
