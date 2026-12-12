@@ -210,7 +210,7 @@ public final class ModelDrawBatch implements AutoCloseable
                 && (this.skin == null) == (other.skin == null);
         }
 
-        private static String name(RenderPipeline pipeline)
+        private static String name(Object pipeline)
     {
         return pipeline == null ? "null" : pipeline.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(pipeline));
     }
@@ -218,8 +218,8 @@ public final class ModelDrawBatch implements AutoCloseable
     private void render(mchorse.bbs_mod.graphics.DrawPassLease lease)
         {
             RenderPass pass = lease.pass();
-            RenderPipeline zielPipeline = lease.pipeline(this.pipeline);
-            RenderPipeline kompiliert = RenderSystem.getCompiledPipeline(zielPipeline);
+            var zielPipeline = lease.pipeline(this.pipeline);
+            var kompiliert = RenderSystem.getCompiledPipeline(zielPipeline);
 
             /* (2) What is actually executed: the pass the lease handed us, its pipeline and the
              * compiled program. Comparing this name with the pipeline logged in flush() is the
