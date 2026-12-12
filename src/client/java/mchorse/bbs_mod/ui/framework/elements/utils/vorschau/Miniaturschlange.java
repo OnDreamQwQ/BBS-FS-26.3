@@ -138,32 +138,6 @@ public final class Miniaturschlange
             sichtbar = new ScreenRectangle(sx, sy, sr - sx, sb - sy);
         }
 
-        /* ⛔ SICHTBARKEIT VOR DEM EINREIHEN (2026-12-12, Messung pip.miniatur=3789 frames=120).
-         *
-         * Die Liste reicht ALLE Zellen durch, auch die weggescrollten. Ein Morph-Panel mit 85
-         * Formen reihte damit 85 Vorschauen JE BILD ein, und der Sammel-Zustand zeichnet jede
-         * davon als eigenes 3D-Modell in die bildschirmgrosse Textur -- das kostet die Bildrate,
-         * nicht die Vorschau.
-         *
-         * Der Schnitt des Aufrufers ist hier meist NULL: die Listen schneiden ueber den
-         * Viewport-Stapel, nicht ueber den Batcher. Also gegen den Viewport pruefen, und zwar in
-         * GLOBALEN Einheiten, weil globalX/globalY Scroll und Zoom schon eingerechnet haben. */
-        mchorse.bbs_mod.ui.utils.Area viewport = kontext.getViewport();
-
-        if (viewport != null)
-        {
-            float gx1 = kontext.globalX(x1);
-            float gy1 = kontext.globalY(y1);
-            float gx2 = kontext.globalX(x2);
-            float gy2 = kontext.globalY(y2);
-
-            if (gx2 <= viewport.x || gy2 <= viewport.y
-                || gx1 >= viewport.x + viewport.w || gy1 >= viewport.y + viewport.h)
-            {
-                return;
-            }
-        }
-
         WARTEND.add(new MiniaturZustand(zeichner, kontext, px1, py1, px2, py2, sichtbar, flaeche));
     }
 
