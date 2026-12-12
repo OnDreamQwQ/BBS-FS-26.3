@@ -341,13 +341,10 @@ public class BBSShaders
          * Keep the matrix below in sync with BBSShaders.ModelVariant usage: pass 0..4 (the
          * translucent queue's five passes) x cull on/off, depth write always on, plus the two
          * world copies the Iris path can select. */
-        safe("getSubtitlesProgram", BBSShaders::getSubtitlesProgram);
         safe("getSelectionProgram", BBSShaders::getSelectionProgram);
         safe("getParticlesPipeline", BBSShaders::getParticlesPipeline);
-        safe("getPickerPreviewProgram", BBSShaders::getPickerPreviewProgram);
         safe("getPickerBillboardProgram", BBSShaders::getPickerBillboardProgram);
         safe("getPickerBillboardNoShadingProgram", BBSShaders::getPickerBillboardNoShadingProgram);
-        safe("getPickerParticlesProgram", BBSShaders::getPickerParticlesProgram);
         safe("getPickerModelsProgram", BBSShaders::getPickerModelsProgram);
         /* getPixelArtProgram() is deliberately NOT warmed up here - see its field comment. */
         getBillboardLayer(null);
@@ -374,11 +371,6 @@ public class BBSShaders
         return MULTILINK;
     }
 
-    public static RenderPipeline getSubtitlesProgram()
-    {
-        return SUBTITLES;
-    }
-
     public static RenderPipeline getSelectionProgram()
     {
         return SELECTION;
@@ -396,11 +388,6 @@ public class BBSShaders
         return PARTICLES;
     }
 
-    public static RenderPipeline getPickerPreviewProgram()
-    {
-        return PICKER_PREVIEW;
-    }
-
     public static RenderPipeline getPickerBillboardProgram()
     {
         return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD;
@@ -409,11 +396,6 @@ public class BBSShaders
     public static RenderPipeline getPickerBillboardNoShadingProgram()
     {
         return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD_OHNE_SCHATTIERUNG;
-    }
-
-    public static RenderPipeline getPickerParticlesProgram()
-    {
-        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_PARTIKEL;
     }
 
     public static RenderPipeline getPickerModelsProgram()
@@ -1198,11 +1180,6 @@ public class BBSShaders
         return COLOR;
     }
 
-    public static BBSShader getUnpremultiply()
-    {
-        return UNPREMULTIPLY;
-    }
-
     /**
      * Model-capture vertex layout: exactly the attribute list {@code bbs:core/texture.vsh} declares
      * (Position, Color, UV0). It is built here instead of reusing an engine format so the shader
@@ -1225,8 +1202,4 @@ public class BBSShaders
         BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
     });
 
-    public static BBSShader getModelTexture()
-    {
-        return MODEL_TEXTURE;
-    }
 }
