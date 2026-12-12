@@ -15,6 +15,19 @@ public final class WorldProbe
     private WorldProbe()
     {}
 
+    /**
+     * Scissor in force at submit time. A panel rect left behind in Zeichenbereich would crop a
+     * world draw to that little box: right target, right coordinates, right vertex count, nothing
+     * on screen. World draws should read {@code area=none}.
+     */
+    private static String beschneidung()
+    {
+        com.mojang.renderpearl.api.commands.RenderPass.RenderArea flaeche =
+            mchorse.bbs_mod.graphics.Zeichenbereich.aktiv();
+
+        return flaeche == null ? "none" : flaeche.x() + "," + flaeche.y() + " " + flaeche.width() + "x" + flaeche.height();
+    }
+
     public static void zeile(String text)
     {
         zeile(text, true);
@@ -89,8 +102,8 @@ public final class WorldProbe
         }
 
         System.out.println(String.format(java.util.Locale.ROOT,
-            inSamePass ? "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=true tag=%s"
-                : "[BBS-GUI] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=false tag=%s",
-            ecken, x, y, z, cam, tag));
+            inSamePass ? "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=true tag=%s area=%s"
+                : "[BBS-GUI] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=false tag=%s area=%s",
+            ecken, x, y, z, cam, tag, beschneidung()));
     }
 }
