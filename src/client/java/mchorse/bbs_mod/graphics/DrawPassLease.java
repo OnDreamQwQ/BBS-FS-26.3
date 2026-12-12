@@ -11,6 +11,7 @@ import com.mojang.renderpearl.frontend.FrontendRenderPass;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 /** A newly owned pass or a borrowed matching world pass; only the owned pass is closed. */
@@ -120,9 +121,29 @@ public final class DrawPassLease implements AutoCloseable
     public RenderPipeline pipeline(RenderPipeline original)
     {
         if (!(this.pass instanceof FrontendRenderPass)) return original;
-        return this.nativeFormats ? NativeTargetPipeline.forAttachments(original, this.descriptor)
-            : NativeTargetPipeline.forFormats(original, this.descriptor.colorAttachments().stream()
-                .map(a -> a == null ? null : a.textureView().texture().getFormat()).toList());
+
+        /* Ref {bbs244} DrawPassLease:88-94 is character for character the same branch, so the
+         * conversion is not a port invention and stays. What was missing is visibility: when the
+         * target formats differ from the pipeline's, this silently hands the draw a variant, and a
+         * variant that is wrong looks exactly like "model drawn nowhere". One line per distinct
+         * shape, at most eight, names the formats and whether a variant was produced at all. */
+        List<Object> formate = this.descriptor.colorAttachments().stream()
+            .map(a -> a == null ? null : a.textureView().texture().getFormat()).toList();
+        RenderPipeline umgerechnet = this.nativeFormats
+            ? NativeTargetPipeline.forAttachments(original, this.descriptor)
+            : NativeTargetPipeline.forFormats(original, formate);
+
+        mchorse.bbs_mod.forms.WorldProbe.zeile("pipeline nativ=" + this.nativeFormats
+            + " formats=" + formate
+            + " original=" + DrawPassLease.name(original)
+            + " variant=" + (umgerechnet == original ? "same-definition" : DrawPassLease.name(umgerechnet)));
+
+        return umgerechnet;
+    }
+
+    private static String name(Object pipeline)
+    {
+        return pipeline == null ? "null" : pipeline.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(pipeline));
     }
 
     public RenderPass pass()
