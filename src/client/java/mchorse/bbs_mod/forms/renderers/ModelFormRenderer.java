@@ -1016,26 +1016,22 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     {
         Texture resolution = FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
 
-        if (ALBEDO_PROBED.size() < 8 && ALBEDO_PROBED.add(material + "|" + link))
+        /* B3: a model form whose texture link resolves to nothing binds no albedo and draws black.
+         * The line names the form, the link and the material so the missing asset is identifiable
+         * from a single frame; the draw then falls back to the pack error texture instead of null. */
+        boolean fehlend = link != null && BBSModClient.getTextures().getTexture(link) == null;
+
+        if (resolution == null && fehlend)
         {
-            System.out.println("[BBS-TEX] albedo model=" + (this.form == null ? "-" : String.valueOf(this.form))
-                + " mat=" + material + " link=" + link + " -> " + (resolution == null ? "null" : "ok"));
+            resolution = BBSModClient.getTextures().getTexture(Link.bbs("textures/error.png"));
         }
 
-        return resolution;
-    }
-
-    /** Probe: per-material texture link of the model being drawn. Bounded, on by default. */
-    private static final java.util.Set<String> ALBEDO_PROBED = new java.util.HashSet<>();
-
-    @Override
-    protected void updateStencilMap(FormRenderingContext context)
-    {
-        ModelInstance model = this.getModel();
-
-        if (model == null || model.model == null || context.stencilMap == null)
+        if (ALBEDO_PROBED.size() < 8 && ALBEDO_PROBED.add(material + "|" + link))
         {
-            return;
+            System.out.println("[BBS tex] gun form=" + (this.form == null ? "-" : this.form.getClass().getSimpleName())
+                + " tex=" + (link == null ? "null" : String.valueOf(link))
+                + " path=" + (link == null ? "-" : String.valueOf(link))
+                + (fehlend ? " fallback" : ""));
         }
 
         model.fillStencilMap(context.stencilMap, this.form);

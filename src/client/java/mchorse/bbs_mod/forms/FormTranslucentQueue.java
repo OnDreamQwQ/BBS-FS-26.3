@@ -77,6 +77,10 @@ public class FormTranslucentQueue
     public static final int PASS_TEX_OPAQUE = 3;
     public static final int PASS_TEX_TRANSLUCENT = 4;
 
+    /** B3: the deferred half of a model form names the layer it will replay through; capped at
+     * eight lines so a single frame is enough to see which layer/texture pair the gun got. */
+    private static final java.util.Set<String> LAYER_PROBED = new java.util.HashSet<>();
+
     private static final List<DrawCommand> commands = new ArrayList<>();
     private static boolean active;
 
@@ -536,6 +540,11 @@ public class FormTranslucentQueue
             this.modelView = modelView;
 
             BufferCommandProtokoll.melde(layer, texture, modelView);
+
+            if (LAYER_PROBED.size() < 8 && LAYER_PROBED.add(String.valueOf(layer)))
+            {
+                System.out.println("[BBS tex] gun layer=" + layer + " tex=" + (texture == null ? "null" : String.valueOf(texture)));
+            }
         }
 
         @Override
