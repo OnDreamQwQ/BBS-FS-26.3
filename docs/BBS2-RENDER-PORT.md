@@ -149,6 +149,21 @@
 | `214ec31` | 批内笔误：`StubEntity` 重复 `@Override` | 48796573846 | 0 |
 | `3483966` | `actions/types` 去重（main/client 14 对同名类）+ ref hunk 并回 + `tools/check-duplicate-classes.py` 接进 CI | **48797352830（success）** | 0，`:jar` 绿，出包 |
 
+## 4.5 bind/unbind 配平审计（2026-12-13，世界模型不可见的静态侧）
+
+世界模型「submit 有、exec 有、屏上没有」只剩 target 与 pipeline 两个候选；没有运行时日志时，能静态定死的只有 target 泄漏，故对全树做配平审计。**结论：配平，无泄漏点。**
+
+| 目标 | 写者 | 配对方式 | 早退绕过 | 跨帧 |
+|---|---|---|---|---|
+| `Framebuffer` GL 目标 | `bind():288` / `unbind():299` | 同一实例 LIFO 栈 `bindings`，`unbind` 校验 `peek()` 顺序 | 无（`apply():223` 只转调 `bind()`，调用方成对） | 否 |
+| `Zeichenziel` | `Framebuffer.bind:295` / `unbind:307`；`MiniaturRenderer:57`；`MiniaturSammelRenderer:88`；`VorschauModellRenderer:127`；`InventarFigurRenderer:95` | 均 `try`→`finally`（`:101-103`、`:297-301`、`:143-148`），或先存后恢复（`InventarFigurRenderer:88-101`） | 无（`MiniaturRenderer:52-55` 早退在 `setzen` 之前） | 否 |
+| 拾取目标 | `StencilFormFramebuffer.apply():263` / `unbind():479` | `apply` 只写 `BBSPickerRenderer` 自有字段，`unbind` 调 `clearRenderTarget()` | 无 | 否 |
+| `DrawPassLease` | `open():52` / `close():134` | 线程内 `stack`，`close` 校验 `peek()==this` | 无 | 否 |
+
+**一处语义瑕疵（记录不改）**：`Zeichenziel.freigeben()` 置 `null`（回主画面）而非恢复上一层；`Framebuffer.unbind` 才是恢复。仅在「缩略图嵌套在影片预览内」时才会错清，当前调用图无此嵌套。
+
+**结论**：target 侧静态排除，剩余判据靠运行时三行——`[BBS-WORLD] flush … pipeline=… target=…/… area=…`、`[BBS-WORLD] exec pass=… pipeline=… lease=…`、既有 `Messpunkt` 键 `modell.ziel.{pick|zeichenziel|hauptbild}`。若 `hauptbild` 且两条 pipeline 一致而画面仍空，则只剩 `DrawPassLease.pipeline:120-126` 的格式换算。
+
 ## 5. 剩余错误与下一批
 
 `7c5fdf7` 消掉的是：`VektorZeichner` 4（`Batcher2D.netz`）、`TrackerClientClip` 4（`IEntity` 访问器 +
