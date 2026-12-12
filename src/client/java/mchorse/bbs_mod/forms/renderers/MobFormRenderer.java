@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -9,6 +10,7 @@ import mchorse.bbs_mod.client.render.picker.PickingReplay;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.forms.FormRenderCapture;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.ITickable;
@@ -514,7 +516,10 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
      */
     private void renderEntity(PoseStack stack, float transition, int light, int overlay, StencilMap stencilMap)
     {
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
+        /* A GUI/item phase carries a collector (FormSammler); the entity renderer then submits into
+         * it instead of the private BBS queue. The world path has no active FormSammler. */
+        SubmitNodeCollector sammler = FormSammler.aktiv();
+        CustomVertexConsumerProvider consumers = sammler != null ? FormUtilsClient.getProvider(sammler) : FormUtilsClient.getProvider();
         EntityRenderDispatcher manager = Minecraft.getInstance().getEntityRenderDispatcher();
 
         /* Resolves (and caches) the part map as a side effect, for the pose below. */
@@ -559,8 +564,14 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         try
         {
-            manager.submit(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, QueueDispatch.queue());
-            QueueDispatch.flush();
+            boolean sofort = consumers.sammler() == null;
+
+            manager.submit(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, sofort ? QueueDispatch.queue() : consumers.sammler());
+
+            if (sofort)
+            {
+                QueueDispatch.flush();
+            }
             consumers.draw();
         }
         finally
