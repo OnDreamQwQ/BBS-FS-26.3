@@ -1,5 +1,9 @@
 # BBS FS 26.3 × BBS2 2.4.4 逐子系统差异审计
 
+> **状态标注（ff92dbd 补）**：本文件是只读审计快照，写于 HEAD `a7e6f7a`。
+> 其后渲染层已推进到 `ff92dbd`（错误 0 / 缺外部包 0），文中出现的“我们缺失/自造”条目可能已有变化——
+> 以 `docs/BBS2-HANDOFF-2026-12-13.md` 与 CI 为准，本文件保留原样以存证审计当时的事实。
+
 只读审计，未改任何源码、未提交、未运行构建。
 
 | 项 | 值 |
@@ -579,3 +583,112 @@ MeshReplay.submit(QueueDispatch.queue(), IDENTITY, layer, built); // :530 正确
 
 教训：**先 grep 现有入口，再决定要不要造**。这类「以为要造、其实已有」的误判，比缺实现更贵——它会
 让人把已经对齐的类当成待改对象。
+
+---
+
+## R9 · B2 世界几何：成员级差异（ModelVAOPipeline / ModelDrawBatch / ModelVAORenderer）
+
+对象：`cubic/render/vao/{ModelVAOPipeline,ModelDrawBatch,ModelVAORenderer,ModelVAO,ModelUniformBlock,IrisModelBuffers}.java`
++ `graphics/{DrawPassLease,NativeDrawPassScope,PassGuard}.java`。全部按 hash + 行数实测（2026-12-12）。
+
+### R9.0 先说结论
+
+B2 三个类里**没有任何一处能解释「世界全空」**——四处怀疑（PassGuard 换 encoder、世界 `bereich=null`、
+`compatible()` 判据、`ModelUniformBlock` 上传）逐条查完都**与 ref 等同或无害**（见 R9.2/R9.3）。
+真正的分歧在 B2 的**入口**：ref 用 `ModelDrawBatch.begin()` 把 **cubic**（`:688`）与 BOBJ（`:721`）两条路
+都包起来、在**同一事件内**画完；我方只包了 BOBJ（`ModelInstance.java:727`），cubic 整条改成了
+`FormTranslucentQueue.submit(...)`（`ModelInstance.java:704-707`）。即「提交了」——提交给了队列，而队列的
+drain 相位不在 B2 里（B13）。**B2 的判定因此是"降级 + 一条对照实验"，不是"改这三处"。**
+
+### R9.1 文件级事实（hash 前 10 位 / 行数）
+
+| 文件 | ref | 我们 | 性质 |
+|---|---|---|---|
+| `ModelVAOPipeline.java` | `B1E92A8CB2` / 430 | `2DEA41360F` / 438 | **+8 行**，唯一 hunk 在 `waehlen`（:329-332 提前返回 `BBSShaders.getModel()`） |
+| `ModelDrawBatch.java` | `0BFD143CE7` / 192 | `9FCFAE72CC` / 222 | +30 行，全是探针（`unterschied()` + `WorldProbe` + `PassGuard`） |
+| `ModelVAORenderer.java` | `9C0BCED002` / 537 | `B558606800` / 596 | +59 行，探针 4 处 + `PassGuard.encoder()` + 世界 `bereich=null` |
+| `ModelVAO.java` | `6A631232D7` / 203 | `BF3C7A443D` / 196 | **−7 行：`vitrailCorners` + `vitrailInputs()` 被删**（ref:56、ref:83-88、ref:195-203），+4 行 `ItemProbe` |
+| `ModelUniformBlock.java` | `0F72F4E3D9` / 51 | `0F72F4E3D9` / 51 | **完全相同**（上传路径本身无差） |
+| `IrisModelBuffers.java` | — | — | `draw()` 两侧同为 `mesh.zeichnen(pass)`（:48）⇒ 立即分支**确实画** |
+| `DrawPassLease.java` | `82792D7145` / 114 | `DC0A22D839` / 146 | +32 行 `[BBS-PASS] opens=/s new=/s by:` 每秒采样 |
+| `NativeDrawPassScope.java` | `C198051E1C` / 72 | `931DA7EA5A` / 84 | +12 行 `inSamePass()`（探测语义，见 R1.a） |
+| `PassGuard.java` | 不存在 | 63 行 | 自造件；`encoder()` = `RenderSystem.getDevice().createCommandEncoder()`（:30-35）**同义包装** |
+
+### R9.2 Q1 管线选择：`waehlen(culling, tiefe)` 八组合
+
+ref `ModelVAOPipeline.java:324-349`，我方 `:324-349`（`:329-332` 为新增）。
+
+| culling | 写深度 | ref 返回（:343-348） | 我方返回 | 对齐 |
+|---|---|---|---|---|
+| ✔ | ✔ | （SolidVorschau 时 `holen(false,true,true)`，否则）`DURCHSICHTIG` | `BBSShaders.getModel()`（`:329-332`）→ `DURCHSICHTIG` / SolidVorschau 时 `holen(false,true,true)`（`BBSShaders.java:368-373`） | **对齐** |
+| ✔ | ✘ | `DURCHSICHTIG_OHNE_TIEFENSCHREIBEN` | 同 | 对齐 |
+| ✘ | ✔ | `DURCHSICHTIG_BEIDSEITIG` | 同 | 对齐 |
+| ✘ | ✘ | `DURCHSICHTIG_OHNE_TIEFENSCHREIBEN_BEIDSEITIG` | 同 | 对齐 |
+
+⇒ 四个组合一一对上，且 SolidVorschau 分支的第一参数（`false`）两侧相同。**Q1 无差。**
+（另证：`ModelVAO.zeichnen` 绑 0/1/2/3 四个独立缓冲 `ModelVAO.java:166-169`，与 `waehlen` 的
+「三/四缓冲」族匹配；交错族 `waehlenVerschraenkt` 只给 BufferBuilder 用 —— ref:319-322 的 ⛔ 说的就是别混。）
+
+### R9.3 Q2 顶点/索引上传
+
+| 环节 | ref | 我们 | 结论 |
+|---|---|---|---|
+| 顶点缓冲 | `ModelVAO.puffer()` → `createBuffer(USAGE_VERTEX\|COPY_DST\|COPY_SRC\|UNIFORM_TEXEL)`，`zeichnen` 里 `setVertexBuffer(BINDUNG_*, buf.slice())` | 同（`ModelVAO.java:143-145`、`:166-169`） | 同 |
+| 索引 | 无（`pass.draw(ecken,1,0,0)` 非索引，`ModelVAO.java:181`） | 同 + `ItemProbe` 4 行 | 同 |
+| 模型 uniform 块 | `ModelUniformBlock.upload()` → `device.createCommandEncoder().transientMemory().allocateGpuMapped(...)` | `blockScheibeFuer()` → **同一个** `ModelUniformBlock.upload()`（`ModelVAORenderer.java:515-518` ↔ ref:456-459） | **同**（该类字节相同） |
+| 遗留环形缓冲 | — | `blockFuer()`（`:504-521` 的 `bloecke[RING]` + `PassGuard.encoder().writeToBuffer`）**全树无外部调用点**（grep 只有自身重载） | 死代码，不影响 |
+| vitrail 顶点输入 | `ModelVAO.vitrailInputs()`（ref:195-203）+ `vitrailCorners`（ref:56/:83-88） | **被删** | **差异**（见 R9.5-③） |
+
+### R9.4 Q3 pass 归属（关键）
+
+| 事实 | ref | 我们 |
+|---|---|---|
+| 批的开始点 | `ModelInstance.java:688`（**cubic**）+ `:721`（BOBJ） | `ModelInstance.java:727`（**仅 BOBJ**） |
+| cubic 怎么画 | 进批后由 `ModelDrawBatch` 的 `Draw.render` → `vao.zeichnen(pass)` 画 | **不进批**：`FormTranslucentQueue.submit(...)`（`ModelInstance.java:704-707`，`PASS_SINGLE`） |
+| 立即分支开 pass | `ModelVAORenderer.java:378` `DrawPassLease.open(...)` | `ModelVAORenderer.java:429` 同形 |
+| encoder 来源 | `:236` `RenderSystem.getDevice().createCommandEncoder()` | `:281` `PassGuard.encoder()` = 同一调用 + 断言（`PassGuard.java:30-35`） |
+| pass 复用 | `DrawPassLease.open` 先问 `NativeDrawPassScope.matching(color,depth)`，命中即**借用**世界 pass | 同（`DrawPassLease` 只多采样打印） |
+| 真正画顶点的那一行 | `ModelDrawBatch.java` 的 `Draw.render` → `this.vao.zeichnen(pass)` | 同（`ModelDrawBatch.java:219`）+ 立即分支经 `IrisModelBuffers.draw` → `mesh.zeichnen(pass)`（`:48`） |
+
+⇒ **pass 归属的差异只有一处：cubic 不进批。** 其余（借用优先、encoder、目标选择 `PickZiel > Zeichenziel >
+mainRenderTarget`）逐项相同。
+
+### R9.5 Q4 `compatible()` 判据（含「slice 恒化」复核）
+
+`compatible()` 两侧**无 diff hunk**，判据逐项相同：`color` / `depth` / `pipeline` / `area`（`Objects.equals`）/
+`projection` / `fog`（`Objects.equals`）/ `globals` / `lighting`（`Objects.equals`）/ `(skin==null)` 的**空性**。
+
+- **「slice 恒化」复核：不是问题，且与 `compatible()` 无关。** `transforms` 与 `model` 是**逐 draw 的值**，
+  根本不参与比较；参与比较的两个 slice 是 `projection`（`RenderSystem.getProjectionMatrixBuffer()`）与
+  `globals`（`getGlobalSettingsUniform()`），世界内是同一对象 ⇒ 稳定相等。`lighting` 世界内两侧都取
+  `RenderSystem.getShaderLights()`（我方 `ModelDrawBatch.java:88-91` 只在**非世界**换成 `UiLicht.scheibe()`）。
+- 我方多出的 `uebersetzung` 只进 record 的自动 `equals`，**不进** `compatible()`（`ModelDrawBatch.java:167-190`）。
+- `unterschied(Draw)`（`:167-190`）是 `compatible()` 的镜像探针，**`[BBS-PASS] ... by:` 那一行里的
+  `batch-mismatch <项>` 会直接点名是哪一项**。若世界内真的每 draw 都开新 pass，把这行日志取来即可定案，
+  不必再猜。
+
+### R9.6 判定：「世界几何提交了但不可见」在 B2 里最可能的三处
+
+1. **cubic 整条离开 batch，改由 `FormTranslucentQueue` 定时（`ModelInstance.java:704-707`）** — 最可能。
+   ref 在 `:688` 的 `begin()` 窗口内**原地**画完 cubic（我方注释自己写着 ref:704-705 是 `drawImmediate`），
+   且 ref 就跑在 26.3 上 ⇒ 我方注释里「26.3 forbids that immediate submission」这个前提**与 ref 的实测相反**。
+   *若改成 ref 形状*：删掉 `submit`，恢复 `try (ModelDrawBatch.begin())` + 立即 `render(...)`，世界应立刻
+   回来（一次实验即判决，见 R9.7）。
+2. **cubic 若仍落到 `ModelVAORenderer` 的立即分支，则缺 `begin()` 使 `collect()` 恒 false**（`:418-423`）⇒
+   每 mesh 一个 pass = `[BBS-PASS] opens≈60/s`。*若改成 ref 形状*：`opens` 应掉到「一块模型树 1 次」，
+   `by:` 里 `bbs-modell` 归零。此条只解释卡与 pass 数，**不解释全空**。
+3. **`vitrailInputs()` 被删（`ModelVAO.java` ref:195-203 → 我方无）** — 只在接了 vitrail 的运行环境里可见；
+   模型网格没有 vitrail 顶点输入时整块不画。*若改成 ref 形状*：把那 10 行 + `vitrailCorners` 字段搬回，
+   并在 `integrations/vitrail` 的调用点恢复；否则需在 `BBSModClient` 里显式禁掉 vitrail 路径并在日志里说一声。
+
+**剔除（查过，等同/无害）**：`PassGuard.encoder()`（= ref 调用）、世界 `bereich=null`（ref 的
+`Zeichenbereich.begrenztAuf` 在世界里同样返回 null）、`compatible()` 判据、`ModelUniformBlock` 上传、
+`IrisModelBuffers.draw`（两侧都真画）、`DrawPassLease` 采样、`NativeDrawPassScope.inSamePass`。
+
+### R9.7 一条对照实验（只读审计给的判决法，不动代码前先做）
+
+在 `ModelInstance.java:704` 把 `submit(...)` 临时换成 ref 形状（`begin()` 包住 + 立即 `ModelVAORenderer.render(...)`），
+只跑一次世界：
+- 世界回来 ⇒ 根因 = **队列 drain 的相位**（B13），B2 仅剩 pass 数与 vitrail 两项；
+- 仍是全空 ⇒ 根因在 `ModelVAORenderer` 的 pass/目标（R9.4 已逐项对齐，则只剩引擎侧），B2 可整条关闭。
+
