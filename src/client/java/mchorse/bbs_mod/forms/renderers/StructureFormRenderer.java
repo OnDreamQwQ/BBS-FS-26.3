@@ -12,6 +12,7 @@ import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.PickingReplay;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.forms.FormRenderCapture;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.forms.StructureForm;
@@ -302,8 +303,14 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
                 renderState.lightCoords = light;
 
-                dispatcher.submit(renderState, local, QueueDispatch.queue(), QueueDispatch.cameraState());
-                QueueDispatch.flush();
+                boolean sofort = consumers.sammler() == null;
+
+                dispatcher.submit(renderState, local, sofort ? QueueDispatch.queue() : consumers.sammler(), QueueDispatch.cameraState());
+
+                if (sofort)
+                {
+                    QueueDispatch.flush();
+                }
             }
             catch (Exception ex)
             {
