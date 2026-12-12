@@ -43,21 +43,34 @@ public final class DrawPassLease implements AutoCloseable
     /** Pass-open tally, sampled once a second: the acceptance number for the ModelDrawBatch fix —
      * before it, every BOBJ mesh of every cell opened its own pass; afterwards one pass per model. */
     private static int samplePasses;
+    private static int sampleNeu;
     private static long sampleTotal;
     private static long sampleStart = System.currentTimeMillis();
+    /** Per-second attribution: 540/s says nothing about WHO opens them; names do. */
+    private static final java.util.Map<String, Integer> sampleNamen = new java.util.HashMap<>();
 
     public static DrawPassLease open(CommandEncoder encoder, Supplier<String> name,
         GpuTextureView color, GpuTextureView depth, RenderPass.RenderArea area)
     {
         samplePasses++;
         sampleTotal++;
+        sampleNamen.merge(name.get(), 1, Integer::sum);
 
         long now = System.currentTimeMillis();
 
         if (now - sampleStart >= 1000L)
         {
-            System.out.println("[BBS-PASS] n=" + samplePasses + "/s total=" + sampleTotal);
+            StringBuilder bau = new StringBuilder();
+
+            sampleNamen.entrySet().stream()
+                .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
+                .limit(6)
+                .forEach(e -> bau.append(' ').append(e.getKey()).append('=').append(e.getValue()));
+
+            System.out.println("[BBS-PASS] opens=" + samplePasses + "/s new=" + sampleNeu + " total=" + sampleTotal + " by:" + bau);
             samplePasses = 0;
+            sampleNeu = 0;
+            sampleNamen.clear();
             sampleStart = now;
         }
 
@@ -76,6 +89,7 @@ public final class DrawPassLease implements AutoCloseable
         boolean gl = encoder instanceof FrontendCommandEncoder frontend
             && frontend.backend().getClass().getName().equals("com.mojang.renderpearl.backend.opengl.GlCommandEncoder");
         Framebuffer.GlPassBinding glBinding = gl ? Framebuffer.glPassBindingFor(color, depth) : null;
+        sampleNeu++;
         RenderPass created;
         try { created = encoder.createRenderPass(descriptor); }
         catch (RuntimeException | Error failure)
