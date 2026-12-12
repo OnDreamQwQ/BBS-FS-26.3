@@ -583,4 +583,240 @@ public class FormTranslucentQueue
             LOGGER.info("[BBS cmd] replay {} n={}", zustand, n);
         }
     }
+
+    public static class ModelVAOCommand extends DrawCommand
+    {
+        private final IModelVAO vao;
+        private final Supplier<RenderPipeline> pipeline;
+        private final int passMode;
+        private final Texture texture;
+        private final Matrix4f modelView;
+        private final Matrix3f normalMat;
+        private final float r, g, b, a;
+        private final int light;
+        private final int overlay;
+
+        /** The two-pass translucent replay (BBS model shader). */
+        public ModelVAOCommand(IModelVAO vao, Texture texture, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, boolean cull)
+        {
+            this(vao, BBSShaders::getModel, PASS_TRANSLUCENT, false, texture, modelView, normalMat, r, g, b, a, light, overlay, cull);
+        }
+
+        public ModelVAOCommand(IModelVAO vao, Supplier<RenderPipeline> pipeline, int passMode, boolean depthWrite, Texture texture, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, boolean cull)
+        {
+            super(modelView.getTranslation(new Vector3f()), cull, depthWrite);
+
+            this.vao = vao;
+            this.pipeline = pipeline;
+            this.passMode = passMode;
+            this.texture = texture;
+            this.modelView = modelView;
+            this.normalMat = normalMat;
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+            this.light = light;
+            this.overlay = overlay;
+        }
+
+        @Override
+        public void draw()
+        {
+            if (this.texture != null)
+            {
+                BBSModClient.getTextures().bindTexture(this.texture);
+            }
+
+            /* 26.2: die Durchgangsart reist als Parameter mit, statt vorher am Shader
+             * gesetzt und danach zurueckgestellt zu werden. Das Zuruecksetzen entfaellt
+             * damit ersatzlos — ein Parameter kann keine fremde Zeichnung einfaerben. */
+            /* Die Textur GEHT AUSDRUECKLICH MIT (Sampler0 des Zuges). Sie global zu binden
+             * -- die Zeile darueber -- erreicht den Durchgang seit 26.2 nicht mehr; ohne den
+             * Parameter zeichnet der aufgeschobene Zug weiss (Aufgabe 99). Der Rueckfall in
+             * ModelVAORenderer greift hier bewusst NICHT als Entwurf: zwischen Einreihen und
+             * Zeichnen liegt der Rest des Bildes, die globale Bindung waere dann geraten. */
+            ModelVAORenderer.render(this.pipeline.get(), this.vao, this.modelView, this.normalMat,
+                this.r, this.g, this.b, this.a, this.light, this.overlay, this.passMode, 0, this.texture);
+        }
+    }
+
+    public static class BOBJCommand extends DrawCommand
+    {
+        private final BOBJModelVAO vao;
+        private final Supplier<RenderPipeline> pipeline;
+        private final int passMode;
+        private final Matrix4f[] armatureSnapshot;
+        private final int uploadCount;
+        private final boolean gpuSkin;
+        private final Texture texture;
+        private final Matrix4f modelView;
+        private final Matrix3f normalMat;
+        private final float r, g, b, a;
+        private final int light;
+        private final int overlay;
+        private final float emission;
+
+        /** The two-pass translucent replay (BBS model shader). */
+        public BOBJCommand(BOBJModelVAO vao, Matrix4f[] armatureSnapshot, int uploadCount, Texture texture, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, boolean cull)
+        {
+            this(vao, armatureSnapshot, uploadCount, texture, modelView, normalMat, r, g, b, a, light, overlay, 0F, cull);
+        }
+
+        public BOBJCommand(BOBJModelVAO vao, Matrix4f[] armatureSnapshot, int uploadCount, Texture texture, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, float emission, boolean cull)
+        {
+            this(vao, BBSShaders::getModel, PASS_TRANSLUCENT, false, armatureSnapshot, uploadCount, texture, modelView, normalMat, r, g, b, a, light, overlay, emission, cull);
+        }
+
+        public BOBJCommand(BOBJModelVAO vao, Supplier<RenderPipeline> pipeline, int passMode, boolean depthWrite, Matrix4f[] armatureSnapshot, int uploadCount, Texture texture, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, boolean cull)
+        {
+            this(vao, pipeline, passMode, depthWrite, armatureSnapshot, uploadCount, texture, modelView, normalMat, r, g, b, a, light, overlay, 0F, cull);
+        }
+
+        public BOBJCommand(BOBJModelVAO vao, Supplier<RenderPipeline> pipeline, int passMode, boolean depthWrite, Matrix4f[] armatureSnapshot, int uploadCount, Texture texture, Matrix4f modelView, Matrix3f normalMat, float r, float g, float b, float a, int light, int overlay, float emission, boolean cull)
+        {
+            super(modelView.getTranslation(new Vector3f()), cull, depthWrite);
+
+            this.vao = vao;
+            this.pipeline = pipeline;
+            this.passMode = passMode;
+            this.armatureSnapshot = armatureSnapshot;
+            this.uploadCount = uploadCount;
+            this.gpuSkin = vao.gpuSkinAktiv();
+            this.texture = texture;
+            this.modelView = modelView;
+            this.normalMat = normalMat;
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+            this.light = light;
+            this.overlay = overlay;
+            this.emission = emission;
+        }
+
+        @Override
+        public void draw()
+        {
+            /* Die Pipeline holt der Zeichenaufruf selbst — siehe unten. */
+
+            if (this.texture != null)
+            {
+                BBSModClient.getTextures().bindTexture(this.texture);
+            }
+
+            if (this.vao.getUploadCount() != this.uploadCount)
+            {
+                this.vao.updateMesh(null, this.armatureSnapshot, this.gpuSkin);
+            }
+
+            /* BOBJModelVAO steht jetzt auf GpuBuffer und implementiert IModelVAO — der
+             * Befehl geht damit denselben Weg wie ModelVAOCommand, und this.passMode
+             * reist als Parameter mit statt vorher gesetzt zu werden. */
+            /* Die Textur GEHT AUSDRUECKLICH MIT (Sampler0 des Zuges). Sie global zu binden
+             * -- die Zeile darueber -- erreicht den Durchgang seit 26.2 nicht mehr; ohne den
+             * Parameter zeichnet der aufgeschobene Zug weiss (Aufgabe 99). Der Rueckfall in
+             * ModelVAORenderer greift hier bewusst NICHT als Entwurf: zwischen Einreihen und
+             * Zeichnen liegt der Rest des Bildes, die globale Bindung waere dann geraten. */
+            ModelVAORenderer.render(this.pipeline.get(), this.vao, this.modelView, this.normalMat,
+                this.r, this.g, this.b, this.a, this.light, this.overlay, this.passMode, 0, this.texture, this.emission);
+        }
+
+        @Override
+        public void release()
+        {
+            releaseArmature(this.vao, this.armatureSnapshot);
+        }
+    }
+
+    public static class NetzBefehl extends DrawCommand
+    {
+        private final GehaltenesNetz netz;
+        private final Supplier<RenderPipeline> shader;
+        private final int passMode;
+        private final Texture texture;
+        private final Matrix4f modelView;
+        private final Matrix3f normalMat;
+        private final Runnable preDraw;
+        private final Runnable postDraw;
+        private final com.mojang.renderpearl.api.commands.RenderPass.RenderArea area;
+
+        /** Der geteilte halbdurchsichtige Durchgang: nur die durchscheinenden Texel, ohne Tiefenschreiben. */
+        public NetzBefehl(GehaltenesNetz netz, Supplier<RenderPipeline> shader, Texture texture, Matrix4f modelView, Matrix3f normalMat, Vector3f cameraSpaceOrigin, boolean cull, Runnable preDraw, Runnable postDraw)
+        {
+            this(netz, shader, PASS_TRANSLUCENT, false, texture, modelView, normalMat, cameraSpaceOrigin, cull, preDraw, postDraw);
+        }
+
+        public NetzBefehl(GehaltenesNetz netz, Supplier<RenderPipeline> shader, int passMode, boolean depthWrite, Texture texture, Matrix4f modelView, Matrix3f normalMat, Vector3f cameraSpaceOrigin, boolean cull, Runnable preDraw, Runnable postDraw)
+        {
+            super(cameraSpaceOrigin, cull, depthWrite);
+
+            this.netz = netz;
+            this.shader = shader;
+            this.passMode = passMode;
+            this.texture = texture;
+            this.modelView = modelView;
+            this.normalMat = normalMat;
+            this.preDraw = preDraw;
+            this.postDraw = postDraw;
+            this.area = mchorse.bbs_mod.graphics.Zeichenbereich.aktiv();
+        }
+
+        @Override
+        public void draw()
+        {
+            RenderPipeline pipeline = this.shader.get();
+
+            /* Die gewaehlte Pipeline traegt Tiefenschreiben und Cull dieses Befehls. Nur
+             * fuer BBS' eigene Modell-Pipelines gibt es die Varianten; eine fremde
+             * Pipeline (etwa eine Vanilla-Ebene) bringt ihren Zustand selbst mit. */
+            if (ModelVAOPipeline.istModellPipeline(pipeline))
+            {
+                pipeline = ModelVAOPipeline.waehlenVerschraenkt(this.cull, this.depthWrite);
+            }
+
+            if (this.preDraw != null)
+            {
+                this.preDraw.run();
+            }
+
+            com.mojang.renderpearl.api.buffers.GpuBufferSlice block = ModelVAORenderer.blockScheibeFuer(
+                this.normalMat != null ? this.normalMat : new Matrix3f(),
+                net.minecraft.util.LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                this.passMode, 0);
+
+            this.netz.zeichnen(pipeline, this.modelView, null,
+                this.texture == null ? null : SofortZeichner.modellTextur(this.texture), null,
+                (durchgang) -> durchgang.setUniform(ModelVAOPipeline.MODELL_BLOCK, block));
+
+            if (this.postDraw != null)
+            {
+                this.postDraw.run();
+            }
+        }
+
+        @Override
+        public void release()
+        {
+            this.netz.close();
+        }
+
+        /** Same captured geometry and callbacks, recorded by the stock pack entity producer. */
+        public void drawVitrail()
+        {
+            if (this.preDraw != null) this.preDraw.run();
+            try
+            {
+                RenderPipeline pipeline = this.shader.get();
+                if (mchorse.bbs_mod.integrations.vitrail.VitrailRetainedParticles.eligible(pipeline))
+                    mchorse.bbs_mod.integrations.vitrail.VitrailRetainedParticles.draw(this.netz, this.modelView, this.texture, this.area);
+                else mchorse.bbs_mod.integrations.vitrail.VitrailRetainedMesh.draw(this.netz,
+                    pipeline, this.modelView, this.texture, this.area);
+            }
+            finally
+            {
+                if (this.postDraw != null) this.postDraw.run();
+            }
+        }
+    }
 }
