@@ -36,6 +36,22 @@ for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
     for b in vb+fb:
         if b not in declared:
             fail.append(f"{base}: std140 block {b} is declared by no withUniform(bind group) in the java tree")
+# Attribute contract (2026-12-12): every `layout(location = N) in TYPE Name;` in a vertex shader needs a
+# matching entry in the sibling pipeline description's "attributes" list. 26.3 compiles the program at
+# RUNTIME, so a missing element surfaces only as a ShaderCompileException in the log
+# ("attrib (Normal) does not have a matching vertex buffer element") - never at build time.  Two picker
+# programs shipped like that: picker_billboard_no_shading and picker_particles.
+ATTR=re.compile(r"layout\s*\(\s*location\s*=\s*\d+\s*\)\s*in\s+\w+\s+(\w+)\s*;")
+for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
+    js=v[:-4]+".json"
+    if not os.path.exists(js): continue
+    s=open(v,encoding="utf-8",errors="replace").read()
+    attrs=set(ATTR.findall(s))
+    m=re.search(r'"attributes"\s*:\s*\[(.*?)\]',open(js,encoding="utf-8",errors="replace").read(),re.S)
+    declared_attrs=set(re.findall(r'"(\w+)"',m.group(1))) if m else set()
+    for a in sorted(attrs-declared_attrs):
+        fail.append(f"{os.path.basename(v)}: vertex attribute {a} is not in {os.path.basename(js)} attributes (ShaderCompileException at runtime)")
+
 print("shader/pipeline coherence: %d issue(s)"%len(fail))
 for x in fail: print("  -",x)
 sys.exit(1 if fail else 0)
