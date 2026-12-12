@@ -185,6 +185,22 @@ public class FormTranslucentQueue
      * colour overlay on: the layers resolve to their overlay twins, and a deferred command takes a
      * copy of the swatch — by flush time it holds whatever was drawn last.
      */
+    /**
+     * The collector this phase actually renders: the PiP/thumbnail pass registers a fresh
+     * {@link FormSammler} and executes exactly that one ({@code FormSammler.mitEigenemSammler} →
+     * {@code zeichnenLassen}), while {@code QueueDispatch.queue()} is the global world storage that the
+     * GUI phase never executes. Submitting a cubic mesh into the global storage therefore dropped it
+     * silently ({@code built.close()} with nothing drawn) — the empty Model cells. The world pass
+     * registers a collector too, so preferring the registered one covers both phases; the fallback
+     * keeps the old behaviour wherever neither is set.
+     */
+    private static net.minecraft.client.renderer.SubmitNodeCollector sammlung()
+    {
+        net.minecraft.client.renderer.SubmitNodeCollector registriert = FormSammler.aktiv();
+
+        return registriert != null ? registriert : QueueDispatch.queue();
+    }
+
     public static void submit(MeshData built, ModelVariant variant, Texture texture, float alpha, StencilMap stencilMap, Vector3f origin, boolean tinted)
     {
         if (built == null)
@@ -210,7 +226,7 @@ public class FormTranslucentQueue
             RenderType opaque = layer(variant.withPass(PASS_OPAQUE).withDepthWrite(true), tinted);
 
             /* The opaque half is built here, in a phase that can hand out a collector. */
-            net.minecraft.client.renderer.SubmitNodeCollector opaqueCollector = QueueDispatch.queue();
+            net.minecraft.client.renderer.SubmitNodeCollector opaqueCollector = sammlung();
 
             if (opaqueCollector != null)
             {
@@ -253,7 +269,7 @@ public class FormTranslucentQueue
             /* The form keeps its own depth split only when it is actually see-through; a fully opaque
              * form does not need the queue at all. Draw it now, through the collector, which is the only
              * submit path 26.3 leaves us in this phase (see docs/GUI-SUBMIT-TODO-26.3.md). */
-            net.minecraft.client.renderer.SubmitNodeCollector collector = QueueDispatch.queue();
+            net.minecraft.client.renderer.SubmitNodeCollector collector = sammlung();
 
             if (collector != null)
             {
@@ -452,7 +468,7 @@ public class FormTranslucentQueue
             /* 26.3 has no RenderType#draw and no Tesselator buffer to rebuild into: the captured bytes go
              * straight into the collector through a custom-geometry lambda. FormRenderCapture.emit() already
              * copies vertices from the capture into any VertexConsumer, which is exactly the shape 26.3 wants. */
-            net.minecraft.client.renderer.SubmitNodeCollector collector = QueueDispatch.queue();
+            net.minecraft.client.renderer.SubmitNodeCollector collector = sammlung();
             FormRenderCapture.Captured captured = this.captured;
             RenderType target = this.layer;
 
