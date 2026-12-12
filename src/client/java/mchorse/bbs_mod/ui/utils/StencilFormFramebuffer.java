@@ -51,6 +51,17 @@ public class StencilFormFramebuffer
     private int index;
     private Map<Integer, Pair<Form, String>> indexMap = new HashMap<>();
 
+    /* Asynchronous read-back, ref {bbs244} StencilFormFramebuffer.java:49/52/570-578. The
+     * gizmo's trackball hover asks for a pick every frame; a synchronous glReadPixels there
+     * stalls the pipeline on the very pass that just wrote the indices. Ref requests the
+     * read instead and resolves it a frame later, keeping the map of the frame that issued
+     * it (ausstehendeKarte) so a late result cannot be matched against a newer index map. */
+    private StencilLeser leser;
+    private Map<Integer, Pair<Form, String>> ausstehendeKarte;
+
+    /** Whether {@link #pickAsync} delivered a result that {@link #aufloesen} then applied. */
+    private boolean asyncErgebnis;
+
     /* GPU render-pass attachments (1.21.11): device-owned colour + depth the picker draws render into. */
     private GpuTexture colorTexture;
     private GpuTextureView colorView;
@@ -352,12 +363,110 @@ public class StencilFormFramebuffer
      * the handles get the tolerance. {@code radius} is in framebuffer pixels;
      * {@code radius <= 0} falls back to the plain single-pixel {@link #pick}.
      */
+    /**
+     * Request the index read without waiting for it (ref StencilFormFramebuffer.java:516-538).
+     * The result lands in {@link #getIndex()} / {@link #getIndexMap()} once
+     * {@link #hasPickedOhneWarten()} or the synchronous {@code pick} resolves it.
+     */
+    public void pickAsync(int x, int y, int radius, int handleMax)
+    {
+        this.asyncErgebnis = false;
+
+        if (radius <= 0 || this.framebuffer == null)
+        {
+            return;
+        }
+
+        /* The previous request must leave the buffer before it is reused. */
+        this.aufloesen(true);
+
+        int[] lage = StencilAuswertung.region(this.framebuffer, x, y, radius, handleMax);
+
+        if (lage == null)
+        {
+            this.index = 0;
+
+            return;
+        }
+
+        if (PICK_LOGGED.add(System.identityHashCode(this)))
+        {
+            System.out.println("[BBS pick] async w=" + Math.max(1, lage[2]) + " h=" + Math.max(1, lage[3])
+                + " x=" + x + " y=" + y);
+        }
+
+        this.leser().anfordern(this.framebuffer, lage);
+    }
+
+    private static final java.util.Set<Integer> PICK_LOGGED = new java.util.HashSet<>();
+
+    /** Resolve a pending asynchronous read (ref StencilFormFramebuffer.java:540-560). */
+    private void aufloesen(boolean warten)
+    {
+        if (this.leser == null || !this.leser.ausstehend())
+        {
+            return;
+        }
+
+        Map<Integer, Pair<Form, String>> karte = this.ausstehendeKarte == null ? new HashMap<>() : this.ausstehendeKarte;
+        int ergebnis = this.leser.aufloesen(warten,
+            (daten, lage) -> StencilAuswertung.auswerten(this.framebuffer, daten, lage, karte));
+
+        if (ergebnis == StencilLeser.KEIN_ERGEBNIS)
+        {
+            return;
+        }
+
+        /* The index belongs to the frame that issued the read, and so does its map. */
+        this.ausstehendeKarte = this.indexMap;
+        this.indexMap = karte;
+        this.index = ergebnis;
+        this.asyncErgebnis = true;
+    }
+
+    private StencilLeser leser()
+    {
+        if (this.leser == null)
+        {
+            this.leser = new StencilLeser();
+        }
+
+        return this.leser;
+    }
+
+    /** The index map of the frame that produced the current index (ref :196). */
+    public Map<Integer, Pair<Form, String>> getIndexMap()
+    {
+        return this.indexMap;
+    }
+
+    /** Whether a pick landed, resolving a pending asynchronous read without blocking (ref :215-220). */
+    public boolean hasPickedOhneWarten()
+    {
+        this.aufloesen(false);
+
+        return this.index > 0;
+    }
+
     public void pick(int x, int y, int radius, int handleMax)
     {
         if (radius <= 0 || this.framebuffer == null)
         {
             this.pick(x, y);
 
+            return;
+        }
+
+        /* Same request/await split ref uses (pickAsync :516, aufloesen(true) :526): the read
+         * is issued through the async reader and waited for here, so the callers keep their
+         * synchronous contract. Falls through to the glReadPixels body below only when the
+         * reader produced nothing, which keeps a broken read-back from silently disabling
+         * picking entirely. */
+        this.pickAsync(x, y, radius, handleMax);
+        this.aufloesen(true);
+
+        if (this.asyncErgebnis)
+        {
             return;
         }
 
