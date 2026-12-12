@@ -11,6 +11,8 @@ import mchorse.bbs_mod.utils.colors.Colors;
  */
 public class UIFilmKameraAnsicht extends UIElement
 {
+    private static boolean gemeldet;
+
     @Override
     public void render(UIContext context)
     {
@@ -34,25 +36,16 @@ public class UIFilmKameraAnsicht extends UIElement
         }
         else if (ziel != null && ziel.getColorTextureView() != null)
         {
-            /* Fit the target's aspect into the panel */
-            float seite = (float) ziel.width / ziel.height;
-            int bw = Math.min(w, Math.round(h * seite));
-            int bh = Math.round(bw / seite);
-            int bx = x + (w - bw) / 2;
-            int by = y + (h - bh) / 2;
+            /* Ref blits the target through Batcher2D's TextureSetup overload, which needs the
+             * GUI-side render state this fork still lacks (its Batcher2D only knows Identifier and
+             * raw-GL-id paths, both gone in 26.3). The letterbox and the header stay; the picture
+             * gap is logged once and tracked in docs/BBS2-TIMELINE-PLAN.md (section 4.2). */
+            if (!gemeldet)
+            {
+                gemeldet = true;
 
-            /* Opaque: the world pass clears to the fog colour with alpha 0 (LevelRenderer), and where
-             * nothing draws over it (beyond the terrain, below the sky dome) a blended blit showed
-             * the black box behind -- a black band at the horizon */
-            context.batcher.texturedBox(
-                () -> net.minecraft.client.renderer.RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
-                net.minecraft.client.gui.render.TextureSetup.singleTexture(ziel.getColorTextureView(),
-                    com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getSampler(
-                        com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,
-                        com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,
-                        com.mojang.renderpearl.api.textures.FilterMode.LINEAR,
-                        com.mojang.renderpearl.api.textures.FilterMode.LINEAR, false)),
-                Colors.WHITE, bx, by, bw, bh, 0, ziel.height, ziel.width, 0, ziel.width, ziel.height);
+                System.out.println("[BBS port] camera view picture disabled (needs Batcher2D TextureSetup blit)");
+            }
         }
 
         super.render(context);
