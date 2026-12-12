@@ -319,10 +319,6 @@ public class QueueDispatch
             return;
         }
 
-        /* Sicherer Punkt: zuerst die waehrend fremder Paesse geparkten Pufferhochladungen
-         * nachholen (kein Pass offen), dann die eingereihten Netze zeichnen. */
-        mchorse.bbs_mod.graphics.AnhaengendeUploads.abarbeiten();
-
         for (Pending entry : pending)
         {
             flushNow(entry.nodes, entry.color, entry.depth);

@@ -75,16 +75,20 @@ final class BOBJPaletteBuffer implements GpuBuffer
             this.fill(buffer);
             /* Resource initialization is the original native createBuffer path. Rewrites
              * only happen outside a render pass; active-pass draws use mapped slices. */
+            boolean geschrieben = true;
+
             if (this.persistent == null)
             {
                 this.persistent = RenderSystem.getDevice().createBuffer(this.label, USAGE, buffer);
             }
             else
             {
-                mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(this.persistent.slice(), buffer, "BOBJPaletteBuffer");
+                /* false = Pass offen, Zug uebersprungen (ref BOBJPaletteBuffer:53). Dann bleibt
+                 * dirty stehen, sonst traegt die Palette den alten Inhalt fuer immer. */
+                geschrieben = mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(this.persistent.slice(), buffer, "BOBJPaletteBuffer");
             }
 
-            this.dirty = false;
+            this.dirty = !geschrieben;
         }
         finally
         {

@@ -180,7 +180,7 @@ public class BOBJModelVAO implements IModelVAO
      * <p>Die Groesse bleibt gleich, es wird also nichts neu angelegt. Genau darum ist der
      * Weg billig genug fuer jedes Bild.
      */
-    private static void schreiben(GpuBuffer ziel, float[] werte)
+    private static boolean schreiben(GpuBuffer ziel, float[] werte)
     {
         IrisModelBuffers.invalidate(ziel);
         ByteBuffer roh = MemoryUtil.memAlloc(werte.length * Float.BYTES).order(ByteOrder.nativeOrder());
@@ -189,7 +189,9 @@ public class BOBJModelVAO implements IModelVAO
         {
             roh.asFloatBuffer().put(werte);
 
-            mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(ziel.slice(), roh, "BOBJModelVAO#mesh");
+            /* false = Pass offen, Zug uebersprungen (ref BOBJPaletteBuffer:53). Der Aufrufer
+             * darf den Stand dann nicht als hochgeladen zwischenspeichern. */
+            return mchorse.bbs_mod.graphics.AnhaengendeUploads.schreiben(ziel.slice(), roh, "BOBJModelVAO#mesh");
         }
         finally
         {
@@ -475,6 +477,7 @@ public class BOBJModelVAO implements IModelVAO
             this.meshGueltig = true;
 
             SkinPose pose = this.skinCache.get(signatur);
+            boolean hochgeladen = true;
 
             if (pose == null)
             {
@@ -530,10 +533,27 @@ public class BOBJModelVAO implements IModelVAO
                     }
 
                     this.processData(this.tmpVertices, this.tmpNormals, matrices);
-                    schreiben(pose.position, this.tmpVertices);
-                    schreiben(pose.normale, this.tmpNormals);
+
+                    /* Beide Schreibvorgaenge muessen durchgegangen sein, sonst darf die Pose
+                     * nicht in den Cache - ein uebersprungener Upload bliebe sonst fuer immer
+                     * der alte Stand (der Nutzer saehe eine eingefrorene Haut). */
+                    boolean positionGeschrieben = schreiben(pose.position, this.tmpVertices);
+                    boolean normaleGeschrieben = schreiben(pose.normale, this.tmpNormals);
+
+                    hochgeladen = positionGeschrieben && normaleGeschrieben;
                 }
-                this.skinCache.put(signatur, pose);
+
+                /* Nur zwischengespeichert, was in diesem Bild wirklich drin liegt. */
+                if (hochgeladen)
+                {
+                    this.skinCache.put(signatur, pose);
+                }
+                else
+                {
+                    /* Sonst haelt der Fingerabdruck das naechste Bild fuer erledigt und die
+                     * uebersprungene Pose kaeme nie mehr in den Puffer (eingefrorene Haut). */
+                    this.meshGueltig = false;
+                }
             }
 
             this.aktiveSkinPose = pose;
