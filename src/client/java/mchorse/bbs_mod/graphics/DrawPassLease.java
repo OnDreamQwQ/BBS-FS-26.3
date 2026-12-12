@@ -127,7 +127,7 @@ public final class DrawPassLease implements AutoCloseable
          * target formats differ from the pipeline's, this silently hands the draw a variant, and a
          * variant that is wrong looks exactly like "model drawn nowhere". One line per distinct
          * shape, at most eight, names the formats and whether a variant was produced at all. */
-        List<Object> formate = this.descriptor.colorAttachments().stream()
+        List<com.mojang.renderpearl.api.GpuFormat> formate = this.descriptor.colorAttachments().stream()
             .map(a -> a == null ? null : a.textureView().texture().getFormat()).toList();
         RenderPipeline umgerechnet = this.nativeFormats
             ? NativeTargetPipeline.forAttachments(original, this.descriptor)
