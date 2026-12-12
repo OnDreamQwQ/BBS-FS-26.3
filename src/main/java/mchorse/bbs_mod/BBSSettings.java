@@ -64,6 +64,7 @@ public class BBSSettings {
 	 * Referenzbaum lesen sie schon). */
 	public static ValueBoolean vectorUi;
 	public static ValueInt videoSupersampling;
+	public static ValueBoolean editorZeitleisteBaum;
 	public static ValueBoolean solidPreview;
 	public static ValueInt textureCellSize;
 	public static ValueString textureSort;
@@ -699,6 +700,8 @@ public class BBSSettings {
 		builder.register(disabledSheets);
 		builder.getBoolean("replay_sections_filter_migrated", true).invisible();
 		/* Editor switches that must survive a restart (camera view dock, auto key, magnet, ...) */
+		/* Track-tree rows of the film timeline (docs/BBS2-TIMELINE-PLAN.md tier 1). */
+		editorZeitleisteBaum = builder.getBoolean("editor_timeline_rows", false);
 		EditorZustaende.register(builder);
 		trackStyles = new ValueTrackStyles("track_styles");
 		builder.register(trackStyles);

@@ -162,6 +162,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private static final String PANEL_EDIT_AREA_ID = "editArea";
     private static final String PANEL_REPLAYS_LIST_ID = "replaysList";
     private static final String PANEL_REPLAY_PROPS_ID = "replayProps";
+    private static final String PANEL_ZEITLEISTE_ZEILEN_ID = "trackTree";
     private UIElement selectedMainEditorPanel;
 
     /** Camera view dock (Blender's Animation workspace): FilmKameraDock decides where it lands. */
@@ -327,6 +328,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.dock.addPanel(PANEL_REPLAYS_LIST_ID, this.replayEditor.replaysList, Icons.LIST, UIKeys.FILM_PANELS_REPLAYS_LIST);
         this.dock.addPanel(PANEL_REPLAY_PROPS_ID, this.replayEditor.replayProperties, Icons.PROPERTIES, UIKeys.FILM_PANELS_REPLAY_PROPS);
         this.dock.addPanel(FilmKameraDock.PANEL_ID, this.kameraDock.getPanel(), Icons.CAMERA, IKey.raw("Camera View"));
+        /* Track-tree rows (docs/BBS2-TIMELINE-PLAN.md tier 1): additive panel, the old
+         * chronogram stays in place and this switch only decides whether rows are mounted. */
+        if (BBSSettings.editorZeitleisteBaum.get())
+        {
+            this.dock.addPanel(PANEL_ZEITLEISTE_ZEILEN_ID, new UIZeitleisteZeilen(this), Icons.GRAPH, IKey.raw("Track tree"));
+        }
         this.dock.mount();
         this.editor.add(this.dock);
 
@@ -511,6 +518,12 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     }
 
     /** Refreshes the dock after kameraDock rewrote the layout root. */
+    /** The film this panel edits (the dashboard keeps the field protected). */
+    public Film getFilm()
+    {
+        return this.data;
+    }
+
     private void refreshCurrentFilmLayout()
     {
         this.dock.refresh();
