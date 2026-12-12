@@ -57,6 +57,12 @@
 | `BBSRendering.assignIrisPipeline/mirrorIrisPipeline` | 绑 iris 旧管线语义 | 禁用 + 一次性日志（`c4656c7`） |
 | `RenderDoc`（FFM） | 需要 FFM 原生库 | 整个 `ArbeitsplatzRenderDoc` 删除（96 条错误随之消失） |
 
+### 2.3 已裁决：「ref 如此」，不再追
+
+| 现象 | 事实 | 裁决 |
+|---|---|---|
+| 所有 player 型 form 显示同一张皮（用户描述「全黄 = 同一张默认皮肤」） | `MobStandIn` 用两个**常量** `GameProfile`：我们的 `:49-50`（`WIDE=McHorseYT` / `SLIM=osmiq`）与 `:121`（`new RemotePlayer(world, slim ? SLIM : WIDE)`）；ref 的 `:36` / `:110` **逐字相同，UUID 也相同**。`PlayerSkins.link()` 是 per-nickname（`new Link("player", nickname)`，缓存键 `nickname.toLowerCase()`），没有被统一改写；而且 `PlayerSkins` 在 form/renderer 侧**零消费者**（只有 `BBSModClient:678` 初始化、`TextureFiles`、`UITextureBrowser`、`PlayerSkinSourcePack` 用它）。 | **属上游设计**：player 型 form 本来就是「用作者替身演示姿势」，不带真实玩家皮肤；「偏黄」是作者皮的正常效果，不是移植缺陷。**per-player 真实皮是新功能**（方案 B），等主线收口后单独立项，不在本 port 范围内。 |
+
 ## 3. 覆盖与保留清单（原 OVERRIDE MANIFEST，已并入）
 
 审计对象：已声明「整层照抄」的三个目录，逐字节比对（归一 CRLF 与 UTF-8 BOM）。
