@@ -38,6 +38,14 @@ public final class UiLicht
 
     private static GpuBuffer puffer;
 
+    /**
+     * The same slice object every call. {@code ModelDrawBatch.Draw#compatible} compares slices by
+     * identity, so a fresh {@code puffer.slice(0, ...)} per draw made every GUI mesh open its own
+     * pass: [BBS-PASS] showed opens=60/s new=60 all named bbs-modell. The contents are rewritten
+     * per call; only the handle has to stay the same.
+     */
+    private static GpuBufferSlice scheibenSchnitt;
+
     /** Die Ansicht der Editor-Kamera, oder {@code null} fuer die festen Vorschau-Richtungen. */
     private static Matrix3f ansicht;
 
@@ -98,13 +106,14 @@ public final class UiLicht
             {
                 puffer = RenderSystem.getDevice().createBuffer(() -> "BBS UI-Lichtrichtungen",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, inhalt);
+                scheibenSchnitt = puffer.slice(0, Lighting.UBO_SIZE);
             }
             else
             {
-                mchorse.bbs_mod.graphics.PassGuard.encoder().writeToBuffer(puffer.slice(), inhalt);
+                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(puffer.slice(), inhalt);
             }
         }
 
-        return puffer.slice(0, Lighting.UBO_SIZE);
+        return scheibenSchnitt;
     }
 }

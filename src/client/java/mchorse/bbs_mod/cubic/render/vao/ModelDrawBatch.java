@@ -87,7 +87,7 @@ public final class ModelDrawBatch implements AutoCloseable
             .getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
         active.draws.add(new Draw(label, color, depth, area, pipeline, vao, transforms, model, skin,
             RenderSystem.getProjectionMatrixBuffer(), RenderSystem.getShaderFog(),
-            RenderSystem.getGlobalSettingsUniform(), mchorse.bbs_mod.graphics.NativeDrawPassScope.active()
+            RenderSystem.getGlobalSettingsUniform(), mchorse.bbs_mod.client.BBSRendering.isRenderingWorld()
                 ? RenderSystem.getShaderLights() : UiLicht.scheibe(),
             texture.view(), texture.sampler(), mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.view(),
             renderer.lightmap(), smooth, uebersetzung));
@@ -213,7 +213,7 @@ public final class ModelDrawBatch implements AutoCloseable
             pass.setUniform("Sampler2", this.lightmap, this.smooth);
             mchorse.bbs_mod.forms.WorldProbe.ausfuehren(this.vao.eckenZahl(), this.uebersetzung.x,
                 this.uebersetzung.y, this.uebersetzung.z,
-                mchorse.bbs_mod.graphics.NativeDrawPassScope.sameTarget(this.color),
+                mchorse.bbs_mod.graphics.NativeDrawPassScope.inSamePass(this.color),
                 mchorse.bbs_mod.graphics.NativeDrawPassScope.aktivBeschreiben());
 
             this.vao.zeichnen(pass);

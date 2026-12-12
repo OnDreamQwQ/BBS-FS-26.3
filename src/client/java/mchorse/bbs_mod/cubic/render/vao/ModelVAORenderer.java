@@ -435,7 +435,7 @@ public class ModelVAORenderer
             {
                 mchorse.bbs_mod.forms.WorldProbe.ausfuehren(modelVAO.eckenZahl(), modelView.m30(),
                     modelView.m31(), modelView.m32(),
-                    mchorse.bbs_mod.graphics.NativeDrawPassScope.sameTarget(farbZiel),
+                    mchorse.bbs_mod.graphics.NativeDrawPassScope.inSamePass(farbZiel),
                     "immediate " + mchorse.bbs_mod.graphics.NativeDrawPassScope.aktivBeschreiben());
             }
 

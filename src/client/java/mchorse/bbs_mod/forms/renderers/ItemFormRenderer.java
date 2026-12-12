@@ -13,6 +13,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.utils.UISymbol;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.joml.Vectors;
@@ -51,53 +52,24 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         super(form);
     }
 
+    /** The icon goes through the batcher's surface stack, not through a pass — do not queue it. */
+    @Override
+    protected boolean flacheVorschau()
+    {
+        return true;
+    }
+
     @Override
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        /* List/icon preview: submit a special GUI element so the item draws off-screen during the GUI prepare
-         * phase. A direct immediate item draw is dropped by the two-phase GUI here (so the item was invisible in
-         * form/morph/replay lists), and it also inherited whatever Lighting state happened to be set (dark
-         * in the form-properties editor until the window lost focus). The FBO render pass composites correctly AND
-         * binds the form-preview diffuse lighting in the picture-in-picture pass.lights() — fixing both symptoms.
-         * Same path as BlockForm / ModelForm. */
-        if (mchorse.bbs_mod.forms.ItemProbe.einmal("item-ui-route-" + this.form.uiScale.get()))
-        {
-            mchorse.bbs_mod.forms.ItemProbe.zeile("entry src=item-ui route=special-element scale=" + this.form.uiScale.get());
-        }
-
-        this.submitUIPreview(context, x1, y1, x2, y2);
+        /* Vanilla's inventory icon, not a free 3D preview: ref ItemFormRenderer:43 hands the icon to
+         * UISymbol instead of opening a pass of its own. See UISymbol for what that costs (the form's
+         * rotation no longer applies) and why 26.3 leaves no cheaper way. */
+        UISymbol.mittig(context, this.form.stack.get(), x1, y1, x2, y2, this.form.uiScale.get());
     }
 
     @Override
-    public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
-    {
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-
-        /* The base renderer pre-translated the stack to the cell (centre, 0.85*height down) + scale(f,f,-f); apply
-         * the rest of the original getUIMatrix framing here (cell scale + 22.5 tilt + cursor yaw), then the same
-         * recolor + command-queue item draw renderInUI/render3D use. No -0.5 block centering — items render
-         * centred at the origin. */
-        Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
-
-        stack.pushPose();
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
-
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
-
-        Color set = Color.white();
-        FormColorBlend.blend(set, this.form.color.get());
-
-        consumers.setSubstitute(BBSRendering.getColorConsumer(set));
-        consumers.setUI(true);
-        renderItem(this.form.stack.get(), this.form.modelTransform.get(), stack, consumers, Minecraft.getInstance().level, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY);
-        consumers.draw();
-        consumers.setUI(false);
-        consumers.setSubstitute(null);
-
-        stack.popPose();
-    }
+    
 
     @Override
     protected void render3D(FormRenderingContext context)

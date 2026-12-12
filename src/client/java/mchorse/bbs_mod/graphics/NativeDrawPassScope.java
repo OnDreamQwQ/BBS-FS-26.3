@@ -40,8 +40,14 @@ public final class NativeDrawPassScope implements AutoCloseable
         return active != null && same(active.color, color) && same(active.depth, depth) ? active.pass : null;
     }
 
-    /** Does this colour attachment belong to the pass we are currently nested in? */
-    public static boolean sameTarget(GpuTextureView color)
+    /**
+     * Does this colour attachment belong to the pass we are currently nested in?
+     *
+     * <p>Not the same question as "is this the main framebuffer": it is false whenever no external
+     * pass is open, main target or not. The world probe printed it as {@code main=}, and the
+     * 2026-12-12 reading "main=false" was that mistake, not a wrong target.
+     */
+    public static boolean inSamePass(GpuTextureView color)
     {
         return active != null && same(active.color, color);
     }
