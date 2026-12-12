@@ -430,9 +430,25 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
     }
 
     @Override
+    private static final org.apache.logging.log4j.Logger PROBE = org.apache.logging.log4j.LogManager.getLogger("bbs2-render-port");
+    private static final java.util.Set<String> PROBED = new java.util.HashSet<>();
+
+    private void probeOnce(String key, java.util.function.Supplier<String> message)
+    {
+        if (PROBED.size() < 8 && PROBED.add(key))
+        {
+            PROBE.info("[BBS struct] " + message.get());
+        }
+    }
+
     protected void render3D(FormRenderingContext context)
     {
         this.ensureData();
+
+        this.probeOnce("r3d:" + System.identityHashCode(this.data) + ":" + (this.data == null), () -> "render3D data="
+            + (this.data == null ? "null" : this.data.getBlocks().size() + " blocks")
+            + " world=" + (this.world == null ? "null" : "ok")
+            + " baked=" + (this.baked == null ? "null" : (this.baked.isValidFor(this.world) ? "valid" : "stale")));
 
         if (this.partOffset == null && this.data != null
             && StructureRenderEvents.RENDER.invoker().render(this, this.form, this.data, context))
@@ -442,6 +458,8 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
 
         if (this.world == null)
         {
+            this.probeOnce("r3d-world-null", () -> "render3D returns early: world is null (the structure never baked)");
+
             return;
         }
 

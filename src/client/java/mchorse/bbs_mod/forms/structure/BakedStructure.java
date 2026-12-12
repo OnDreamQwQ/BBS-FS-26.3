@@ -68,6 +68,34 @@ public class BakedStructure
     private final int generation;
     private final Map<ChunkSectionLayer, List<Vertex>> byLayer = new EnumMap<>(ChunkSectionLayer.class);
 
+    /* One-off diagnostics for "the structure form draws nothing": bake inputs and outputs, each
+     * distinct message at most once and never more than eight lines per session. */
+    private static final org.apache.logging.log4j.Logger PROBE = org.apache.logging.log4j.LogManager.getLogger("bbs2-render-port");
+    private static final java.util.Set<String> PROBED = new java.util.HashSet<>();
+
+    private static void probeOnce(String key, java.util.function.Supplier<String> message)
+    {
+        if (PROBED.size() < 8 && PROBED.add(key))
+        {
+            PROBE.info("[BBS struct] " + message.get());
+        }
+    }
+
+    private static int vertexCount(Map<ChunkSectionLayer, List<Vertex>> byLayer)
+    {
+        int total = 0;
+
+        for (List<Vertex> vertices : byLayer.values())
+        {
+            if (vertices != null)
+            {
+                total += vertices.size();
+            }
+        }
+
+        return total;
+    }
+
     private BakedStructure(StructureRenderWorld world)
     {
         this.world = world;
@@ -96,6 +124,8 @@ public class BakedStructure
 
         if (blocks.isEmpty())
         {
+            probeOnce("bake-empty", () -> "bake blocks=0 -> no geometry (the structure data has no blocks at all)");
+
             return result;
         }
 
@@ -140,6 +170,11 @@ public class BakedStructure
                 fluidSink.flush();
             }
         }
+
+        final int bakedBlocks = blocks.size();
+
+        probeOnce("bake-done:" + result.byLayer.size(), () -> "bake blocks=" + bakedBlocks
+            + " layers=" + result.byLayer.size() + " vertices=" + vertexCount(result.byLayer));
 
         return result;
     }
