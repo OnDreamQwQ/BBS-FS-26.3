@@ -70,6 +70,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import mchorse.bbs_mod.client.render.MeshReplay;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 public class ModelInstance implements IModelInstance
 {
@@ -708,10 +710,15 @@ public class ModelInstance implements IModelInstance
                          * answers true and every mesh joins one pass instead of opening its own. */
                         try (ModelDrawBatch batch = ModelDrawBatch.begin())
                         {
-                            FormTranslucentQueue.submit(built,
-                                new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()),
-                                BBSModClient.getTextures().getLastBound(), color.a, stencilMap,
-                                ModelVAORenderer.captureModelView(stack).getTranslation(new Vector3f()), tinted);
+                            /* ref renders the cubic mesh right here, inside the batch. FormTranslucentQueue.submit
+                             * only ENQUEUES -- its buffer is consumed by flush(), and the world path never reaches
+                             * that flush, so every world model was submitted and then dropped. This submits the same
+                             * captured mesh through the queue that the engine drains for this pass instead. */
+                            RenderType layer = BBSShaders.getBoundModelLayer(
+                                new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()));
+
+                            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), stack,
+                                tinted ? FormOverlay.withOverlay(layer) : layer, built);
                         }
                     }
                 }
