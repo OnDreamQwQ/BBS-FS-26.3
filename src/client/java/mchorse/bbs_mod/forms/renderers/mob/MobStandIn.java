@@ -83,6 +83,15 @@ public class MobStandIn
 
         ClientLevel world = Minecraft.getInstance().level;
 
+        /* One made in a world the game has since left is dropped: ticking it would reach for that
+         * world's connection (ref MobStandIn:69). Ours only re-made the stand-in when the id/NBT/
+         * arm width changed, so after a world switch or a dimension change every form kept a body
+         * bound to the dead level. */
+        if (this.entity != null && this.entity.level() != world)
+        {
+            this.entity = null;
+        }
+
         if (this.entity != null || world == null)
         {
             return this.entity;
