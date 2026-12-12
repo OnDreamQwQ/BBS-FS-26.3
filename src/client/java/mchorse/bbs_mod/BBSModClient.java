@@ -1140,6 +1140,9 @@ public class BBSModClient implements ClientModInitializer
         }
 
         BBSMod.events.post(new BBSClientReadyEvent());
+
+        /* NanoVG reachability probe for the film-panel decision (one line, see NanoSmoke). */
+        mchorse.bbs_mod.client.NanoSmoke.pruefe();
     }
 
     private void keyRecordVideo(Minecraft mc)

@@ -83,6 +83,15 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 	compileOnly "org.lwjgl:lwjgl-glfw:3.4.3"
 	clientCompileOnly "org.lwjgl:lwjgl-glfw:3.4.3"
+
+	/* NanoVG: the film editor surfaces in the reference (ui/film/**Nano*, ui/framework/nano) are
+	 * written against NanoVG and cannot be ported without it. Bundled rather than assumed — the
+	 * platform natives are included so a player does not need them on the classpath. */
+	implementation include("org.lwjgl:lwjgl-nanovg:3.4.3")
+	implementation include("org.lwjgl:lwjgl-nanovg:3.4.3:natives-linux")
+	implementation include("org.lwjgl:lwjgl-nanovg:3.4.3:natives-macos")
+	implementation include("org.lwjgl:lwjgl-nanovg:3.4.3:natives-macos-arm64")
+	implementation include("org.lwjgl:lwjgl-nanovg:3.4.3:natives-windows")
 	
 	// Uncomment the following line to enable the deprecated Fabric API modules.
 	// These are included in the Fabric API production distribution and allow you to update your mod to the latest modules at a later more convenient time.
