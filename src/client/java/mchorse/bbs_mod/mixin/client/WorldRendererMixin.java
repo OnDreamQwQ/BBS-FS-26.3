@@ -44,6 +44,12 @@ public class WorldRendererMixin
         FormTranslucentQueue.begin();
         FramebufferDebug.newFrame();
 
+        /* A panel rect left in Zeichenbereich by the last frame's GUI phase would be applied as a
+         * scissor to the borrowed level pass (DrawPassLease.open -> PassScissorState), cropping
+         * every world form to that little box: right target, right pose, right vertex count,
+         * nothing on screen. Nothing sets it during the world phase, so clear it at the start. */
+        mchorse.bbs_mod.graphics.Zeichenbereich.freigeben();
+
         /* Nothing may create a render pass while this one is open (26.3's level renders inside a
          * single FrameGraph pass), so QueueDispatch parks its nodes until the RETURN below. */
         QueueDispatch.beginLevelPass();
