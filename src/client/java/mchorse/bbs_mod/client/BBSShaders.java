@@ -222,34 +222,6 @@ public class BBSShaders
         "picker_preview", DefaultVertexFormat.POSITION_TEX_COLOR, mchorse.bbs_mod.client.BBSPipelines.FILTER_BLOCK
     );
 
-    /* ---- picker_billboard ----
-     * VertexFormat: ENTITY
-     * Samplers: Sampler0
-     * Custom std140 UBO: BBSPicker (Target int).
-     */
-    private static final RenderPipeline PICKER_BILLBOARD = registerPicker(
-        "picker_billboard", DefaultVertexFormat.ENTITY, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
-    );
-
-    /* ---- picker_billboard_no_shading ----
-     * VertexFormat: POSITION_TEX_LIGHTMAP_COLOR
-     * Samplers: Sampler0
-     * Custom std140 UBO: BBSPicker (Target int).
-     */
-    private static final RenderPipeline PICKER_BILLBOARD_NO_SHADING = registerPicker(
-        "picker_billboard_no_shading", DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
-    );
-
-    /* ---- picker_particles ----
-     * VertexFormat: POSITION_COLOR_TEX_LIGHTMAP
-     * Samplers: Sampler0
-     * Builtin std140 UBO: DynamicTransforms (ColorModulator), Projection.
-     * Custom std140 UBO: BBSPicker (Target int).
-     */
-    private static final RenderPipeline PICKER_PARTICLES = registerPicker(
-        "picker_particles", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
-    );
-
     /* ---- picker_models ----
      * VertexFormat: ENTITY
      * Samplers: Sampler0
@@ -431,17 +403,17 @@ public class BBSShaders
 
     public static RenderPipeline getPickerBillboardProgram()
     {
-        return PICKER_BILLBOARD;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD;
     }
 
     public static RenderPipeline getPickerBillboardNoShadingProgram()
     {
-        return PICKER_BILLBOARD_NO_SHADING;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD_OHNE_SCHATTIERUNG;
     }
 
     public static RenderPipeline getPickerParticlesProgram()
     {
-        return PICKER_PARTICLES;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_PARTIKEL;
     }
 
     public static RenderPipeline getPickerModelsProgram()
@@ -652,7 +624,7 @@ public class BBSShaders
     {
         if (pickerBillboardLayer == null)
         {
-            pickerBillboardLayer = layer("picker_billboard", PICKER_BILLBOARD, true);
+            pickerBillboardLayer = layer("picker_billboard", mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD, true);
         }
 
         return pickerBillboardLayer;
@@ -662,7 +634,7 @@ public class BBSShaders
     {
         if (pickerParticlesLayer == null)
         {
-            pickerParticlesLayer = layer("picker_particles", PICKER_PARTICLES, false);
+            pickerParticlesLayer = layer("picker_particles", mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_PARTIKEL, false);
         }
 
         return pickerParticlesLayer;
