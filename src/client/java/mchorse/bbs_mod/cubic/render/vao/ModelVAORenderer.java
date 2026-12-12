@@ -96,6 +96,28 @@ public class ModelVAORenderer
         return new Matrix4f(RenderSystem.getModelViewMatrixCopy()).mul(stack.last().pose());
     }
 
+    /** Which mchorse caller reached this draw -- the one fact that says WHERE a missing texture
+     *  comes from. Only walked while the probe is on, so the cost is the probe's, not the draw's. */
+    private static String aufrufer()
+    {
+        try
+        {
+            return StackWalker.getInstance().walk((strom) -> strom
+                .limit(32)
+                .filter((rahmen) -> rahmen.getClassName().startsWith("mchorse.")
+                    && !rahmen.getClassName().contains("ModelVAORenderer"))
+                .findFirst()
+                .map((rahmen) -> rahmen.getClassName().substring(rahmen.getClassName().lastIndexOf('.') + 1)
+                    + "#" + rahmen.getMethodName())
+                .orElse("?"));
+        }
+        catch (Throwable fehler)
+        {
+            /* Measurement must never break the draw. */
+            return "?";
+        }
+    }
+
     public static void render(RenderPipeline pipeline, IModelVAO modelVAO, PoseStack stack, float r, float g, float b, float a, int light, int overlay)
     {
         render(pipeline, modelVAO, stack, r, g, b, a, light, overlay, null);
@@ -229,11 +251,25 @@ public class ModelVAORenderer
          * kosteten die drei Einzelheiten dieses Zugs 0,8-1,0 % des Renderthreads (27.09.2026). */
         if (mchorse.bbs_mod.graphics.Messpunkt.istAn())
         {
+            /* Three outcomes, three fixes -- they must not share a counter:
+             *
+             *   parameter     the caller passed a texture                      (nothing to do)
+             *   rueckfall     the fallback produced one                        (the caller is wrong)
+             *   rueckfallLeer the fallback produced nothing either             (nobody ever bound)
+             *
+             * "rueckfall" alone cannot tell a dirty global state from a missing bind, and those
+             * two get opposite repairs. */
+            String zustand = durchgereicht
+                ? "parameter"
+                : (textur == null ? "rueckfallLeer" : "rueckfall");
+
             mchorse.bbs_mod.graphics.Messpunkt.zaehle(
-                "modell.textur." + (durchgereicht ? "parameter" : "rueckfall"),
-                textur == null
-                    ? "NULL"
-                    : "id=" + textur.id + " " + textur.width + "x" + textur.height);
+                "modell.textur." + zustand,
+                "tag=" + (mchorse.bbs_mod.client.BBSRendering.isRenderingWorld() ? "Welt" : "GUI")
+                    + " caller=" + aufrufer()
+                    + " textur=" + (textur == null
+                        ? "NULL"
+                        : "id=" + textur.id + " " + textur.width + "x" + textur.height));
         }
 
 

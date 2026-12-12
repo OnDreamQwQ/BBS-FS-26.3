@@ -300,6 +300,28 @@ public final void loadCustomOnly(ValueInput)   -> loadAdditional
 
 ---
 
+
+### R3 待判别（2026-12-12，以代码为准，本条的修法**尚未**采用）
+
+审计给的修法（「捕获期把 `Texture` 与 `modelView` 存进 `BufferCommand`」）建立在一个不成立的前提上：
+
+```java
+// our forms/FormTranslucentQueue.java:463-479  BufferCommand.draw()
+this.applyOverlay();
+collector.submitCustomGeometry(IDENTITY, this.layer, (pose, consumer) -> FormRenderCapture.emit(...));
+```
+
+回放**不经过** `ModelVAORenderer`，因此也没有 `getLastBound()`；`layer` 在 `submit(...)` 捕获那一刻
+就由 `BBSShaders.getBoundModelLayer:550-555` 定死。这与 ref `FormTranslucentQueue.ModelVAOCommand:416-468`
+（字段存 `Texture`、`draw()` 显式传给 renderer）语义等价 —— **队列这条路已经是 ref 形状，不要改**。
+
+`getLastBound()` 只剩一处兜底：`ModelVAORenderer.java:237-240`。它正上方的注释（`ref` 原文）写着
+「谁在这里画，必须把贴图当参数传进来；兜底读全局状态，对延后的绘制是错的」。
+
+⇒ 疑点定位为**即时路径的兜底**，而不是队列。判别靠新加的三个计数器（`modell.textur.*`）：
+`parameter`（传参正常）/ `rueckfall`（兜底命中，说明调用方漏传）/ `rueckfallLeer`（兜底也是空，
+说明根本没绑过）。三者修法不同，不能共用一条。
+
 ## R4｜粒子轨迹不对
 
 | # | 子系统 | ref 文件:行 | 我们文件:行 | 差异 | 后果 | 建议动作 |
