@@ -37,20 +37,51 @@ for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
         if b not in declared:
             fail.append(f"{base}: std140 block {b} is declared by no withUniform(bind group) in the java tree")
 # Attribute contract (2026-12-12): every `layout(location = N) in TYPE Name;` in a vertex shader needs a
-# matching entry in the sibling pipeline description's "attributes" list. 26.3 compiles the program at
+# matching element in the vertex format the pipeline is really built with. 26.3 compiles the program at
 # RUNTIME, so a missing element surfaces only as a ShaderCompileException in the log
-# ("attrib (Normal) does not have a matching vertex buffer element") - never at build time.  Two picker
-# programs shipped like that: picker_billboard_no_shading and picker_particles.
+# ("attrib (Normal) does not have a matching vertex buffer element") - never at build time.
+#
+# Two roads lead to a format, and both are checked here:
+#   * bbs:core/<name>.json    -> "attributes" list (JSON-declared pipelines)
+#   * java                    -> BBSShaders.registerPicker("<name>", DefaultVertexFormat.X, ...) or
+#                                ModelVAOPipeline.bauen("<name>", ...), which builds on ENTITY
+# A java declaration WINS: those pipelines never read the .json attribute list.
 ATTR=re.compile(r"layout\s*\(\s*location\s*=\s*\d+\s*\)\s*in\s+\w+\s+(\w+)\s*;")
+# Element names of the DefaultVertexFormat constants we can name without loading the game.
+FORMATS={
+    "ENTITY": {"Position","Color","UV0","UV2","Normal"},
+    "NEW_ENTITY": {"Position","Color","UV0","UV1","UV2","Normal"},
+    "POSITION_TEX_LIGHTMAP_COLOR": {"Position","UV0","UV2","Color"},
+    "POSITION_COLOR_TEX_LIGHTMAP": {"Position","Color","UV0","UV2"},
+    "POSITION_TEX": {"Position","UV0"},
+    "POSITION_COLOR_TEX": {"Position","Color","UV0"},
+    "POSITION": {"Position"},
+}
+java_fmt={}
+for root in JAVA:
+    for path in glob.glob(os.path.join(root,"**","*.java"),recursive=True):
+        s=open(path,encoding="utf-8",errors="replace").read()
+        for name,fmt in re.findall(r'registerPicker\(\s*"(\w+)"\s*,\s*(?:Default)?VertexFormat\.(\w+)',s):
+            java_fmt[name]=FORMATS.get(fmt)
+        for name in re.findall(r'bauen\(\s*"(\w+)"',s):
+            java_fmt[name]=FORMATS["ENTITY"]
 for v in sorted(glob.glob(os.path.join(SH,"*.vsh"))):
-    js=v[:-4]+".json"
-    if not os.path.exists(js): continue
     s=open(v,encoding="utf-8",errors="replace").read()
     attrs=set(ATTR.findall(s))
-    m=re.search(r'"attributes"\s*:\s*\[(.*?)\]',open(js,encoding="utf-8",errors="replace").read(),re.S)
-    declared_attrs=set(re.findall(r'"(\w+)"',m.group(1))) if m else set()
+    name=os.path.basename(v)[:-4]
+    if name in java_fmt:
+        declared_attrs=java_fmt[name]
+        source="java pipeline format"
+        if declared_attrs is None:
+            continue
+    else:
+        js=v[:-4]+".json"
+        if not os.path.exists(js): continue
+        m=re.search(r'"attributes"\s*:\s*\[(.*?)\]',open(js,encoding="utf-8",errors="replace").read(),re.S)
+        declared_attrs=set(re.findall(r'"(\w+)"',m.group(1))) if m else set()
+        source=os.path.basename(js)+" attributes"
     for a in sorted(attrs-declared_attrs):
-        fail.append(f"{os.path.basename(v)}: vertex attribute {a} is not in {os.path.basename(js)} attributes (ShaderCompileException at runtime)")
+        fail.append(f"{os.path.basename(v)}: vertex attribute {a} is not in {source} (ShaderCompileException at runtime)")
 
 print("shader/pipeline coherence: %d issue(s)"%len(fail))
 for x in fail: print("  -",x)
