@@ -232,7 +232,7 @@ public class FormTranslucentQueue
             {
                 MeshReplay.submit(opaqueCollector, IDENTITY, opaque, built);
             }
-            add(new BufferCommand(deferred, captured, origin).setOverlay(overlay));
+            add(new BufferCommand(deferred, captured, origin, texture, null).setOverlay(overlay));
         }
         else if (needsWholeDefer(stencilMap, alpha))
         {
@@ -252,12 +252,12 @@ public class FormTranslucentQueue
             {
                 /* No shading texels to layer — the single blended pass is already exact,
                  * and the translucent half of the pair would rasterise nothing. */
-                add(new BufferCommand(layer(variant, tinted), captured, origin).setOverlay(overlay));
+                add(new BufferCommand(layer(variant, tinted), captured, origin, texture, null).setOverlay(overlay));
             }
             else
             {
-                add(new BufferCommand(layer(variant.withPass(PASS_TEX_OPAQUE), tinted), captured, origin).setOverlay(overlay));
-                add(new BufferCommand(layer(variant.withPass(PASS_TEX_TRANSLUCENT), tinted), captured, new Vector3f(origin)).setOverlay(overlay));
+                add(new BufferCommand(layer(variant.withPass(PASS_TEX_OPAQUE), tinted), captured, origin, texture, null).setOverlay(overlay));
+                add(new BufferCommand(layer(variant.withPass(PASS_TEX_TRANSLUCENT), tinted), captured, new Vector3f(origin), texture, null).setOverlay(overlay));
             }
 
             built.close();
@@ -452,17 +452,40 @@ public class FormTranslucentQueue
         }
         private final FormRenderCapture.Captured captured;
 
+        /** The texture this capture was drawn with, kept as a FIELD for the same reason the layer is:
+         *  it must be the one bound at capture time, not whatever is bound when the queue replays.
+         *  Until this existed the command carried the layer only, so a replay could not say which
+         *  texture the geometry belonged to -- which is what "the gun is black in the world" needs to
+         *  answer. */
+        private final mchorse.bbs_mod.graphics.texture.Texture texture;
+
+        /** Capture-time model view, or null when the capture path does not carry one (the vertices
+         *  were already transformed, so the layer replays them verbatim). Logged as n/a, never faked. */
+        private final org.joml.Matrix4f modelView;
+
         public BufferCommand(RenderType layer, FormRenderCapture.Captured captured, Vector3f cameraSpaceOrigin)
+        {
+            this(layer, captured, cameraSpaceOrigin, null, null);
+        }
+
+        public BufferCommand(RenderType layer, FormRenderCapture.Captured captured, Vector3f cameraSpaceOrigin,
+            mchorse.bbs_mod.graphics.texture.Texture texture, org.joml.Matrix4f modelView)
         {
             super(cameraSpaceOrigin);
 
             this.layer = layer;
             this.captured = captured;
+            this.texture = texture;
+            this.modelView = modelView;
+
+            BufferCommandProtokoll.melde(layer, texture, modelView);
         }
 
         @Override
         public void draw()
         {
+            BufferCommandProtokoll.zaehle(this.texture);
+
             this.applyOverlay();
 
             /* 26.3 has no RenderType#draw and no Tesselator buffer to rebuild into: the captured bytes go
@@ -509,6 +532,55 @@ public class FormTranslucentQueue
             {
                 child.draw();
             }
+        }
+    }
+
+    /**
+     * Two probes about the texture a queued buffer carries, printed by default:
+     *
+     *   [BBS cmd] capture layer=<layer> tex=<id x,y|NULL> mv=<model view translation|n/a>
+     *   [BBS cmd] replay  parameter|rueckfall|rueckfallLeer n=<count>
+     *
+     * How to read them:
+     *   capture tex=id=... plus "parameter" rising -> the texture IS right at capture time; a black
+     *       silhouette then comes from sampling or the pipeline, not from the texture choice;
+     *   capture tex=NULL                            -> nothing was bound at capture time; fix the caller;
+     *   capture tex=id=...error.png                 -> the model->texture resolution picked the
+     *       error image; that is ModelTexture's chain.
+     */
+    static final class BufferCommandProtokoll
+    {
+        private static final java.util.Map<String, java.util.concurrent.atomic.AtomicInteger> ZAHLEN
+            = new java.util.concurrent.ConcurrentHashMap<>();
+
+        private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
+        static void melde(RenderType layer, mchorse.bbs_mod.graphics.texture.Texture texture, org.joml.Matrix4f modelView)
+        {
+            int n = ZAHLEN.computeIfAbsent("capture", (k) -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+
+            if (n > 8)
+            {
+                return;
+            }
+
+            String mv = modelView == null ? "n/a" : (modelView.m30() + "," + modelView.m31() + "," + modelView.m32());
+
+            LOGGER.info("[BBS cmd] capture layer={} tex={} mv={}", layer,
+                texture == null ? "NULL" : (texture.id + " " + texture.width + "x" + texture.height), mv);
+        }
+
+        static void zaehle(mchorse.bbs_mod.graphics.texture.Texture texture)
+        {
+            String zustand = texture == null ? "rueckfallLeer" : "parameter";
+            int n = ZAHLEN.computeIfAbsent("replay." + zustand, (k) -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+
+            if (n > 8 && n % 200 != 0)
+            {
+                return;
+            }
+
+            LOGGER.info("[BBS cmd] replay {} n={}", zustand, n);
         }
     }
 }

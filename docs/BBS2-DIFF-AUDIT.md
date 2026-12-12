@@ -441,3 +441,141 @@ MeshReplay.submit(QueueDispatch.queue(), IDENTITY, layer, built); // :530 正确
 3. **R3/R4 是同一类**：延迟回放丢了"提交时刻的贴图/矩阵"（ref 的 `ModelVAOCommand` 自带 `Texture`+`modelView`，我们不）。
 4. **R4 的 tick 数学可判无罪**：逐字相同，别再去调速度/重力。
 5. **R5 图标那条已修好**；gizmo 是纯 UI 侧组装，`Bildfilter` 现成。
+
+---
+
+# R8 自研债务清单（只读清点，2026-12-12）
+
+> 触发口径：用户"不太相信自研代码了，能抄就抄"。本章只做**清点 + 代价 + 批次**，不改任何代码。
+> 判据一律可复核：FQN 对撞 + 行数 + 引用点计数（`grep` 计数，命令见每节标题下的口径行）。
+
+## R8.0 总量与方法
+
+- FQN 定义：`src/main/java` 或 `src/client/java` 之后的相对路径；ref 根为 `_tmp\_ref\bbs244_sources\mchorse\bbs_mod`。
+- 结果：**ref 1949 类 / 我们 1865 类**。
+  - **A 桶（同名双方都有）1477**，其中 **651 个文件长度完全相等**。抽查过的"逐字节相同"样本：`client/BBSPipelines`(11270)、`cubic/render/vao/ModelVAOPipeline`(23068)、`film/capture/PlayerBodyState`(3672)、`ui/utils/UISymbol`(3059)、`forms/forms/UnknownForm`(1574)、`client/renderer/ModelBlockEntityRenderer`(23979)、`blocks/entities/ModelProperties`、`forms/FormUtils`、`graphics/Zeichenbereich`、`graphics/Framebuffer`、`graphics/PassScissorState`。⇒ **"能抄的都抄了"在 651 个文件上已经成立**；要抄的是下面点名的少数。
+  - **B 桶（ref 无、我们自造）388**。
+  - **C 桶（ref 有、我们完全没有）472**。
+
+### 表 R8-1 症状 → 类 → 桶（本章的索引，也是 R7 逐条对照的骨架）
+
+| 用户症状 | 落点类 | 桶 |
+|---|---|---|
+| 世界全空 / 模型方块不显示 | `client/BBSShaders`(114→1232)、`forms/renderers/ModelFormRenderer`(1109→1315)、`cubic/render/vao/ModelVAORenderer`(537→596)、`ModelDrawBatch`(192→222)、`graphics/PassGuard`(B)、`forms/QueueDispatch`(B) | A 改写 + B 自造 |
+| 杂项 / 船模型不显示 | `forms/forms/` 名册（缺 `LightForm`，多 `StructureForm`）、`FormUtilsClient` 注册表、`client/BBSShaders` | A 改写 + C 缺类 |
+| Player 全黄 / 红蓝 | `forms/renderers/MobFormRenderer`(390→607) + `forms/renderers/mob/`（ref 3 类 → 我们 7 类） | A 改写 + B 自造 |
+| emoticons 贴图错 | `forms/entities/StubEntity`(15322→13738)、缺 `forms/entities/HeldItemCandidates`(2716) | A 改写 + C 缺类 |
+| 图标缺三角 | `forms/renderers/ItemFormRenderer`(121→229)；`UISymbol` 已同字节 | A 改写 |
+| 影片预览深蓝 | `ui/film/UIFilmPreview`(796→666) | A **少了 130 行** |
+| 行走卡跑步 | `forms/renderers/mob/`（`MobPoseApplier`/`MobRig`/`VanillaPose` 皆 B） | B 自造 |
+| 操纵球拖不动位置 | `ui/framework/elements/input/drag/TransformGesture`(38617B, B) ↔ ref 20 文件 drag 包；缺 `GizmoAnsicht`/`GizmoDrag` | B 自造 + C 缺类 |
+| 枪黑轮廓 | `forms/FormTranslucentQueue`(728→514) + `ModelVAORenderer` 即时兜底 | A **少了 214 行** |
+| 粒子贴图/颜色 | `particles/emitter/ParticleEmitter`(671→587) | A **少了 84 行** |
+
+## R8.1 A 桶：同名类，我们改写了（行数级还原代价）
+
+| 类 | ref 行 | 我们行 | Δ | 我们多/少了什么（证据要点） | 按 ref 还原的代价 |
+|---|---|---|---|---|---|
+| `client/BBSShaders` | 114 | **1232** | **+1118** | ref 是**目录类**：`setup()` 空实现（`:48-49`），`getModel()` 等入口只转发到 `ModelVAOPipeline`/`BBSPipelines`；而这两个类在我方树里**字节相同** | 删到 114 行；**37 处引用 / 19 文件**需跟着改调用面。**最高性价比** |
+| `forms/renderers/ItemFormRenderer` | 121 | 229 | +108 | ref 整文件走 `UISymbol.mittig(...)`（无自建 PiP） | 直接覆盖为 ref 121 行 |
+| `forms/renderers/BlockFormRenderer` | 162 | 341 | +179 | 我方多出 display-context/自建提交路径 | 逐段回抄 |
+| `forms/renderers/MobFormRenderer` | 390 | 607 | +217 | 我方多出 `MobRenderContext`/`VanillaPose` 接线；ref 走 `MobKnochen`/`MobMatrizen`/`MobPickNetz` | 与 §R8.2 mob 条目一起做 |
+| `forms/renderers/ModelFormRenderer` | 1109 | 1315 | +206 | 我方多出 material/overlay 层次与探针 | 分段回抄（最大单文件，风险最高） |
+| `client/renderer/item/GunItemRenderer` | 158 | 193 | +35 | 第一人称基变换互换为自造，ref 无 | 小，可整文件回抄 |
+| `cubic/ModelInstance` | 799 | 784 | −15 | 我方删掉了 ref 的 `needsSplit/needsWholeDefer` 分支 | 补回 15 行量级（但影响面大，见 R3） |
+| `cubic/render/vao/ModelVAORenderer` | 537 | 596 | +59 | 我方加 `WorldProbe`/`uebersetzung`/`PassGuard.encoder()` | 回抄 537 行 + 保留 3 处 probe 挂点 |
+| `cubic/render/vao/ModelDrawBatch` | 192 | 222 | +30 | 我方加 `unterschied()` 诊断、`uebersetzung` 字段、`UiLicht.scheibe()` 分支 | 小 |
+| `forms/FormTranslucentQueue` | **728** | **514** | **−214** | **少了 ref `ModelVAOCommand` 的 `Texture`/`modelView`/`normalMat`** ⇒ 枪黑轮廓 | 只回补命令字段与回放取值（不动 26.3 提交机制） |
+| `particles/emitter/ParticleEmitter` | **671** | **587** | **−84** | 少了贴图传递与排序原点 | 回补 texture/原点两段 |
+| `ui/film/UIFilmPreview` | **796** | **666** | **−130** | 少了相机/清屏色相关段 | 回补 130 行 |
+| `ui/utils/Gizmo` | 1784 | 1872 | +88 | 我方加 `interfaceBuffer`/`forgetPlacement`/自建 interface pass | 回抄，但需先补 C 桶 `GizmoAnsicht` 等 |
+| `ui/utils/GizmoInteraction` | 301 | 318 | +17 | 我方 `pumpDrag` 取代 ref 的 `GizmoHover.setzen`，拾取改阻塞式 | 小 |
+
+**读法**：Δ 为负的三处（`FormTranslucentQueue`/`ParticleEmitter`/`UIFilmPreview`）正好一一对应用户的三条症状 —— 这不是巧合，是**我们删掉了 ref 的代码**。Δ 为正的多是探针与 26.3 桥接。
+
+## R8.2 B 桶：ref 没有、我们自造（每条四问）
+
+四问 = ①它解决什么 ②ref 用什么办法解决同一问题 ③能否直接换成 ref 形状 ④换回去之后，之前靠它绕开的崩溃会不会复发。
+
+| 自造类 | 体量 | ① 解决什么 | ② ref 的办法 | ③ 能否直接换 | ④ 崩溃复发？ |
+|---|---|---|---|---|---|
+| `graphics/PassGuard` | 2408B，**24 处 / 18 文件** | 26.3 的 `createCommandEncoder` 不能在 pass 内调用；类注释自己记着本次事故："`2026-12-12 world log: every form missing because UiLicht.scheibe() uploaded its UBO inside the level's pass`" | ref 无此类（ref 的 `graphics/UiLicht` 4582B 不写 UBO） | **不能整类删**；只能把 UBO 写从 `UiLicht.scheibe()` 挪出去后再删 | **会**：直接删 → `UiLicht.scheibe()` 在 level pass 内建 encoder → 世界全空复发 |
+| `forms/WorldProbe` / `forms/ItemProbe` | 3838 / 1048B，7 处 / 25 处 | 只读诊断（打印 batch 不匹配、form 跳过原因） | ref 无探针 | 能（纯删除） | **不会**（纯日志），但会失去 R1.b 提到的"槽位/stand-in/真丢"区分手段 |
+| `forms/QueueDispatch` | 18711B，**38 处 / 15 文件** | 26.3 没有全局即时顶点缓冲，提交必须挂到"正在执行的收集器"上 | ref 直接把 `FormTranslucentQueue` 的命令排进世界 pass（无分发器） | 部分：可保留分发器，但命令体应换成 ref 的 `ModelVAOCommand` 字段面 | 待验证（未见崩溃记录） |
+| `client/render/MeshReplay` | 24329B，15 处 / 9 文件 | 回放已建好的 mesh（26.3 无 `Tesselator` 共享缓冲，ref 自己在 `ParticleEmitter:594-595` 写明它被删除了） | ref 无对应物；ref 用 `ModelVAOCommand` 持有 `VertexBuffer`/mesh | **不能**换回 ref（ref 没有 26.3 的对应形状） | 待验证 |
+| `forms/FormRenderCapture` | 21066B，**46 处 / 12 文件** | 捕获 form 在提交时刻的矩阵/贴图，供延迟回放 | ref 把这几项**直接塞进命令对象**（`Texture texture`、`Matrix4f modelView`、`Matrix3f normalMat`、light/overlay/rgba） | 能，且**这正是枪黑轮廓的修法**：值搬家，机制不动 | 不会（仍走同一个 26.3 提交路径） |
+| `ui/framework/elements/input/drag/TransformGesture` | 38617B，**41 处 / 8 文件** | 一把梭的变换手势（平移/旋转/缩放 + 数值框） | ref 是**20 个文件**的 drag 包：`TranslateDrag`/`ScreenTranslateDrag`/`ArcballDrag`/`TrackballDrag`/`SphereDrag`/`RingRotateDrag`/`ScaleDrag`/`RotateDrag`/`MittelklickAchse`/`RotationDragMath`/`TransformOp`/`TransformStraehne`/`TransformZeiger`… | 逐类替换，`ScreenTranslateDrag` 就是屏幕→世界反算（症状 8 的正解） | 待验证（需要 API 对齐） |
+| `ui/utils/GizmoRings` | 15402B（ref 叫 `GizmoRinge`，19940B，C 桶） | 球/环/遮挡绘制的轻量版 | ref `GizmoRinge` 有 `auffrischen`/`bereit`/`kugel`/`freigeben`/`ringZeichnen`/`abschnittZeichnen`/`billboardZeichnen`/`billboardGecachtZeichnen`/`kugelMaskeZeichnen`/`modellAnsicht`；我方只有 `writeSphere`/`writeOccluded`/`writeBillboard` 三个 | 能（改名 + 补 7 个方法） | 不会（纯绘制工具） |
+| `forms/forms/StructureForm` + `forms/structure/StructureWand` + `StructureFormRenderer` | 43 处 / 14 文件 | 我方新增的结构/建筑工具 | ref **没有**（ref 有 `LightForm`） | 换回 = **删功能** | 不适用 |
+| `cubic/ik/*`（`ModelIKApplier` 60382B / `IKTreeSolver` 60046B / `ClassicLimbSolver` 34905B）+ `film/IKBake` | ~178KB | 真正的 IK 求解 | ref 把 IK 存成 `ModelForm.ik = ValueData("ik")` **不透明块**，不解算 | 能换，但**丢功能** | 不适用 |
+| `ui/model_editor/UIModelGeometryEditor`(100126B)/`UIModelConfigEditor`(63619B)/`UIModelEditorRenderer`(43644B)/`UIModelCubeUV`(19506B) | ~228KB | 自建模型编辑器的几何/配置/预览 | ref `ui/model_editor` 只有 8 个文件，且**没有这四个** | 不建议换（ref 无对应物） | 待验证 |
+| `ui/textures/UITextureBrowser`(54620B)、`forms/renderers/utils/FramebufferDebug`(26297B)、`film/FilmEntityRenderer`(21341B)、`ui/film/replays/UIProcessReplaysPanel`(29898B)、`film/replays/tracks/TrackCatalog`(27729B)、`ui/framework/elements/input/items/UIItems`(19874B) | 各 2–5 万 B | 各自功能的我方实现 | ref 无同名类（部分功能分散在 C 桶的 `*Nano` 面板里） | 待验证 | 待验证 |
+
+## R8.3 C 桶：ref 有、我们完全没有（按用户可见功能排序）
+
+| 序 | ref 类 | 体量 | 用户可见后果 |
+|---|---|---|---|
+| 1 | `ui/utils/GizmoRinge` | 19940B | **gizmo 被模型遮挡**（缺 `kugelMaskeZeichnen` 独立缓冲 + `modellAnsicht`） |
+| 2 | `ui/utils/GizmoAchsenLinien` `GizmoAnsicht` `GizmoAuswahl` `GizmoDrag` `GizmoGimbal` `GizmoHover` | 13960+1467+10025+24686+4736+2071B | **gizmo 拖不动 / 无法拾取**（`GizmoAnsicht` 是近1远0 投影链，`GizmoDrag` 是拖动） |
+| 3 | `forms/entities/HeldItemCandidates` | 2716B | 世界里的手持/展示物品候选注册（emoticons 贴图错的相关面） |
+| 4 | `ui/film/replays/GehaltenerModellblock` + `Fortsetzung` | 12387+4150B | 手持模型块点不进编辑器（我方注释已自认） |
+| 5 | `ui/film/replays/FilmGizmoDrag` `KameraSpuren` `SpurGruppen` | 17425+14133+14086B | 影片 gizmo 与相机轨道不可用 |
+| 6 | `forms/renderers/mob/MobKnochen` `MobMatrizen` `MobPickNetz` | 3843+5403+6490B | **Player 全黄 / 行走卡跑步**的 ref 实现（我方用 7 个 B 类替代） |
+| 7 | `forms/renderers/utils/BildFrameCache` `BlockPickMesh` `LabelPickQuad` `TexturedFormPicking` `WorldLabelPhases` | 5 个 | 标签/图片/拾取相位 |
+| 8 | `ui/film/*Nano`（`UIZeitleisteNano` 30064、`UIPropertiesNano` 27197、`UIOutlinerNano` 24931）+ `ui/dashboard/panels/UITopbarNano` 24078 | ~10 万 B | 影片编辑器整套 UI 的另一套实现 |
+| 9 | `crowd/CrowdCache` | 36799B | 人群/大量 actor 缓存 |
+| 10 | `cubic/physics/ModelPhysicsDebug` | 21482B | 物理调试可视化 |
+| 11 | `mixin/client/vitrail/**`（17 个）+ `integrations/vitrail/VitrailActorFrame` 11861B | 17+1 | 26.2 渲染器集成面 |
+
+分组统计（C 桶 472 个）：`ui.framework.elements` 53、`ui.film.replays` 30、`mixin.client.vitrail` 17、`ui.film.utils` 13、`ui.film.regie` 6、`ui.film.controller` 6、`ui.dashboard.panels` 6、`forms.forms.utils` 5、`ui.forms.editors` 5、`forms.renderers.utils` 5。
+
+## R8.4 form 名册：我们缺哪些类型（回答"大部分模型不显示"）
+
+- `forms/forms/`：**ref 20 / 我们 20**；**缺 `LightForm`**，**多 `StructureForm`**（1:1 对换，不是大面积缺失）。
+- `forms/renderers/`：ref 36 / 我们 41；ref 独有 11 个：`BildFrameCache`、`BlockPickMesh`、`FramebufferFormPreparation`、`LabelPickQuad`、`LightFormRenderer`、`MobKnochen`、`MobMatrizen`、`MobPickNetz`、`TexturedFormPicking`、`VitrailActorTransforms`、`WorldLabelPhases`；我们独有 16 个（`MobPoseApplier`、`MobRig*`、`VanillaPose`、`FormOverlay`、`FormPbr`、`FormMaterialLevels`、`StructureFormRenderer`…）。
+- 注册表对比：ref `forms/FormUtilsClient.java:108-124` 注册 13 项 + `VideoForms.register()` + **`LightForm` → `LightFormRenderer`**，并在 `:121-124` 写明理由：
+  > `Gehoert untrennbar zum registry-eintrag in BBSMod: mehrere BBS-pfade rufen getRenderer(form).collectMatrices(...) ohne null-check (gizmo-achsen des ausgewaehlten actors) — eine registrierte form ohne renderer ist dort eine NPE.`
+  我方 `src/client/java/.../forms/FormUtilsClient.java:128-141` 注册 13 项（含 `VideoForm` 直挂、`StructureForm`），**无 `LightForm`**（类本身也没有）。
+- ⇒ **"大部分杂项/船模型不显示"不能由"缺类型"解释**（只缺一个 `LightForm`）；更可能是 `client/BBSShaders` 或 `MobFormRenderer` 的改写面（表 R8-1 第 1、4 行）。这条与第一轮"缺类型"的猜测相反，**以本节为准**。
+
+三种处置（缺 `LightForm` 这一处）：
+
+| 处置 | 做法 | 代价 | 代价明细 |
+|---|---|---|---|
+| 补类 | 手写 `LightForm` + `LightFormRenderer` | 高 | 需一整套表单/编辑/渲染面（ref 两个文件 + 编辑器条目），且要跟 26.3 的 `submit` 两相（extract/submit）对齐 |
+| 走 stand-in 并留日志（**推荐**） | 保持现状：`UnknownForm` 原样保留 + 在 `ModelProperties.fromData` 后加槽位探针（R1.b 已给代码） | 低 | 现有 stand-in 两侧字节相同（1574B），NBT 逐字节回写已验证路径存在；只加一条日志 |
+| 明确不支持 | 名册里写明 + 加载时 warning | 最低 | 用户仍看不到那些模型，但不会"悄悄变空" |
+
+## R8.5 建议批次（每批 1–3 个类，可独立编译；按症状收益排序）
+
+1. **`client/BBSShaders` → ref 114 行**（依赖已同字节的 `ModelVAOPipeline`/`BBSPipelines`）。收益：世界可见性/杂项/船，一条改全线。风险最高但收益最大，**建议单独一批并先跑一次世界冒烟**。
+2. **`forms/FormTranslucentQueue` 回补 `ModelVAOCommand` 字段**（`Texture`/`modelView`/`normalMat`/light/overlay/rgba）+ `forms/FormRenderCapture` 少传一层。收益：枪黑轮廓。
+3. **`forms/renderers/ItemFormRenderer` → ref 121 行**（`UISymbol` 已同字节）。收益：图标缺三角（若仍缺则查 UV 参数）。
+4. **`particles/emitter/ParticleEmitter` 回补 84 行**（贴图 + 排序原点）。⚠ 该文件当前正被他人改动，需先冻结再动。
+5. **`ui/film/UIFilmPreview` 回补 130 行**（相机/清屏色）。收益：预览深蓝。
+6. **`forms/renderers/mob/` 7 类 → ref 3 类** + `MobFormRenderer` 回 390 行。收益：Player 全黄、行走卡跑步。**与 7 同批做会打架，建议第 6 批之后再动重放 UI。**
+7. **`ui/utils/GizmoRings` → ref `GizmoRinge`**（补 7 个方法，含 `kugelMaskeZeichnen`/`modellAnsicht`）。收益：gizmo 遮挡。随后才谈 `GizmoAnsicht`/`GizmoDrag`（C 桶 6 个类）。
+8. **纯删除批**：`forms/WorldProbe` + `forms/ItemProbe`（7 + 25 处引用），发版前清掉。零风险。
+9. **`graphics/PassGuard`（最后做）**：先把 `UiLicht.scheibe()` 的 UBO 写挪到 pass 外，再删 PassGuard（24 处 / 18 文件）。**顺序反了会让世界全空复发。**
+
+## R8 更正：`ModelVAORenderer` 早已是 ref 形状，缺的是调用方
+
+审计（以及我本人一次）曾把「需要给 `ModelVAORenderer` 长出 ref 重载」当成前提。实际 grep 它现在的
+公开入口，带 `Texture` / `modelView` 的重载**早就在**：
+
+```
+:157  render(pipeline, modelVAO, PoseStack, r,g,b,a, light, overlay)
+:163  render(..., PoseStack, ..., Texture)
+:179  render(..., Texture, int kennung)
+:184  render(..., Texture, int kennung, float emission)
+:189  render(..., Matrix4f modelView, Matrix3f normalMat, ..., int passMode)
+:201  render(..., int passMode, int kennung)
+:224  render(..., int passMode, int kennung, Texture)
+:229  render(..., Texture, float emission)
+```
+
+⇒ 形状一直在那儿，**缺的是调用方把 `Texture` / `modelView` 喂进去**。`BufferCommand` 现在补上了这两个
+字段（捕获期填、回放期用它计数），这就是 R8 第 1 项（1a）的实际内容。
+
+教训：**先 grep 现有入口，再决定要不要造**。这类「以为要造、其实已有」的误判，比缺实现更贵——它会
+让人把已经对齐的类当成待改对象。
