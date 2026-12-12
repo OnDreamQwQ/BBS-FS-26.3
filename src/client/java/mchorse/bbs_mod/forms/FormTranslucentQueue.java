@@ -475,12 +475,15 @@ public class FormTranslucentQueue
             if (collector != null)
             {
                 collector.submitCustomGeometry(IDENTITY, target,
-                    (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().primitiveTopology(), consumer));
+                    (pose, consumer) -> FormRenderCapture.emit(captured, target.primitiveTopology(), consumer));
             }
 
 
-            /* Same mode in and out, so emit() copies the vertices straight through; it is shared with
-             * the item path, which does need the rewrite. */
+            /* The consumer below is bound to `target`'s pipeline, NOT to the mode the buffer was
+             * captured in: cubes are captured as QUADS, most RenderTypes are TRIANGLES. Passing the
+             * capture's own topology here asked emit() for a straight copy into a triangle pipeline,
+             * so each quad reached it as (0,1,2) and the fourth vertex was dropped. emit() rewrites
+             * QUADS->TRIANGLES itself, the same way the item path (FormRenderCapture:300) does. */
 
 
             /* 26.3: the captured buffer still has to be rebuilt through the new BufferBuilder/MeshData

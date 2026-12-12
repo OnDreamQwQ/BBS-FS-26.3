@@ -71,6 +71,10 @@ public class FormRenderCapture
     private static int ITEM_PROBES;
 
     /** Draw-mode pairs already complained about, so the per-frame path logs each one once. */
+    /* TEMP(debug) [BBS-REPLAY]: how many quads the QUADS->TRIANGLES rewrite has produced. */
+    private static final boolean REPLAY_PROBE = !"false".equalsIgnoreCase(System.getProperty("bbs.replay.probe"));
+    private static final java.util.concurrent.atomic.AtomicLong REPLAY_EXPANDED = new java.util.concurrent.atomic.AtomicLong();
+
     private static final Set<String> reported = new HashSet<>();
 
     public record Captured(MeshData.DrawState params, ByteBuffer data)
@@ -349,6 +353,16 @@ public class FormRenderCapture
                 emitVertex(captured, v, consumer);
                 emitVertex(captured, v + 2, consumer);
                 emitVertex(captured, v + 3, consumer);
+            }
+
+            /* TEMP(debug) [BBS-REPLAY]: proves the rewrite really ran this frame instead of the
+             * picture merely looking plausible. Off switch: -Dbbs.replay.probe=false. */
+            int quads = count / 4;
+            long total = REPLAY_EXPANDED.addAndGet(quads);
+
+            if (REPLAY_PROBE && total % 120 < quads)
+            {
+                LOGGER.info("[BBS-REPLAY] quadExpand n={} total={}", quads, total);
             }
         }
         else if (reported.add(source + " -> " + target))
