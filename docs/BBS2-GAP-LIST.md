@@ -34,12 +34,29 @@ nano 状态栏——**不在渲染链上**，排在后面。
 
 Top 10 之后：`ui` 剩余 200+ 缺失文件基本都是 `ui/film` 的剪辑/时间轴控件与 `ui/dashboard` 面板，按 §1#8 的裁决处理；`graphics` 无缺失。
 
-## 2. 榜首三条（本批要各改一处）
+## 2. 榜首三条 —— 核实后的真实工量（2026-12-13 复核，**不是各改一处**）
 
-1. **#1 拆出准备阶段**：ref 把「离屏目标的准备」独立成 `FramebufferFormPreparation`，我们塞在渲染器内部。改法：新增该文件、把 `FramebufferFormRenderer` 里对应的准备分支搬进去、调用点改为委托。**触发条件**：仅当该分支与 ref 语义一致时搬，否则先记差异。
-2. **#2 灯光表单**：ref 有独立的 `LightFormRenderer`；我们若靠 `BlockFormRenderer` 兜底，则新增文件 + 注册一处即可。
-3. **#3 拾取几何**：ref 用 `BlockPickMesh` / `LabelPickQuad` / `TexturedFormPicking` 生成拾取几何；我们的 `BBSPickerRenderer` 是 26.3 stub（`client/render/picker/BBSPickerRenderer.java:20-28` 明写 no-op）。改法：先只搬 `LabelPickQuad`（最小、无依赖），验证编译闭包。
+> 出表后按 lead 要求核实三项，结论与我先前的估算不同，先记在这里，避免再去追「一处修改」的幻觉。
 
+### #1 `FramebufferFormPreparation`（108 行）——真工作量：1 新类 + 2 方法 + 1 钩子
+
+- ref 它是一个**静态登记表**：`beginFrame():35-45` 遍历 `owners` 调 `renderer.beginPreparationFrame(epoch)`，用 `WeakReference` + `ReferenceQueue` 回收已死渲染器。
+- 我们的 `FramebufferFormRenderer.java`（634 行）**没有** `beginPreparationFrame`，离屏渲染直接内联在 `renderFramebuffer():225-347` 里（自己存/恢复 `BBSPickerRenderer` 的 `previousPickColor/previousPickDepth`）。
+- 也就是说，这不只是「把一段代码搬出去」，而是**引入一个「进原生 pass 之前先准备离屏内容」的帧级契约**；ref 的注释写明理由：`FramebufferUtils.outsidePass("Framebuffer form frame preparation")` —— 离屏内容不能在原生 pass 内渲染。
+- ⚠️ 这条与我们正在查的「世界模型不可见」**可能同源**：若我们的离屏准备发生在 pass 内，`DrawPassLease.open:84-86` 会抛，或者在错误的 pass 里画。**建议优先级提到最高，但必须整体搬，不能只搬一半。**
+
+### #2 `LightFormRenderer`（53 行）——真工作量：一个**新表单类型**，不是一处修改
+
+- 我方 `grep "class LightForm"`＝0 命中：**连 `LightForm` 本体都没有**，只有 renderer 是搬不过来的。
+- ref `LightFormRenderer:30-53` 只做 UI 图标（`Icons.LIGHT`，按 `form.enabled`/`color` 上色），3D 什么都不画；它存在是因为 `FormUtilsClient.getRenderer(form)` 在若干处**不做 null 检查**，缺 renderer 就是渲染线程 NPE（ref 注释 `:13-18` 原话）。
+- 所以「修」= 移植 `LightForm` + 注册（`BBSMod` 表单表 + `FormUtilsClient` 渲染器表）+ 本 renderer + UI 图标，**四件一起**，缺一则 NPE 风险。
+
+### #3 拾取几何三件套（`BlockPickMesh` 65 / `LabelPickQuad` 68 / `TexturedFormPicking` 49）——真工作量：取决于拾取后端
+
+- 我方 `client/render/picker/BBSPickerRenderer.java:20-28` 自述是 26.3 的 no-op stub，`setRenderTarget/clearRenderTarget` 只存两个静态字段（`:55-65`）。
+- ref 这三件生成的是**顶点几何**，最终仍需一个能画 color-id 的后端；也就是说先补几何、后补后端，两段都不能省。**最小可验证切法**：先只搬 `TexturedFormPicking`（49 行、只算 UV/三角），编译绿后再谈绘制。
+
+---
 ---
 
 ## 3. 收口时要整类删除的探针清单
