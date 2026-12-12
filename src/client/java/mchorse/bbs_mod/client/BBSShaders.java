@@ -135,7 +135,6 @@ public class BBSShaders
      * @param depthWrite solid geometry keeps writing depth so it self-occludes; flat single-quad forms don't
      * @param cull       the model's own culling flag (see MODEL_CULLED)
      */
-    private static int DEBUG_TEXTURE_LAYERS;
 
     public record ModelVariant(int pass, boolean depthWrite, boolean cull)
     {
@@ -175,13 +174,6 @@ public class BBSShaders
      * Custom std140 UBO MultilinkInfo: Filters(vec4), Size(vec2) — the BBS-specific pixelate/erase params
      * the 1.21.1 shader set imperatively as loose `uniform`s. No fog/lighting (2D UI shader).
      */
-    /* NOT REGISTERED ON PURPOSE. The multilink shader samples Sampler3, and 26.3 has no bind-group
-     * constant carrying binding 3, so the program cannot compile against the layout we can express.
-     * 26.3 compiles every registered pipeline during the shader reload and a failure aborts the whole
-     * reload - no fonts, no atlases, black screen. Nothing dispatches this pipeline since the editor
-     * moved its preview onto ScreenQuadPass, so it stays unregistered until the shader is rewritten
-     * to sample through a binding the layout can declare. */
-    private static final RenderPipeline MULTILINK = null;
 
     /* ---- subtitles ----
      * VertexFormat: POSITION_TEXTURE_COLOR
@@ -366,9 +358,27 @@ public class BBSShaders
      * return type changed GlProgram -> RenderPipeline (the faithful 1.21.5 equivalent).
      * ---------------------------------------------------------------------------------------- */
 
+    /** The solid/replay model pipeline. The ONE answer: the queue asks this method and the draw
+     *  uses its result, so the two can never pick different pipelines (ref BBSShaders:51-67). */
+    public static RenderPipeline getModel()
+    {
+        if (com.afrobama.bbstools.client.solid.SolidVorschau.aktiv())
+        {
+            return com.afrobama.bbstools.client.solid.SolidVorschauPipeline.holen(false, true, true);
+        }
+
+        return ModelVAOPipeline.DURCHSICHTIG;
+    }
+
+    /** Outline around the edited replay -- reads the edge from the same stencil image (ref :89-93). */
+    public static RenderPipeline getReplayOutlineProgram()
+    {
+        return BBSPipelines.getReplayOutline();
+    }
+
     public static RenderPipeline getMultilinkProgram()
     {
-        return MULTILINK;
+        return BBSPipelines.getMultilink();
     }
 
     public static RenderPipeline getSelectionProgram()
@@ -451,7 +461,6 @@ public class BBSShaders
 
             pixelArtPipeline = pipeline == null ? RenderPipelines.GUI_TEXTURED : pipeline;
             pipeline = pixelArtPipeline;
-        }
 
         return pipeline;
     }
@@ -511,9 +520,6 @@ public class BBSShaders
 
         return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, resolved, false), (key) ->
         {
-            if (DEBUG_TEXTURE_LAYERS < 40)
-            {
-                DEBUG_TEXTURE_LAYERS++;
                 System.out.println("[BBS-TEX] model layer cull=" + key.variant().cull()
                     + " texture=" + key.texture() + (texture == null ? " (block atlas fallback)" : ""));
             }
@@ -945,42 +951,7 @@ public class BBSShaders
         return pipeline;
     }
 
-    /**
-     * Build and register the multilink pipeline (texture-picker pixelate/erase preview). Declares the
-     * builtin std140 UBOs the migrated {@code bbs:core/multilink} GLSL imports (DynamicTransforms for
-     * ModelViewMat + ColorModulator, Projection for ProjMat) plus the custom std140 {@code MultilinkInfo}
-     * block carrying the BBS-specific Filters(vec4)/Size(vec2) that the 1.21.1 shader set as loose
-     * uniforms. No Fog/Lighting — it is a 2D UI shader.
-     *
-     * TODO(1.21.11 render): the per-draw MultilinkInfo UBO (Filters/Size) still needs to be uploaded by
-     * the caller when this pipeline is actually dispatched — the multilink editor currently routes
-     * through the deprecated Batcher2D.texturedBox bridge which ignores the pipeline, so the values are
-     * not yet supplied. Wire the UBO when the multilink preview is re-routed onto this layer.
-     */
-    private static RenderPipeline registerMultilink()
-    {
-        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/multilink");
-
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/multilink"))
-            .withVertexShader(shader)
-            .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withColorTargetState(new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-            /* multlink.fsh also samples Sampler3 (the second texture); vanilla has no bind-group
-             * constant carrying binding 3, and this pipeline is not dispatched yet (the editor routes
-             * its preview through ScreenQuadPass + setUniform), so only Sampler0 is declared here. */
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build());
-
-        return RenderPipelinesAccess.register(builder.build());
-    }
-
-    /**
+        /**
      * Build and register the subtitles pipeline (blurred subtitle text). Declares the builtin std140
      * UBOs the migrated {@code bbs:core/subtitles} GLSL imports (DynamicTransforms for ModelViewMat,
      * Projection for ProjMat) plus the custom std140 {@code SubtitlesInfo} block carrying the
