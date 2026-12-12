@@ -25,8 +25,8 @@ import java.util.Set;
  */
 public final class ZeitleisteZweig
 {
-    /** Row label -> collapsed. Default is expanded, so only explicit toggles are stored. */
-    private final Map<String, Boolean> eingeklappt = new LinkedHashMap<>();
+    /** Row label -> expanded flag. Mirrors the map the row builder accepts, default expanded. */
+    private final Map<String, Boolean> offen = new LinkedHashMap<>();
 
     /** Row label -> user supplied display name. Empty means "use the derived label". */
     private final Map<String, String> namen = new LinkedHashMap<>();
@@ -34,9 +34,15 @@ public final class ZeitleisteZweig
     /** Row labels that the user hid. Hidden rows keep their clips, they are not drawn or hit tested. */
     private final Set<String> versteckt = new LinkedHashSet<>();
 
+    /** The expanded-flag table, handed to {@link ZeitleisteSpuren#bauen} by the view. */
+    public Map<String, Boolean> klappen()
+    {
+        return this.offen;
+    }
+
     public boolean istEingeklappt(String zeile)
     {
-        return this.eingeklappt.getOrDefault(zeile, false);
+        return !Boolean.TRUE.equals(this.offen.get(zeile));
     }
 
     public void umschalten(String zeile)
@@ -46,7 +52,7 @@ public final class ZeitleisteZweig
             return;
         }
 
-        this.eingeklappt.put(zeile, !this.istEingeklappt(zeile));
+        this.offen.put(zeile, !Boolean.TRUE.equals(this.offen.get(zeile)));
     }
 
     public boolean istSichtbar(String zeile)

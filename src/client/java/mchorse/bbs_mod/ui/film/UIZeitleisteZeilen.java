@@ -31,7 +31,7 @@ public class UIZeitleisteZeilen extends UIElement
     private static final int TICK_SPAN = 240;
 
     private final UIFilmPanel panel;
-    private final Map<String, Boolean> offen = new HashMap<>();
+    private final ZeitleisteZweig zweig = new ZeitleisteZweig();
 
     private List<ZeitleisteSpuren.Zeile> zeilen = List.of();
     private int scroll;
@@ -61,13 +61,13 @@ public class UIZeitleisteZeilen extends UIElement
     {
         Replay gewaehlt = this.panel.replayEditor.getReplay();
 
-        this.zeilen = ZeitleisteSpuren.bauen(this.panel.getFilm(), gewaehlt, this.offen, false);
+        this.zeilen = ZeitleisteSpuren.bauen(this.panel.getFilm(), gewaehlt, this.zweig.klappen(), false);
 
         for (ZeitleisteSpuren.Zeile zeile : this.zeilen)
         {
             if (!zeile.klappe.isEmpty())
             {
-                zeile.auf = Boolean.TRUE.equals(this.offen.get(zeile.klappe));
+                zeile.auf = !this.zweig.istEingeklappt(zeile.klappe);
             }
         }
     }
@@ -186,9 +186,7 @@ public class UIZeitleisteZeilen extends UIElement
         /* The fold chevron owns the 9px block left of a group's label. */
         if (!zeile.klappe.isEmpty() && context.mouseX < x + 9)
         {
-            boolean offen = !Boolean.TRUE.equals(this.offen.get(zeile.klappe));
-
-            this.offen.put(zeile.klappe, offen);
+            this.zweig.umschalten(zeile.klappe);
             this.rebuild();
 
             return true;
@@ -491,9 +489,8 @@ public class UIZeitleisteZeilen extends UIElement
             this.panel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
         }
 
-        Clip kopie = clip.copy();
+        Clip kopie = this.zweig.kopieren(clip);
 
-        kopie.tick.set(clip.tick.get() + clip.duration.get());
         halter.addClip(kopie);
         this.gewaehlt = kopie;
         this.rebuild();
