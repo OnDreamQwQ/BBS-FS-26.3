@@ -85,3 +85,28 @@ Replay.channels / Clips(layer) --(ZeitleisteSpuren.bauen)--> List<Zeile> --(rend
 
 **顺序修正**：本轮第 3 步由"完成后删除重复逻辑"改为**"先接线、再删"**（已在 `357f5a1` 落地接线：
 折叠表与复制路径改走 `ZeitleisteZweig`，交互逐项不变）。
+
+## 6. 已落地 / 未落地（收尾冻结表）
+
+> 冻结于 `5a266e4`。此后不再叠加功能，等用户实测反馈再开新档。
+
+### 6.1 已落地
+
+| 档 | 内容 | 入口 / 开关 | commit |
+|---|---|---|---|
+| tier1 | 只读行视图（`ZeitleisteSpuren` 321 行 + `List<Zeile>` 渲染） | `BBSSettings.editorZeitleisteBaum`（`editor_timeline_rows`，**默认 false**） | `491a964` |
+| tier2 | 行内选中高亮、拖动水平偏移、右键复制/删除（全走 `UndoJournal`） | 面板 `trackTree` 子面板 | `edc1934` `0a2f98a` |
+| ③ | 吸附（6px，`Shift` 关）、跨轨拖（同 `Clips` 内写 `layer`+`tick`）、`Shift+点` 多选一起水平拖 | 同上 | `8e3f004` `f571dae` |
+| 门面 | `ZeitleisteZweig`：折叠表 + 复制路径走门面，行为逐项不变 | — | `868de09` `0a60f2b` `357f5a1` |
+| 可见性 | 行头 `◉`/`○` 哑标记，切换只影响该行绘制与命中（同处满足，不写工程文件、不进 undo） | 同上 | `5a266e4` |
+
+### 6.2 未落地，且**明确不做**
+
+| 项 | 为什么不做 | 要动什么才能做 |
+|---|---|---|
+| `SpurGruppen`(442) 接线 | 绑的是 ref 重写过的关键帧编辑器模型（`UIKeyframeSheet` ref 212 行 `extends UIKeyframeElement` vs 本仓 406 行独立类；`UIKeyframes` 1305 vs 1686），接它 = 替换在用模型，详见 §5 | 替换本仓关键帧编辑器数据模型（406+1686 行，牵连 `UIKeyframePanel`/`UIKeyframeEditor`），属独立立项，不是时间轴这一轮的事 |
+| 跨 replay 拖 | 语义上等于"改 clips 归属"，`Clips` 没有跨实例移动 API，且会牵出复制/ID 冲突 | 给 `Clips` 加跨实例移动/复制语义 + undo 合并策略 |
+| 框选 | 与已有 `Shift+点` 多选重复，收益低 | 在 `UIZeitleisteZeilen` 加矩形命中（要先把 `treffer` 从"渲染时填充"改成"布局时预计算"，否则拖框期间命中盒是上一帧的） |
+| 磁铁以外的吸附策略（吸附到播放头 / 网格 / 相邻 clip 边缘优先级） | 现在的候选集（clip 起止 + 0 + 关键帧）已覆盖绝大多数场景，再加会互相抢 | 在 `ZeitleisteZweig` 引入"吸附源优先级"表，并让 `UIZeitleisteZeilen` 的拖动只消费排序后的一个候选 |
+| 行内关键帧编辑 | 需要关键帧编辑器接管行渲染（`UIKeyframeSheet` 那条路），与 §5 同源，越界 | 同 `SpurGruppen`：先解决模型，再谈 UI |
+| 行重命名 | `Clip`/`Clips` 无名字字段，为它加持久化字段 = 扩数据模型 | 要么给 `Clip` 加 `name`（进工程文件、要迁移），要么让 `ZeitleisteSpuren` 的行标签成为可配置且可持久化的映射表 |
