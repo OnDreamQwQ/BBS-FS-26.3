@@ -40,6 +40,8 @@ public class Replay extends ValueGroup
      */
     public final ValueString category = new ValueString("category", "");
     public final ValueString label = new ValueString("label", "");
+    /* Parity with the reference: the outliner's colour-label palette writes this. */
+    public final ValueInt labelColor = new ValueInt("label_color", 0);
     public final ValueString nameTag = new ValueString("name_tag", "");
 
     /** Client-only source replacement for captured world blocks; server terrain stays intact. */
@@ -75,6 +77,7 @@ public class Replay extends ValueGroup
         this.add(this.enabled);
         this.add(this.category);
         this.add(this.label);
+        this.add(this.labelColor);
         this.add(this.nameTag);
         this.add(this.sourceBlocks);
         this.add(this.uuid);

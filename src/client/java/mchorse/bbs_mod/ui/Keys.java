@@ -17,6 +17,9 @@ public class Keys
     public static final KeyCombo DESELECT = new KeyCombo("deselect", UIKeys.CAMERA_EDITOR_KEYS_CLIPS_DESELECT, BBSKeys.GLFW_KEY_D, BBSKeys.GLFW_KEY_LEFT_CONTROL);
     public static final KeyCombo KEYBINDS = new KeyCombo("keybinds", UIKeys.KEYS_LIST, BBSKeys.GLFW_KEY_F9);
     public static final KeyCombo NEXT = new KeyCombo("next", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_NEXT, BBSKeys.GLFW_KEY_RIGHT).repeatable();
+    /* Reference Keys.java:207 — the replay enable toggle; label key and keycode translated to this
+     * fork's key binding style (BBSKeys instead of InputConstants). */
+    public static final KeyCombo REPLAYS_ENABLE = new KeyCombo("replays_enable", mchorse.bbs_mod.l10n.L10n.lang("replays_enable"), BBSKeys.GLFW_KEY_J).categoryKey("replays_editor");
     public static final KeyCombo PLAUSE = new KeyCombo("plause", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PLAUSE, BBSKeys.GLFW_KEY_SPACE);
     public static final KeyCombo PREV = new KeyCombo("prev", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PREV, BBSKeys.GLFW_KEY_LEFT).repeatable();
     public static final KeyCombo REDO = new KeyCombo("redo", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_REDO, BBSKeys.GLFW_KEY_Y, BBSKeys.GLFW_KEY_LEFT_CONTROL);
