@@ -566,9 +566,9 @@ public class FormTranslucentQueue
              * QUADS->TRIANGLES itself, the same way the item path (FormRenderCapture:300) does. */
 
 
-            /* 26.3: the captured buffer still has to be rebuilt through the new BufferBuilder/MeshData
-             * path (the three TODO lines above). Until that lands this command draws nothing, which is
-             * why the four TODO markers stay here instead of a silent empty if(). */
+            /* The submitCustomGeometry call above IS the 26.3 path: the captured bytes are emitted
+             * straight into the collector through FormRenderCapture.emit, so there is no remaining
+             * BufferBuilder/MeshData rebuild to wait for. */
         }
     }
 
