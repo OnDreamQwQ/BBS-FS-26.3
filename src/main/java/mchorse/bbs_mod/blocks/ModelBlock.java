@@ -115,11 +115,26 @@ public class ModelBlock extends Block implements EntityBlock, SimpleWaterloggedB
 
     /* Shape (the block's hitbox is authored per block in its body settings) */
 
+    /** Selection-box probe guard: four distinct lines per session. */
+    private static final java.util.Set<String> RAHMEN_PROBEN = new java.util.HashSet<>();
+
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context)
     {
         ModelBlockEntity model = getModelBlockEntity(world, pos);
         VoxelShape shape = model == null ? Shapes.block() : model.getShape();
+
+        /* Selection-box probe: MC draws the hit outline from this shape, so the class plus the
+         * empty flag decide whether a missing box is a shape bug or a draw-side one. */
+        if (RAHMEN_PROBEN.size() < 4)
+        {
+            String zeile = "[BBS frame] editing=" + editingCheck.getAsBoolean()
+                + " shape=" + shape.getClass().getSimpleName()
+                + " empty=" + shape.isEmpty()
+                + " model=" + (model == null ? "null" : "ja");
+
+            if (RAHMEN_PROBEN.add(zeile)) System.out.println(zeile);
+        }
 
         /* While editing, the block stays targetable as at least a full cube
          * even when its actual hitbox is tiny or offset. CUBE mode returns the

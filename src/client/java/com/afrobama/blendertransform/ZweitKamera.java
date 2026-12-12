@@ -27,6 +27,9 @@ import net.minecraft.client.renderer.state.WindowRenderState;
  */
 public final class ZweitKamera
 {
+
+    /** Selection-box probe: log the first camera passes only. */
+    private static int rahmenProben;
     private static RenderTarget ziel;
     private static double[] stellung;
     private static float sichtfeld;
@@ -72,6 +75,11 @@ public final class ZweitKamera
         ziel = target;
         stellung = pose;
         sichtfeld = fov;
+
+        if (rahmenProben < 2 && ++rahmenProben <= 2)
+        {
+            System.out.println("[BBS frame] camera pass: block outline off for the second pass, restored in finally. target=" + target.width + "x" + target.height);
+        }
         mc.gameRenderer.setRenderBlockOutline(false);
         Object pack = packAus();
         /* The film editor keeps its viewport's redirect set between frames (measured: always on
