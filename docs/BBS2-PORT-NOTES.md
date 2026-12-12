@@ -284,3 +284,21 @@
 **未切换（仍走立即绘制）**：`BlockFormRenderer`、`LabelFormRenderer`、`MobFormRenderer`、`StructureFormRenderer`、`TrailFormRenderer`、`FramebufferFormRenderer`。
 
 排查用日志：`[BBS-TEX] carrier={collector|immediate} form=<类名>`（每类一次）、`[BBS-TEX] form=… herkunft=… textur=… detail=…`。
+
+## 缺件：ref 有、我们没有的三个类（整条生产者缺失）
+
+这三处不是“少一个方法”，而是**整条几何生产链**在 ref 里存在、我们的树里没有。它们缺席时编译照样绿，因此最容易在若干轮之后被“补回来”或被误判成别处的 bug。
+
+| ref 类 | ref 里的职责 | 我们的做法 | 结论 |
+|---|---|---|---|
+| `cubic/render/CubicVAOBuilderRenderer.java` | 把 `ModelCube`/`ModelMesh` 的四角展开成三角形（`:236-244` 的 `(0,1,2)+(0,2,3)`），按 material 分桶写 `ModelVAO`（`:110`） | **未移植**。立方体走 immediate `CubicCubeRenderer`，自己把 4 个角直接写进 **QUADS** 的 `BufferBuilder`（`ModelInstance.java:659`，`CubicCubeRenderer.java:315-322`） | 我们走 immediate QUADS，故未移植 |
+| `cubic/render/CubicVAORenderer.java` | 逐组 VAO 的绘制循环（`ModelVAORenderer.render` 的两个调用点 `:129/:152`） | **未移植**。`ModelInstance` 的 VAO 分支只服务 BOBJ（`model.getVaos()`，`ModelInstance.java:714`） | 同上：没有立方体 VAO 就没有它的绘制器 |
+| `forms/renderers/mob/MobPickNetz.java` | 生物的拾取网格 VAO（`new ModelVAOData(...)` `:166`、`ModelVAORenderer.render(PICKER_MODELLE, ...)` `:70`） | **未移植**。生物拾取走 `BBSPickerRenderer` 的颜色缓冲路线 | 我们走立即绘制+PICKER 程序，故未移植 |
+
+⚠️ 由此产生的一条**判据**：`ModelVAOPipeline.java:381` 的 `PrimitiveTopology.TRIANGLES` 只会被**已展开**的数据使用——挤出体（`TextureExtruder.fillTexturedNormalQuad` 一个 quad 写 6 个顶点）与 BOBJ（`BOBJLoader.java:331` “3 vertices per face”）。因此在我们的树里，`verts % 4 == 0` 的 TRIANGLES 缓冲**不应存在**；日志里若出现，说明有新的四角数据接进了三角形拓扑，按 ref 在写入处展开（`(0,1,2)+(0,2,3)`），不要靠改拓扑绕过。
+
+**TODO（待查，需要日志或逐行复核）**：immediate QUADS 的立方体几何最终进入哪个 `RenderPipeline` 的拓扑——
+1. 写入：`ModelInstance.java:659` `Tesselator...begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY)`；
+2. 提交：`FormTranslucentQueue.BufferCommand.draw()` → `collector.submitCustomGeometry(IDENTITY, layer, (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().primitiveTopology(), consumer))`（`FormTranslucentQueue.java:477-478`）；
+3. **已知疑点**：`emit(...)` 的第二个参数是**捕获时的拓扑**，不是 `layer.primitiveTopology()`。26.3 的 `RenderType.primitiveTopology()` 是公开方法（javap 已确认），而 `RenderType` 的管线拓扑通常是 TRIANGLES —— 若某条捕获是 QUADS 而目标 layer 是 TRIANGLES，这一行会把 4 顶点一组塞进三角形管线。`FormRenderCapture.java:300-301` 的物品路径用的正是 `layer.primitiveTopology()`，两处不一致。
+4. 结论：**待定**。先取日志确认是否有描画异常，再决定是否把 `:478` 改成 `target.primitiveTopology()`（一行，与物品路径对齐）。
