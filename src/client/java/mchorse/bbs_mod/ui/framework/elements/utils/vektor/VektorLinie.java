@@ -100,12 +100,16 @@ public final class VektorLinie
 
     private static void quad(VertexConsumer ecken, Matrix3x2f pose, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, int c1, int c2, int c3, int c4)
     {
+        /* Two degenerate quads, not two triangles: GuiQuadMesh is QUADS-only, so every
+         * emission has to come as a 4-vertex group (see VektorFlaeche#rundeck). */
         ecken.addVertexWith2DPose(pose, x1, y1).setColor(c1);
         ecken.addVertexWith2DPose(pose, x2, y2).setColor(c2);
+        ecken.addVertexWith2DPose(pose, x3, y3).setColor(c3);
         ecken.addVertexWith2DPose(pose, x3, y3).setColor(c3);
 
         ecken.addVertexWith2DPose(pose, x1, y1).setColor(c1);
         ecken.addVertexWith2DPose(pose, x3, y3).setColor(c3);
+        ecken.addVertexWith2DPose(pose, x4, y4).setColor(c4);
         ecken.addVertexWith2DPose(pose, x4, y4).setColor(c4);
     }
 }

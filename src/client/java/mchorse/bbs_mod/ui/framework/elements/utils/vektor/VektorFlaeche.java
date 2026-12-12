@@ -78,8 +78,15 @@ public final class VektorFlaeche
             int b = (a + 1) % n;
 
             /* Innen: Faecher vom Mittelpunkt (Rundeck ist konvex). */
+            /* GuiQuadMesh is QUADS-only (vanilla composites every GUI element through its
+             * hard-wired QUADS sequential index buffer), so a fan triangle has to arrive as a
+             * degenerate quad: the last corner doubled. A 3-vertex emission leaves count % 4 != 0
+             * and the tail of the batch is never referenced -- that is the "icon is missing a
+             * triangle" report. Vanilla's quad order (0,1,2)(0,2,3) makes (a,b,c,c) exactly the
+             * triangle (a,b,c) plus a zero-area one. */
             ecken.addVertexWith2DPose(pose, cx, cy).setColor(color);
             ecken.addVertexWith2DPose(pose, px[a], py[a]).setColor(color);
+            ecken.addVertexWith2DPose(pose, px[b], py[b]).setColor(color);
             ecken.addVertexWith2DPose(pose, px[b], py[b]).setColor(color);
 
             /* Aussen: Saum-Quad — gleiche Farbe mit Alpha 0, sonst dunkler Rand. */
@@ -164,8 +171,15 @@ public final class VektorFlaeche
         {
             int b = (a + 1) % n;
 
+            /* GuiQuadMesh is QUADS-only (vanilla composites every GUI element through its
+             * hard-wired QUADS sequential index buffer), so a fan triangle has to arrive as a
+             * degenerate quad: the last corner doubled. A 3-vertex emission leaves count % 4 != 0
+             * and the tail of the batch is never referenced -- that is the "icon is missing a
+             * triangle" report. Vanilla's quad order (0,1,2)(0,2,3) makes (a,b,c,c) exactly the
+             * triangle (a,b,c) plus a zero-area one. */
             ecken.addVertexWith2DPose(pose, cx, cy).setColor(color);
             ecken.addVertexWith2DPose(pose, px[a], py[a]).setColor(color);
+            ecken.addVertexWith2DPose(pose, px[b], py[b]).setColor(color);
             ecken.addVertexWith2DPose(pose, px[b], py[b]).setColor(color);
 
             saumQuad(ecken, pose, px[a], py[a], px[b], py[b],
@@ -231,12 +245,16 @@ public final class VektorFlaeche
     /** Zwei Dreiecke zwischen Innenkante (ia..ib, Farbe fi) und Aussenkante (aa..ab, Farben fa/fb). */
     private static void saumQuad(VertexConsumer ecken, Matrix3x2f pose, float iax, float iay, float ibx, float iby, float aax, float aay, float abx, float aby, int fi, int fa, int fb)
     {
+        /* Two degenerate quads instead of two triangles: GuiQuadMesh only composites 4-vertex
+         * groups (see the note in rundeck). */
         ecken.addVertexWith2DPose(pose, iax, iay).setColor(fi);
         ecken.addVertexWith2DPose(pose, aax, aay).setColor(fa);
+        ecken.addVertexWith2DPose(pose, abx, aby).setColor(fb);
         ecken.addVertexWith2DPose(pose, abx, aby).setColor(fb);
 
         ecken.addVertexWith2DPose(pose, iax, iay).setColor(fi);
         ecken.addVertexWith2DPose(pose, abx, aby).setColor(fb);
+        ecken.addVertexWith2DPose(pose, ibx, iby).setColor(fi);
         ecken.addVertexWith2DPose(pose, ibx, iby).setColor(fi);
     }
 }
