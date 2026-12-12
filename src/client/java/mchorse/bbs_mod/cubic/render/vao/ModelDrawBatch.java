@@ -112,6 +112,11 @@ public final class ModelDrawBatch implements AutoCloseable
             {
                 if (previous == null || !previous.compatible(draw))
                 {
+                    if (previous != null)
+                    {
+                        mchorse.bbs_mod.forms.WorldProbe.zeile("batch-mismatch " + previous.unterschied(draw), false);
+                    }
+                    
                     if (lease != null)
                     {
                         lease.close();
@@ -163,6 +168,25 @@ public final class ModelDrawBatch implements AutoCloseable
         GpuTextureView texture, GpuSampler sampler, GpuTextureView overlay,
         GpuTextureView lightmap, GpuSampler smooth, org.joml.Vector3f uebersetzung)
     {
+        /** Which term of {@link #compatible(Draw)} differs; the batch opened 60 passes a second
+         * with "bbs-modell", so one of these is virtually never equal and the name says which. */
+        private String unterschied(Draw o)
+        {
+            StringBuilder bau = new StringBuilder();
+
+            if (this.color != o.color) bau.append("color ");
+            if (this.depth != o.depth) bau.append("depth ");
+            if (this.pipeline != o.pipeline) bau.append("pipeline ");
+            if (!Objects.equals(this.area, o.area)) bau.append("area ");
+            if (!Objects.equals(this.projection, o.projection)) bau.append("projection ");
+            if (!Objects.equals(this.fog, o.fog)) bau.append("fog ");
+            if (this.globals != o.globals) bau.append("globals ");
+            if (!Objects.equals(this.lighting, o.lighting)) bau.append("lighting ");
+            if ((this.skin == null) != (o.skin == null)) bau.append("skin ");
+
+            return bau.length() == 0 ? "none" : bau.toString();
+        }
+
         private boolean compatible(Draw other)
         {
             return this.color == other.color && this.depth == other.depth

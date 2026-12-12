@@ -55,6 +55,14 @@ public class GehaltenesNetz implements AutoCloseable
     private GpuBufferSlice indexAnsicht;
     private boolean closed;
 
+    /**
+     * True when the upload could not run: we were nested inside a foreign pass and
+     * {@code createCommandEncoder()} there aborts the whole draw ("Close the existing render pass
+     * before performing additional commands"). Such a net draws nothing; the caller builds a new
+     * one on the next frame, outside the pass. Confirmed by [BBS-PASS-GUARD] 2026-12-12.
+     */
+    private boolean verzoegert;
+
     private final MeshData.DrawState zustand;
 
     public GehaltenesNetz(MeshData netz)
@@ -83,6 +91,14 @@ public class GehaltenesNetz implements AutoCloseable
         try (MeshData zuSchliessen = netz)
         {
             this.zustand = zuSchliessen.drawState();
+
+            if (mchorse.bbs_mod.graphics.NativeDrawPassScope.active())
+            {
+                /* No upload inside somebody else's pass; see the field comment. */
+                this.verzoegert = true;
+
+                return;
+            }
 
             if (kurzlebig)
             {
@@ -264,6 +280,13 @@ public class GehaltenesNetz implements AutoCloseable
          * immer das Fenster -- Begruendung in Zeichenbereich#begrenztAuf. */
         RenderPass.RenderArea bereich = Zeichenbereich.begrenztAuf(
             Zeichenbereich.aktiv(), farbZiel.getWidth(0), farbZiel.getHeight(0));
+
+        if (this.verzoegert || this.eckenAnsicht == null)
+        {
+            mchorse.bbs_mod.forms.WorldProbe.zeile("netz-deferred", false);
+
+            return;
+        }
 
         /* Inside a Sammelpass scope consecutive draws to the same target share one pass. */
         RenderPass geteilt = GpuBackend.isOpenGl() ? Sammelpass.holen(farbZiel, tiefenZiel, bereich) : null;

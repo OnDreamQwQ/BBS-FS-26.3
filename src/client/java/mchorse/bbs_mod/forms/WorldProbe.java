@@ -17,11 +17,22 @@ public final class WorldProbe
 
     public static void zeile(String text)
     {
-        int n = GESEHEN.merge(text, 1, Integer::sum);
+        zeile(text, true);
+    }
+
+    /**
+     * The same probe, but honest about the phase. {@code welt == false} prints as
+     * {@code [BBS-GUI]}: the "12 exec lines with screen-sized poses" from 2026-12-12 came from
+     * preview/PiP draws, and a shared prefix made them look like world draws.
+     */
+    public static void zeile(String text, boolean welt)
+    {
+        String schluessel = (welt ? "w:" : "g:") + text;
+        int n = GESEHEN.merge(schluessel, 1, Integer::sum);
 
         if (n <= GRENZE)
         {
-            System.out.println("[BBS-WORLD] " + text);
+            System.out.println((welt ? "[BBS-WORLD] " : "[BBS-GUI] ") + text);
         }
     }
 
@@ -78,7 +89,8 @@ public final class WorldProbe
         }
 
         System.out.println(String.format(java.util.Locale.ROOT,
-            "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s main=%s tag=%s",
-            ecken, x, y, z, cam, main, tag));
+            main ? "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s main=true tag=%s"
+                : "[BBS-GUI] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s main=false tag=%s",
+            ecken, x, y, z, cam, tag));
     }
 }
