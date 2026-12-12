@@ -323,6 +323,14 @@ public final class ModelVAOPipeline
      */
     public static RenderPipeline waehlen(boolean culling, boolean tiefeSchreiben)
     {
+        /* The default combination (culling on, depth on) is exactly what BBSShaders.getModel answers,
+         * so it is asked THERE rather than decided a second time here: the queue, the draw and this
+         * picker must not be able to disagree about which shader is in use (ref BBSShaders:51-67). */
+        if (culling && tiefeSchreiben)
+        {
+            return mchorse.bbs_mod.client.BBSShaders.getModel();
+        }
+
         /* SOLID-VORSCHAU: der Darstellungsmodus haengt an der ANSICHT, nicht am Objekt —
          * darum steht die Entscheidung in der zentralen WAHL und nicht an den Aufrufstellen.
          * Blender baut es genauso (View3D.shading, das der Renderpfad gar nicht erst liest);
