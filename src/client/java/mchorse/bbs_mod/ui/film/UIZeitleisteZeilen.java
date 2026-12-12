@@ -38,11 +38,15 @@ public class UIZeitleisteZeilen extends UIElement
 
     /* Tier 2 (docs/BBS2-TIMELINE-PLAN.md): selection, horizontal clip drag, context menu. */
     private final List<Treffer> treffer = new ArrayList<>();
+    private final List<Clip> auswahl = new ArrayList<>();
+    private final Map<Clip, Integer> zugStartTicks = new HashMap<>();
     private Clip gewaehlt;
     private Clip zug;
     private int zugStartX;
     private int zugStartTick;
+    private int zugBreite;
     private Clips zugHalter;
+    private int zugZeile = -1;
 
     /** One drawn clip bar: hit area plus the value list that owns the clip. */
     private record Treffer(int x1, int x2, int y1, int y2, Clip clip, Clips halter) {}
@@ -145,7 +149,7 @@ public class UIZeitleisteZeilen extends UIElement
             x2 = Math.min(x2, x + breite);
             x1 = Math.max(x, Math.min(x1, x2 - 1));
 
-            boolean gewaehlt = clip == this.gewaehlt;
+            boolean gewaehlt = this.auswahl.contains(clip);
             int farbe = gewaehlt ? Colors.WHITE : Colors.A100;
 
             context.batcher.box(x1, y + 2, x2, y + 2 + hoehe, farbe);
@@ -197,6 +201,25 @@ public class UIZeitleisteZeilen extends UIElement
             return false;
         }
 
+        boolean shift = net.minecraft.client.gui.screens.Screen.hasShiftDown();
+
+        if (shift)
+        {
+            if (this.auswahl.contains(treffer.clip))
+            {
+                this.auswahl.remove(treffer.clip);
+            }
+            else
+            {
+                this.auswahl.add(treffer.clip);
+            }
+        }
+        else if (!this.auswahl.contains(treffer.clip))
+        {
+            this.auswahl.clear();
+            this.auswahl.add(treffer.clip);
+        }
+
         this.gewaehlt = treffer.clip;
 
         if (context.mouseButton == 1)
@@ -213,6 +236,16 @@ public class UIZeitleisteZeilen extends UIElement
             this.zugHalter = treffer.halter;
             this.zugStartX = context.mouseX;
             this.zugStartTick = treffer.clip.tick.get();
+            this.zugBreite = Math.max(1, this.area.ex() - (this.area.x + this.area.w / 2 + 34) - 4);
+            this.zugZeile = this.zeileUnter(context.mouseY);
+            this.zugStartTicks.clear();
+
+            for (Clip gewaehlt : this.auswahl)
+            {
+                this.zugStartTicks.put(gewaehlt, gewaehlt.tick.get());
+            }
+
+            this.zugStartTicks.put(treffer.clip, this.zugStartTick);
         }
 
         return true;
@@ -238,34 +271,158 @@ public class UIZeitleisteZeilen extends UIElement
     }
 
     /**
-     * Ends a drag and writes the tick ONCE: a write per frame would bury the undo history under
-     * a hundred steps of the same gesture. {@code ValueInt.set} is what journals the change, so
-     * undo/redo picks it up unchanged; markLastUndoNoMerging keeps later drags separate.
+     * Ends a drag and writes the result ONCE per clip: writing per frame would bury the undo
+     * history under a hundred steps of the same gesture. Every write goes through the value
+     * system (that is what journals it) and is preceded by markLastUndoNoMerging so two
+     * gestures never merge.
      */
     private void beenden(UIContext context)
     {
         Clip clip = this.zug;
-        int start = this.zugStartTick;
-        int breite = this.breiteFuer(clip);
-        int versatz = breite <= 0 ? 0 : (int) ((long) (context.mouseX - this.zugStartX) * TICK_SPAN / breite);
+        Clips halter = this.zugHalter;
+        int breite = Math.max(1, this.zugBreite);
+        int versatz = this.zug == null ? 0 : (int) ((long) (context.mouseX - this.zugStartX) * TICK_SPAN / breite);
 
         this.zug = null;
         this.zugHalter = null;
 
-        int tick = Math.max(0, start + versatz);
-
-        if (clip == null || tick == clip.tick.get())
+        if (clip == null || halter == null)
         {
+            this.zugStartTicks.clear();
+
             return;
         }
 
+        if (!net.minecraft.client.gui.screens.Screen.hasShiftDown())
+        {
+            versatz = this.snap(halter, this.zugStartTick, clip.duration.get(), versatz, breite);
+        }
+
+        int tick = Math.max(0, this.zugStartTick + versatz);
+
+        for (Clip gewaehlt : this.auswahl)
+        {
+            Integer start = this.zugStartTicks.get(gewaehlt);
+
+            if (start == null)
+            {
+                continue;
+            }
+
+            int neu = Math.max(0, start + versatz);
+
+            if (neu == gewaehlt.tick.get())
+            {
+                continue;
+            }
+
+            this.markieren();
+
+            gewaehlt.tick.set(neu);
+        }
+
+        /* Cross-row: only inside the same clip list (same replay's actions or the camera strips),
+         * only when the drop row carries a clip of that list, and the new row becomes the layer. */
+        int ziel = this.zeileUnter(context.mouseY);
+
+        if (ziel >= 0 && ziel != this.zugZeile)
+        {
+            ZeitleisteSpuren.Zeile zeile = this.zeilen.get(ziel);
+            int layer = this.layerVon(zeile, halter);
+
+            if (layer >= 0 && clip.layer.get() != layer)
+            {
+                this.markieren();
+
+                clip.layer.set(layer);
+            }
+        }
+
+        this.zugStartTicks.clear();
+        this.rebuild();
+    }
+
+    private void markieren()
+    {
         if (this.panel.getUndoHandler() != null)
         {
             this.panel.getUndoHandler().getUndoManager().markLastUndoNoMerging();
         }
+    }
 
-        clip.tick.set(tick);
-        this.rebuild();
+    private int zeileUnter(int mouseY)
+    {
+        int index = (mouseY - this.area.y) / ROW_HEIGHT + this.scroll;
+
+        return index < 0 || index >= this.zeilen.size() ? -1 : index;
+    }
+
+    /** Layer of a row, provided the row belongs to the dragged clip list (else -1). */
+    private int layerVon(ZeitleisteSpuren.Zeile zeile, Clips halter)
+    {
+        for (Clip clip : zeile.clips)
+        {
+            if (this.halter(zeile) == halter)
+            {
+                return clip.layer.get();
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * Nearest snap point within 6 px: other clips' start/end in the same list, tick 0, and the
+     * keyframe positions of this replay. Snapping only moves the drop position, never the data
+     * model - the caller still writes one tick per clip.
+     */
+    private int snap(Clips halter, int startTick, int dauer, int versatz, int breite)
+    {
+        double ticksJePixel = TICK_SPAN / (double) breite;
+        float schwelle = (float) (6 * ticksJePixel);
+        int bester = versatz;
+        float besteDistanz = schwelle;
+        List<Float> punkte = new ArrayList<>();
+
+        punkte.add(0F);
+
+        for (Clip anderer : halter.getClips(Clip.class))
+        {
+            punkte.add((float) anderer.tick.get());
+            punkte.add((float) (anderer.tick.get() + anderer.duration.get()));
+        }
+
+        for (ZeitleisteSpuren.Zeile zeile : this.zeilen)
+        {
+            for (mchorse.bbs_mod.utils.keyframes.KeyframeChannel<?> kanal : zeile.kanaele)
+            {
+                for (mchorse.bbs_mod.utils.keyframes.Keyframe<?> keyframe : kanal.getKeyframes())
+                {
+                    punkte.add(keyframe.getTick());
+                }
+            }
+        }
+
+        for (float punkt : punkte)
+        {
+            float dStart = Math.abs((startTick + versatz) - punkt);
+
+            if (dStart < besteDistanz)
+            {
+                besteDistanz = dStart;
+                bester = Math.round(punkt - startTick);
+            }
+
+            float dEnde = Math.abs((startTick + versatz + dauer) - punkt);
+
+            if (dEnde < besteDistanz)
+            {
+                besteDistanz = dEnde;
+                bester = Math.round(punkt - dauer - startTick);
+            }
+        }
+
+        return bester;
     }
 
     private int breiteFuer(Clip clip)
