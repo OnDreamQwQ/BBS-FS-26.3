@@ -29,6 +29,8 @@ import org.joml.Matrix4f;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import mchorse.bbs_mod.cubic.render.vao.IModelVAO;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
+import mchorse.bbs_mod.graphics.GehaltenesNetz;
+import mchorse.bbs_mod.BBSModClient;
 /**
  * Deferred translucency for forms.
  *
@@ -408,10 +410,21 @@ public class FormTranslucentQueue
     {
         public final float distanceSq;
 
+        /** Cull and depth-write as declared by the command; ref carries both on every command. */
+        protected final boolean cull;
+        protected final boolean depthWrite;
+
         /** The origin must be camera-space (a captured model-view translation) — it's the sort key. */
         protected DrawCommand(Vector3f cameraSpaceOrigin)
         {
+            this(cameraSpaceOrigin, true, true);
+        }
+
+        protected DrawCommand(Vector3f cameraSpaceOrigin, boolean cull, boolean depthWrite)
+        {
             this.distanceSq = cameraSpaceOrigin.lengthSquared();
+            this.cull = cull;
+            this.depthWrite = depthWrite;
         }
 
         /** The colour overlay swatch as it stood at enqueue time; null = the draw is not tinted. */
