@@ -360,9 +360,14 @@ public class ModelVAORenderer
          * {@code null} heisst ganzes Ziel und ist der Normalfall -- im Weltdurchgang steht
          * dort nichts, der bleibt also unberuehrt. Zurechtgeschnitten aus demselben Grund wie
          * dort: ein zu grosser Ausschnitt bricht in 26.2 ab, statt zu beschneiden. */
-        RenderPass.RenderArea bereich = mchorse.bbs_mod.graphics.Zeichenbereich.begrenztAuf(
-            mchorse.bbs_mod.graphics.Zeichenbereich.aktiv(),
-            farbZiel.getWidth(0), farbZiel.getHeight(0));
+        /* Rule 1j: the world pass is borrowed, and a rect applied to it crops a draw that was never
+         * meant to be cropped. A world draw always covers the whole target, so it always passes
+         * null; only the off-screen preview path (which owns its own target) may be cut down. */
+        RenderPass.RenderArea bereich = mchorse.bbs_mod.client.BBSRendering.isRenderingWorld()
+            ? null
+            : mchorse.bbs_mod.graphics.Zeichenbereich.begrenztAuf(
+                mchorse.bbs_mod.graphics.Zeichenbereich.aktiv(),
+                farbZiel.getWidth(0), farbZiel.getHeight(0));
 
         /* ⛔ EIN Lambda, nicht zwei. Zwei Zweige mit je einem {@code () -> "bbs-modell"} sind
          * zwei synthetische Methoden -- und eine geaenderte Lambda-MENGE bricht den Hotswap
