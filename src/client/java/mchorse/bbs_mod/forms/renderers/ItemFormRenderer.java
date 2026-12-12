@@ -220,20 +220,13 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         }
         else
         {
-            /* ⚠️ Vanillas updateForNonLiving ruft entity.level() OHNE Nullpruefung -- im Bytecode
-             * steht invokevirtual Entity.level() direkt vor updateForTopItem (javap, 26.3).
-             * Ein null-Entity wirft dort NPE; das war der "[BBS-MINI] failed=... type=ItemForm
-             * cause=NPE: Cannot invoke Entity.level() because entity is null" im Vorschau-Zweig
-             * (ItemForm hat keinen Traeger). Ersatz ist der lokale Spieler -- nur als Argument,
-             * nichts davon wird am Form gespeichert. */
-            net.minecraft.world.entity.Entity ersatz = Minecraft.getInstance().player;
-
-            if (ersatz == null)
-            {
-                return;
-            }
-
-            resolver.updateForNonLiving(renderState, stack, displayContext, ersatz);
+            /* ⚠️ Vanillas updateForNonLiving ruft entity.level() OHNE Nullpruefung (javap 26.3:
+             * invokevirtual Entity.level direkt vor updateForTopItem) und wirft bei null ein NPE.
+             * ref umgeht das, indem es gar nicht erst dorthin geht: es loest ausschliesslich ueber
+             * updateForTopItem(..., mc.level, null, 0) auf (ref ItemFormRenderer.java:66). Genau
+             * so hier -- der Level darf null sein, der ItemOwner ist bei einem freistehenden
+             * Gegenstand keiner. */
+            resolver.updateForTopItem(renderState, stack, displayContext, Minecraft.getInstance().level, null, 0);
         }
 
         /* 26.3 has no immediate ordered command queue: the resolved state submits itself into a
