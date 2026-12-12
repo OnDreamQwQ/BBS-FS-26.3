@@ -359,6 +359,28 @@ public class BBSShaders
      * return type changed GlProgram -> RenderPipeline (the faithful 1.21.5 equivalent).
      * ---------------------------------------------------------------------------------------- */
 
+    /** Die Pipeline fuer das Modell selbst -- die EINE Antwort (ref BBSShaders:51-67).
+     *
+     *  Es reicht NICHT, das nur in ModelVAOPipeline.waehlen zu tun: gezeichnet wird mit GENAU der
+     *  Pipeline, die diese Methode liefert, und FormTranslucentQueue.needsSplit befragt dieselbe.
+     *  Saehen die beiden verschiedene Objekte, entschiede die Warteschlange fuer den einen Shader
+     *  und gezeichnet wuerde der andere. */
+    public static RenderPipeline getModel()
+    {
+        if (com.afrobama.bbstools.client.solid.SolidVorschau.aktiv())
+        {
+            return com.afrobama.bbstools.client.solid.SolidVorschauPipeline.holen(false, true, true);
+        }
+
+        return ModelVAOPipeline.DURCHSICHTIG;
+    }
+
+    /** Umriss um das bearbeitete Replay -- liest die Kante aus demselben Stencil-Bild (ref :89-93). */
+    public static RenderPipeline getReplayOutlineProgram()
+    {
+        return BBSPipelines.getReplayOutline();
+    }
+
     public static RenderPipeline getMultilinkProgram()
     {
         return BBSPipelines.getMultilink();
