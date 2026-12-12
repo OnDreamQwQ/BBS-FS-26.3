@@ -543,7 +543,7 @@ public class ModelInstance implements IModelInstance
      * through to whatever was bound before, and the model then samples the wrong sheet with no
      * message at all. One line per model+material, capped at eight.
      */
-    private static void logFallbackOnce(String key, String material, Link materialLink, Texture resolved, Texture lastBound)
+    private static void logFallbackOnce(String key, String material, Link materialLink, Texture lastBound)
     {
         if (FALLBACK_LOGGED.size() >= 8 || !FALLBACK_LOGGED.add(key))
         {
@@ -554,7 +554,7 @@ public class ModelInstance implements IModelInstance
 
         LOGGER.info("[BBS tex] material={} link={} resolved=#{} lastBound=#{}", material,
             materialLink == null ? "null" : materialLink.path,
-            resolved == null ? -1 : resolved.id,
+            linkTex == null ? -1 : linkTex.id,
             lastBound == null ? -1 : lastBound.id);
     }
 
@@ -645,7 +645,7 @@ public class ModelInstance implements IModelInstance
                     {
                         logFallbackOnce(this.id + "|" + material, material,
                             this.getMaterialTexture(material, this.getTexture()),
-                            this.getTexture(), BBSModClient.getTextures().getLastBound());
+                            BBSModClient.getTextures().getLastBound());
                     }
 
                     if (materialTexture != null)
