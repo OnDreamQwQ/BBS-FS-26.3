@@ -429,7 +429,6 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
         }
     }
 
-    @Override
     private static final org.apache.logging.log4j.Logger PROBE = org.apache.logging.log4j.LogManager.getLogger("bbs2-render-port");
     private static final java.util.Set<String> PROBED = new java.util.HashSet<>();
 
@@ -441,6 +440,7 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
         }
     }
 
+    @Override
     protected void render3D(FormRenderingContext context)
     {
         this.ensureData();
