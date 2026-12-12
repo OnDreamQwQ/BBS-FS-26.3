@@ -4,6 +4,7 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
+import mchorse.bbs_mod.film.replays.tracks.TrackId;
 import mchorse.bbs_mod.settings.values.core.ValueGroup;
 import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
 import mchorse.bbs_mod.utils.keyframes.factories.IKeyframeFactory;
@@ -45,14 +46,28 @@ public final class AnimationChannelPresenceUndo extends FilmEditorUndo
             .findFirst().orElseThrow(() -> new IllegalStateException("Track actor no longer exists: " + this.replayUuid));
     }
 
+    /* Our FormProperties is keyed by TrackId (the fork's track model), the reference's by the
+     * raw string key. TrackId.parse is the exact inverse of toKey(), and both are null-safe here
+     * because an absent channel means "no such track" in both models. */
+    private TrackId track()
+    {
+        return this.channel == null ? null : TrackId.parse(this.channel);
+    }
+
     public void preflight(Film film)
     {
         Replay replay = this.replay(film);
-        KeyframeChannel<?> existing = replay.properties.properties.get(this.channel);
+
+        if (this.track() == null)
+        {
+            return;
+        }
+
+        KeyframeChannel<?> existing = replay.properties.get(this.track());
         if (existing != null && existing.getFactory() != this.factory())
             throw new IllegalStateException("Track value factory changed: " + this.channel);
         /* The native edit guard also protects leased bone tracks that are currently absent. */
-        KeyframeChannel<?> target = existing == null ? replay.properties.registerChannel(this.channel, this.factory()) : existing;
+        KeyframeChannel<?> target = existing == null ? replay.properties.register(this.track(), this.factory()) : existing;
         try
         {
             if (Film.editGuard != null) Film.editGuard.accept(film, target);
@@ -65,8 +80,12 @@ public final class AnimationChannelPresenceUndo extends FilmEditorUndo
 
     private static void remove(Replay replay, String name)
     {
-        KeyframeChannel<?> existing = replay.properties.properties.remove(name);
-        if (existing != null) replay.properties.remove(existing);
+        TrackId track = name == null ? null : TrackId.parse(name);
+
+        if (track != null)
+        {
+            replay.properties.remove(track);
+        }
     }
 
     @Override
@@ -78,7 +97,12 @@ public final class AnimationChannelPresenceUndo extends FilmEditorUndo
     @Override
     public void redo(ValueGroup context)
     {
-        this.replay((Film) context).properties.registerChannel(this.channel, this.factory()).fromData(this.after.copy());
+        if (this.track() == null)
+        {
+            return;
+        }
+
+        this.replay((Film) context).properties.register(this.track(), this.factory()).fromData(this.after.copy());
     }
 
     public MapType toData()
