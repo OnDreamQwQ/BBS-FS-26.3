@@ -111,14 +111,20 @@ public class UIZeitleisteZeilen extends UIElement
             x += 9;
         }
 
-        context.batcher.text(zeile.name, x, y + 3, farbe);
+        boolean sichtbar = this.zweig.istSichtbar(zeile.name);
+
+        context.batcher.text(this.zweig.beschriftung(zeile.name), x, y + 3, sichtbar ? farbe : Colors.GRAY);
+        context.batcher.text(sichtbar ? "\u25C9" : "\u25CB", this.area.x + textBreite - 16, y + 3, sichtbar ? Colors.LIGHTEST_GRAY : Colors.GRAY);
 
         if (!zeile.zaehler.isEmpty())
         {
             context.batcher.text(zeile.zaehler, this.area.x + textBreite, y + 3, Colors.GRAY);
         }
 
-        this.clips(context, zeile, y, this.area.x + textBreite + 34);
+        if (sichtbar)
+        {
+            this.clips(context, zeile, y, this.area.x + textBreite + 34);
+        }
     }
 
     /** Clip bars are pure decoration in this tier - the old timeline stays the place to edit them. */
@@ -182,6 +188,15 @@ public class UIZeitleisteZeilen extends UIElement
 
         ZeitleisteSpuren.Zeile zeile = this.zeilen.get(index);
         int x = this.area.x + 4 + zeile.ebene * INDENT;
+
+        /* The eye marker sits just left of the counter column and owns a 12px block. */
+        if (context.mouseX >= this.area.x + this.area.w / 2 - 18 && context.mouseX < this.area.x + this.area.w / 2 - 6)
+        {
+            this.zweig.sichtbarkeitUmschalten(zeile.name);
+            this.rebuild();
+
+            return true;
+        }
 
         /* The fold chevron owns the 9px block left of a group's label. */
         if (!zeile.klappe.isEmpty() && context.mouseX < x + 9)

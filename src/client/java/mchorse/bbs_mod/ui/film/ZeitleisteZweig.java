@@ -28,9 +28,6 @@ public final class ZeitleisteZweig
     /** Row label -> expanded flag. Mirrors the map the row builder accepts, default expanded. */
     private final Map<String, Boolean> offen = new LinkedHashMap<>();
 
-    /** Row label -> user supplied display name. Empty means "use the derived label". */
-    private final Map<String, String> namen = new LinkedHashMap<>();
-
     /** Row labels that the user hid. Hidden rows keep their clips, they are not drawn or hit tested. */
     private final Set<String> versteckt = new LinkedHashSet<>();
 
@@ -73,29 +70,13 @@ public final class ZeitleisteZweig
         }
     }
 
-    /** Display label for one row: the user name when set, the derived label otherwise. */
+    /**
+     * Display label for one row. The fork has no name field on {@code Clip}/{@code Clips}, so this
+     * always falls back to the id text; the accessor stays so the render path has one entry point.
+     */
     public String beschriftung(String zeile)
     {
-        String name = this.namen.get(zeile);
-
-        return name == null || name.isEmpty() ? zeile : name;
-    }
-
-    public void umbenennen(String zeile, String name)
-    {
-        if (zeile == null || zeile.isEmpty())
-        {
-            return;
-        }
-
-        if (name == null || name.trim().isEmpty())
-        {
-            this.namen.remove(zeile);
-        }
-        else
-        {
-            this.namen.put(zeile, name.trim());
-        }
+        return zeile;
     }
 
     /**
