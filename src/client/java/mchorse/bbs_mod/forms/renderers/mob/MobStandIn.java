@@ -7,6 +7,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import com.mojang.authlib.GameProfile;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.renderers.AnzeigeEntity;
 import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LimbAnimatorAccessor;
 import net.minecraft.client.Minecraft;
@@ -119,6 +120,10 @@ public class MobStandIn
              * not apply); RemotePlayer's own default already enables every skin layer, so nothing is lost. */
             this.entity = new RemotePlayer(world, slim ? SLIM : WIDE);
         }
+
+        /* 26.2: ohne Kennung stirbt der Zeichenweg mit "Tried to access entity ID before
+         * ID assignment" -- siehe AnzeigeEntity (ref MobStandIn.java:114-116). */
+        AnzeigeEntity.kennungGeben(this.entity);
 
         if (this.entity != null)
         {

@@ -224,10 +224,23 @@ public abstract class FormRenderer <T extends Form>
         }
         catch (Exception e)
         {
-            /* One bad form must not abort the GUI pass or the forms queued behind it. */
-            if (this.previewErrors++ % 120 == 0)
+            /* One bad form must not abort the GUI pass or the forms queued behind it. The stack trace is
+             * printed once per distinct cause: at 459 cells a frame the exceptions themselves were the
+             * frame cost (17:06 log), so the message is deduplicated and only a running count remains. */
+            this.previewErrors++;
+
+            String cause = e.getClass().getName() + ": " + e.getMessage();
+
+            if (PREVIEW_CAUSES.add(cause))
             {
-                System.out.println("[BBS form preview] renderUIPreview failed: " + e);
+                System.out.println("[BBS form preview] renderUIPreview failed (once per cause): " + e);
+                e.printStackTrace(System.out);
+            }
+
+            if (this.previewErrors == 1 || this.previewErrors % 120 == 0)
+            {
+                System.out.println("[BBS-MINI] failed=" + this.previewErrors
+                    + " type=" + this.form.getClass().getSimpleName() + " cause=" + cause);
             }
         }
         finally
@@ -238,6 +251,9 @@ public abstract class FormRenderer <T extends Form>
 
     /** Counter behind the failure log line, so a broken form cannot spam the log every frame. */
     private int previewErrors;
+
+    /** Distinct preview failures already reported with a stack trace — one print per cause, ever. */
+    private static final java.util.Set<String> PREVIEW_CAUSES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** Form types already reported as drawn: proof the picture reached the pass, not merely the queue. */
     private static final java.util.Set<String> MINIATUR_GESEHEN = java.util.concurrent.ConcurrentHashMap.newKeySet();

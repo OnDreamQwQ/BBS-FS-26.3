@@ -336,6 +336,19 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         this.entity = this.standIn.ensure(this.form.mobID.get(), this.form.mobNBT.get(), this.form.slim.get(), this.form.isPlayer());
     }
 
+    /** ref MobFormRenderer.java:180-185: the stand-in also learns which actor it is standing in for, so
+     * {@code PlayerBodyState.extract} can put the recorded pose onto the extracted state. */
+    private void ensureEntity(IEntity source, float delta)
+    {
+        this.entity = this.standIn.ensure(this.form.mobID.get(), this.form.mobNBT.get(),
+            mchorse.bbs_mod.film.capture.PlayerAppearance.slim(this.form, source, delta), this.form.isPlayer());
+
+        if (source != null && this.entity != null)
+        {
+            mchorse.bbs_mod.film.capture.PlayerBodyState.prepare(source, this.entity);
+        }
+    }
+
     @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
@@ -507,20 +520,13 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         /* Resolves (and caches) the part map as a side effect, for the pose below. */
         this.getBones();
 
-        EntityRenderState state = manager.extractEntity(this.entity, transition);
+        /* ref MobFormRenderer.java:214: the state comes through PlayerBodyState, which also applies the
+         * recorded pose when a source was prepared (ref:184). The former field-reset block is gone: ref
+         * sets nothing but lightCoords, and its `leashStates.clear()` was the NullPointerException in the
+         * 17:06 log — the list is null unless the entity is leashed (javap: no initialiser). */
+        EntityRenderState state = mchorse.bbs_mod.film.capture.PlayerBodyState.extract(this.entity, transition);
 
-        /* The film/preview owns placement and lighting: the entity nominally stands wherever the
-         * real world put it, but it draws at the stack's origin with the form's light. Labels,
-         * vanilla blob shadows and leashes are world-decorations that never made sense on a form. */
-        state.x = state.y = state.z = 0;
-        state.distanceToCameraSq = 0;
         state.lightCoords = light;
-        state.nameTag = null;
-        state.nameTagAttachment = null;
-        state.shadowRadius = 0F;
-        state.shadowPieces.clear();
-        state.leashStates.clear();
-        state.outlineColor = 0;
 
         /* Publish the rig and the pose for the length of this flush: the parts take their final
          * vanilla angles inside ModelCommandRenderer, at flush time, so the pose can only be added
@@ -567,7 +573,8 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     @Override
     public void tick(IEntity entity)
     {
-        this.ensureEntity();
+        /* ref MobFormRenderer.java:382 */
+        this.ensureEntity(entity, 0F);
         this.standIn.tick(entity);
     }
 
