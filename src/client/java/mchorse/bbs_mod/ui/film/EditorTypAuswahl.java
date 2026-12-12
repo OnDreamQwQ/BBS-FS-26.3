@@ -49,19 +49,31 @@ public final class EditorTypAuswahl
     }
 
     /**
-     * The reference opens an editor-type menu here and, for the camera entry, re-docks the panel
-     * through FilmKameraDock and switches the timeline mode through UIZeitleisteNano. Both of those
-     * belong to the timeline/dock round, which is not ported yet, so the switch is disabled rather
-     * than faked: the chrome still draws, the menu does nothing, and the reason is logged once.
+     * Ref opens the editor-type menu here; the camera entry re-docks the panel through
+     * {@link FilmKameraDock}. The timeline-mode group of the ref needs UIZeitleisteNano, which the
+     * timeline round has not ported yet, so that group is skipped with a one-time log instead of
+     * being faked.
      */
     public static void oeffnen(UIElement owner, String id)
     {
-        if (!gemeldet)
-        {
-            gemeldet = true;
+        UIFilmPanel panel = owner.getParent(UIFilmPanel.class);
+        if (panel == null) return;
 
-            System.out.println("[BBS port] editor type switch disabled (needs FilmKameraDock/UIZeitleisteNano)");
-        }
+        String original = FilmKameraDock.PANEL_ID.equals(id) ? panel.kameraDock.urspruenglicherTyp() : id;
+        owner.getContext().unfocus();
+        owner.getContext().replaceContextMenu(menu ->
+        {
+            menu.action(icon(original), IKey.raw(titel(original)), original.equals(id),
+                new Wechsel(panel.kameraDock, id, original));
+            menu.action(Icons.CAMERA, IKey.raw("Camera View"), FilmKameraDock.PANEL_ID.equals(id),
+                new Wechsel(panel.kameraDock, id, FilmKameraDock.PANEL_ID));
+            if (!gemeldet)
+            {
+                gemeldet = true;
+
+                System.out.println("[BBS port] timeline mode menu disabled (needs UIZeitleisteNano)");
+            }
+        });
     }
 
     public static void kameraKopf(UIContext context, UIElement owner)
@@ -79,7 +91,7 @@ public final class EditorTypAuswahl
         if (context.mouseButton == 0 && owner.area.isInside(context)
             && context.mouseX < owner.area.x + 43 && context.mouseY < owner.area.y + 26)
         {
-            oeffnen(owner, "cameraView");
+            oeffnen(owner, FilmKameraDock.PANEL_ID);
             return true;
         }
 
@@ -114,6 +126,15 @@ public final class EditorTypAuswahl
         public void run()
         {
             oeffnen(this.owner, this.id);
+        }
+    }
+
+    private record Wechsel(FilmKameraDock dock, String von, String nach) implements Runnable
+    {
+        @Override
+        public void run()
+        {
+            this.dock.editorTyp(this.von, this.nach);
         }
     }
 

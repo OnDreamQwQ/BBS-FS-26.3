@@ -6,6 +6,7 @@ import java.util.List;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.resources.Link;
+import mchorse.bbs_mod.settings.EditorZustaende;
 import mchorse.bbs_mod.settings.SettingsBuilder;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.settings.values.core.ValueLinkList;
@@ -697,6 +698,8 @@ public class BBSSettings {
 		builder.register(recentColors);
 		builder.register(disabledSheets);
 		builder.getBoolean("replay_sections_filter_migrated", true).invisible();
+		/* Editor switches that must survive a restart (camera view dock, auto key, magnet, ...) */
+		EditorZustaende.register(builder);
 		trackStyles = new ValueTrackStyles("track_styles");
 		builder.register(trackStyles);
 		disabledMorphFormCategories = new ValueStringKeys("disabled_morph_form_categories");

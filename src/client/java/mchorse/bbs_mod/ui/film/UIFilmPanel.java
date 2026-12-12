@@ -164,6 +164,9 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private static final String PANEL_REPLAY_PROPS_ID = "replayProps";
     private UIElement selectedMainEditorPanel;
 
+    /** Camera view dock (Blender's Animation workspace): FilmKameraDock decides where it lands. */
+    public final FilmKameraDock kameraDock = new FilmKameraDock(this::getCurrentFilmLayoutRoot, this::setCurrentFilmLayoutRoot, this::refreshCurrentFilmLayout);
+
     /**
      * Initialize the camera editor with a camera profile.
      */
@@ -315,7 +318,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             .locked(!BBSSettings.editorLayoutSettings.isDockUnlocked(ValueEditorLayout.FILM))
             .frameless(PANEL_PREVIEW_ID)
             .gate(this::hasFilmInCurrentTab)
-            .ensure(this::ensureFilmLayoutPanels)
+            .ensure(this::ensureFilmLayoutPanelsUndKamera)
             .onChanged(this::onDockLayoutChanged)
             .onLayoutSettled(this::applyPreviewSizeToBBS);
         this.dock.addPanel(PANEL_EDIT_AREA_ID, this.editArea, Icons.EDITOR, UIKeys.FILM_PANELS_EDIT_AREA);
@@ -323,6 +326,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.dock.addPanel(PANEL_PREVIEW_ID, this.preview, Icons.VIDEO_CAMERA, UIKeys.FILM_PANELS_PREVIEW);
         this.dock.addPanel(PANEL_REPLAYS_LIST_ID, this.replayEditor.replaysList, Icons.LIST, UIKeys.FILM_PANELS_REPLAYS_LIST);
         this.dock.addPanel(PANEL_REPLAY_PROPS_ID, this.replayEditor.replayProperties, Icons.PROPERTIES, UIKeys.FILM_PANELS_REPLAY_PROPS);
+        this.dock.addPanel(FilmKameraDock.PANEL_ID, this.kameraDock.getPanel(), Icons.CAMERA, IKey.raw("Camera View"));
         this.dock.mount();
         this.editor.add(this.dock);
 
@@ -506,6 +510,18 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.getFilmLayoutSettings().setLayout(this.currentLayoutId(), root);
     }
 
+    /** Refreshes the dock after kameraDock rewrote the layout root. */
+    private void refreshCurrentFilmLayout()
+    {
+        this.dock.refresh();
+    }
+
+    /** FilmKameraDock keeps its panel docked to the replay list; ref composes the same way. */
+    private EditorLayoutNode ensureFilmLayoutPanelsUndKamera(EditorLayoutNode root)
+    {
+        return this.kameraDock.reconcile(this.ensureFilmLayoutPanels(root));
+    }
+
     private boolean isCurrentFilmLayoutBound()
     {
         return this.getFilmLayoutSettings().isBound(this.currentEditorLayoutId());
@@ -583,7 +599,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         {
             return;
         }
-        this.dock.applyLayoutRoot(EditorLayoutNode.fromData(layoutData));
+        this.dock.applyLayoutRoot(this.kameraDock.ausPreset(EditorLayoutNode.fromData(layoutData)));
     }
 
     private void resetFilmLayout()
