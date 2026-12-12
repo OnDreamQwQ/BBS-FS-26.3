@@ -691,9 +691,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
             stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(180F));
 
-            /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
-            CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
-
             /* Translucent armor layers ride the deferred sorted pass (see
              * CustomVertexConsumerProvider#draw(RenderLayer)); only reached outside picking. */
             Vector3f armorOrigin = stack.last().pose().getTranslation(new Vector3f());
@@ -740,9 +737,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(180F));
                 stack.translate(0F, 0.125F, 0F);
                 MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-
-                /* TODO(1.21.11 render): blend state now pipeline-encoded; hijack hook left as a no-op. */
-                CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
 
                 /* Translucent item layers (potions, glass blocks in hand) ride the deferred
                  * sorted pass; only reached outside picking. */
