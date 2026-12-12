@@ -27,6 +27,7 @@ import mchorse.bbs_mod.cubic.render.CubicCubeRenderer;
 import mchorse.bbs_mod.cubic.render.CubicMatrixRenderer;
 import mchorse.bbs_mod.cubic.render.CubicRenderer;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
+import mchorse.bbs_mod.cubic.render.vao.ModelDrawBatch;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
@@ -719,6 +720,12 @@ public class ModelInstance implements IModelInstance
 
                 model.getArmature().setupMatrices();
 
+                /* ref ModelInstance.java:721-722 wraps this loop in ModelDrawBatch.begin(): without an
+                 * open batch ModelVAORenderer's collect() answers false and every mesh opens its own
+                 * render pass — one pass per mesh per cell, which both stutters and trips
+                 * DrawPassLease's "draws to another framebuffer" refusal inside the PiP pass. */
+                try (ModelDrawBatch batch = ModelDrawBatch.begin())
+                {
                 /* One draw per mesh; bind that mesh's resolved texture (mesh name = material) —
                  * the draw takes its texture from getLastBound(), so the bind slots per-mesh
                  * material textures back in exactly the way 1.21.1 did. */
@@ -757,12 +764,17 @@ public class ModelInstance implements IModelInstance
                         ? BBSShaders.getPickerModelsProgram()
                         : ModelVAOPipeline.waehlen(this.isCulling(), true);
 
+                    /* ref ModelInstance.java:756: a shared, mutable VAO must be drawn before the next
+                     * upload changes its buffers. */
+                    ModelDrawBatch.beforeMeshUpdate(vao);
+
                     /* gpuAllowed bleibt false: dieser Batch repariert nur die Signatur. GPU-Skinning
                      * haengt an der Iris-Durchsetzung und gehoert in die spaetere Layer-Uebernahme;
                      * so zeichnet weiterhin die CPU-gebackene Geometrie wie am 1.21.1-Pfad. */
                     vao.updateMesh(stencilMap, keys, false);
                     ModelVAORenderer.render(pipeline, vao, stack, color.r, color.g, color.b, color.a, light, overlay,
                         BBSModClient.getTextures().getLastBound(), 0, 0F);
+                }
                 }
 
                 stack.popPose();

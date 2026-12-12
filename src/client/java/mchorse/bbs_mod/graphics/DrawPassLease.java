@@ -40,9 +40,27 @@ public final class DrawPassLease implements AutoCloseable
         stack.get().push(this);
     }
 
+    /** Pass-open tally, sampled once a second: the acceptance number for the ModelDrawBatch fix —
+     * before it, every BOBJ mesh of every cell opened its own pass; afterwards one pass per model. */
+    private static int samplePasses;
+    private static long sampleTotal;
+    private static long sampleStart = System.currentTimeMillis();
+
     public static DrawPassLease open(CommandEncoder encoder, Supplier<String> name,
         GpuTextureView color, GpuTextureView depth, RenderPass.RenderArea area)
     {
+        samplePasses++;
+        sampleTotal++;
+
+        long now = System.currentTimeMillis();
+
+        if (now - sampleStart >= 1000L)
+        {
+            System.out.println("[BBS-PASS] n=" + samplePasses + "/s total=" + sampleTotal);
+            samplePasses = 0;
+            sampleStart = now;
+        }
+
         boolean nativeFormats = encoder instanceof FrontendCommandEncoder frontend && frontend.backend() instanceof VulkanCommandEncoder;
         RenderPassDescriptor descriptor = descriptor(name, color, depth, area);
         RenderPass borrowed = NativeDrawPassScope.matching(color, depth);
