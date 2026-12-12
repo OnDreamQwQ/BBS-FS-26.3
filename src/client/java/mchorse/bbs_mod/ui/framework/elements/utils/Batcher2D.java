@@ -27,6 +27,15 @@ import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.joml.Matrix3x2f;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import mchorse.bbs_mod.mixin.client.GuiGraphicsExtractorAccessor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -132,6 +141,8 @@ private static int DEBUG_QUAD;
      * 1.21.6+ two-phase GUI already records and composites every draw itself, so the batch scope is
      * kept only as the API its call sites still use, and does nothing of its own. */
     private boolean batching;
+    /** Scissor mirror of this batcher's own clip() stack, consumed by submit(...) (ref port). */
+    private final Deque<ScreenRectangle> scissors = new ArrayDeque<>();
 
     public void beginBatch()
     {
@@ -390,6 +401,17 @@ private static int DEBUG_QUAD;
 
         matrices.pushMatrix();
         matrices.identity();
+        ScreenRectangle neuerSchnitt = new ScreenRectangle(x, y, w, h);
+        ScreenRectangle aeusserer = this.scissors.peek();
+
+        if (aeusserer != null)
+        {
+            ScreenRectangle schnitt = aeusserer.intersection(neuerSchnitt);
+
+            neuerSchnitt = schnitt == null ? ScreenRectangle.empty() : schnitt;
+        }
+
+        this.scissors.push(neuerSchnitt);
         this.context.enableScissor(x, y, x + w, y + h);
         matrices.popMatrix();
     }
@@ -401,6 +423,11 @@ private static int DEBUG_QUAD;
 
     public void unclip(int sw, int sh)
     {
+        if (!this.scissors.isEmpty())
+        {
+            this.scissors.pop();
+        }
+
         this.context.disableScissor();
     }
 
@@ -1118,4 +1145,78 @@ private static int DEBUG_QUAD;
         /* TODO(1.21.11 render): GuiGraphicsExtractor.draw() was removed in the 1.21.6 two-phase GUI; the
          * engine flushes deferred GUI draws itself. Kept as a no-op for source compatibility. */
     }
+    /* ------------------------------------------------------------------------------------
+     * Ref port: 26.2 enqueues GUI draw states instead of drawing immediately.
+     * Copied from ref Batcher2D (submit/bounds/netz/blit/texturedBox(TextureSetup));
+     * only the measurement counters (Messpunkt) were dropped.
+     * ---------------------------------------------------------------------------------- */
+
+    /** Enqueue one textured quad. Vanilla's own {@link BlitRenderState} already carries a tint. */
+    private void blit(RenderPipeline pipeline, TextureSetup setup, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        Matrix3x2f pose = new Matrix3x2f(this.context.pose());
+        int x0 = (int) x;
+        int y0 = (int) y;
+        int x1 = (int) (x + w);
+        int y1 = (int) (y + h);
+
+        this.submit(new BlitRenderState(pipeline, setup, pose,
+            x0, y0, x1, y1,
+            u1 / (float) textureW, u2 / (float) textureW,
+            v1 / (float) textureH, v2 / (float) textureH,
+            color, this.scissors.peek(),
+            bounds(pose, x0, y0, x0, y1, x1, y1, x1, y0)));
+    }
+
+    /** Textured quad from a texture that is not ours (Mojang RenderTarget, preview pictures). */
+    public void texturedBox(Supplier<RenderPipeline> pipeline, TextureSetup setup, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        this.blit(pipeline.get(), setup, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH);
+    }
+
+    /** Own geometry enqueued into the GUI (no immediate drawing under collection phase). */
+    public void netz(RenderPipeline pipeline, Consumer<VertexConsumer> ecken, ScreenRectangle bereich)
+    {
+        this.netz(pipeline, ecken, null, bereich);
+    }
+
+    public void netz(RenderPipeline pipeline, Consumer<VertexConsumer> ecken, TextureSetup textur, ScreenRectangle bereich)
+    {
+        this.submit(new UINetz(pipeline, ecken, textur, this.scissors.peek(), bereich));
+    }
+
+    public ScreenRectangle aktuellerSchnitt()
+    {
+        return this.scissors.peek();
+    }
+
+    private void submit(GuiElementRenderState element)
+    {
+        ScreenRectangle ausschnitt = this.scissors.peek();
+
+        /* An empty scissor means "nothing of this is visible". Submitting anyway makes
+         * GuiRenderer throw "Scissor size must be >0"; the stack stays paired. */
+        if (ausschnitt != null && (ausschnitt.width() <= 0 || ausschnitt.height() <= 0))
+        {
+            return;
+        }
+
+        this.guiRenderState(this.context).addGuiElement(element);
+    }
+
+    private GuiRenderState guiRenderState(GuiGraphicsExtractor context)
+    {
+        return ((GuiGraphicsExtractorAccessor) (Object) context).bbs$getGuiRenderState();
+    }
+
+    private static ScreenRectangle bounds(Matrix3x2fc pose, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4)
+    {
+        int minX = (int) Math.floor(Math.min(Math.min(x1, x2), Math.min(x3, x4)));
+        int minY = (int) Math.floor(Math.min(Math.min(y1, y2), Math.min(y3, y4)));
+        int maxX = (int) Math.ceil(Math.max(Math.max(x1, x2), Math.max(x3, x4)));
+        int maxY = (int) Math.ceil(Math.max(Math.max(y1, y2), Math.max(y3, y4)));
+
+        return new ScreenRectangle(minX, minY, maxX - minX, maxY - minY).transformMaxBounds(pose);
+    }
+
 }
