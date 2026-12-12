@@ -39,7 +39,7 @@ public final class ExportBlit
         RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "bbs-export-opaque")
             .withColorAttachment(destination).build();
         RenderPipeline pipeline = NativeTargetPipeline.forAttachments(PIPELINE, descriptor);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor))
+        try (RenderPass pass = mchorse.bbs_mod.graphics.PassGuard.encoder().createRenderPass(descriptor))
         {
             pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
             pass.setUniform("InSampler", source, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));

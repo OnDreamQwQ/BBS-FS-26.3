@@ -346,6 +346,11 @@ public abstract class FormRenderer <T extends Form>
             u = (int) Lerps.lerp(u, LightTexture.FULL_BLOCK, lf);
             context.light = u | v << 16;
 
+            if (mchorse.bbs_mod.graphics.NativeDrawPassScope.active())
+            {
+                mchorse.bbs_mod.forms.WorldProbe.zeile("form=" + this.getClass().getSimpleName());
+            }
+
             this.render3D(context);
 
             if (isPicking)

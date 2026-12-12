@@ -132,7 +132,7 @@ public final class Bildfilter
     /** Der Shader verwirft, was er nicht trifft -- ohne Loeschen bliebe das letzte Bild stehen. */
     private static void loeschen(Texture ziel)
     {
-        RenderSystem.getDevice().createCommandEncoder()
+        mchorse.bbs_mod.graphics.PassGuard.encoder()
             .clearColorTexture(ziel.gpu(), new org.joml.Vector4f(0F, 0F, 0F, 0F));
     }
 

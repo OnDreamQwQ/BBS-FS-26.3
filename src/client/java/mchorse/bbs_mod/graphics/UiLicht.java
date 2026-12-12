@@ -101,7 +101,7 @@ public final class UiLicht
             }
             else
             {
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(puffer.slice(), inhalt);
+                mchorse.bbs_mod.graphics.PassGuard.encoder().writeToBuffer(puffer.slice(), inhalt);
             }
         }
 

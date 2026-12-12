@@ -12,14 +12,14 @@ public final class FramebufferUtils
 
     public static boolean inPass()
     {
-        return RenderSystem.getDevice().createCommandEncoder() instanceof FrontendCommandEncoder frontend
+        return mchorse.bbs_mod.graphics.PassGuard.encoder() instanceof FrontendCommandEncoder frontend
             && frontend.isInRenderPass();
     }
 
     public static CommandEncoder outsidePass(String operation)
     {
         RenderSystem.assertOnRenderThread();
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
         if (encoder instanceof FrontendCommandEncoder frontend && frontend.isInRenderPass())
             throw new IllegalStateException(operation + " must be prepared before the open RenderPearl pass");
         return encoder;

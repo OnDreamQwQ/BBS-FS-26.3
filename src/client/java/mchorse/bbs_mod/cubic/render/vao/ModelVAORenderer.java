@@ -238,7 +238,7 @@ public class ModelVAORenderer
 
 
         RenderTarget ziel = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        CommandEncoder schreiber = RenderSystem.getDevice().createCommandEncoder();
+        CommandEncoder schreiber = mchorse.bbs_mod.graphics.PassGuard.encoder();
 
 
         /* ⭐ WOHIN gezeichnet wird, entscheidet nicht mehr diese Zeile allein (Aufgabe 96).
@@ -524,7 +524,7 @@ public class ModelVAORenderer
 
             roh.flip();
 
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(block.slice(), roh);
+            mchorse.bbs_mod.graphics.PassGuard.encoder().writeToBuffer(block.slice(), roh);
         }
         finally
         {

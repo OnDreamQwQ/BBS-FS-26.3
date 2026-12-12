@@ -21,7 +21,7 @@ public final class GpuBackend
 
     private static Object backend()
     {
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
 
         if (!(encoder instanceof FrontendCommandEncoder frontend))
         {

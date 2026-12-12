@@ -86,7 +86,7 @@ public class GehaltenesNetz implements AutoCloseable
 
             if (kurzlebig)
             {
-                this.eckenAnsicht = RenderSystem.getDevice().createCommandEncoder().transientMemory()
+                this.eckenAnsicht = mchorse.bbs_mod.graphics.PassGuard.encoder().transientMemory()
                     .uploadGpu(zuSchliessen.vertexBuffer(), 16L, GpuBuffer.USAGE_VERTEX);
             }
             else
@@ -102,7 +102,7 @@ public class GehaltenesNetz implements AutoCloseable
             {
                 if (kurzlebig)
                 {
-                    this.indexAnsicht = RenderSystem.getDevice().createCommandEncoder().transientMemory()
+                    this.indexAnsicht = mchorse.bbs_mod.graphics.PassGuard.encoder().transientMemory()
                         .uploadGpu(indizes, this.zustand.indexType().bytes, GpuBuffer.USAGE_INDEX);
                 }
                 else
@@ -268,7 +268,7 @@ public class GehaltenesNetz implements AutoCloseable
         /* Inside a Sammelpass scope consecutive draws to the same target share one pass. */
         RenderPass geteilt = GpuBackend.isOpenGl() ? Sammelpass.holen(farbZiel, tiefenZiel, bereich) : null;
         try (DrawPassLease lease = geteilt != null ? DrawPassLease.borrowExisting(geteilt, farbZiel, tiefenZiel)
-            : DrawPassLease.open(RenderSystem.getDevice().createCommandEncoder(), () -> "bbs-gehalten",
+            : DrawPassLease.open(mchorse.bbs_mod.graphics.PassGuard.encoder(), () -> "bbs-gehalten",
                 farbZiel, tiefenZiel, bereich))
         {
             RenderPass durchgang = lease.pass();

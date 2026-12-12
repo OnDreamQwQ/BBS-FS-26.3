@@ -41,7 +41,7 @@ public final class AnhaengendeUploads
             return false;
         }
 
-        RenderSystem.getDevice().createCommandEncoder().writeToBuffer(slice, daten);
+        mchorse.bbs_mod.graphics.PassGuard.encoder().writeToBuffer(slice, daten);
 
         return true;
     }

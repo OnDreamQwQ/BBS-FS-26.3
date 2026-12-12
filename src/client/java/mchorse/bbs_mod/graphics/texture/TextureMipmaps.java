@@ -49,7 +49,7 @@ public final class TextureMipmaps
     public static void generate(GpuTexture texture)
     {
         RenderSystem.assertOnRenderThread();
-        FrontendCommandEncoder frontend = (FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder();
+        FrontendCommandEncoder frontend = (FrontendCommandEncoder) mchorse.bbs_mod.graphics.PassGuard.encoder();
 
         if (frontend.isInRenderPass())
         {

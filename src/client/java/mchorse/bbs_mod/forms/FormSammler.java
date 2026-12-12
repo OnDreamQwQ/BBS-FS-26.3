@@ -195,9 +195,9 @@ public final class FormSammler
 
             try (FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(eigener);
                 RenderPass pass = depth == null
-                    ? RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    ? mchorse.bbs_mod.graphics.PassGuard.encoder().createRenderPass(
                         () -> "bbs-form-preview", color, Optional.empty())
-                    : RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    : mchorse.bbs_mod.graphics.PassGuard.encoder().createRenderPass(
                         () -> "bbs-form-preview", color, Optional.empty(), depth, OptionalDouble.empty()))
             {
                 RenderSystem.bindDefaultUniforms(pass);

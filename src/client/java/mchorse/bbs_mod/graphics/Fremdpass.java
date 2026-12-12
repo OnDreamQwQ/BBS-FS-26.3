@@ -27,7 +27,7 @@ public final class Fremdpass
     /** Wahr, wenn der gemeinsame Schreiber mitten in einem Pass steht. */
     public static boolean offen()
     {
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
 
         /* Nur die Frontendschicht fuehrt den Schalter; ein anderer Schreiber (backendseitig)
          * kann ihn nicht beantworten und wird als "kein Pass offen" behandelt. */

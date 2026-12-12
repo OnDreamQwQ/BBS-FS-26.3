@@ -310,3 +310,50 @@
 **当前不可见**，仅因为 `BBSPickerRenderer.draw(...)` 是空实现（`BBSPickerRenderer.java:137-141`，方法体 `{}`），这次提交不画出任何东西。
 
 **实现 picker 时必须先定拓扑语义**：照 ref 的 picker 路径确认其捕获/重放是否也做 QUADS 归一（ref 的 `MobPickNetz` 走 `ModelVAORenderer.render(PICKER_MODELLE, ...)` + `ModelVAO` 的三角形数据，看起来不做归一）。否则一实现就会以同样的方式画错，而那时“拓扑已经修过”的结论会把人引向别处。
+
+## 26.3 结构差异：外来 pass 内的 encoder 用法清单（lead 2026-12-12 指令）
+
+**规则（以后每批新代码都要过这张表）：** `NativeDrawPassScope.active()` 为真时（我们正被原版
+`AFTER_SOLID_FEATURES` 等外来 pass 包住，`SameThreadExecutor.renderToPass` 已接受这个 pass 给它），
+**任何 `createCommandEncoder()`、`writeToBuffer(...)`、`createBuffer(...)` 都是违规**，引擎会抛
+`IllegalStateException: Close the existing render pass before performing additional commands`，
+而表现是“整个世界什么都不画”（见 19:54:46 的用户日志：`UiLicht.scheibe()` 在
+`ModelVAORenderer.render` 中新建 encoder 写 UBO）。
+
+**ref 为什么不撞：** ref 是 26.3 直写（`VorschauModell*`/`SofortZeichner` 一律自己开 pass、自己在
+pass 内提交），不存在“被别人的 pass 包住还在里面上传”的形态；我们从 P3 起把世界相位改成了
+“挂在原版 pass 上重放”，于是每一次上传都得先问 `NativeDrawPassScope.active()`。
+
+**处置：** 全部改为 `mchorse.bbs_mod.graphics.PassGuard.encoder()`（开发期断言，默认开，
+`-Dbbs.pass.guard=false` 关闭）。它只在 `NativeDrawPassScope.active()` 时打印
+`[BBS-PASS-GUARD] <操作> im fremden Durchgang (<pass>)` 加前四帧栈，最多 5 条，所以真出问题时
+日志里能直接看到调用点，而不是等用户在游戏里发现“模型不见了”。
+
+| 位置 | 用法 | 世界相位可达 | 说明 |
+|---|---|---|---|
+| `cubic/render/vao/ModelVAORenderer.java:241` | encoder | **是** | 终结重载的立即模式写入；`NativeDrawPassScope` 只允许经 `DrawPassLease` 拿到的 pass |
+| `cubic/render/vao/ModelVAORenderer.java:527` | encoder+writeToBuffer | **是** | `blockScheibeFuer` 环缓冲写入（下一批要看：它是否也会在 pass 内触发） |
+| `cubic/render/vao/ModelDrawBatch.java:120` | encoder | **是** | 批量绘制，管线数据在 pass 外准备 |
+| `cubic/render/vao/BOBJPaletteBuffer.java:52,119` | encoder | **是** | BOBJ 调色板上传，跟随模型绘制 |
+| `forms/QueueDispatch.java:363` | encoder | **是** | `flushNow` 自己开 pass 的路径 |
+| `forms/FormSammler.java:198,200` | encoder | 否 | 只在 `GUI`/`PIP` 目标建 pass |
+| `forms/renderers/FramebufferFormRenderer.java:252` | encoder | 否 | 表单自己的 framebuffer pass |
+| `graphics/GehaltenesNetz.java:89,105,271` | encoder | **是** | 握持物网格的几何上传（`DrawPassLease.open` 已在 `:271` 做匹配检查） |
+| `graphics/UiLicht.java:104` | encoder+writeToBuffer | **是** | **19:54:46 的崩溃点**；调用方已改为 `NativeDrawPassScope.active()` 判断，pass 内不再上传 |
+| `graphics/AnhaengendeUploads.java:44` | encoder+writeToBuffer | **是** | 追加式上传；调用方需保证在 pass 外冲刷 |
+| `graphics/Bildfilter.java:135` | encoder | 否 | 后处理，自己开 pass |
+| `graphics/ExportBlit.java:42` | encoder | 否 | 导出/截图 |
+| `graphics/FramebufferUtils.java:15,22` | encoder | 否 | 工具类 |
+| `graphics/Fremdpass.java:30` | encoder | 否 | 探测原版当前 pass 状态 |
+| `graphics/GpuBackend.java:24` | encoder | 否 | 初始化 |
+| `graphics/Sammelpass.java:102` | encoder | 否 | 自己的合成 pass |
+| `graphics/texture/TextureMipmaps.java:52` | encoder | **是** | 新贴图首次上传可能发生在绘制中（贴图懒加载） |
+| `graphics/texture/TextureUpload.java:124` | encoder | **是** | 同上 |
+| `ui/utils/StencilFormFramebuffer.java:267` | encoder+copy | 否 | 拾取用 stencil，GUI 相位 |
+| `film/capture/GuiScreenState.java:46` | encoder | 否 | 录屏捕捉，GUI 相位 |
+| `com/afrobama/blendertransform/ZweitKamera.java:65` | encoder | 否 | vendored ref 代码，未改 |
+
+**结论：世界相位可达 9 处**（上表加粗项）。其中 `UiLicht` 的两个调用点已按
+`NativeDrawPassScope.active()` 改掉（`ModelVAORenderer.java:375`、`ModelDrawBatch.java:89`），
+其余 7 处留待用户复跑后按 `[BBS-PASS-GUARD]` 的报告逐个处理——**不要预先“顺手”改成延后上传**，
+那会再造一个 ref 里没有的机制。

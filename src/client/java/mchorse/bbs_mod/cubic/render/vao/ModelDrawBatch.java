@@ -117,7 +117,7 @@ public final class ModelDrawBatch implements AutoCloseable
                         lease = null;
                     }
                     lease = mchorse.bbs_mod.graphics.DrawPassLease.open(
-                        RenderSystem.getDevice().createCommandEncoder(), draw.label, draw.color, draw.depth, draw.area);
+                        mchorse.bbs_mod.graphics.PassGuard.encoder(), draw.label, draw.color, draw.depth, draw.area);
                 }
                 draw.render(lease);
                 previous = draw;

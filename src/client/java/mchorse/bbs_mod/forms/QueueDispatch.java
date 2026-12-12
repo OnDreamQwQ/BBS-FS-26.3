@@ -360,7 +360,7 @@ public class QueueDispatch
         /* 26.3 deleted FeatureRenderDispatcher#render(): a frame is prepared from the queue and then
          * replayed into a RenderPass the caller owns. BBS owns one here, which is also why the
          * off-screen targets above work at all - the engine never sees this pass. */
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
         /* PreparedFrame is a single reusable instance that refuses a second begin() until it is
          * closed ("PreparedFrame already in use"), and this method runs once per target, so the
          * frame has to be released with the pass. */

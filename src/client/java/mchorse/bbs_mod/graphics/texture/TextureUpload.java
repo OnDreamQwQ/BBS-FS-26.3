@@ -121,7 +121,7 @@ public final class TextureUpload
         RenderSystem.assertOnRenderThread();
 
         validateDestination(texture, format, level, width, height);
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
         if (encoder instanceof FrontendCommandEncoder frontend && frontend.isInRenderPass())
             throw new IllegalStateException("Close the render pass before BBS texture upload");
         try (Encoded encoded = encode(format, width, height, source))

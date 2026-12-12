@@ -99,7 +99,7 @@ public final class Sammelpass
         offenGl = Framebuffer.glPassBindingFor(farbZiel, tiefenZiel);
         try
         {
-            offen = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor);
+            offen = mchorse.bbs_mod.graphics.PassGuard.encoder().createRenderPass(descriptor);
             offenGl.bind();
         }
         catch (RuntimeException | Error failure)

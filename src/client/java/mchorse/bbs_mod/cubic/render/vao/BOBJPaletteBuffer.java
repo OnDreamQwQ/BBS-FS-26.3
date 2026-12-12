@@ -49,7 +49,7 @@ final class BOBJPaletteBuffer implements GpuBuffer
 
     private boolean inPass()
     {
-        return RenderSystem.getDevice().createCommandEncoder() instanceof FrontendCommandEncoder encoder
+        return mchorse.bbs_mod.graphics.PassGuard.encoder() instanceof FrontendCommandEncoder encoder
             && encoder.isInRenderPass();
     }
 
@@ -116,7 +116,7 @@ final class BOBJPaletteBuffer implements GpuBuffer
         /* FrontendRenderPass.setUniform(GpuBuffer) delegates to slice(). Like
          * ModelUniformBlock, use Minecraft's mapped transient allocation: each draw
          * owns a distinct native range, including non-zero offsets, until submission. */
-        try (GpuBufferSlice.MappedView mapped = RenderSystem.getDevice().createCommandEncoder()
+        try (GpuBufferSlice.MappedView mapped = mchorse.bbs_mod.graphics.PassGuard.encoder()
             .transientMemory().allocateGpuMapped(BYTES, alignment, USAGE))
         {
             this.fill(mapped.data());
