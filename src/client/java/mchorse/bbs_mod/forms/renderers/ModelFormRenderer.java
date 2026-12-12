@@ -513,17 +513,15 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         final Link resolvedDefault = defaultTexture;
 
-        /* A model with at most one material ignores the material system entirely: a single texture
-         * (form.texture, else the model's base texture) covers the whole model, regardless of any
-         * per-material folder/Kd default, editor pick, or animation track. Only with multiple materials
-         * is the Default ambiguous - it's hidden in the editor then and must not affect them here either,
-         * so they fall back to the model base texture. */
-        final boolean ignoreMaterials = model.materials.size() <= 1;
-        final Link materialFallback = ignoreMaterials ? resolvedDefault : model.getTexture();
+        /* Materials are always resolved, single-material models included - ref does the same and
+         * never short-circuits: a part whose material owns a texture folder (the player models'
+         * eyes are such a material) got the body's default under the old
+         * "materials.size() <= 1 means one texture" shortcut, which painted eyes with the skin. */
+        final Link materialFallback = model.getTexture();
 
         model.render(newStack, finalColor, light, overlay, stencilMap, this.form.shapeKeys.get(), (material) ->
         {
-            return this.albedo(material, this.materialLink(model, material, ignoreMaterials, resolvedDefault, materialFallback));
+            return this.albedo(material, this.materialLink(model, material, false, resolvedDefault, materialFallback));
         });
 
         if (stencilMap == null && !this.renderingArm && this.form != null)
