@@ -536,6 +536,28 @@ public class ModelInstance implements IModelInstance
     /** Sampler0 diagnostic: which texture each material pass feeds the capture, versus what was bound
      *  before and what the material itself names. One line per model+material, capped — the 18:53 report
      *  ("one frame of the whole atlas") can only be judged from these three ids. */
+    private static final java.util.Set<String> FALLBACK_LOGGED = new java.util.HashSet<>();
+
+    /**
+     * The other half of the texture diagnostic: a material the resolver could not resolve falls
+     * through to whatever was bound before, and the model then samples the wrong sheet with no
+     * message at all. One line per model+material, capped at eight.
+     */
+    private static void logFallbackOnce(String key, String material, Link materialLink, Texture resolved, Texture lastBound)
+    {
+        if (FALLBACK_LOGGED.size() >= 8 || !FALLBACK_LOGGED.add(key))
+        {
+            return;
+        }
+
+        Texture linkTex = materialLink == null ? null : BBSModClient.getTextures().getTexture(materialLink);
+
+        LOGGER.info("[BBS tex] material={} link={} resolved=#{} lastBound=#{}", material,
+            materialLink == null ? "null" : materialLink.path,
+            resolved == null ? -1 : resolved.id,
+            lastBound == null ? -1 : lastBound.id);
+    }
+
     private static void logTextureOnce(String key, Texture pass, Texture lastBound, Link materialLink, String material)
     {
         if (TEXTURE_LOGGED.size() >= 24 || !TEXTURE_LOGGED.add(key))
@@ -618,6 +640,13 @@ public class ModelInstance implements IModelInstance
                 if (material != null && !material.isEmpty())
                 {
                     Texture materialTexture = textureResolver.apply(material);
+
+                    if (materialTexture == null)
+                    {
+                        logFallbackOnce(this.id + "|" + material, material,
+                            this.getMaterialTexture(material, this.getTexture()),
+                            this.getTexture(), BBSModClient.getTextures().getLastBound());
+                    }
 
                     if (materialTexture != null)
                     {
