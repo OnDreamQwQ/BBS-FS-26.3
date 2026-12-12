@@ -23,12 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.Camera;
-import java.util.function.Supplier;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import mchorse.bbs_mod.cubic.render.vao.IModelVAO;
-import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
 /**
  * Deferred translucency for forms.
  *
