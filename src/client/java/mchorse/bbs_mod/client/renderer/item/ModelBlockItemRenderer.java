@@ -155,8 +155,24 @@ public class ModelBlockItemRenderer
             FormRenderingContext context = new FormRenderingContext()
                 .set(FormRenderType.fromModelMode(mode), prop != null ? prop : item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
                 .camera(Minecraft.getInstance().gameRenderer.mainCamera());
-            GehaltenerBlockBild.erfassen(item, mode, form, context);
-            FormUtilsClient.render(form, context);
+            /* ⚠️ Bewusste Abweichung von ref: sie meldet in der GUI-/Gegenstandsphase keinen
+             * Sammler an (nur BBSModClient.java:555/584 im Weltdurchgang). Der Gegenstands-Zug
+             * bekommt seinen Sammler aber durchgereicht — hier angemeldet, damit die Form ihn
+             * erbt und ihre Auftraege im ausfuehrenden Durchgang landen statt im globalen
+             * Weltspeicher (QueueDispatch), den die GUI nie leert. */
+            if (sammler != null)
+            {
+                mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () ->
+                {
+                    GehaltenerBlockBild.erfassen(item, mode, form, context);
+                    FormUtilsClient.render(form, context);
+                });
+            }
+            else
+            {
+                GehaltenerBlockBild.erfassen(item, mode, form, context);
+                FormUtilsClient.render(form, context);
+            }
 
             matrices.popPose();
         }

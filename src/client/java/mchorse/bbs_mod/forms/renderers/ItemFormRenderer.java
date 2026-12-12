@@ -226,8 +226,13 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         /* 26.3 has no immediate ordered command queue: the resolved state submits itself into a
          * SubmitNodeCollector. The BBS recolor hook (which substituted the old MultiBufferSource) cannot
          * intercept that path, so items render with their own colours -- tinting an item form is a no-op
-         * rather than a missing item. */
-        SubmitNodeCollector collector = QueueDispatch.queue();
+         * rather than a missing item.
+         *
+         * ⚠️ The collector has to be the one the current phase executes (ref: consumers.sammler(),
+         * ItemFormRenderer.java:61-68), not the global world storage: in the GUI, PiP and item-icon
+         * phases nothing drains QueueDispatch.queue(), so the submission was lost there while the same
+         * code looked correct in the world. */
+        SubmitNodeCollector collector = mchorse.bbs_mod.forms.FormSammler.aktiv();
 
         if (collector != null)
         {

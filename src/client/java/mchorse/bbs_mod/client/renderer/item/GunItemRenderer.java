@@ -116,9 +116,27 @@ public class GunItemRenderer
              * davor entfaellt damit ersatzlos. Das disableDepthTest() danach ebenso: es
              * schloss nur den globalen Schalter fuer die folgenden Draws, und der GUI-Raum,
              * in den das Item sonst zeichnet, hat ohnehin keine Tiefe mehr. */
-            FormUtilsClient.render(form, new FormRenderingContext()
-                .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
-                .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
+            /* ⚠️ Bewusste Abweichung von ref: die meldet in der GUI-/Gegenstandsphase gar keinen
+             * Sammler an (nur BBSModClient.java:555/584 im Weltdurchgang), ihre item-Form reicht
+             * aber ueber {@code consumers.sammler()} ein (ItemFormRenderer.java:67) — im GUI-Zweig
+             * also gegen {@code pflicht()}. Hier wird der Sammler dieses Gegenstands-Zuges
+             * angemeldet, damit jede Form (Item-, Modell-, Mob-Form) ihn erbt: die Gegenstands-
+             * Auftraege landen dann in dem Durchgang, der sie auch ausfuehrt, statt im globalen
+             * Weltspeicher (QueueDispatch), den in der GUI niemand mehr leert. */
+            final Form einzureichende = form;
+
+            if (sammler != null)
+            {
+                mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () -> FormUtilsClient.render(einzureichende, new FormRenderingContext()
+                    .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
+                    .camera(Minecraft.getInstance().gameRenderer.mainCamera())));
+            }
+            else
+            {
+                FormUtilsClient.render(form, new FormRenderingContext()
+                    .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
+                    .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
+            }
 
             matrices.popPose();
         }

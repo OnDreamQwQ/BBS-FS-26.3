@@ -269,3 +269,18 @@
 
 统一排查顺序：先看日志里 `[queue-dispatch]`（GUI 相位丢弃计数）与 `[BBS-MINI] <类型> drawn`，
 再确认对应渲染器是否真的走了 PiP/队列；不要先去恢复被删的类（`BBS2-PORT-NOTES.md` 每条都写了为什么）。
+
+## 对 ref 的有意偏离：GUI/物品相位里的 FormSammler
+
+**ref 的做法**：只在世界相位注册收集器 —— `BBSModClient.java:555`（`LevelRenderEvents.COLLECT_SUBMITS`）与 `:584`（`AFTER_SOLID_FEATURES`）；GUI 相位从不注册。它的 `FormUtilsClient.getProvider()` 返回 `new CustomVertexConsumerProvider(FormSammler.pflicht())`（`FormUtilsClient.java:152`），所以 ref 自己在 GUI 里走这条会撞 “Kein Sammler angemeldet”。
+
+**我们的做法**：物品的 `SpecialModelRenderer#submit` 会拿到当前相位的 `SubmitNodeCollector`。我们在 `GunItemRenderer#submit` 与 `ModelBlockItemRenderer#submit` 里用 `FormSammler.mitSammler(sammler, …)` 把它登记为当前收集器，再调 `FormUtilsClient.render(...)`；`ItemFormRenderer#renderItem` 的提交目标也从全局 `QueueDispatch.queue()` 改成 `FormSammler.aktiv()`。
+
+**理由**：26.3 里收集器是“谁执行这一趟、谁把它传进来”，没有全局可取的那个。改之前，物品/图标相位的提交统一写进世界存储，而该相位没有任何代码去 drain 它 —— 表现就是物品图标是空/灰剪影，而同一段代码在世界里看起来正常。
+
+**规矩**：未切换的路径继续走立即绘制（immediate），并由 `[BBS-TEX]` 采样标出 `textur=no`；切换一条路径 = 一个 commit + 一次 CI。新增路径时不要依赖已废弃的 `hijackVertexFormat` 钩子，纹理绑定显式化（`SofortZeichner.entityTextur` / `TextureSetup`）。
+
+**已切换**：`ItemFormRenderer`（`renderItem` 提交目标）、`GunItemRenderer` / `ModelBlockItemRenderer`（收集器登记）。
+**未切换（仍走立即绘制）**：`BlockFormRenderer`、`LabelFormRenderer`、`MobFormRenderer`、`StructureFormRenderer`、`TrailFormRenderer`、`FramebufferFormRenderer`。
+
+排查用日志：`[BBS-TEX] carrier={collector|immediate} form=<类名>`（每类一次）、`[BBS-TEX] form=… herkunft=… textur=… detail=…`。
