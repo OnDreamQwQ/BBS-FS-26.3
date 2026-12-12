@@ -297,8 +297,16 @@
 
 ⚠️ 由此产生的一条**判据**：`ModelVAOPipeline.java:381` 的 `PrimitiveTopology.TRIANGLES` 只会被**已展开**的数据使用——挤出体（`TextureExtruder.fillTexturedNormalQuad` 一个 quad 写 6 个顶点）与 BOBJ（`BOBJLoader.java:331` “3 vertices per face”）。因此在我们的树里，`verts % 4 == 0` 的 TRIANGLES 缓冲**不应存在**；日志里若出现，说明有新的四角数据接进了三角形拓扑，按 ref 在写入处展开（`(0,1,2)+(0,2,3)`），不要靠改拓扑绕过。
 
-**TODO（待查，需要日志或逐行复核）**：immediate QUADS 的立方体几何最终进入哪个 `RenderPipeline` 的拓扑——
+**已结案（`c18c1fe`）**：immediate QUADS 的立方体几何最终进入哪个 `RenderPipeline` 的拓扑——
 1. 写入：`ModelInstance.java:659` `Tesselator...begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY)`；
-2. 提交：`FormTranslucentQueue.BufferCommand.draw()` → `collector.submitCustomGeometry(IDENTITY, layer, (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().primitiveTopology(), consumer))`（`FormTranslucentQueue.java:477-478`）；
-3. **已知疑点**：`emit(...)` 的第二个参数是**捕获时的拓扑**，不是 `layer.primitiveTopology()`。26.3 的 `RenderType.primitiveTopology()` 是公开方法（javap 已确认），而 `RenderType` 的管线拓扑通常是 TRIANGLES —— 若某条捕获是 QUADS 而目标 layer 是 TRIANGLES，这一行会把 4 顶点一组塞进三角形管线。`FormRenderCapture.java:300-301` 的物品路径用的正是 `layer.primitiveTopology()`，两处不一致。
-4. 结论：**待定**。先取日志确认是否有描画异常，再决定是否把 `:478` 改成 `target.primitiveTopology()`（一行，与物品路径对齐）。
+2. 提交：`FormTranslucentQueue.BufferCommand.draw()` → `collector.submitCustomGeometry(IDENTITY, layer, ...)`（`FormTranslucentQueue.java:477`）；`submitCustomGeometry` 给出的 consumer 服从 `layer` 的管线拓扑，**不是**捕获时的拓扑；
+3. **当初的疑点属实**：旧代码把 `captured.params().primitiveTopology()`（捕获拓扑）当目标拓扑传，QUADS 捕获送进 TRIANGLES 管线后每个 quad 只到 `(0,1,2)`，第四顶点被丢。物品路径（`FormRenderCapture.java:305`）一直用 `layer.primitiveTopology()`，两处不一致就是缺陷所在。
+4. 处置：`:478` 改为 `target.primitiveTopology()`；`FormRenderCapture.emit` 的 `QUADS→TRIANGLES` 分支（`:346-356`）按 `(0,1,2)+(0,2,3)` 展开，与 ref `CubicVAOBuilderRenderer.java:130-146` 一致（ref 在写入端展开，我们在重放端展开，语义等价）。探针 `[BBS-REPLAY] quadExpand n=<quads>` 只在真展开时打印。
+
+### ⚠️ 条件项：`PickingReplay` 的同型拓扑错配（实现 picker 前必读）
+
+`PickingReplay` 把一切捕获归一成 **QUADS**（`:76` builder 固定 `QUADS`；`:118-140` 连三角形也扩成 4 顶点），而它的目标 `ModelVAOPipeline.PICKER_MODELLE` 是 **TRIANGLES**（`ModelVAOPipeline.java:381`）。这与上面 `c18c1fe` 修的是**同一个错误形态**。
+
+**当前不可见**，仅因为 `BBSPickerRenderer.draw(...)` 是空实现（`BBSPickerRenderer.java:137-141`，方法体 `{}`），这次提交不画出任何东西。
+
+**实现 picker 时必须先定拓扑语义**：照 ref 的 picker 路径确认其捕获/重放是否也做 QUADS 归一（ref 的 `MobPickNetz` 走 `ModelVAORenderer.render(PICKER_MODELLE, ...)` + `ModelVAO` 的三角形数据，看起来不做归一）。否则一实现就会以同样的方式画错，而那时“拓扑已经修过”的结论会把人引向别处。
