@@ -152,11 +152,15 @@ public final class SofortZeichner
      */
     public static TextureSetup entityTextur(mchorse.bbs_mod.graphics.texture.Texture textur)
     {
+        mchorse.bbs_mod.forms.CustomVertexConsumerProvider.texturExplizit("entityTextur");
+
         return TextureSetup.singleTextureWithLightmap(textur.view(), textur.sampler());
     }
 
     public static TextureSetup modellTextur(mchorse.bbs_mod.graphics.texture.Texture textur)
     {
+        mchorse.bbs_mod.forms.CustomVertexConsumerProvider.texturExplizit("modellTextur");
+
         net.minecraft.client.renderer.GameRenderer renderer = Minecraft.getInstance().gameRenderer;
         GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
         return new TextureSetup(textur.view(), mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.view(), renderer.lightmap(),

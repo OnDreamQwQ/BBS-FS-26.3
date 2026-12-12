@@ -71,6 +71,9 @@ public class FormUtilsClient
      */
     private static final Set<String> reportedRenderFailures = new HashSet<>();
 
+    /** [BBS-TEX] carrier sampling, once per (form, carrier). See CustomVertexConsumerProvider. */
+    private static final Set<String> reportedCarriers = new HashSet<>();
+
     private static Map<Class, IFormRendererFactory> map = new WeakHashMap<>();
     private static CustomVertexConsumerProvider customVertexConsumerProvider;
     private static Stack<Form> currentForm = new Stack<>();
@@ -160,6 +163,20 @@ public class FormUtilsClient
         }
 
         return customVertexConsumerProvider;
+    }
+
+    /**
+     * The collector carrier, for a caller that has a {@link
+     * net.minecraft.client.renderer.SubmitNodeCollector} in hand — the GUI and item phases do, and
+     * ref never gives them one (it registers a collector only for the world phases, see
+     * BBSModClient). Geometry handed this way is submitted instead of buffered, so the frame graph
+     * decides texture and order from the layer, which is what the retired immediate hook used to do
+     * by hand. Deliberately NOT cached: a collector is per-pass, and a cached one would keep
+     * submitting into a pass that is already over.
+     */
+    public static CustomVertexConsumerProvider getProvider(net.minecraft.client.renderer.SubmitNodeCollector sammler)
+    {
+        return new CustomVertexConsumerProvider(sammler);
     }
 
     /**
@@ -293,6 +310,16 @@ public class FormUtilsClient
 
         if (renderer != null)
         {
+            /* [BBS-TEX] Which carrier this form came through, once per form class. While the
+             * renderers move from the immediate carrier to the collector, this line is the
+             * progress list: every form still on "immediate" is one that has not been switched. */
+            String traeger = mchorse.bbs_mod.forms.FormSammler.aktiv() != null ? "collector" : "immediate";
+
+            if (reportedCarriers.add(form.getClass().getName() + "|" + traeger))
+            {
+                LOGGER.info("[BBS-TEX] carrier={} form={}", traeger, form.getClass().getSimpleName());
+            }
+
             currentForm.push(form);
 
             FormRenderingContext previous = FormRenderingContext.current;
