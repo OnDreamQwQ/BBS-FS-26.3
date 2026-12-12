@@ -1,5 +1,12 @@
 # BBS2 render port — 现场记录（合并版）
 
+## 今晚清单（2026-12-13 夜间，给用户版）
+
+1. **修了什么**：结构模型不显示的永久性原因——编辑器在没进世界时问过一次结构 id，`StructureManager.get` 就把该 id 记进 `FAILED`，此后整个会话不再重试（`a84f09d`）。现在「暂时读不到」不再被判成「坏的」，进世界后会自动读到。
+2. **查清了什么**：世界模型「有提交、有执行、屏幕上没有」的三个候选里，**「没被 flush」被既有日志排除**，「目标被泄漏到离屏贴图」被全树 `bind/unbind` 配平审计排除（`ff714a2`，四类目标全成对、无早退绕过、无跨帧），只剩「管线被换成变体」——而该换算与 ref `DrawPassLease.java:88-94` **逐字相同**，是 ref 代码不是自研（`2011432` 已把它命名成一行日志）。
+3. **下一步只差一次启动的日志**：`[BBS-WORLD] flush …`、`[BBS-WORLD] exec …`、`[BBS-WORLD] pipeline …` 三行 + `Messpunkt` 的 `modell.ziel.*` 计数；材质那边新增 `[BBS tex] material=… link=… resolved=… lastBound=…`（`91a08d4`），能直接看出还有哪些材质落回上一张贴图。
+
+
 > 目标：把渲染层**整层换成 BBS2 参考树**（`_tmp\_ref\bbs244_sources`，同包名 `mchorse.bbs_mod`、同 26.3 目标），
 > 不再逐处修自研层。本文件是唯一入口：判据、ref 死代码清单、覆盖与保留清单、批次与错误轨迹、回滚。
 > 原来的 `BBS2-OVERRIDE-MANIFEST.md` 已并入本文 §3 并删除。
@@ -163,6 +170,13 @@
 **一处语义瑕疵（记录不改）**：`Zeichenziel.freigeben()` 置 `null`（回主画面）而非恢复上一层；`Framebuffer.unbind` 才是恢复。仅在「缩略图嵌套在影片预览内」时才会错清，当前调用图无此嵌套。
 
 **结论**：target 侧静态排除，剩余判据靠运行时三行——`[BBS-WORLD] flush … pipeline=… target=…/… area=…`、`[BBS-WORLD] exec pass=… pipeline=… lease=…`、既有 `Messpunkt` 键 `modell.ziel.{pick|zeichenziel|hauptbild}`。若 `hauptbild` 且两条 pipeline 一致而画面仍空，则只剩 `DrawPassLease.pipeline:120-126` 的格式换算。
+
+### 4.6 候选 3（管线换算）静态收口（2026-12-13）
+
+- **触发条件**：`DrawPassLease.pipeline:120` 的 `!(this.pass instanceof FrontendRenderPass)` 早退；进入换算后再按 `nativeFormats`（`open():77`，编码器后端是 Vulkan 时为真）分两路：`NativeTargetPipeline.forAttachments`（原生格式）或 `forFormats`（取各颜色附着的 `GpuFormat`）。
+- **换成什么**：`NativeTargetPipeline` 用同一套 shader/bind group 造一个 **target-format 变体**，只改颜色目标格式与深度可用性；`forAttachments` 对非 `D32_FLOAT` 深度直接抛 `IllegalArgumentException`，不会静默。
+- **ref 有没有**：有，且**逐字相同**——ref `mchorse/bbs_mod/graphics/DrawPassLease.java:88-94`、ref `NativeTargetPipeline.java:42-58` 与本仓同形。**故该分支不是 port 自加，不删除**。
+- **补的是可见性**：换算结果现在按「不同格式组合」打一行（`2011432`）：`pipeline nativ=… formats=[…] original=<id> variant=<id|same-definition>`，最多八行。若 `variant` 与 `ModelDrawBatch` 记录的那条不一致，会直接显形。
 
 ## 5. 剩余错误与下一批
 
