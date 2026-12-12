@@ -43,7 +43,7 @@ final class GuiScreenState
     {
         try
         {
-            var encoder = com.mojang.blaze3d.systems.mchorse.bbs_mod.graphics.PassGuard.encoder();
+            var encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
             encoder.clearColorTexture(target.getColorTexture(), new org.joml.Vector4f(0F));
             encoder.clearDepthTexture(target.getDepthTexture(), 0D);
         }
