@@ -174,6 +174,12 @@ public final class ModelDrawBatch implements AutoCloseable
         }
     }
 
+    /** Identity of a pipeline (collected, lease-adjusted or compiled) for the two probes below. */
+    private static String name(Object pipeline)
+    {
+        return pipeline == null ? "null" : pipeline.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(pipeline));
+    }
+
     private record Draw(Supplier<String> label, GpuTextureView color, GpuTextureView depth,
         RenderPass.RenderArea area, RenderPipeline pipeline, IModelVAO vao,
         GpuBufferSlice transforms, GpuBufferSlice model, GpuBuffer skin,
@@ -209,11 +215,6 @@ public final class ModelDrawBatch implements AutoCloseable
                 && Objects.equals(this.lighting, other.lighting)
                 && (this.skin == null) == (other.skin == null);
         }
-
-        private static String name(Object pipeline)
-    {
-        return pipeline == null ? "null" : pipeline.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(pipeline));
-    }
 
     private void render(mchorse.bbs_mod.graphics.DrawPassLease lease)
         {
