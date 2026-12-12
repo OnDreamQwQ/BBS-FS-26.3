@@ -151,7 +151,12 @@ public class ModelBlockEntity extends BlockEntity
     }
 
 
-    protected void writeData(ValueOutput view)
+    /* The save hook is saveAdditional, not writeData. Under the old name this method silently
+     * never ran: BlockEntity.writeData does not exist, so nothing overrode the hook, nothing was
+     * written to the chunk, and every reload found an empty model block. @Override is what keeps
+     * that from happening again. */
+    @Override
+    protected void saveAdditional(ValueOutput view)
     {
         super.saveAdditional(view);
 
@@ -176,7 +181,7 @@ public class ModelBlockEntity extends BlockEntity
     }
 
     /**
-     * Read the properties out of a raw block-entity NBT compound — the shape {@link #writeData(ValueOutput)}
+     * Read the properties out of a raw block-entity NBT compound — the shape {@link #saveAdditional(ValueOutput)}
      * produces, and the shape the item's {@code BLOCK_ENTITY_DATA} component carries. The item renderer
      * hydrates its off-world entity through here: {@link #readData(ValueInput)} is protected, and the
      * component hands out plain NBT rather than a {@link ValueInput}.
