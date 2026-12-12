@@ -399,17 +399,6 @@ private static int DEBUG_QUAD;
 
         matrices.pushMatrix();
         matrices.identity();
-        ScreenRectangle neuerSchnitt = new ScreenRectangle(x, y, w, h);
-        ScreenRectangle aeusserer = this.scissors.peek();
-
-        if (aeusserer != null)
-        {
-            ScreenRectangle schnitt = aeusserer.intersection(neuerSchnitt);
-
-            neuerSchnitt = schnitt == null ? ScreenRectangle.empty() : schnitt;
-        }
-
-        this.scissors.push(neuerSchnitt);
         this.context.enableScissor(x, y, x + w, y + h);
         matrices.popMatrix();
     }
@@ -421,11 +410,6 @@ private static int DEBUG_QUAD;
 
     public void unclip(int sw, int sh)
     {
-        if (!this.scissors.isEmpty())
-        {
-            this.scissors.pop();
-        }
-
         this.context.disableScissor();
     }
 
