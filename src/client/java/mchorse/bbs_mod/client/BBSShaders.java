@@ -151,6 +151,14 @@ public class BBSShaders
             return new ModelVariant(this.pass, depthWrite, this.cull);
         }
 
+        /** The deferred command carries only the variant; the pipeline is resolved when the
+         * queue is replayed, so a variant change cannot strand a stale RenderPipeline. */
+        public static RenderPipeline pipelineFor(ModelVariant variant)
+        {
+            return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline
+                    .waehlenVerschraenkt(variant.cull(), variant.depthWrite());
+        }
+
         public ModelVariant withCull(boolean cull)
         {
             return new ModelVariant(this.pass, this.depthWrite, cull);
