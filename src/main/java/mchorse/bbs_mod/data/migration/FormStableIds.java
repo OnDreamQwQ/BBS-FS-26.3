@@ -55,6 +55,13 @@ public class FormStableIds
      *         to the corresponding stable-id path — what the caller needs to rewrite track keys it
      *         keeps <em>outside</em> the form (a replay's property tracks).
      */
+    /**
+     * Answers "this raw form is a type this build does not know". Such a subtree is left exactly as
+     * it was read: the stand-in keeps its own copy of the payload and writes it back untouched, so
+     * stamping ids into it would change data we are only supposed to preserve.
+     */
+    public static java.util.function.Predicate<MapType> UNKNOWN = (form) -> false;
+
     public static Map<String, String> ensure(MapType form)
     {
         Map<String, String> mapping = new LinkedHashMap<>();
@@ -88,6 +95,12 @@ public class FormStableIds
             }
 
             MapType part = parts.get(i).asMap();
+
+            if (UNKNOWN.test(part))
+            {
+                continue;
+            }
+
             String id = part.getString(StableIds.KEY);
 
             if (!StableIds.isStableId(id) || assigned.contains(id))

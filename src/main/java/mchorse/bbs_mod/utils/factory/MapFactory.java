@@ -3,7 +3,7 @@ package mchorse.bbs_mod.utils.factory;
 import mchorse.bbs_mod.resources.Link;
 
 import java.util.Collection;
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,7 +16,7 @@ public class MapFactory <T, D> implements IFactory<T, D>
     protected Map<Link, Class<? extends T>> factory = new LinkedHashMap<>();
     protected Map<Class<? extends T>, Link> factoryInverse = new LinkedHashMap<>();
 
-    protected Map<Link, D> data = new WeakHashMap<>();
+    protected Map<Link, D> data = new HashMap<>();
 
     public MapFactory<T, D> copy()
     {
