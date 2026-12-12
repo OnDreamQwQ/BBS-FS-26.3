@@ -160,6 +160,9 @@ public class BBSSettings {
 	public static ValueBoolean editorSeconds;
 	public static ValueBoolean editorTimelineGrid;
 	/* Persistent undo: the film editor's journal survives a restart (read by UndoPersistence). */
+	/* 3 pilot: the reference's nano side panels (properties / outliner). Off is a hard kill switch
+	 * for a platform where NanoVG misbehaves - the panels are then never constructed. */
+	public static ValueBoolean sidebarNanoPanels;
 	public static ValueBoolean editorPersistentUndo;
 	public static ValueInt editorPersistentUndoLimit;
 	public static ValueInt editorPeriodicSave;
@@ -832,6 +835,7 @@ public class BBSSettings {
 		editorJump = builder.getInt("jump", 5, 1, 1000);
 		editorLoop = builder.getBoolean("loop", false);
 
+		sidebarNanoPanels = builder.getBoolean("sidebar_nano_panels", true);
 		editorPersistentUndo = builder.getBoolean("persistent_undo", true);
 		editorPersistentUndoLimit = builder.getInt("persistent_undo_limit", 100, 1, 100).slider();
 		autoKeyframe = builder.getBoolean("auto_keyframe", false);

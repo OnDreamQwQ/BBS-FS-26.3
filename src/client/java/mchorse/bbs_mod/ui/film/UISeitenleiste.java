@@ -66,9 +66,51 @@ public class UISeitenleiste extends UIElement
         if (reiter == null)
         {
             reiter = new LinkedHashMap<>();
+
+            registriereNanoPanels(reiter);
         }
 
         return reiter;
+    }
+
+    private static boolean nanoAbgeschaltet;
+
+    /**
+     * The reference's two nano side panels register themselves here, in this fork's own tab slot.
+     * A panel that throws while being built disables the pair for the session and says so once;
+     * it never takes the client down.
+     */
+    private static void registriereNanoPanels(Map<String, Supplier<UIElement>> karte)
+    {
+        if (!mchorse.bbs_mod.BBSSettings.sidebarNanoPanels.get())
+        {
+            return;
+        }
+
+        karte.put("Properties", sicher("properties", UIPropertiesNano::neu));
+        karte.put("Outliner", sicher("outliner", UIOutlinerNano::neu));
+    }
+
+    private static Supplier<UIElement> sicher(String art, Supplier<UIElement> bauer)
+    {
+        return () ->
+        {
+            try
+            {
+                return bauer.get();
+            }
+            catch (Throwable t)
+            {
+                if (!nanoAbgeschaltet)
+                {
+                    nanoAbgeschaltet = true;
+
+                    System.out.println("[BBS nano] panel disabled (" + art + "): " + t);
+                }
+
+                return new UIElement();
+            }
+        };
     }
 
     public UISeitenleiste()
