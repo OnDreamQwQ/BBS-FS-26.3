@@ -179,6 +179,12 @@ public class ModelVAO implements IModelVAO
          *   PostPass    draw(3, 1, 0, 0)   dito
          *   SkyRenderer draw(10, 1, 0, 0)  Himmelsscheibe mit 10 Ecken */
         pass.draw(this.ecken, 1, 0, 0);
+
+        /* TEMP(debug) [BBS-ITEM]: non-indexed path. verts%4==0 with idx=none is the locus. */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("modelvao-draw-" + (this.ecken % 4)))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=modelvao verts=" + this.ecken + " idx=none tex=unbound quads=" + (this.ecken / 4));
+        }
     }
 
     @Override

@@ -115,8 +115,26 @@ public class ModelBlockItemRenderer
     {
         ModelProperties properties = item.entity.getProperties();
         IEntity prop = GehaltenerPropEgo.ersatz(item, mode);
-        if (prop == null && GehaltenerPropVerweis.verknuepft(item, mode)) return;
-        Form form = prop != null ? prop.getForm() : properties.getForm(mode);
+        Form form;
+
+        if (prop == null && GehaltenerPropVerweis.verknuepft(item, mode))
+        {
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("mblock-skip-link-" + mode))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("skipped reason=linked-prop-without-prop src=model-block ctx=" + mode);
+            }
+
+            return;
+        }
+
+        form = prop != null ? prop.getForm() : properties.getForm(mode);
+
+        /* TEMP(debug) [BBS-ITEM]: which form the block item resolved to, and through what. */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("mblock-entry-" + mode + "-" + (form == null ? "none" : form.getClass().getSimpleName())))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("entry src=model-block ctx=" + mode + " sammler=" + (sammler == null ? "null" : "non-null")
+                + " form=" + (form == null ? "none" : form.getClass().getSimpleName()) + " prop=" + (prop != null));
+        }
 
         if (form != null)
         {
@@ -175,6 +193,10 @@ public class ModelBlockItemRenderer
             }
 
             matrices.popPose();
+        }
+        else if (mchorse.bbs_mod.forms.ItemProbe.einmal("mblock-skip-noform-" + mode))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("skipped reason=no-form src=model-block ctx=" + mode);
         }
     }
 

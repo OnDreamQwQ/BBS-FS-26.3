@@ -89,6 +89,13 @@ public class GunItemRenderer
         Transform transform = properties.getTransform(mode);
         boolean zoom = mode.firstPerson() && BBSModClient.getGunZoom() != null && properties.getZoomForm() != null;
 
+        /* TEMP(debug) [BBS-ITEM]: the gun path is silent when a form is missing. */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("gun-entry-" + mode + "-" + (form == null ? "none" : form.getClass().getSimpleName())))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("entry src=gun ctx=" + mode + " sammler=" + (sammler == null ? "null" : "non-null")
+                + " form=" + (form == null ? "none" : form.getClass().getSimpleName()));
+        }
+
         if (zoom)
         {
             form = properties.getZoomForm();
@@ -100,6 +107,16 @@ public class GunItemRenderer
         {
             form = editorMenu.getGunProperties().getZoomForm();
             transform = editorMenu.getGunProperties().zoomTransform;
+        }
+
+        if (form == null)
+        {
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("gun-skip-" + mode))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("skipped reason=no-form src=gun ctx=" + mode);
+            }
+
+            return;
         }
 
         if (form != null)

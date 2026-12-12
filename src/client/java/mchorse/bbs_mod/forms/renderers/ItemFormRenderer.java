@@ -60,6 +60,11 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
          * in the form-properties editor until the window lost focus). The FBO render pass composites correctly AND
          * binds the form-preview diffuse lighting in the picture-in-picture pass.lights() — fixing both symptoms.
          * Same path as BlockForm / ModelForm. */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("item-ui-route-" + this.form.uiScale.get()))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("entry src=item-ui route=special-element scale=" + this.form.uiScale.get());
+        }
+
         this.submitUIPreview(context, x1, y1, x2, y2);
     }
 
@@ -239,6 +244,13 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
          * phases nothing drains QueueDispatch.queue(), so the submission was lost there while the same
          * code looked correct in the world. */
         SubmitNodeCollector collector = mchorse.bbs_mod.forms.FormSammler.aktiv();
+
+        /* TEMP(debug) [BBS-ITEM]: collector present or not decides whether the item is
+         * submitted at all in this phase (world / GUI / item-icon). */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("item-collector-" + displayContext + "-" + (collector != null)))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("submit src=item-form ctx=" + displayContext + " collector=" + (collector != null ? "non-null" : "null"));
+        }
 
         if (collector != null)
         {

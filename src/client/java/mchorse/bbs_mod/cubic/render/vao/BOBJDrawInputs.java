@@ -20,8 +20,21 @@ record BOBJDrawInputs(BOBJModelVAO owner, GpuBuffer positions, GpuBuffer normals
         {
             pass.setIndexBuffer(this.indices, IndexType.INT);
             pass.drawIndexed(this.count, 1, 0, 0, 0);
+
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("bobj-draw-idx-" + this.count))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=bobj verts=" + this.count + " idx=" + this.count + " tex=unbound");
+            }
         }
-        else pass.draw(this.count, 1, 0, 0);
+        else
+        {
+            pass.draw(this.count, 1, 0, 0);
+
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("bobj-draw-noidx-" + this.count))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=bobj verts=" + this.count + " idx=none tex=unbound quads=" + (this.count / 4));
+            }
+        }
     }
 
 }
