@@ -296,7 +296,7 @@ public class UIZeitleisteZeilen extends UIElement
 
     private Clips halter(ZeitleisteSpuren.Zeile zeile)
     {
-        if (zeile.replay != null && zeile.clips.stream().anyMatch((c) -> zeile.replay.actions.getList().contains(c)))
+        if (zeile.replay != null && zeile.clips.stream().anyMatch((c) -> zeile.replay.actions.getClips(Clip.class).contains(c)))
         {
             return zeile.replay.actions;
         }
