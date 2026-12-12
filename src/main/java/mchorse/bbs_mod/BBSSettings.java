@@ -159,6 +159,9 @@ public class BBSSettings {
 	public static ValueBoolean editorCrosshair;
 	public static ValueBoolean editorSeconds;
 	public static ValueBoolean editorTimelineGrid;
+	/* Persistent undo: the film editor's journal survives a restart (read by UndoPersistence). */
+	public static ValueBoolean editorPersistentUndo;
+	public static ValueInt editorPersistentUndoLimit;
 	public static ValueInt editorPeriodicSave;
 	public static ValueBoolean editorHorizontalFlight;
 	public static ValueBoolean editorFlightFreeLook;
@@ -828,6 +831,9 @@ public class BBSSettings {
 		duration = builder.getInt("duration", 100, 1, 1000);
 		editorJump = builder.getInt("jump", 5, 1, 1000);
 		editorLoop = builder.getBoolean("loop", false);
+
+		editorPersistentUndo = builder.getBoolean("persistent_undo", true);
+		editorPersistentUndoLimit = builder.getInt("persistent_undo_limit", 100, 1, 100).slider();
 		autoKeyframe = builder.getBoolean("auto_keyframe", false);
 		anchorKeepTransform = builder.getBoolean("anchor_keep_transform", false);
 		editorSeconds = builder.getBoolean("seconds", false);

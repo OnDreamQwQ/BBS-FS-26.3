@@ -46,6 +46,7 @@ import mchorse.bbs_mod.ui.film.audio.UIAudioRecorder;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.utils.undo.UndoPersistence;
 import mchorse.bbs_mod.ui.film.utils.undo.UIUndoHistoryOverlay;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.onboarding.TourAnchors;
@@ -1438,6 +1439,27 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         super.fill(data);
         this.restoreTimelineScroll();
         this.notifyServer(ActionState.RESTART);
+
+        /* After super.fill: that is where fillData builds a fresh undo manager, so the
+         * persisted journal has to be replayed onto the new one, not the previous film's. */
+        if (data != null && this.undoHandler != null)
+        {
+            UndoPersistence.laden(data.getId(), this.undoHandler.getUndoManager());
+        }
+    }
+
+    @Override
+    public void forceSave()
+    {
+        super.forceSave();
+
+        /* The journal belongs to the film file that was just written. The reference also
+         * stores a thumbnail here through BBSRendering; that path belongs to the render port
+         * and is deliberately left out of this commit. */
+        if (this.data != null && this.undoHandler != null)
+        {
+            UndoPersistence.speichern(this.data.getId(), this.undoHandler.getUndoManager());
+        }
     }
 
     @Override
