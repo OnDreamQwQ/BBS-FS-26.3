@@ -255,6 +255,15 @@ public class StructureManager
 
             if (root == null)
             {
+                /* A world structure can only be read while a singleplayer server exists. Asking
+                 * from the form editor before a world is open therefore says nothing about the id,
+                 * and remembering it as failed used to poison it for the rest of the session: the
+                 * structure never appeared even after the player entered the world it lives in. */
+                if (!id.startsWith(ASSETS_PREFIX) && getGeneratedPath() == null)
+                {
+                    return null;
+                }
+
                 FAILED.add(id);
 
                 return null;
