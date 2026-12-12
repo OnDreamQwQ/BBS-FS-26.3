@@ -143,13 +143,39 @@ public class LineBuilder <T>
              * culling = false: beides koennte eine 2D-Linie nur unsichtbar machen, und
              * Tiefe aus heisst auch Tiefenschreiben aus -- es bleibt keine Wand vor
              * spaeteren Zeichnungen stehen. */
+            /* Der Senken-Pfad (GuiQuadMesh) ist QUADS-only: vanillas GUI komponiert jeden
+             * Element-Batch ueber seinen fest verdrahteten QUADS-Indexpuffer. Eine
+             * TRIANGLE_STRIP-Emission (ein Vertex je Punkt) kommt dort paarweise falsch an und
+             * der Schwanz, der keine Vierergruppe mehr fuellt, wird nie referenziert -- dieselbe
+             * Klasse von Fehler wie bei den Vektor-Icons ("fehlt ein Dreieck"), nur still.
+             *
+             * Deshalb erst den Streifen lokal aufzeichnen und ihn danach als degenerierte
+             * Vierecke ausgeben: Streifendreieck i = (i-2, i-1, i), als Vierergruppe
+             * (i-2, i-1, i, i) -- die vierte Ecke ist doppelt, das Viereck also exakt das
+             * Dreieck plus ein flaechiges Null-Dreieck. Geometrie unveraendert, Anzahl immer
+             * durch 4 teilbar. */
             batcher2D.netz(
                 FormPipelines.holen(PrimitiveTopology.TRIANGLE_STRIP, true, false, false),
                 (ecken) ->
                 {
+                    mchorse.bbs_mod.graphics.GuiQuadMesh streifen = new mchorse.bbs_mod.graphics.GuiQuadMesh();
+
                     for (LinePoint<T> point : points)
                     {
-                        renderer.render(ecken, matrix, point);
+                        renderer.render(streifen, matrix, point);
+                    }
+
+                    float[] xs = streifen.xs();
+                    float[] ys = streifen.ys();
+                    int[] colors = streifen.colors();
+                    int count = streifen.count();
+
+                    for (int i = 2; i < count; i++)
+                    {
+                        ecken.addVertex(xs[i - 2], ys[i - 2], 0F).setColor(colors[i - 2]);
+                        ecken.addVertex(xs[i - 1], ys[i - 1], 0F).setColor(colors[i - 1]);
+                        ecken.addVertex(xs[i], ys[i], 0F).setColor(colors[i]);
+                        ecken.addVertex(xs[i], ys[i], 0F).setColor(colors[i]);
                     }
                 },
                 bereichVon(points));
