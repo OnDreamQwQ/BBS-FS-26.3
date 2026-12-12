@@ -97,8 +97,24 @@ public final class UiLicht
 
         try (MemoryStack stapel = MemoryStack.stackPush())
         {
+            /* ⛔ The lighting UBO is SIX vec3, not two: Light0 dir, Light1 dir, then the two
+             * diffuse colours, the sky ambient and the block ambient (Std140, see vanilla
+             * Lighting#setupForLevel / light.glsl). Writing only the two directions left the four
+             * colour slots undefined -- the slice below hands out UBO_SIZE bytes while the buffer
+             * only ever held 32 -- so the shader multiplied every model pixel by whatever sat
+             * there. That is the "whole player model is one flat colour, even the eyes" report:
+             * the skin's texture is fine, the light colour on top of it was garbage.
+             *
+             * The four colours are the 1.21.1 LEVEL values the port has to reproduce: equal
+             * diffuse for both lights, no sky ambient, 0.4 block ambient (the floor the old
+             * setupLevelDiffuseLighting left in place). */
             java.nio.ByteBuffer inhalt = Std140Builder.onStack(stapel, Lighting.UBO_SIZE)
-                .putVec3(a).putVec3(b).get();
+                .putVec3(a).putVec3(b)
+                .putVec3(0.6F, 0.6F, 0.6F)
+                .putVec3(0.6F, 0.6F, 0.6F)
+                .putVec3(0F, 0F, 0F)
+                .putVec3(0.4F, 0.4F, 0.4F)
+                .get();
 
             /* Ein Puffer, je Aufruf neu beschrieben — dasselbe Muster wie der Modellblock in
              * ModelVAORenderer. Neu ANLEGEN je Bild waere ein Leck. */
