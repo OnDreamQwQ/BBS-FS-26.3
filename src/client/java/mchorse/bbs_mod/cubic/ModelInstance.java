@@ -701,10 +701,18 @@ public class ModelInstance implements IModelInstance
                          * asked for it and restored it afterwards); the pipeline encodes it now.
                          * Depth write stays on: model geometry is solid, so its own semi-transparent
                          * texels must keep occluding the ones behind them even in the deferred pass. */
-                        FormTranslucentQueue.submit(built,
-                            new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()),
-                            BBSModClient.getTextures().getLastBound(), color.a, stencilMap,
-                            ModelVAORenderer.captureModelView(stack).getTranslation(new Vector3f()), tinted);
+                        /* ref ModelInstance.java:688 wraps the cubic walk in ModelDrawBatch.begin() and
+                         * renders in place. The in-place half is still blocked on a MeshData entry into
+                         * ModelVAORenderer (its overloads take a ModelVAO, not a captured mesh), but the
+                         * batch half is what removes the per-mesh pass: with a batch open, collect()
+                         * answers true and every mesh joins one pass instead of opening its own. */
+                        try (ModelDrawBatch batch = ModelDrawBatch.begin())
+                        {
+                            FormTranslucentQueue.submit(built,
+                                new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()),
+                                BBSModClient.getTextures().getLastBound(), color.a, stencilMap,
+                                ModelVAORenderer.captureModelView(stack).getTranslation(new Vector3f()), tinted);
+                        }
                     }
                 }
             }
