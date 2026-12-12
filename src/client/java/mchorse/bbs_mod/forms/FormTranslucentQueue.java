@@ -31,6 +31,7 @@ import mchorse.bbs_mod.cubic.render.vao.IModelVAO;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
 import mchorse.bbs_mod.graphics.GehaltenesNetz;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 /**
  * Deferred translucency for forms.
  *
@@ -406,6 +407,35 @@ public class FormTranslucentQueue
 
     private static final PoseStack IDENTITY = new PoseStack();
 
+    /** One captured armature per BOBJ mesh, reused by the next command instead of reallocating. */
+    private static final java.util.Map<BOBJModelVAO, java.util.ArrayDeque<Matrix4f[]>> armatureSnapshots =
+        new java.util.WeakHashMap<>();
+
+    private static Matrix4f[] borrowArmature(BOBJModelVAO vao, int glieder)
+    {
+        java.util.ArrayDeque<Matrix4f[]> stapel = armatureSnapshots.get(vao);
+
+        if (stapel == null)
+        {
+            stapel = new java.util.ArrayDeque<>();
+            armatureSnapshots.put(vao, stapel);
+        }
+
+        Matrix4f[] snapshot = stapel.isEmpty() ? new Matrix4f[glieder] : stapel.removeFirst();
+
+        if (snapshot.length != glieder)
+        {
+            snapshot = new Matrix4f[glieder];
+        }
+
+        return snapshot;
+    }
+
+    private static void releaseArmature(BOBJModelVAO vao, Matrix4f[] snapshot)
+    {
+        armatureSnapshots.get(vao).addFirst(snapshot);
+    }
+
     public static abstract class DrawCommand
     {
         public final float distanceSq;
@@ -425,6 +455,11 @@ public class FormTranslucentQueue
             this.distanceSq = cameraSpaceOrigin.lengthSquared();
             this.cull = cull;
             this.depthWrite = depthWrite;
+        }
+
+        /** Called once the command was drawn (or discarded); ref gives every command this hook. */
+        public void release()
+        {
         }
 
         /** The colour overlay swatch as it stood at enqueue time; null = the draw is not tinted. */
