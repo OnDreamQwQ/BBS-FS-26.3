@@ -10,6 +10,7 @@ import mchorse.bbs_mod.client.render.picker.PickingReplay;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.forms.FormRenderCapture;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.forms.BlockForm;
@@ -115,7 +116,11 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
     @Override
     protected void render3D(FormRenderingContext context)
     {
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
+        /* A GUI/item phase carries a collector (FormSammler); the block entity renderer and the
+         * block model then have to submit into it instead of opening their own vertex batch.
+         * The world path has no active FormSammler and keeps the immediate provider. */
+        SubmitNodeCollector sammler = FormSammler.aktiv();
+        CustomVertexConsumerProvider consumers = sammler != null ? FormUtilsClient.getProvider(sammler) : FormUtilsClient.getProvider();
         int light = context.light;
 
         context.stack.pushPose();
@@ -318,10 +323,17 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         renderer.extractRenderState(this.blockEntity, renderState, partialTick, mc.gameRenderer.mainCamera().position(), null);
         renderState.lightCoords = light;
 
-        /* Block entity renderers only submit commands since 1.21.2, so they go through the BBS
-         * queue and are flushed right here - the same path the mob form's entity takes. */
-        renderer.submit(renderState, matrices, QueueDispatch.queue(), QueueDispatch.cameraState());
-        QueueDispatch.flush();
+        /* Block entity renderers only submit commands since 1.21.2. Inside a collector phase the
+         * commands go straight into that collector; otherwise they wait in the BBS queue and are
+         * flushed right here - the same path the mob form's entity takes. */
+        boolean sofort = consumers.sammler() == null;
+
+        renderer.submit(renderState, matrices, sofort ? QueueDispatch.queue() : consumers.sammler(), QueueDispatch.cameraState());
+
+        if (sofort)
+        {
+            QueueDispatch.flush();
+        }
         consumers.draw();
 
         return true;
