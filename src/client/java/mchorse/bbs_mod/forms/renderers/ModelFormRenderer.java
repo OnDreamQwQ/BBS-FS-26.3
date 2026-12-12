@@ -1047,6 +1047,9 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         }
     }
 
+    /** B3 probe guard: one line per distinct material/link, eight in total. */
+    private static final java.util.Set<String> ALBEDO_PROBED = new java.util.HashSet<>();
+
     private void captureMatrices(ModelInstance model)
     {
         /* this.bones.clear()? */
