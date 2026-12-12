@@ -431,6 +431,14 @@ public class ModelVAORenderer
                 durchgang.setUniform("Sampler2", spielZeichner.lightmap(), glatt);
             }
 
+            if (mchorse.bbs_mod.graphics.NativeDrawPassScope.active())
+            {
+                mchorse.bbs_mod.forms.WorldProbe.ausfuehren(modelVAO.eckenZahl(), modelView.m30(),
+                    modelView.m31(), modelView.m32(),
+                    mchorse.bbs_mod.graphics.NativeDrawPassScope.sameTarget(farbZiel),
+                    "immediate " + mchorse.bbs_mod.graphics.NativeDrawPassScope.aktivBeschreiben());
+            }
+
             IrisModelBuffers.draw(modelVAO, durchgang, pipeline, light, overlay);
         }
     }

@@ -42,7 +42,7 @@ public final class WorldProbe
         }
     }
 
-    private static int ausgefuehrt;
+    private static final java.util.Map<String, Integer> AUSGEFUEHRT = new java.util.HashMap<>();
 
     /**
      * One draw actually entering the pass (the "exec" side of {@link #modell(int)}). Prints the
@@ -52,7 +52,9 @@ public final class WorldProbe
      */
     public static void ausfuehren(int ecken, float x, float y, float z, boolean main, String tag)
     {
-        if (++ausgefuehrt > 12)
+        int n = AUSGEFUEHRT.merge(tag, 1, Integer::sum);
+
+        if (n > 8)
         {
             return;
         }
