@@ -222,8 +222,21 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         FramebufferDebug.readViewport("part end " + name);
     }
 
+    private static final java.util.Set<String> PASS_LOGGED = new java.util.HashSet<>();
+
     private void renderFramebuffer(FormRenderingContext context, FormFramebuffer framebuffer)
     {
+        /* Ref {bbs244} renders offscreen form contents in FramebufferFormPreparation.beginFrame(),
+         * i.e. only outside the native world pass (FramebufferUtils.outsidePass would throw
+         * otherwise). This tree still draws them inline, so the question "does that happen inside
+         * an open pass?" decides whether the preparation contract has to be ported. One line, no
+         * behaviour change - a throw here would turn a possibly working path into a crash. */
+        if (mchorse.bbs_mod.graphics.FramebufferUtils.inPass()
+            && PASS_LOGGED.size() < 8 && PASS_LOGGED.add("inline:" + (context.ui ? "ui" : "world")))
+        {
+            mchorse.bbs_mod.forms.WorldProbe.zeile("framebuffer-form drawn INSIDE an open pass (ui=" + context.ui + ")");
+        }
+
         FramebufferDebug.state("entry", context);
 
         /* Snapshotted by hand, not through RenderSystem.backupProjectionMatrix(): that backup is a single
