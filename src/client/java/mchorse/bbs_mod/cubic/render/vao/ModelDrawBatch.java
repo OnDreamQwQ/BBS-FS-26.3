@@ -106,6 +106,19 @@ public final class ModelDrawBatch implements AutoCloseable
     {
         mchorse.bbs_mod.graphics.DrawPassLease lease = null;
         Draw previous = null;
+
+        if (!this.draws.isEmpty())
+        {
+            /* (1) What the batch believes it is drawing with, before any pass exists: the pipeline
+             * identity it collected, the attachments it was handed and the scissor in force. */
+            Draw first = this.draws.get(0);
+
+            mchorse.bbs_mod.forms.WorldProbe.zeile("flush draws=" + this.draws.size()
+                + " pipeline=" + ModelDrawBatch.name(first.pipeline)
+                + " target=" + System.identityHashCode(first.color) + "/" + System.identityHashCode(first.depth)
+                + " area=" + (first.area == null ? "none" : first.area.x() + "," + first.area.y() + " " + first.area.width() + "x" + first.area.height()));
+        }
+
         try
         {
             for (Draw draw : this.draws)
@@ -197,10 +210,24 @@ public final class ModelDrawBatch implements AutoCloseable
                 && (this.skin == null) == (other.skin == null);
         }
 
-        private void render(mchorse.bbs_mod.graphics.DrawPassLease lease)
+        private static String name(RenderPipeline pipeline)
+    {
+        return pipeline == null ? "null" : pipeline.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(pipeline));
+    }
+
+    private void render(mchorse.bbs_mod.graphics.DrawPassLease lease)
         {
             RenderPass pass = lease.pass();
-            pass.setPipeline(RenderSystem.getCompiledPipeline(lease.pipeline(this.pipeline)));
+            RenderPipeline zielPipeline = lease.pipeline(this.pipeline);
+            RenderPipeline kompiliert = RenderSystem.getCompiledPipeline(zielPipeline);
+
+            /* (2) What is actually executed: the pass the lease handed us, its pipeline and the
+             * compiled program. Comparing this name with the pipeline logged in flush() is the
+             * whole point - a swap here is silent otherwise. */
+            mchorse.bbs_mod.forms.WorldProbe.zeile("exec pass=" + pass.getClass().getSimpleName()
+                + " pipeline=" + ModelDrawBatch.name(kompiliert) + " lease=" + ModelDrawBatch.name(zielPipeline));
+
+            pass.setPipeline(kompiliert);
             if (this.projection != null) pass.setUniform("Projection", this.projection);
             if (this.fog != null) pass.setUniform("Fog", this.fog);
             if (this.globals != null) pass.setUniform("Globals", this.globals);
