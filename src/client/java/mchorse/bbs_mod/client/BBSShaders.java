@@ -175,13 +175,6 @@ public class BBSShaders
      * Custom std140 UBO MultilinkInfo: Filters(vec4), Size(vec2) — the BBS-specific pixelate/erase params
      * the 1.21.1 shader set imperatively as loose `uniform`s. No fog/lighting (2D UI shader).
      */
-    /* NOT REGISTERED ON PURPOSE. The multilink shader samples Sampler3, and 26.3 has no bind-group
-     * constant carrying binding 3, so the program cannot compile against the layout we can express.
-     * 26.3 compiles every registered pipeline during the shader reload and a failure aborts the whole
-     * reload - no fonts, no atlases, black screen. Nothing dispatches this pipeline since the editor
-     * moved its preview onto ScreenQuadPass, so it stays unregistered until the shader is rewritten
-     * to sample through a binding the layout can declare. */
-    private static final RenderPipeline MULTILINK = null;
 
     /* ---- subtitles ----
      * VertexFormat: POSITION_TEXTURE_COLOR
@@ -368,7 +361,7 @@ public class BBSShaders
 
     public static RenderPipeline getMultilinkProgram()
     {
-        return MULTILINK;
+        return BBSPipelines.getMultilink();
     }
 
     public static RenderPipeline getSelectionProgram()
