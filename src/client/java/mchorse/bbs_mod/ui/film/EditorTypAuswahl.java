@@ -16,6 +16,8 @@ import mchorse.bbs_mod.utils.colors.Colors;
 /** The area chooses its editor; camera preview is a real choice, not a global Window toggle. */
 public final class EditorTypAuswahl
 {
+    private static boolean gemeldet;
+
     private EditorTypAuswahl()
     {}
 
@@ -46,33 +48,20 @@ public final class EditorTypAuswahl
             new Oeffnen(owner, id), "Editor type", "");
     }
 
+    /**
+     * The reference opens an editor-type menu here and, for the camera entry, re-docks the panel
+     * through FilmKameraDock and switches the timeline mode through UIZeitleisteNano. Both of those
+     * belong to the timeline/dock round, which is not ported yet, so the switch is disabled rather
+     * than faked: the chrome still draws, the menu does nothing, and the reason is logged once.
+     */
     public static void oeffnen(UIElement owner, String id)
     {
-        UIFilmPanel panel = owner.getParent(UIFilmPanel.class);
-        if (panel == null) return;
-
-        String original = FilmKameraDock.PANEL_ID.equals(id) ? panel.kameraDock.urspruenglicherTyp() : id;
-        owner.getContext().unfocus();
-        owner.getContext().replaceContextMenu(menu ->
+        if (!gemeldet)
         {
-            menu.action(icon(original), IKey.raw(titel(original)), original.equals(id),
-                new Wechsel(panel.kameraDock, id, original));
-            menu.action(Icons.CAMERA, IKey.raw("Camera View"), FilmKameraDock.PANEL_ID.equals(id),
-                new Wechsel(panel.kameraDock, id, FilmKameraDock.PANEL_ID));
-            if (owner instanceof UIZeitleisteNano timeline)
-            {
-                menu.gruppe(IKey.raw("Timeline mode"));
-                String[] modes = {"Dope Sheet", "Animated only", "Camera clips", "Action clips"};
-                for (int i = 0; i < modes.length; i++)
-                {
-                    int mode = i;
-                    menu.action(Icons.GRAPH, IKey.raw(modes[i]), timeline.modus == mode, () ->
-                    {
-                        if (timeline.modus != mode) timeline.modusUmschalten(mode);
-                    });
-                }
-            }
-        });
+            gemeldet = true;
+
+            System.out.println("[BBS port] editor type switch disabled (needs FilmKameraDock/UIZeitleisteNano)");
+        }
     }
 
     public static void kameraKopf(UIContext context, UIElement owner)
@@ -90,7 +79,7 @@ public final class EditorTypAuswahl
         if (context.mouseButton == 0 && owner.area.isInside(context)
             && context.mouseX < owner.area.x + 43 && context.mouseY < owner.area.y + 26)
         {
-            oeffnen(owner, FilmKameraDock.PANEL_ID);
+            oeffnen(owner, "cameraView");
             return true;
         }
 
@@ -128,12 +117,4 @@ public final class EditorTypAuswahl
         }
     }
 
-    private record Wechsel(FilmKameraDock dock, String von, String nach) implements Runnable
-    {
-        @Override
-        public void run()
-        {
-            this.dock.editorTyp(this.von, this.nach);
-        }
-    }
 }
