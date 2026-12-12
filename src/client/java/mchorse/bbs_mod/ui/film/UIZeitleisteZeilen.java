@@ -201,7 +201,7 @@ public class UIZeitleisteZeilen extends UIElement
             return false;
         }
 
-        boolean shift = net.minecraft.client.gui.screens.Screen.hasShiftDown();
+        boolean shift = net.minecraft.client.Minecraft.getInstance().hasShiftDown();
 
         if (shift)
         {
@@ -293,7 +293,7 @@ public class UIZeitleisteZeilen extends UIElement
             return;
         }
 
-        if (!net.minecraft.client.gui.screens.Screen.hasShiftDown())
+        if (!net.minecraft.client.Minecraft.getInstance().hasShiftDown())
         {
             versatz = this.snap(halter, this.zugStartTick, clip.duration.get(), versatz, breite);
         }
