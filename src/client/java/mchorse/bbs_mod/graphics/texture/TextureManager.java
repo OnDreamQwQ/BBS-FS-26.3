@@ -33,6 +33,9 @@ public class TextureManager implements IWatchDogListener
      * the watchdog, a reload) killed the stand-in for every other missing texture (BBS FS dec486b16).
      */
     private final Set<Link> failed = new HashSet<>();
+    /** Probe: which link resolves to what. On by default, -Dbbs.tex.probe.off=true silences it. */
+    private static final boolean LINK_PROBE = !Boolean.getBoolean("bbs.tex.probe.off");
+    private static final Set<Link> LINK_PROBED = new java.util.HashSet<>();
 
     private Texture error;
     private TextureExtruder extruder = new TextureExtruder();
@@ -97,6 +100,19 @@ public class TextureManager implements IWatchDogListener
         }
 
         return this.error;
+    }
+
+    /** Prints the first eight distinct link resolutions: tells "key has no asset" from "resolved". */
+    private void probeLink(Link link, Texture texture, String why)
+    {
+        if (!LINK_PROBE || LINK_PROBED.size() >= 8) return;
+        if (!LINK_PROBED.add(link)) return;
+
+        boolean error = texture == this.error || texture == this.getError();
+
+        System.out.println("[BBS-TEX] link id=" + link + " -> resolved=" + (error ? "null" : "ok") + " why=" + why
+            + " src=" + link.source + " path=" + link.path
+            + " adopted=" + (error ? "-" : mchorse.bbs_mod.graphics.texture.AdoptedTexture.identifier(texture)));
     }
 
     public void bindTexture(Link texture)
@@ -253,6 +269,7 @@ public class TextureManager implements IWatchDogListener
             /* 26.3: inside a pass the upload throws, and the error texture could not be made
              * either -- the next frame tried again with a full stack trace (692 MB of log). */
             this.aufgeschoben.putIfAbsent(link, filter);
+            this.probeLink(link, this.error, "deferred");
 
             return this.error;
         }
@@ -262,7 +279,11 @@ public class TextureManager implements IWatchDogListener
             if (this.failed.contains(link))
             {
                 /* Asked before and the asset wasn't there: don't re-read the file every frame */
-                return this.getError();
+                Texture error = this.getError();
+
+                this.probeLink(link, error, "cached-miss");
+
+                return error;
             }
 
             try
@@ -298,6 +319,7 @@ public class TextureManager implements IWatchDogListener
                 else
                 {
                     this.failed.add(link);
+                    this.probeLink(link, this.getError(), "no-pixels");
 
                     return this.getError();
                 }
@@ -310,10 +332,13 @@ public class TextureManager implements IWatchDogListener
                 }
 
                 this.failed.add(link);
+                this.probeLink(link, this.getError(), "exception");
 
                 return this.getError();
             }
         }
+
+        this.probeLink(link, texture, "ok");
 
         return texture;
     }

@@ -1014,8 +1014,19 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
      */
     private Texture albedo(String material, Link link)
     {
-        return FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
+        Texture resolution = FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
+
+        if (ALBEDO_PROBED.size() < 8 && ALBEDO_PROBED.add(material + "|" + link))
+        {
+            System.out.println("[BBS-TEX] albedo model=" + (this.form == null ? "-" : String.valueOf(this.form))
+                + " mat=" + material + " link=" + link + " -> " + (resolution == null ? "null" : "ok"));
+        }
+
+        return resolution;
     }
+
+    /** Probe: per-material texture link of the model being drawn. Bounded, on by default. */
+    private static final java.util.Set<String> ALBEDO_PROBED = new java.util.HashSet<>();
 
     @Override
     protected void updateStencilMap(FormRenderingContext context)
