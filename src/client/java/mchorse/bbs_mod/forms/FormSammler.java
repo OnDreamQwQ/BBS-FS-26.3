@@ -43,6 +43,89 @@ public final class FormSammler
 {
     private static SubmitNodeCollector aktiv;
 
+    /* -------------------------------------------------------------------------------------
+     * Per-frame duplicate-submission guard.
+     *
+     * Two independent paths can submit the same form into the same collector within one
+     * frame: the item's special renderer (GunItemRenderer/ModelBlockItemRenderer through
+     * mitSammler) and the generic item-form path (ItemFormRenderer.render3D). Before
+     * f9b2173 only one of them actually reached the executing collector, so the duplicate
+     * was invisible; once both did, the same quad got submitted twice with its own pipeline
+     * state and the surface flickered (the "gun texture flicker" report).
+     *
+     * Scope is the collector instance, which 26.3 creates per pass: when a different
+     * collector arrives the set is cleared, so nothing is ever suppressed ACROSS frames -
+     * a cross-frame guard would make forms disappear every other frame. Only an exact
+     * (form instance, transform matrix) repeat inside one collector is dropped; the same
+     * form at a different transform is a different submission and is always drawn.
+     * ------------------------------------------------------------------------------------- */
+    private static SubmitNodeCollector dedupSammler;
+    private static final java.util.Set<Long> dedupSet = new java.util.HashSet<>();
+    private static int dedupMeldungen;
+
+    /**
+     * Whether this (form, transform) pair has not been submitted into {@code sammler} yet.
+     * True means "draw it", false means "an identical submission already went in".
+     */
+    public static boolean darfZeichnen(SubmitNodeCollector sammler, mchorse.bbs_mod.forms.forms.Form form,
+        org.joml.Matrix4f matrix)
+    {
+        if (sammler == null || form == null)
+        {
+            return true;
+        }
+
+        if (sammler != dedupSammler)
+        {
+            dedupSammler = sammler;
+            dedupSet.clear();
+        }
+
+        long key = ((long) System.identityHashCode(form) << 32) ^ matrixHash(matrix);
+
+        if (dedupSet.add(key))
+        {
+            return true;
+        }
+
+        if (dedupMeldungen < 8)
+        {
+            dedupMeldungen++;
+            System.out.println("[BBS dedup] form=" + form.getClass().getSimpleName() + " hash=" + Long.toHexString(key));
+        }
+
+        return false;
+    }
+
+    private static long matrixHash(org.joml.Matrix4f m)
+    {
+        if (m == null)
+        {
+            return 0L;
+        }
+
+        long h = 1125899906842597L;
+
+        h = h * 31 + Float.floatToIntBits(m.m00());
+        h = h * 31 + Float.floatToIntBits(m.m01());
+        h = h * 31 + Float.floatToIntBits(m.m02());
+        h = h * 31 + Float.floatToIntBits(m.m03());
+        h = h * 31 + Float.floatToIntBits(m.m10());
+        h = h * 31 + Float.floatToIntBits(m.m11());
+        h = h * 31 + Float.floatToIntBits(m.m12());
+        h = h * 31 + Float.floatToIntBits(m.m13());
+        h = h * 31 + Float.floatToIntBits(m.m20());
+        h = h * 31 + Float.floatToIntBits(m.m21());
+        h = h * 31 + Float.floatToIntBits(m.m22());
+        h = h * 31 + Float.floatToIntBits(m.m23());
+        h = h * 31 + Float.floatToIntBits(m.m30());
+        h = h * 31 + Float.floatToIntBits(m.m31());
+        h = h * 31 + Float.floatToIntBits(m.m32());
+        h = h * 31 + Float.floatToIntBits(m.m33());
+
+        return h;
+    }
+
     public static void anmelden(SubmitNodeCollector sammler)
     {
         aktiv = sammler;

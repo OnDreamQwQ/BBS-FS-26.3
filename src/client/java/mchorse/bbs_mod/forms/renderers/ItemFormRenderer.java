@@ -71,6 +71,18 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
     @Override
     protected void render3D(FormRenderingContext context)
     {
+
+        /* Same-frame duplicate guard (see FormSammler.darfZeichnen). The generic item-form path
+         * and the item's special renderer (GunItemRenderer) can reach this form twice inside one
+         * collector; before f9b2173 one of them drew nothing, now both do and the doubled submit
+         * made the texture flicker. Only an exact (form, transform) repeat is dropped. */
+        if (!mchorse.bbs_mod.forms.FormSammler.darfZeichnen(
+            mchorse.bbs_mod.forms.FormSammler.aktiv(), this.form,
+            context.stack.last().pose()))
+        {
+            return;
+        }
+
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
         int light = context.light;
 

@@ -142,7 +142,7 @@ public class GunItemRenderer
              * Weltspeicher (QueueDispatch), den in der GUI niemand mehr leert. */
             final Form einzureichende = form;
 
-            if (sammler != null)
+            if (sammler != null && mchorse.bbs_mod.forms.FormSammler.darfZeichnen(sammler, einzureichende, matrices.last().pose()))
             {
                 mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () -> FormUtilsClient.render(einzureichende, new FormRenderingContext()
                     .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
