@@ -61,3 +61,27 @@ Replay.channels / Clips(layer) --(ZeitleisteSpuren.bauen)--> List<Zeile> --(rend
 2. `UIZeitleisteNano` 引用 `EditorTypAuswahl`、`FilmKameraDock`、`KeyframeEditor` 等——A 档已把前两个补进树，
    剩下的 `KeyframeEditor`/`UIKeyframeSheet` 需要在 ③ 之前单独核（属 `ui/framework/elements/input/keyframes`，ref 侧比我们旧，需 toteapi 过一遍）。
 3. 任何一档落地时，旧 `UIClips` **保持可编译、可回退**，用 `BBSSettings` 的开关切换，不用删除式替换。
+
+## 5. 结论：`SpurGruppen` 整条线放弃（不再复活）
+
+**决定**：ref 的 `ui/film/replays/SpurGruppen`(442) 不接、也不再尝试。以后时间轴要"分组语义"，由
+`ui/film/ZeitleisteZweig` + `ui/film/ZeitleisteSpuren` 自己长，不从这个 ref 分支搬。
+
+**数字依据**（`137e8fa` 实测，CI `49025704901` 12 条错，已 revert 为 `883c6e0`）：
+
+| 项 | ref（BBS2 2.4.4） | 本仓（分叉后） | 差 |
+|---|---|---|---|
+| `UIKeyframeSheet` | `class UIKeyframeSheet extends UIKeyframeElement`，212 行 | `public class UIKeyframeSheet`，独立类，406 行 | 继承关系被推翻 |
+| `UIKeyframes` | 1305 行 | 1686 行 | 编辑器被重写 |
+
+错误形态不是"缺类"，而是**模型互斥**：`SpurGruppen` 里 `List<UIKeyframeSheet>` 与
+`UIKeyframeElement` 互相赋值 → `incompatible types`（`:293` `:328` `:316`），且
+`UIKeyframeElement.getSheet()/setSheet()` 在本仓不存在（`:237` `:243` `:263` `:334` `:343`
+`:375` `:418` `:435`）。要接它 = 替换本仓在用的关键帧编辑器数据模型（406 + 1686 行，被
+`UIKeyframePanel`/`UIKeyframeEditor` 全线使用），这已经超出"只做视图态"的边界。
+
+**顺带结论**：`UIKeyframeElement`(16) / `UIKeyframeGroup`(50) 这两个 ref 小类也随该笔一起撤掉了——
+把它们留在树里会让人误以为本仓拥有 ref 的关键帧模型。
+
+**顺序修正**：本轮第 3 步由"完成后删除重复逻辑"改为**"先接线、再删"**（已在 `357f5a1` 落地接线：
+折叠表与复制路径改走 `ZeitleisteZweig`，交互逐项不变）。
