@@ -1,8 +1,7 @@
 package mchorse.bbs_mod.ui.film;
 
-import mchorse.bbs_mod.film.replays.Clips;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.ui.film.replays.Clip;
+import mchorse.bbs_mod.utils.clips.Clip;
+import mchorse.bbs_mod.utils.clips.Clips;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
