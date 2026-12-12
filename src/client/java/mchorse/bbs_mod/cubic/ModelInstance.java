@@ -39,7 +39,6 @@ import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.utils.FormMaterialLevels;
-import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.obj.shapes.ShapeKeys;
@@ -584,11 +583,6 @@ public class ModelInstance implements IModelInstance
 
     public void render(PoseStack stack, Color color, int light, int overlay, StencilMap stencilMap, ShapeKeys keys, Function<String, Texture> textureResolver)
     {
-        /* The colour overlay is off while the pick buffer is being filled (it draws ids, not colours)
-         * and while the entity is flashing red — the hurt flash owns the channel then, and it wins. */
-        /* Restored: the tint switch never changed in 26.3, only the enclosing draw call did. */
-        boolean tintable = stencilMap == null && overlay == net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY && this.form instanceof ModelForm;
-
         if (this.model instanceof Model model)
         {
             List<WeldBinding> bindings = this.getWeldBindings();
@@ -643,17 +637,6 @@ public class ModelInstance implements IModelInstance
 
                 renderProcessor.setMaterialFilter(material);
 
-                /* The overlay is authored on three levels — the form, the material, the bone — and
-                 * they collapse into one colour per bone. A palette in the swatch carries them all
-                 * through a single draw: each bone's colour claims a texel and its vertices address
-                 * it. */
-                ModelForm modelForm = tintable ? (ModelForm) this.form : null;
-                String tintMaterial = material == null ? "" : material;
-
-                FormOverlay.beginPalette();
-                renderProcessor.setOverlayPalette(modelForm == null ? null
-                    : (group) -> FormOverlay.slot(FormOverlay.combine(modelForm, tintMaterial, group)));
-
                 /* The immediate (non-VAO) cube geometry is built into a QUADS BufferBuilder in ENTITY format,
                  * so the SAME bytes can feed either destination below: the picker (picker_models) or the
                  * translucent queue. RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram no longer
@@ -667,14 +650,6 @@ public class ModelInstance implements IModelInstance
                 renderProcessor.finish(builder);
 
                 MeshData built = builder.buildOrThrow();
-
-                /* Claimed while the geometry was written, so the upload comes after it. */
-                boolean tinted = FormOverlay.hasPalette();
-
-                if (tinted)
-                {
-                    FormOverlay.commitPalette();
-                }
 
                 if (built != null)
                 {
@@ -717,8 +692,7 @@ public class ModelInstance implements IModelInstance
                             RenderType layer = BBSShaders.getBoundModelLayer(
                                 new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()));
 
-                            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), stack,
-                                tinted ? FormOverlay.withOverlay(layer) : layer, built);
+                            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), stack, layer, built);
                         }
                     }
                 }
@@ -761,15 +735,6 @@ public class ModelInstance implements IModelInstance
                         {
                             BBSModClient.getTextures().bindTexture(meshTexture);
                         }
-                    }
-
-                    /* Per mesh, because a BOBJ mesh IS its material — same level the cubic path
-                     * tints at, and the form's own overlay is folded in by combine(). */
-                    Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null;
-
-                    if (tint != null)
-                    {
-                        FormOverlay.swatch(tint);
                     }
 
                     /* 26.3: das Netz zeichnet nicht mehr selbst -- ModelVAORenderer oeffnet den
