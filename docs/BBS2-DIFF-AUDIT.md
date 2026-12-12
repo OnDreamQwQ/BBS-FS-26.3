@@ -270,6 +270,52 @@ public final void loadCustomOnly(ValueInput)   -> loadAdditional
 验收判据（尚未实测）：存档含未知 form → 读入 → 立即存档 → 该 form 段 NBT **逐字节不变**。
 
 
+### R1.b 追加（R6，2026-12-12，只读取证）：读回的 form 还能不能渲染
+
+lead 追加的问题：`ModelBlockEntity → ModelProperties → form 渲染` 这条链是否还完整。**结论：能渲染，链完好；「世界空」与「渲染器查不到」是两个不同机制，且世界侧全程静默。**
+
+| # | 检查对象 | ref 文件:行 | 我们文件:行 | 差异 | 后果（用户可见） | 建议动作 |
+|---|---|---|---|---|---|---|
+| R6-1 | `ModelProperties` 四个 form 槽的读 | `blocks/entities/ModelProperties.java:194-197` | `src/main/java/mchorse/bbs_mod/blocks/entities/ModelProperties.java:194-197` | **无差异**：两文件逐行同号（`getForm` `:31-34` / `processForm` `:36-44` / `getForm(mode)` `:151-169` / `fromData` `:191-211` / `toData` `:213-232`） | —— | 不动 |
+| R6-2 | `processForm` 会不会把实例换成壳 | `:36-44` | 同 | 无：非 null 只 `form.playMain()`，原样返回 | 读回的一定是 `ModelForm` 本尊 | 不动 |
+| R6-3 | `ModelForm` 的数据方法 | 全文件 5696B，**无 `fromData` 覆写** | `forms/forms/ModelForm.java:157-180`（= 8132B） | 我方多一层：`:159 super.fromData(data)` 之后才解 `constraints`/`ik`/`physics`（`:165-178`） | 只追加旧格式解包，`model`/`texture`/`materialTextures` 仍由基类恢复 ⇒ **不是壳** | 不动 |
+| R6-4 | 世界读哪个槽 | `ModelBlockEntityRenderer.java:192` `zustand.form = properties.getForm();` | 同行（两文件均 23979B，**字节相同**） | 无 | `getForm()` 只读基础槽 `this.form`（`ModelProperties:31-34`），**不回落** thirdPerson/inventory | 见 R6-6 |
+| R6-5 | 物品读哪个槽 | `client/renderer/item/ModelBlockItemRenderer.java:130` `form = prop != null ? prop.getForm() : properties.getForm(mode);` | 同行 `:130` | 无 | `getForm(mode)`：GUI→`formInventory`、第三人称→`formThirdPerson`、第一人称→`formFirstPerson`、**缺省回落 `form`**（`ModelProperties:151-169`） | 见 R6-6 |
+| R6-6 | 「一条读 NBT、一条读内存」是否成立 | `ModelBlockItemRenderer.java:190-203` `TypedEntityData.loadInto(entity, world.registryAccess())` | 同行 `:190-203`（注释同款） | **不成立**：物品侧的 `item.entity` 也是 `ModelBlockEntity`，经 `loadInto → readAdditionalSaveData → readProperties → ModelProperties.fromData` 灌出，与世界走同一条读路径；两处最终都读**内存字段** | 唯一真差别是**取槽不同** ⇒ 只在「第三人称/GUI/第一人称」里填了模型、基础槽为空时：**世界全空、手里与 GUI 正常**，存档完全没坏 | 见下「处置」 |
+| R6-7 | `form == null` 时世界怎么处理 | `ModelBlockEntityRenderer.java:194` `zustand.zeichnen = zustand.form != null && this.canRender(entity);` | 同行（字节相同） | 无 | 静默不画，**零日志** | 加探针（R6-11） |
+| R6-8 | stand-in 是否存在、会不会被跳 | `forms/forms/UnknownForm.java` 1574B | 同路径同 1574B（**字节相同**） | 无。其类注释原文：`it has neither a renderer nor an editor panel — both look their factories up by class and are content to find nothing.` | 未知类型 ⇒ form **非 null** ⇒ 世界 `zeichnen=true` 却画不出、**零日志** = 教科书式「存档没丢但看不见」 | 见下「处置」 |
+| R6-9 | 渲染器查找处的空处理 | —— | `forms/FormUtilsClient.java:243-248`（`if (form == null) return null;`）、`:309-311`（`if (renderer != null)`） | —— | stand-in 的 `form.getRenderer()` 返回 null ⇒ 走到 `:311` 直接跳过，不抛不记 | 同上 |
+| R6-10 | 解析失败现在的行为 | `forms/FormUtils.java:145-166`（两树同） | `forms/FormUtils.java:148-161` + `forms/FormArchitect.java:57-64` | 已按 af64c24 修：未知类型走 stand-in（不再抛）；真坏的数据才 `LOGGER.error("Failed to read a form out of {}!", data, e)` 后 `return null`；迁移改在**副本**上跑（`:62 FormStableIds.ensure(migrated)`） | null 仍会被 `toData` 写回（R1-7），但至少**有日志带载荷** | 保持 |
+| R6-11 | 探针是否对称 | —— | 物品侧三处 `ItemProbe`：`ModelBlockItemRenderer.java:122`、`:133`、`:197`；世界侧 `ModelBlockEntityRenderer` **一处也没有** | 有/无 | 「世界空、翻日志什么都没有」正是这条造成的 | 在 `ModelProperties.fromData:194-197` 后加一条一次性探针（见处置） |
+| R6-12 | 手持编辑链的缺失面 | `GehaltenerModellblock.java` 12387B、`GehaltenerModellblockFortsetzung.java` 4150B | **两个类都没有**；我方自认注释 `client/renderer/item/GehaltenerBlockPicker.java:83-85`：`the ref hands the block to the model-block editor (ui.film.replays.GehaltenerModellblock), which belongs to the editor panel layer this port does not carry.` | ref 有我们没有 | 手持态无法从手上把模型块送进编辑器（点一下只被吞掉并记一条 `model-block-editor`） | 记入 §7.1，不属本轮修 |
+
+**R1.b 结论（直接回答 lead 的三个问）**
+
+1. **不是壳**（问 1）：`ModelProperties.fromData:194-197` 与 ref 逐行同号，`processForm:36-44` 不替换实例，`ModelForm.fromData:157-180` 先 `super` 再补旧格式 ⇒ `form` 实例与 `model`/`texture` 都由基类正常恢复。
+2. **不存在「一条读 NBT、一条读内存」**（问 2）：物品侧 `item.entity` 就是 `ModelBlockEntity`，由 `ModelBlockItemRenderer:190-203` 的 `TypedEntityData.loadInto` 灌出，走的是与世界完全相同的 `readAdditionalSaveData → readProperties → ModelProperties.fromData`；两边都读内存字段。差别只在**取槽**：世界 `getForm()`（基础槽），物品 `getForm(mode)`（带回落）。⇒ **基础槽空、其他槽有** = 世界全空而手里正常，存档没坏。
+3. **stand-in 确实「存档没丢但看不见」**（问 3）：`UnknownForm` 非 null、无渲染器、无编辑面板（类注释自认），世界闸门 `:194` 因此放行，`FormUtilsClient:311` 又静默跳过 ⇒ 画面空、日志空。而真正损坏的载荷走 `LOGGER.error` + null，随后被 `toData` 写回（R1-7）。**两种后果必须分开归因，否则会把 stand-in 当成分存档损坏。**
+
+**处置（改哪一处，最小）**
+
+在 `src/main/java/mchorse/bbs_mod/blocks/entities/ModelProperties.java:197` 之后加一条一次性探针（等价 `WorldProbe` 口径，只打首次），把四个槽的空/非空与类型名一次打全：
+
+```java
+/* one line that separates the three failure modes R1.b found: empty slot, stand-in, lost form */
+WorldProbe.einmal("props-slots", () -> "form=" + slot(this.form) + " third=" + slot(this.formThirdPerson)
+    + " inv=" + slot(this.formInventory) + " first=" + slot(this.formFirstPerson));
+```
+
+其中 `slot(f)` 返回 `"null"` 或 `f.getClass().getSimpleName() + "/" + typeLink`。**不要改 `ModelBlockEntityRenderer`**：它与 ref 字节相同，改了就失去这条对照基线。
+
+**验收（口径与 lead 一致，尚未实测）**：设模型 → 存 → 重进，读 `ModelBlockEntity` 的 `Properties.tag`：
+
+| 观测 | 判定 |
+|---|---|
+| `form` 段非空、世界可见 | 正常 |
+| `form` 空、`formThirdPerson`（或 inv/first）非空 | **槽位问题**，存档没坏（R6-6），改编辑器默认写入槽即可 |
+| `form.type` 是本版没有的 id | **stand-in**：NBT 完好、画面空（R6-8），属「未知内容原样保留」的设计代价 |
+| 日志有 `Failed to read a form out of` | 真丢（R6-10），且下次存档会把 `null` 写回 |
+
 ---
 
 ## R2｜世界 draw 被 GUI scissor 裁掉

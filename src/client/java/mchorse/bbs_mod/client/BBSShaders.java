@@ -646,6 +646,69 @@ public class BBSShaders
      * call useOverlay(). Sampler0 (the per-emitter texture) is fed via the global texture binding
      * ParticleEmitter.render performs before the draw, same as BillboardFormRenderer.
      */
+    /** One particle layer per (texture, blend). A shared layer can carry only one texture, and every
+     *  emitter owns its own -- so keying by texture is not an optimisation, it is the only shape that
+     *  can be correct. Not evicted: emitters and their textures come from packs, a few hundred at
+     *  most, and a RenderType is a handful of references. The cap below is a guard against a caller
+     *  that mints identifiers per frame, not against normal use. */
+    private static final java.util.Map<String, RenderType> partikelSchichten = new java.util.HashMap<>();
+
+    private static final int PARTIKEL_SCHICHTEN_MAX = 512;
+
+    /** True for the shared particle layers this class owns -- i.e. NOT a picker layer. The picking
+     *  pass builds its own layers (render index in the colour output), and re-keying those onto an
+     *  emitter texture would break picking. */
+    public static boolean istPartikelSchicht(RenderType layer)
+    {
+        if (layer == null)
+        {
+            return false;
+        }
+
+        if (layer == particlesLayer || layer == particlesOpaqueLayer || layer == particlesWorldLayer)
+        {
+            return true;
+        }
+
+        for (RenderType bekannt : partikelSchichten.values())
+        {
+            if (bekannt == layer)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static RenderType getParticlesLayer(net.minecraft.resources.Identifier textur, boolean blend)
+    {
+        String schluessel = (blend ? "b|" : "o|") + textur;
+
+        RenderType fertig = partikelSchichten.get(schluessel);
+
+        if (fertig != null)
+        {
+            return fertig;
+        }
+
+        if (partikelSchichten.size() >= PARTIKEL_SCHICHTEN_MAX)
+        {
+            partikelSchichten.clear();
+        }
+
+        RenderType neu = RenderType.create(
+            BBSMod.MOD_ID + "_particles_" + (blend ? "blend" : "opaque") + "_" + textur,
+            RenderSetup.builder(blend ? PARTICLES : PARTICLES_OPAQUE)
+                .useLightmap()
+                .withTexture("Sampler0", textur)
+                .createRenderSetup());
+
+        partikelSchichten.put(schluessel, neu);
+
+        return neu;
+    }
+
     public static RenderType getParticlesLayer()
     {
         if (BBSRendering.isIrisWorldForms())
