@@ -236,6 +236,15 @@ public class UIFormPalette extends UIElement implements IUIFormList
     @Override
     public void render(UIContext context)
     {
+        /* ref UIFormPalette.java:244-245: whatever lies BELOW this panel must be drawn before the
+         * palette covers it. A cell queues its thumbnail and leaves; the queue is only delivered at
+         * the end of the pass, so without this line the palette's own cells are submitted after
+         * everything else and are painted over by the panel surface — thumbnails that appear only
+         * on the next frame, or after moving the mouse. Ref checked that this does not eat the
+         * palette's own thumbnails (ref :240-243). */
+        mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.abgeben(
+            context, context.menu.width, context.menu.height);
+
         if (this.background)
         {
             if (!this.immersive || this.list.isVisible())
