@@ -37,7 +37,15 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunItemRenderer.
     @Override
     public GunItemRenderer.Item extractArgument(ItemStack stack)
     {
-        return GunItemRenderer.get(stack);
+        GunItemRenderer.Item item = GunItemRenderer.get(stack);
+
+        /* TEMP(debug) [BBS-ITEM]: does a gun stack reach the special renderer at all? */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("gun-extract-" + this.anzeige + "-" + (item == null ? "null" : "item")))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("extract src=gun ctx=" + this.anzeige + " arg=" + (item == null ? "null" : "item"));
+        }
+
+        return item;
     }
 
     @Override
@@ -82,6 +90,12 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunItemRenderer.
         @Override
         public SpecialModelRenderer<GunItemRenderer.Item> bake(SpecialModelRenderer.BakingContext kontext)
         {
+            /* TEMP(debug) [BBS-ITEM]: the item model JSON reached minecraft:special and named bbs:gun. */
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("gun-bake-" + this.anzeige))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("bake src=gun ctx=" + this.anzeige);
+            }
+
             return new GunSpecialRenderer(this.anzeige);
         }
 

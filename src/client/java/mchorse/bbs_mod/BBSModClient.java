@@ -1122,6 +1122,9 @@ public class BBSModClient implements ClientModInitializer
         ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.MAP_CODEC);
         ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.MAP_CODEC);
 
+        /* TEMP(debug) [BBS-ITEM]: proves the special-renderer table was actually filled this run. */
+        mchorse.bbs_mod.forms.ItemProbe.zeile("register src=gun,model_block");
+
         /* Create folders */
         BBSMod.getAudioFolder().mkdirs();
         BBSMod.getAssetsPath("textures").mkdirs();

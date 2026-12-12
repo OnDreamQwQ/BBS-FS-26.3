@@ -156,9 +156,24 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     {
         this.ensureEntity();
 
-        if (this.entity != null && Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(this.entity) instanceof LivingEntityRenderer renderer)
+        if (this.entity != null)
         {
-            return MobRigs.of(renderer.getModel());
+            net.minecraft.client.renderer.entity.EntityRenderer<?, ?> gerendert =
+                Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(this.entity);
+
+            /* TEMP(debug) [BBS-MOB]: which vanilla renderer the form stands in for. A mob form that
+             * falls back to a generic living renderer shows that renderer's texture, not the mob's. */
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("mob-rig-" + this.form.mobID.get()))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("rig src=mob mob=" + this.form.mobID.get()
+                    + " entity=" + this.entity.getType()
+                    + " renderer=" + (gerendert == null ? "null" : gerendert.getClass().getSimpleName()));
+            }
+
+            if (gerendert instanceof LivingEntityRenderer renderer)
+            {
+                return MobRigs.of(renderer.getModel());
+            }
         }
 
         return null;

@@ -529,7 +529,7 @@ public class BBSShaders
 
         return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, resolved, false), (key) ->
         {
-            if (DEBUG_TEXTURE_LAYERS < 8)
+            if (DEBUG_TEXTURE_LAYERS < 40)
             {
                 DEBUG_TEXTURE_LAYERS++;
                 System.out.println("[BBS-TEX] model layer cull=" + key.variant().cull()
