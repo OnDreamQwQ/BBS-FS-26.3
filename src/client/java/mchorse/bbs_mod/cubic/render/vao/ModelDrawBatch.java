@@ -69,7 +69,8 @@ public final class ModelDrawBatch implements AutoCloseable
 
     static boolean collect(Supplier<String> label, GpuTextureView color, GpuTextureView depth,
         RenderPass.RenderArea area, RenderPipeline pipeline, IModelVAO vao,
-        GpuBufferSlice transforms, GpuBufferSlice model, GpuBuffer skin, Texture texture)
+        GpuBufferSlice transforms, GpuBufferSlice model, GpuBuffer skin, Texture texture,
+        org.joml.Vector3f uebersetzung)
     {
         if (active == null || !active.enabled)
         {
@@ -89,7 +90,7 @@ public final class ModelDrawBatch implements AutoCloseable
             RenderSystem.getGlobalSettingsUniform(), mchorse.bbs_mod.graphics.NativeDrawPassScope.active()
                 ? RenderSystem.getShaderLights() : UiLicht.scheibe(),
             texture.view(), texture.sampler(), mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.view(),
-            renderer.lightmap(), smooth));
+            renderer.lightmap(), smooth, uebersetzung));
         return true;
     }
 
@@ -160,7 +161,7 @@ public final class ModelDrawBatch implements AutoCloseable
         GpuBufferSlice transforms, GpuBufferSlice model, GpuBuffer skin,
         GpuBufferSlice projection, GpuBufferSlice fog, GpuBuffer globals, GpuBufferSlice lighting,
         GpuTextureView texture, GpuSampler sampler, GpuTextureView overlay,
-        GpuTextureView lightmap, GpuSampler smooth)
+        GpuTextureView lightmap, GpuSampler smooth, org.joml.Vector3f uebersetzung)
     {
         private boolean compatible(Draw other)
         {
@@ -186,6 +187,11 @@ public final class ModelDrawBatch implements AutoCloseable
             pass.setUniform("Sampler0", this.texture, this.sampler);
             pass.setUniform("Sampler1", this.overlay, this.smooth);
             pass.setUniform("Sampler2", this.lightmap, this.smooth);
+            mchorse.bbs_mod.forms.WorldProbe.ausfuehren(this.vao.eckenZahl(), this.uebersetzung.x,
+                this.uebersetzung.y, this.uebersetzung.z,
+                mchorse.bbs_mod.graphics.NativeDrawPassScope.sameTarget(this.color),
+                mchorse.bbs_mod.graphics.NativeDrawPassScope.aktivBeschreiben());
+
             this.vao.zeichnen(pass);
         }
     }

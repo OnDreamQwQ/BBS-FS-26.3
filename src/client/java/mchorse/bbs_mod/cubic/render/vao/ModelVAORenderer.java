@@ -371,7 +371,8 @@ public class ModelVAORenderer
         java.util.function.Supplier<String> name = () -> "bbs-modell";
 
         if (ModelDrawBatch.collect(name, farbZiel, tiefenZiel, bereich, pipeline, modelVAO,
-            transformationen, block, skinMatrices, textur))
+            transformationen, block, skinMatrices, textur,
+            modelView.getTranslation(new org.joml.Vector3f())))
         {
             return;
         }

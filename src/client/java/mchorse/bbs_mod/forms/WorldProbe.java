@@ -41,4 +41,42 @@ public final class WorldProbe
             System.out.println("[BBS-WORLD] drain parked=" + parked);
         }
     }
+
+    private static int ausgefuehrt;
+
+    /**
+     * One draw actually entering the pass (the "exec" side of {@link #modell(int)}). Prints the
+     * pose translation, the player position and whether the target is the main framebuffer, which
+     * separates "never executed" from "executed with a wrong matrix" from "executed into the wrong
+     * target". Bounded to the first 12 draws.
+     */
+    public static void ausfuehren(int ecken, float x, float y, float z, boolean main, String tag)
+    {
+        if (++ausgefuehrt > 12)
+        {
+            return;
+        }
+
+        String cam = "?";
+
+        try
+        {
+            net.minecraft.world.entity.player.Player spieler =
+                net.minecraft.client.Minecraft.getInstance().player;
+
+            if (spieler != null)
+            {
+                cam = String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f",
+                    spieler.getX(), spieler.getY(), spieler.getZ());
+            }
+        }
+        catch (Throwable fehler)
+        {
+            cam = "err:" + fehler.getClass().getSimpleName();
+        }
+
+        System.out.println(String.format(java.util.Locale.ROOT,
+            "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s main=%s tag=%s",
+            ecken, x, y, z, cam, main, tag));
+    }
 }

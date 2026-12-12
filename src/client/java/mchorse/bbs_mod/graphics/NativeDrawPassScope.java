@@ -40,6 +40,12 @@ public final class NativeDrawPassScope implements AutoCloseable
         return active != null && same(active.color, color) && same(active.depth, depth) ? active.pass : null;
     }
 
+    /** Does this colour attachment belong to the pass we are currently nested in? */
+    public static boolean sameTarget(GpuTextureView color)
+    {
+        return active != null && same(active.color, color);
+    }
+
     /** Labels of a colour/depth pair, for refusals that would otherwise not say which targets differ. */
     public static String beschreiben(GpuTextureView color, GpuTextureView depth)
     {
