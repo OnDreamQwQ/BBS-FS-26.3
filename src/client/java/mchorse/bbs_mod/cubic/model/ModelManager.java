@@ -148,9 +148,21 @@ public class ModelManager implements IWatchDogListener
         return new ArrayList<>(keys);
     }
 
+    /* Port probe (one line per distinct id, at most 8): the editor's model tab shows four player
+     * entries whose previews all render the same yellow dummy skin. This answers whether the ids
+     * even reach the manager - before touching any selection logic. */
+    private static final java.util.Set<String> SKIN_PROBED = new java.util.HashSet<>();
+
     public ModelInstance getModel(String id)
     {
         ModelInstance model = this.models.get(id);
+
+        if (SKIN_PROBED.size() < 8 && SKIN_PROBED.add(String.valueOf(id)))
+        {
+            System.out.println("[BBS skin] preview model=\"" + id + "\" cached=" + (model != null)
+                + " file=" + (model == null ? "null" : String.valueOf(model.getModelFile()))
+                + " tex=" + (model == null ? "null" : String.valueOf(model.baseTexture)));
+        }
 
         if (model != null)
         {

@@ -167,9 +167,21 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         return uiMatrix;
     }
 
+    private static final java.util.Set<String> SKIN_PROBED = new java.util.HashSet<>();
+
     public static ModelInstance getModel(ModelForm form)
     {
-        return BBSModClient.getModels().getModel(form.model.get());
+        String id = form.model.get();
+        ModelInstance instance = BBSModClient.getModels().getModel(id);
+
+        if (SKIN_PROBED.size() < 8 && SKIN_PROBED.add(String.valueOf(id)))
+        {
+            System.out.println("[BBS skin] preview form.model=\"" + id + "\" instance="
+                + (instance == null ? "null" : String.valueOf(instance.getModelFile()))
+                + " tex=" + (instance == null ? "null" : String.valueOf(instance.baseTexture)));
+        }
+
+        return instance;
     }
 
     public ModelFormRenderer(ModelForm form)
