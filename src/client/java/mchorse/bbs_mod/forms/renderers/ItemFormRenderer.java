@@ -69,9 +69,6 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
     }
 
     @Override
-    
-
-    @Override
     protected void render3D(FormRenderingContext context)
     {
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();

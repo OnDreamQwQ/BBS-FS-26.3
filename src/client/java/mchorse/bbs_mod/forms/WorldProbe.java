@@ -89,7 +89,7 @@ public final class WorldProbe
         }
 
         System.out.println(String.format(java.util.Locale.ROOT,
-            main ? "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=true tag=%s"
+            inSamePass ? "[BBS-WORLD] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=true tag=%s"
                 : "[BBS-GUI] exec verts=%d pose=%.2f,%.2f,%.2f cam=%s inSamePass=false tag=%s",
             ecken, x, y, z, cam, tag));
     }
