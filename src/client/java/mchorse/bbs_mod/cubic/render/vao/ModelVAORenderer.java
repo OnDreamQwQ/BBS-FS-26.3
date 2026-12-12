@@ -175,6 +175,11 @@ public class ModelVAORenderer
             return;
         }
 
+        if (mchorse.bbs_mod.graphics.NativeDrawPassScope.active())
+        {
+            mchorse.bbs_mod.forms.WorldProbe.modell(modelVAO.eckenZahl());
+        }
+
         GpuBuffer skinMatrices = modelVAO instanceof BOBJModelVAO bobj ? bobj.skinMatrices() : null;
 
         if (skinMatrices != null)

@@ -319,6 +319,8 @@ public class QueueDispatch
             return;
         }
 
+        mchorse.bbs_mod.forms.WorldProbe.drain(pending.size());
+
         for (Pending entry : pending)
         {
             flushNow(entry.nodes, entry.color, entry.depth);

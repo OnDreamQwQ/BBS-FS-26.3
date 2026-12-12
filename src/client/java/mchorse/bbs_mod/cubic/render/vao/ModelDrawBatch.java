@@ -86,7 +86,7 @@ public final class ModelDrawBatch implements AutoCloseable
             .getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
         active.draws.add(new Draw(label, color, depth, area, pipeline, vao, transforms, model, skin,
             RenderSystem.getProjectionMatrixBuffer(), RenderSystem.getShaderFog(),
-            RenderSystem.getGlobalSettingsUniform(), BBSRendering.isRenderingWorld()
+            RenderSystem.getGlobalSettingsUniform(), mchorse.bbs_mod.graphics.NativeDrawPassScope.active()
                 ? RenderSystem.getShaderLights() : UiLicht.scheibe(),
             texture.view(), texture.sampler(), mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.view(),
             renderer.lightmap(), smooth));
