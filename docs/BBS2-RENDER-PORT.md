@@ -412,3 +412,19 @@ sha256 `bf3af2df…3ef04`）：六件字节一致搬入，`FormRenderer#renderLi
 2. **3a-2**：此时 `ModelPreviewRenderer.ACTIVE` 已无置位者，才能删 `ModelPreviewRenderer`、
    `BBSModelCapture`、`BbsFormGuiElementRenderer`，并摘掉 `ModelInstance` 的捕获分支、
    `Gizmo` 的 `PROJECTION` 回退、`MeshReplay#skipLayer`、`ModelFormRenderer` 的 `TEXTURE`。
+
+## 8. NanoVG 层（③ 试点，2026-12-13）
+
+**依赖成本已结清**：`org.lwjgl:lwjgl-nanovg:3.4.3` + `natives-linux/macos/macos-arm64/windows`，全部 `include`（jar-in-jar，条目 3001→3013，重复 0，禁入前缀 0）。jar 增量 **+824,186 B**（`10,106,593` → `10,930,779`）。平台冒烟在 `client/NanoSmoke`，只打三类行：`[BBS nano] jar=…` / `natives=ok create=…` / `natives=missing platform=…`。
+
+**两条 26.3 事实（这轮测出来的，别再当未知）**
+1. `com.mojang.renderpearl.**`（26.3 渲染抽象）与 `org.lwjgl.vulkan.**` **已在 dev classpath 里**：ref 的 `NanoVkRenderer`/`NanoVkImages`/`NanoVkNative` 直接编过，**没有为此加任何依赖**。所以 nano 的 Vulkan 面不是新外部能力。
+2. `EditorTypAuswahl`（139 行）是**时间轴/dock 的入口**而不是通用 chrome：`oeffnen()` 拉 `FilmKameraDock`(140)、`UIZeitleisteNano`(906)、`UISeitenleiste.kameraDock`、`menu.gruppe(IKey)`。本 port 先禁用该分支（保留签名 + 一行 `[BBS port] editor type switch disabled (...)`），`nano()/kopf()/kameraKopf()` 原样保留 —— 与 vitrail 同一条裁决。
+
+**已搬**：`com/mcstudio/nano/**` 19 文件 / 3,382 行、`UIPropertiesNano`(792)、`UIOutlinerNano`(750)、`NanoFeldEingabe`、以及为编过补齐的 ref 类 `KeyZustand`(49)、`OutlinerReplaySelection`、`EditorTypAuswahl`(139)、`ReplayShadowSwitch`、`Replay.labelColor`、`Keys.REPLAYS_ENABLE`（ref `Keys.java:207`，本仓按键风格）。
+
+**接线边界**：`BBSSettings.sidebarNanoPanels`（`sidebar_nano_panels`，默认 true）为硬开关；`UISeitenleiste.reiter()` 首次构建时注册 `Properties`/`Outliner` 两个 tab；工厂调用包 try/catch，抛错则本会话关闭这对面板并打 `[BBS nano] panel disabled (<art>)`。时间轴那 8 个 nano 调用面**未接**。
+
+**commit/CI**：`51e09ec`（nano+面板拷贝，`49019054623` fail：6 个符号）→ `267ac98`（补符号，`49019303666` fail：dock 层）→ `5c49afb`（禁用 dock 分支，`49019537441` **success**）→ `7c7a585`（侧栏接线 + 开关，`49019817600` **success**）。jar `11,032,911` B，sha256 `50E7B0B2A9A819EF9EC9C436A03F6CD2479AA43FC395351D164B86686BE301C5`，nano 相关 class 35 个。
+
+**回滚**：`git revert 7c7a585 5c49afb 267ac98 51e09ec 0edb9d6 7db8903`（面板→类→依赖）。只有 `[BBS nano] natives=missing` 成立时才需要动这条链。
