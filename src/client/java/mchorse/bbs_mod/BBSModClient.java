@@ -950,6 +950,12 @@ public class BBSModClient implements ClientModInitializer
 
             BBSRendering.startTick();
 
+            /* The overlay palette is a DynamicTexture: CPU pixels only become the GPU texture on
+             * upload(), and the model shader samples it as Sampler1. Without this the palette is
+             * all-zero and every BBS model form renders as an opaque black silhouette (U4, and the
+             * same root as black world forms). Same call, same place, as the reference. */
+            mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.hochladen();
+
             getFormCategories().getUserForms().flush();
         });
 
