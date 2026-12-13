@@ -97,23 +97,15 @@ public final class UiLicht
 
         try (MemoryStack stapel = MemoryStack.stackPush())
         {
-            /* ⛔ The lighting UBO is SIX vec3, not two: Light0 dir, Light1 dir, then the two
-             * diffuse colours, the sky ambient and the block ambient (Std140, see vanilla
-             * Lighting#setupForLevel / light.glsl). Writing only the two directions left the four
-             * colour slots undefined -- the slice below hands out UBO_SIZE bytes while the buffer
-             * only ever held 32 -- so the shader multiplied every model pixel by whatever sat
-             * there. That is the "whole player model is one flat colour, even the eyes" report:
-             * the skin's texture is fine, the light colour on top of it was garbage.
-             *
-             * The four colours are the 1.21.1 LEVEL values the port has to reproduce: equal
-             * diffuse for both lights, no sky ambient, 0.4 block ambient (the floor the old
-             * setupLevelDiffuseLighting left in place). */
+            /* ⛔ The 26.3 lighting UBO is EXACTLY TWO vec3 = 28 bytes (Light0 dir, align, Light1
+             * dir). It is NOT six: the diffuse/ambient colours that 1.21.1 carried here moved into
+             * the entity form's own uniforms in 26.3. Writing six vec3 overruns the buffer
+             * (Std140Builder aligns to 16, so the third putVec3 lands at 32 > limit 28) and threw
+             * `IllegalArgumentException: newPosition > limit` while the model-block editor drew.
+             * Verified 2026-12-13 against crash crash-2026-12-13_13.01.13-client.txt. Keep this at
+             * two vec3; if a colour is ever needed, extend the UBO in vanilla, do not overrun it. */
             java.nio.ByteBuffer inhalt = Std140Builder.onStack(stapel, Lighting.UBO_SIZE)
                 .putVec3(a).putVec3(b)
-                .putVec3(0.6F, 0.6F, 0.6F)
-                .putVec3(0.6F, 0.6F, 0.6F)
-                .putVec3(0F, 0F, 0F)
-                .putVec3(0.4F, 0.4F, 0.4F)
                 .get();
 
             /* Ein Puffer, je Aufruf neu beschrieben — dasselbe Muster wie der Modellblock in
