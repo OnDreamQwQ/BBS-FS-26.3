@@ -98,6 +98,7 @@ public final class AddonRegister
         /* OptiFine CEM models of the enabled resource packs, served under assets:models/cem/ once the
          * packs are loaded; listed after BBS's own sources, so a folder of the user's wins (BBS FS 4d7aa6a43) */
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register((client) -> BBSMod.getProvider().register(cem = new mchorse.bbs_mod.utils.resources.CemSourcePack()));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register((client) -> mchorse.bbs_mod.client.BBSRendering.setupFramebuffer());
 
         /* Every resource reload (a pack switched on or off, F3+T) reads the packs again: the watchdog
          * only sees BBS's own folder, and a link a pack serves has no file behind it (BBS FS e9d4a885f) */
