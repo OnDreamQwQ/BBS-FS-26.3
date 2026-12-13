@@ -51,13 +51,16 @@ public final class NativeDrawPassLogik
      * {@link NativeDrawPassScope} so every {@code DrawPassLease.open} inside it borrows, then
      * releases it when the engine's pass is finished.
      */
+    private static final java.util.concurrent.atomic.AtomicBoolean ERSTE = new java.util.concurrent.atomic.AtomicBoolean();
+
     public static void executeSolid(ChunkSectionsToRender sections,
         FeatureRenderDispatcher.PreparedFrame prepared, RenderPass pass, Operation<Void> original)
     {
         /* LevelRenderer.render imports GameRenderer.mainRenderTarget into the framegraph; its
          * opaque pass uses that same colour+depth pair in 26.3, and ModelVAORenderer picks the
          * same views for a world draw (Zeichenziel/PickZiel are null in the world path). */
-        if (ERSTE.compareAndSet(false, true)) System.out.println("[BBS-LOGIK] executeSolid entered");`r`n        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        if (ERSTE.compareAndSet(false, true)) System.out.println("[BBS-LOGIK] executeSolid entered");
+        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 
         try (NativeDrawPassScope scope = NativeDrawPassScope.enter(pass,
             target.getColorTextureView(), target.getDepthTextureView()))
