@@ -43,6 +43,7 @@
         "SimpleOptionMixin",
         "WorldMixin",
         "GuiRendererMixin",
+        "GuiItemAtlasMixin",
         "WorldRendererMixin",
         "FogRendererAccessor",
         "CameraInvoker",
