@@ -66,6 +66,8 @@ public final class NativeDrawPassLogik
             target.getColorTextureView(), target.getDepthTextureView()))
         {
             original.call(sections, prepared, pass);
+            /* BBS content is submitted after the solid phase; draw it here, while the borrowed pass is still open. */
+            mchorse.bbs_mod.forms.QueueDispatch.flushNow();
         }
     }
 }
