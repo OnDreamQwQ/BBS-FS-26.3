@@ -405,8 +405,8 @@ public class QueueDispatch
 
         try (FeatureRenderDispatcher.PreparedFrame frame = prepared;
              RenderPass pass = depth != null
-            ? encoder.createRenderPass(() -> "bbs_submit", color, clearColor, depth, clearDepth)
-            : encoder.createRenderPass(() -> "bbs_submit", color, clearColor))
+            ? encoder.createRenderPass(() -> "bbs_submit", color, java.util.Optional.empty(), depth, clearDepth)
+            : encoder.createRenderPass(() -> "bbs_submit", color, java.util.Optional.empty()))
         {
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
 
