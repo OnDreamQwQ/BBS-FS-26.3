@@ -57,11 +57,6 @@ public class UIPropertiesNano extends UIElement implements UISeitenleiste.Auffri
 		return this.offen[nr];
 	}
 
-	public static UIElement neu()
-	{
-		return new UIPropertiesNano();
-	}
-
 	/**
 	 * Wirt fuer das alte Kamera-Clip-Panel (Kategorie „Kamera" der Icon-Schiene).
 	 * Kamera-Editor-Muster: der Kopf ist Nano, der Koerper das alte {@code UIClip}-

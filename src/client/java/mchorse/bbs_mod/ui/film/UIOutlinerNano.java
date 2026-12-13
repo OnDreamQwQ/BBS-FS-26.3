@@ -74,11 +74,6 @@ public class UIOutlinerNano extends UIElement implements UISeitenleiste.Auffrisc
 		}
 	}
 
-	public static UIElement neu()
-	{
-		return new UIOutlinerNano();
-	}
-
 	public UIOutlinerNano()
 	{
 		this.flaeche = new NanoFlaeche(this::zeichnen);
