@@ -116,7 +116,13 @@ public final class ModelDrawBatch implements AutoCloseable
             mchorse.bbs_mod.forms.WorldProbe.zeile("flush draws=" + this.draws.size()
                 + " pipeline=" + ModelDrawBatch.name(first.pipeline)
                 + " target=" + System.identityHashCode(first.color) + "/" + System.identityHashCode(first.depth)
-                + " area=" + (first.area == null ? "none" : first.area.x() + "," + first.area.y() + " " + first.area.width() + "x" + first.area.height()));
+                + " area=" + (first.area == null ? "none" : first.area.x() + "," + first.area.y() + " " + first.area.width() + "x" + first.area.height())
+                /* ⛔ NUR MESSEN (2026-12-13): [BBS-PASS] showed new=43/s. "borrowed" is the
+                 * question that decides the fix -- a batch outside the native world pass can
+                 * never borrow, and that is expected in the editor; the world path must borrow.
+                 * Nothing here changes batching. */
+                + " scopeAktiv=" + mchorse.bbs_mod.graphics.NativeDrawPassScope.active()
+                + " samePass=" + mchorse.bbs_mod.graphics.NativeDrawPassScope.inSamePass(first.color));
         }
 
         try
