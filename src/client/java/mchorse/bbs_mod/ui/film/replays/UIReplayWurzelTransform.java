@@ -262,7 +262,7 @@ public class UIReplayWurzelTransform extends UIPropTransform
 
     /**
      * From BaseFilmController.renderEntity beside the anchor gizmo: the placement gizmo at the actor's
-     * feet while it is the target. Not in the Camera View's pass (its camera would place it).
+     * feet while it is the target. Not in the detached camera pass (its camera would place it).
      */
     public static void gizmo(IEntity entity, double cx, double cy, double cz, float transition, TransformSpace space, Matrix4f gizmoView, StencilMap map, PoseStack stack)
     {

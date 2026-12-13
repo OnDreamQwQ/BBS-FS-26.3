@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * {@link com.afrobama.blendertransform.ZweitKamera} -- the pass the preview-camera clip uses (render
  * after the main level, restore its state afterwards).
  *
- * <p>Costs a world render per frame, so it runs only while {@link UIFilmKameraAnsicht} was drawn in
+ * <p>Costs a world render per frame, so it runs only while the camera view panel used to live drawn in
  * the last quarter second, never during a video export, and the target is capped at
  * {@link #MAX_BREITE} pixels.</p>
  */

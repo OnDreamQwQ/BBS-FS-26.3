@@ -5,15 +5,15 @@ import com.mcstudio.nano.NanoDesign;
 import com.mcstudio.nano.NanoFlaeche;
 import com.mcstudio.nano.NanoStifte;
 import com.mcstudio.nano.NanoSymbole;
-import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
-import mchorse.bbs_mod.ui.utils.icons.Icon;
-import mchorse.bbs_mod.ui.utils.icons.Icons;
-import mchorse.bbs_mod.utils.colors.Colors;
 
-/** The area chooses its editor; camera preview is a real choice, not a global Window toggle. */
+/**
+ * Header widget of a film editor area: draws the editor-type button and binds its click zone.
+ *
+ * <p>The editor-type <em>menu</em> went away together with the camera view dock (the switcher lived
+ * by the removed camera dock switcher); what remains is the button itself plus a one-time note, so
+ * the header keeps its shape without pretending a switcher exists.</p>
+ */
 public final class EditorTypAuswahl
 {
     private static boolean gemeldet;
@@ -48,76 +48,15 @@ public final class EditorTypAuswahl
             new Oeffnen(owner, id), "Editor type", "");
     }
 
-    /**
-     * Ref opens the editor-type menu here; the camera entry re-docks the panel through
-     * {@link FilmKameraDock}. The timeline-mode group of the ref needs UIZeitleisteNano, which the
-     * timeline round has not ported yet, so that group is skipped with a one-time log instead of
-     * being faked.
-     */
+    /** Editor-type switching is not available in this fork; log once instead of faking a menu. */
     public static void oeffnen(UIElement owner, String id)
     {
-        UIFilmPanel panel = owner.getParent(UIFilmPanel.class);
-        if (panel == null) return;
-
-        String original = FilmKameraDock.PANEL_ID.equals(id) ? panel.kameraDock.urspruenglicherTyp() : id;
-        owner.getContext().unfocus();
-        owner.getContext().replaceContextMenu(menu ->
+        if (!gemeldet)
         {
-            menu.action(icon(original), IKey.raw(titel(original)), original.equals(id),
-                new Wechsel(panel.kameraDock, id, original));
-            menu.action(Icons.CAMERA, IKey.raw("Camera View"), FilmKameraDock.PANEL_ID.equals(id),
-                new Wechsel(panel.kameraDock, id, FilmKameraDock.PANEL_ID));
-            if (!gemeldet)
-            {
-                gemeldet = true;
+            gemeldet = true;
 
-                System.out.println("[BBS port] timeline mode menu disabled (needs UIZeitleisteNano)");
-            }
-        });
-    }
-
-    public static void kameraKopf(UIContext context, UIElement owner)
-    {
-        int x = owner.area.x;
-        int y = owner.area.y;
-        context.batcher.box(x, y, owner.area.ex(), y + 26, BBSSettings.chromeSurface());
-        context.batcher.icon(Icons.CAMERA, Colors.WHITE, x + 15, y + 13, 0.5F, 0.5F);
-        context.batcher.textShadow("\u25BE", x + 29, y + 7, Colors.WHITE);
-        context.batcher.textShadow("Camera View", x + 46, y + 7, Colors.WHITE);
-    }
-
-    public static boolean kameraKlick(UIContext context, UIElement owner)
-    {
-        if (context.mouseButton == 0 && owner.area.isInside(context)
-            && context.mouseX < owner.area.x + 43 && context.mouseY < owner.area.y + 26)
-        {
-            oeffnen(owner, FilmKameraDock.PANEL_ID);
-            return true;
+            System.out.println("[BBS port] editor type menu removed with the camera view dock (id=" + id + ")");
         }
-
-        return false;
-    }
-
-    private static String titel(String id)
-    {
-        return switch (id)
-        {
-            case "main" -> "Timeline";
-            case "replayProps" -> "Properties";
-            case "replaysList" -> "Outliner";
-            default -> "3D Viewport";
-        };
-    }
-
-    private static Icon icon(String id)
-    {
-        return switch (id)
-        {
-            case "main" -> Icons.FILM;
-            case "replayProps" -> Icons.PROPERTIES;
-            case "replaysList" -> Icons.LIST;
-            default -> Icons.VIDEO_CAMERA;
-        };
     }
 
     private record Oeffnen(UIElement owner, String id) implements Runnable
@@ -128,14 +67,4 @@ public final class EditorTypAuswahl
             oeffnen(this.owner, this.id);
         }
     }
-
-    private record Wechsel(FilmKameraDock dock, String von, String nach) implements Runnable
-    {
-        @Override
-        public void run()
-        {
-            this.dock.editorTyp(this.von, this.nach);
-        }
-    }
-
 }
