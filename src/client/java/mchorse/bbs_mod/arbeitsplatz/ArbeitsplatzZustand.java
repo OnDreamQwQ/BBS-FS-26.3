@@ -27,7 +27,7 @@ final class ArbeitsplatzZustand
         "mchorse.bbs_mod.ui.film.controller.ErstKlick#bis", "mchorse.bbs_mod.ui.film.controller.ZielPipette#besitzer",
         "mchorse.bbs_mod.ui.film.controller.ZielPipette#rueckruf", "mchorse.bbs_mod.ui.utils.keys.KeyCombo#ereignis",
         /* Halten das zuletzt zeichnende Film-Panel -- geteilt hielten sie geschlossene Dashboards lebend */
-        "mchorse.bbs_mod.film.regie.RegieWelt#editorPanel", "mchorse.bbs_mod.ui.film.FilmKameraAnsicht#durchgang",
+        "mchorse.bbs_mod.film.regie.RegieWelt#editorPanel",
         /* Video size mode of the film editor: shared, an open workplace editor switched the window to the video size
          * (2026-10-19: base context 1450x550 in a 1280x720 window, the leased surface was cropped) */
         "mchorse.bbs_mod.client.BBSRendering#customSize", "mchorse.bbs_mod.client.BBSRendering#width",
@@ -63,7 +63,7 @@ final class ArbeitsplatzZustand
             {
                 /* Hotswap mit erweiterter Redefinition (JBR) laesst die gemerkten Fields einer neu definierten
                  * Klasse ohne Accessor zurueck: Field.get warf "this.getter is null" und riss den gemeinsamen
-                 * Client mit (Probe, 2026-10-20, zweiter Swap von FilmKameraAnsicht). Neu aufloesen, nochmal. */
+                 * Client mit (Probe, 2026-10-20, zweiter Hotswap). Neu aufloesen, nochmal. */
                 statisch = null;
                 felder();
                 tauschen(von, nach);

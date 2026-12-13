@@ -10,9 +10,8 @@ import mchorse.bbs_mod.ui.framework.elements.UIElement;
 /**
  * Header widget of a film editor area: draws the editor-type button and binds its click zone.
  *
- * <p>The editor-type <em>menu</em> went away together with the camera view dock (the switcher lived
- * by the removed camera dock switcher); what remains is the button itself plus a one-time note, so
- * the header keeps its shape without pretending a switcher exists.</p>
+ * <p>The editor-type <em>menu</em> is not part of this fork; what remains is the button itself plus a
+ * one-time note, so the header keeps its shape without pretending a switcher exists.</p>
  */
 public final class EditorTypAuswahl
 {
@@ -55,7 +54,7 @@ public final class EditorTypAuswahl
         {
             gemeldet = true;
 
-            System.out.println("[BBS port] editor type menu removed with the camera view dock (id=" + id + ")");
+            System.out.println("[BBS port] editor type menu is not part of this fork (id=" + id + ")");
         }
     }
 

@@ -781,7 +781,13 @@ public class BBSRendering
         /* ⛔ Figuren VOR den Editor-Overlays — Herleitung am Verdeckt-Pass in ModelIKDebug. */
         BBSModClient.getFilms().render(worldRenderContext);
 
-        if (UIScreen.getCurrentMenu() != null && !mchorse.bbs_mod.ui.film.FilmKameraAnsicht.nurFiguren(worldRenderContext))
+        /* In a second camera pass (video export, workplace surface) the editor overlays stay out -- they
+         * would capture the bone gizmo and the main view's projection from the wrong camera. A workplace's
+         * own pass draws its whole editor, like the window does. */
+        boolean zweiterDurchgang = com.afrobama.blendertransform.ZweitKamera.aktiv()
+            && mchorse.bbs_mod.arbeitsplatz.Arbeitsplaetze.aktuell() == null;
+
+        if (UIScreen.getCurrentMenu() != null && !zweiterDurchgang)
         {
             UIScreen.getCurrentMenu().renderInWorld(worldRenderContext);
         }

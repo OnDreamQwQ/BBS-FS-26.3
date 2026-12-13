@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  * {@code Aufzeichner}), die eigene Welt-/GUI-Zeichenschleife ({@code ArbeitsplatzWelt},
  * {@code ArbeitsplatzZeichner}, {@code ArbeitsplatzMessung}, {@code ArbeitsplatzConvertDoc}) und
  * der Bildzaehler. Sie haengen an BBS2-eigenen Teilsystemen (Fensterleihe, Serverkontext,
- * {@code UIFilmPanel.startRenderFrame}, {@code FilmKameraAnsicht}), die in FS nicht existieren.
+ * {@code UIFilmPanel.startRenderFrame}), die in FS nicht existieren.
  * Jede ausgelassene Stelle haette: hier steht nur dieser erklaerende Abschnitt, die Methoden
  * selbst fehlen, damit kein Aufrufer versehentlich etwas Halbes benutzt.</p>
  */
