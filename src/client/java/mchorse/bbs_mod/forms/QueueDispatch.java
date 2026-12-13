@@ -231,6 +231,8 @@ public class QueueDispatch
             return;
         }
 
+        boolean geliehenerPass = false;
+
         if (levelPassTiefe > 0)
         {
             /* The level owns the only pass this frame until LevelRenderer.render() returns. Park the
@@ -258,12 +260,27 @@ public class QueueDispatch
                 }
 
                 storage = new SubmitNodeStorage();
+                return;
             }
 
-            return;
+            /* The engine's own solid pass is lent to us right now: AFTER_SOLID_FEATURES fires
+             * inside LevelRenderer#executeSolid (see NativeDrawPassLogik), so this is the one place
+             * in the level pass where BBS may draw -- into the pass that is already open, borrowing
+             * it. Parking here instead was what pushed every world model into a "bbs_submit" pass
+             * of our own after LevelRenderer.render() returned, i.e. outside the world image.
+             * Scoped targets (off-screen preview, framebuffer form) were handled above and still
+             * park: they need a pass of their own and one cannot be created in here. */
+            if (!mchorse.bbs_mod.graphics.NativeDrawPassScope.active())
+            {
+                return;
+            }
+
+            geliehenerPass = true;
         }
 
-        if (mchorse.bbs_mod.graphics.Fremdpass.offen())
+        /* Not Fremdpass.guiPass() here: asking Fremdpass costs a PassGuard line per call, and in
+         * the world phase the shared encoder is legitimately inside the pass we borrowed. */
+        if (!geliehenerPass && mchorse.bbs_mod.graphics.Fremdpass.offen())
         {
             /* Ein fremder Pass ist offen, aber nicht der Weltdurchgang: das ist die GUI-Phase.
              * Was hier eingereiht wurde (Vanilla-Netze einer Vorschau), gehoert in das Bild des
@@ -272,7 +289,8 @@ public class QueueDispatch
              * ("Close the existing render pass before creating a new one!"). Die Vorschau selbst
              * zeichnet ihre BBS-Geometrie im PiP-Durchgang (Miniaturschlange, ref
              * ui/framework/elements/utils/vorschau/Miniatursammler), diese Knoten sind
-             * ui/framework/elements/utils/vorschau/MiniaturSammelRenderer), diese Knoten sind
+             * ui/framework/elements/utils/vorschau/MiniaturSammelRenderer). */
+            if (!guiPassGemeldet)
             {
                 guiPassGemeldet = true;
                 org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
@@ -358,9 +376,12 @@ public class QueueDispatch
         }
 
         /* 26.3 deleted FeatureRenderDispatcher#render(): a frame is prepared from the queue and then
-         * replayed into a RenderPass the caller owns. BBS owns one here, which is also why the
-         * off-screen targets above work at all - the engine never sees this pass. */
-        CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
+         * replayed into a RenderPass the caller owns. Outside the world phase BBS owns one here,
+         * which is also why the off-screen targets above work at all - the engine never sees that
+         * pass. Inside the world phase the engine's own solid pass is lent to us instead (see
+         * NativeDrawPassLogik); replaying into it is the only way the models end up in the world
+         * image, because a second pass there is refused and a pass of our own opened after
+         * LevelRenderer.render() returns lands outside it. */
         /* PreparedFrame is a single reusable instance that refuses a second begin() until it is
          * closed ("PreparedFrame already in use"), and this method runs once per target, so the
          * frame has to be released with the pass. */
@@ -403,13 +424,42 @@ public class QueueDispatch
             return;
         }
 
-        try (FeatureRenderDispatcher.PreparedFrame frame = prepared;
-             RenderPass pass = depth != null
-            ? encoder.createRenderPass(() -> "bbs_submit", color, java.util.Optional.empty(), depth, clearDepth)
-            : encoder.createRenderPass(() -> "bbs_submit", color, java.util.Optional.empty()))
-        {
-            FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+        RenderPass geliehen = mchorse.bbs_mod.graphics.NativeDrawPassScope.matching(color, depth);
 
+        try (FeatureRenderDispatcher.PreparedFrame frame = prepared)
+        {
+            if (geliehen != null)
+            {
+                /* The engine's solid pass is open right now and writes into these same views:
+                 * replay into it. Wrapped because a feature group may still try to upload a buffer,
+                 * which the shared encoder refuses while a pass is open - one failed replay must
+                 * not take the whole frame down. */
+                try
+                {
+                    FeatureRenderDispatcher.renderAllFeatures(geliehen, frame);
+                    mchorse.bbs_mod.forms.WorldProbe.zeile("submit-pass borrowed");
+                }
+                catch (Throwable t)
+                {
+                    if (reportedFailures.add(t.getClass().getSimpleName() + ": " + t.getMessage()))
+                    {
+                        org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").error(
+                            "[queue-dispatch] replaying into the borrowed world pass failed; dropping these nodes", t);
+                    }
+                }
+
+                return;
+            }
+
+            CommandEncoder encoder = mchorse.bbs_mod.graphics.PassGuard.encoder();
+            RenderPass pass = depth != null
+                ? encoder.createRenderPass(() -> "bbs_submit", color, java.util.Optional.empty(), depth, clearDepth)
+                : encoder.createRenderPass(() -> "bbs_submit", color, java.util.Optional.empty());
+
+            try (pass)
+            {
+                FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+            }
         }
 
     }
