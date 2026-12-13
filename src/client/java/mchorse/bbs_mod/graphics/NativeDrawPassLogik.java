@@ -57,7 +57,7 @@ public final class NativeDrawPassLogik
         /* LevelRenderer.render imports GameRenderer.mainRenderTarget into the framegraph; its
          * opaque pass uses that same colour+depth pair in 26.3, and ModelVAORenderer picks the
          * same views for a world draw (Zeichenziel/PickZiel are null in the world path). */
-        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        if (ERSTE.compareAndSet(false, true)) System.out.println("[BBS-LOGIK] executeSolid entered");`r`n        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 
         try (NativeDrawPassScope scope = NativeDrawPassScope.enter(pass,
             target.getColorTextureView(), target.getDepthTextureView()))
