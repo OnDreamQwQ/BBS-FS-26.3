@@ -30,10 +30,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.VertexSorting;
 @Mixin(GameRenderer.class)
 public class GameRendererMixin
@@ -76,6 +78,30 @@ public class GameRendererMixin
 
     /* CARRY-26.3.md resolved: renderHand is gone; the equivalent cancel lives in
      * FirstPersonHandsRendererMixin (FirstPersonHandsAndItemsRenderer#submitHandsWithItems). */
+
+    /**
+     * ⭐ THE film-preview seam (U2). 26.3's {@code LevelRenderer} takes its target from
+     * {@code GameRenderer#mainRenderTarget()} and imports it into the FrameGraph; the
+     * output-colour/depth override is only a short-lived switch set INSIDE that pass, so writing
+     * it before the pass has no effect (ref GameRendererMixin:58-67 measured exactly this: BBS'
+     * buffer stayed black while Mojang's main target was filled). Redirecting this getter while
+     * BBS captures is what puts the world into BBS' framebuffer and makes the film preview show a
+     * real image (ref {@code SpielRendererLogik#filmpuffer}).
+     *
+     * <p>The condition must be the SAME as {@code WindowMixin}'s: {@code GameRenderer.render}
+     * compares the target's size against the window state and resizes on mismatch, and both must
+     * report the video size at the same time.
+     */
+    @Inject(method = "mainRenderTarget", at = @At("HEAD"), cancellable = true)
+    private void bbs$umlenkenAufFilmpuffer(CallbackInfoReturnable<RenderTarget> info)
+    {
+        RenderTarget film = BBSRendering.getFilmTarget();
+
+        if (film != null)
+        {
+            info.setReturnValue(film);
+        }
+    }
 
     /* 26.3: the world pass lives in GameRenderer#renderLevel; this injection was lost in the port
      * (the method body survived without its annotation), so BBSRendering.renderingWorld stayed false

@@ -255,6 +255,24 @@ public class BBSRendering
         return customSize && (renderingWorld || (toggleFramebuffer && UIScreen.getCurrentMenu() == null));
     }
 
+    /**
+     * The target BBS' world has to render into while it is capturing, or {@code null} for
+     * vanilla's own (ref SpielRendererLogik#filmpuffer). Consumed by
+     * {@code GameRendererMixin#bbs$umlenkenAufFilmpuffer}, which is the ONLY place this port
+     * redirects the world image: 26.3's LevelRenderer asks {@code GameRenderer#mainRenderTarget}
+     * for its target and imports that into the FrameGraph, while the output-colour override is a
+     * short-lived switch set INSIDE that pass — a value written before it is overwritten. Without
+     * this redirect BBS' film framebuffer is never filled and the film preview blits an
+     * uninitialised texture (U2: dark blue / noise).
+     *
+     * <p>Both checks are needed: {@link #canReplaceFramebuffer()} says "we may", the null check
+     * says "it exists yet". The buffer is created on the first captured frame.
+     */
+    public static RenderTarget getFilmTarget()
+    {
+        return canReplaceFramebuffer() && framebuffer != null ? framebuffer : null;
+    }
+
     public static boolean isCustomSize()
     {
         return customSize;
