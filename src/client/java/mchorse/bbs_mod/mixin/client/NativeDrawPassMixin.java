@@ -43,10 +43,10 @@ public abstract class NativeDrawPassMixin
          * geometry reaches the backend. */
         RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 
-        try (NativeDrawPassScope scope = NativeDrawPassScope.enter(pass,
-            target.getColorTextureView(), target.getDepthTextureView()))
-        {
-            original.call(sections, prepared, pass);
-        }
+        /* Keep the scope OPEN past this method: 26.3 keeps the framegraph pass alive until the
+         * feature phase finishes, and AFTER_SOLID_FEATURES is where BBS submits models. Closing it
+         * here was the reason every model draw had to open its own (clear-carrying) pass. */
+        NativeDrawPassScope.enter(pass, target.getColorTextureView(), target.getDepthTextureView());
+        original.call(sections, prepared, pass);
     }
 }
