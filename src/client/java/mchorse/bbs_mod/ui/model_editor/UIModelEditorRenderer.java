@@ -292,7 +292,13 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     @Override
     public Matrix4f getGizmoProjection()
     {
-        return this.camera.projection;
+        /* BBS hands the gizmo its own depth convention (old OpenGL form) while 26.3 tests
+         * GREATER_THAN_OR_EQUAL, so the projection has to be reversed exactly as the form editor
+         * does it (UIPickableFormRenderer#getGizmoProjection, ref UIPickableFormRenderer:142).
+         * The model block and film gizmos get Mojang matrices that are already reversed; this
+         * viewport's camera.projection is the only BBS-native one. Without the reversal the
+         * handles land at the wrong depth and read as missing/clipped (U3). */
+        return mchorse.bbs_mod.graphics.Projektion.umgekehrt(this.camera.projection);
     }
 
     @Override
@@ -901,11 +907,22 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
         }
         else
         {
-            /* The same deferred translucency the form editor's viewport gets: semi-transparent
-             * pixels draw after the opaque ones, sorted, without hiding bones behind them. */
-            FormTranslucentQueue.begin();
-            FormUtilsClient.render(this.form, formContext);
-            FormTranslucentQueue.flush();
+            /* The visible model travels as a picture-in-picture state, not as an immediate draw:
+             * 26.3 only COLLECTS the interface and composites it afterwards, so an immediate pass
+             * lands before the whole GUI and the panel background paints over it (measured in the
+             * form editor, see UIFormRenderer / UIPickableFormRenderer). The bones are still read
+             * off the renderer itself, which is why the capture below stays. */
+            org.joml.Matrix4f pose = new org.joml.Matrix4f(context.batcher.pose().last().pose());
+            net.minecraft.client.gui.navigation.ScreenRectangle flaeche =
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+
+            context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
+                this.form, this.entity, this.camera,
+                new org.joml.Matrix4f(this.camera.projection), pose,
+                mchorse.bbs_mod.graphics.Standbild.uebergang(context.getTransition()),
+                flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+                flaeche, flaeche));
+
             this.captureBones(context);
         }
 
@@ -973,6 +990,13 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
             this.stencil.clearPicking();
         }
 
+        /* The visible gizmo: queued into the UI pass, after the picking pass and before update,
+         * so the sphere's on-screen radius is current for the hover test. */
+        if (UIBaseMenu.shouldRenderAxes())
+        {
+            this.gizmo.renderGizmo(context);
+        }
+
         this.gizmo.update(context);
     }
 
@@ -1016,8 +1040,12 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
 
         if (UIBaseMenu.shouldRenderAxes())
         {
-            /* The depth bracket is the gizmo pipeline's own state now — it never depth-tests. */
-            Gizmo.INSTANCE.render(stack, maskOf(target));
+            /* Capture the placement only: the visible handles are drawn in the UI pass through
+             * GizmoInteraction#renderGizmo (after the picking pass, before update). An immediate
+             * draw here lands under the GUI and vanishes — the reference fixed its third gizmo
+             * host the same way (ref UIPickableFormRenderer renderAxes /
+             * GizmoInteraction#renderGizmo). */
+            Gizmo.INSTANCE.captureVisual(stack, maskOf(target));
         }
 
         stack.popPose();

@@ -283,6 +283,13 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
             this.stencil.clearPicking();
         }
 
+        /* The visible gizmo: queued into the UI pass, after the picking pass and before update
+         * (ref UIPickableFormRenderer:275-280). */
+        if (UIBaseMenu.shouldRenderAxes())
+        {
+            this.gizmo.renderGizmo(context);
+        }
+
         this.gizmo.update(context);
     }
 
@@ -312,12 +319,12 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
          * form is drawn inside, or it points off the scene the user sees. */
         Gizmo.INSTANCE.reorientForSpace(stack, this.formEditor.getGizmoSpace(), this.camera.view, this.getSceneAxes());
 
-        /* Draw axes */
+        /* Capture the placement only — the visible handles are drawn in the UI pass through
+         * GizmoInteraction#renderGizmo below. An immediate draw lands under the whole GUI and is
+         * painted over (ref UIPickableFormRenderer renderAxes: same regression, same fix). */
         if (UIBaseMenu.shouldRenderAxes())
         {
-            /* TODO(1.21.11 render): RenderSystem.disable/enableDepthTest removed; depth state
-             * is now part of the RenderPipeline used by the gizmo render layer. */
-            Gizmo.INSTANCE.render(stack);
+            Gizmo.INSTANCE.captureVisual(stack);
         }
 
         stack.popPose();

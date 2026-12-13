@@ -721,7 +721,38 @@ public class ModelInstance implements IModelInstance
                             RenderType layer = BBSShaders.getBoundModelLayer(
                                 new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()));
 
-                            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), stack, layer, built);
+                            /* Who executes this mesh depends on the phase. In the world the
+                             * engine drains BBS' queue inside the borrowed pass; in a UI preview
+                             * (picture-in-picture model preview, form/model editor, list thumbnails)
+                             * the phase never runs that drain at all -- the mesh was submitted and
+                             * silently dropped, which is why every cubic model in an editor preview
+                             * stayed invisible while BOBJ/VAO forms in the same viewport drew.
+                             * There the engine hands BBS its own collector (FormSammler.aktiv, see
+                             * VorschauModellRenderer / MiniaturRenderer), and that is where a mesh
+                             * belongs: the owner of the collector draws it. */
+                            net.minecraft.client.renderer.SubmitNodeCollector aktivSammler =
+                                mchorse.bbs_mod.forms.FormSammler.aktiv();
+
+                            /* The pose handed to the collector must be IDENTITY in a UI preview: the
+                             * camera is already baked into these vertices (the context stack of a
+                             * picture-in-picture render is the preview camera, see UIModelRenderer),
+                             * while the world path builds view-independent geometry and is replayed
+                             * by the level's own camera. Passing the baked stack along transformed
+                             * every vertex a second time - the preview drew one huge, wrong slab
+                             * instead of the model. FormTranslucentQueue does the same (IDENTITY). */
+                            boolean vorschau = !mchorse.bbs_mod.client.BBSRendering.isRenderingWorld();
+                            PoseStack sammelStapel = stack;
+
+                            if (vorschau)
+                            {
+                                sammelStapel = new PoseStack();
+                            }
+
+                            MeshReplay.submit(
+                                vorschau && aktivSammler != null
+                                    ? aktivSammler
+                                    : mchorse.bbs_mod.forms.QueueDispatch.queue(),
+                                sammelStapel, layer, built);
                         }
                     }
                 }
