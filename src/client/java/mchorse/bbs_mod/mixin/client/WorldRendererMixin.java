@@ -60,6 +60,34 @@ public class WorldRendererMixin
 
     }
 
+    /* Camera/projection stamp, ref-verbatim (bbs2 reference-bbs2 .../mixin/client/WorldRendererMixin.java:103
+     * + com/afrobama/blendertransform/WeltRendererLogik#projektionStempeln): 26.3 keeps the view and the
+     * projection in the extracted CameraRenderState, not in any matrix argument. Without this stamp
+     * BBSRendering.camera stays IDENTITY, so every picker/gizmo built for the world uses a view-less
+     * matrix (U3: handles missing/offset, dragging changes nothing). Copy, never hold the reference -
+     * vanilla reuses these state objects. */
+    @Inject(method = "render", at = @At("HEAD"))
+    private void bbs$stampCamera(com.mojang.blaze3d.resource.GraphicsResourceAllocator allocator,
+        boolean bloecke, net.minecraft.client.renderer.state.level.CameraRenderState kamera,
+        GpuBufferSlice nebel, org.joml.Vector4f nebelFarbe, boolean himmel, boolean drahtgitter,
+        CallbackInfo info)
+    {
+        if (kamera == null)
+        {
+            return;
+        }
+
+        if (kamera.projectionMatrix != null)
+        {
+            mchorse.bbs_mod.client.BBSRendering.setWorldProjection(new Matrix4f(kamera.projectionMatrix));
+        }
+
+        if (kamera.viewRotationMatrix != null)
+        {
+            mchorse.bbs_mod.client.BBSRendering.camera.set(kamera.viewRotationMatrix);
+        }
+    }
+
     @Inject(method = "render", at = @At("RETURN"))
     public void onRenderWorldEnd(CallbackInfo info)
     {
