@@ -162,7 +162,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private static final String PANEL_EDIT_AREA_ID = "editArea";
     private static final String PANEL_REPLAYS_LIST_ID = "replaysList";
     private static final String PANEL_REPLAY_PROPS_ID = "replayProps";
-    private static final String PANEL_ZEITLEISTE_ZEILEN_ID = "trackTree";
     private static boolean viewportGemeldet;
     private UIElement selectedMainEditorPanel;
 
@@ -333,12 +332,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
             System.out.println("[BBS film] viewport=" + this.preview.getClass().getName()
                 + " super=" + this.preview.getClass().getSuperclass().getName());
-        }
-        /* Track-tree rows (docs/BBS2-TIMELINE-PLAN.md tier 1): additive panel, the old
-         * chronogram stays in place and this switch only decides whether rows are mounted. */
-        if (BBSSettings.editorZeitleisteBaum.get())
-        {
-            this.dock.addPanel(PANEL_ZEITLEISTE_ZEILEN_ID, new UIZeitleisteZeilen(this), Icons.GRAPH, IKey.raw("Track tree"));
         }
         this.dock.mount();
         this.editor.add(this.dock);
