@@ -611,10 +611,44 @@ public class BBSRendering
      * "dort muss der framebuffer bis zum TAIL gebunden bleiben, sonst landet das HUD im
      * haupt-framebuffer statt im viewport". Genau diese Trennung macht diese Methode.
      */
+    /** One-shot probe flags: the viewport report needs the first verdict only, not a per-frame spam. */
+    private static boolean fillSkipLoadGemeldet;
+    private static boolean fillSkipFramebufferGemeldet;
+    private static boolean fillSkipFarbeGemeldet;
+    private static boolean fillOkGemeldet;
+
     public static void fuellen()
     {
-        if (!Minecraft.getInstance().isGameLoadFinished() || framebuffer == null || framebuffer.getColorTexture() == null)
+        if (!Minecraft.getInstance().isGameLoadFinished())
         {
+            if (!fillSkipLoadGemeldet)
+            {
+                fillSkipLoadGemeldet = true;
+                System.out.println("[BBS fill] skip loadFinished=" + Minecraft.getInstance().isGameLoadFinished());
+            }
+
+            return;
+        }
+
+        if (framebuffer == null)
+        {
+            if (!fillSkipFramebufferGemeldet)
+            {
+                fillSkipFramebufferGemeldet = true;
+                System.out.println("[BBS fill] skip framebuffer=null");
+            }
+
+            return;
+        }
+
+        if (framebuffer.getColorTexture() == null)
+        {
+            if (!fillSkipFarbeGemeldet)
+            {
+                fillSkipFarbeGemeldet = true;
+                System.out.println("[BBS fill] skip colorTexture=null");
+            }
+
             return;
         }
 
@@ -628,6 +662,13 @@ public class BBSRendering
         }
 
         mchorse.bbs_mod.graphics.ExportBlit.blit(framebuffer.getColorTextureView(), texture.attachmentView());
+
+        if (!fillOkGemeldet)
+        {
+            fillOkGemeldet = true;
+            System.out.println("[BBS fill] ok fb=" + framebuffer.width + "x" + framebuffer.height
+                + " tex=" + texture.id + " size=" + texture.width + "x" + texture.height);
+        }
     }
 
     /**
