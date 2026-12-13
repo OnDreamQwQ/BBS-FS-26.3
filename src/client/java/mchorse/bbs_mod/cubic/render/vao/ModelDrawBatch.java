@@ -34,6 +34,7 @@ public final class ModelDrawBatch implements AutoCloseable
 
     public static ModelDrawBatch begin()
     {
+        uiLicht = mchorse.bbs_mod.client.BBSRendering.isRenderingWorld() ? null : UiLicht.scheibe();
         RenderSystem.assertOnRenderThread();
         if (active != null)
         {
