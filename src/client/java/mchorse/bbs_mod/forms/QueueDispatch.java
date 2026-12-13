@@ -46,6 +46,12 @@ public class QueueDispatch
     /** Distinct flush failures already logged, so a per-frame error cannot flood the log. */
     private static final java.util.Set<String> reportedFailures = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static FeatureRenderDispatcher dispatcher;
+    /** 26.3 allows exactly one StagedVertexBuffer.upload() between two endDraw() calls, and the
+     *  level's RenderBuffers (shared with the engine's dispatcher) is already uploaded while the
+     *  borrowed solid pass runs - a second prepareFrame on it throws "Already uploaded" (U1/queue
+     *  bug, see REPORT-queue.md). A private RenderBuffers gives BBS its own staged buffer, so
+     *  sequential prepare/close cycles per frame are legal again. */
+    private static net.minecraft.client.renderer.RenderBuffers bbsBuffers;
     private static SubmitNodeStorage storage;
     private static boolean flushedWarning;
     private static boolean pendingOverflow;
@@ -103,10 +109,14 @@ public class QueueDispatch
         if (dispatcher == null)
         {
             Minecraft mc = Minecraft.getInstance();
-            RenderBuffers buffers = ((mchorse.bbs_mod.mixin.client.WorldRendererAccessor) mc.levelRenderer).bbs$getRenderBuffers();
+
+            if (bbsBuffers == null)
+            {
+                bbsBuffers = new RenderBuffers(1);
+            }
 
             dispatcher = new FeatureRenderDispatcher(
-                buffers,
+                bbsBuffers,
                 mc.getModelManager(),
                 mc.getAtlasManager(),
                 mc.font,
@@ -115,6 +125,19 @@ public class QueueDispatch
         }
 
         return dispatcher;
+    }
+
+    /**
+     * Mirror vanilla's once-per-frame {@code RenderBuffers.endFrame}; otherwise every
+     * {@code prepareFrame} would acquire a fresh GpuBuffer and nothing would return it to the pool.
+     * Called from {@link #beginLevelPass()} (frame start, after the previous frame finished).
+     */
+    public static void endFrame()
+    {
+        if (bbsBuffers != null)
+        {
+            bbsBuffers.endFrame();
+        }
     }
 
     /**
@@ -183,6 +206,8 @@ public class QueueDispatch
             return;
         }
 
+        /* The previous frame is fully done: recycle the private RenderBuffers' staged buffers. */
+        endFrame();
     }
 
     public static void endLevelPass()
@@ -414,6 +439,11 @@ public class QueueDispatch
             }
             catch (Throwable ignored)
             {}
+
+            /* close() only closes the feature renderers; the PreparedFrame stays "in use" after a
+             * failed begin() and is never returned, so every later flush would throw
+             * "PreparedFrame already in use" for the rest of the session. Rebuild next flush. */
+            QueueDispatch.dispatcher = null;
 
             if (reportedFailures.add(t.getClass().getSimpleName() + ": " + t.getMessage()))
             {
