@@ -163,6 +163,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private static final String PANEL_REPLAYS_LIST_ID = "replaysList";
     private static final String PANEL_REPLAY_PROPS_ID = "replayProps";
     private static final String PANEL_ZEITLEISTE_ZEILEN_ID = "trackTree";
+    private static boolean viewportGemeldet;
     private UIElement selectedMainEditorPanel;
 
     /**
@@ -324,6 +325,15 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.dock.addPanel(PANEL_PREVIEW_ID, this.preview, Icons.VIDEO_CAMERA, UIKeys.FILM_PANELS_PREVIEW);
         this.dock.addPanel(PANEL_REPLAYS_LIST_ID, this.replayEditor.replaysList, Icons.LIST, UIKeys.FILM_PANELS_REPLAYS_LIST);
         this.dock.addPanel(PANEL_REPLAY_PROPS_ID, this.replayEditor.replayProperties, Icons.PROPERTIES, UIKeys.FILM_PANELS_REPLAY_PROPS);
+        /* One-time probe for the "centre viewport shows no world" report: name the component that
+         * actually occupies the preview panel, instead of guessing which element draws the world. */
+        if (!viewportGemeldet)
+        {
+            viewportGemeldet = true;
+
+            System.out.println("[BBS film] viewport=" + this.preview.getClass().getName()
+                + " super=" + this.preview.getClass().getSuperclass().getName());
+        }
         /* Track-tree rows (docs/BBS2-TIMELINE-PLAN.md tier 1): additive panel, the old
          * chronogram stays in place and this switch only decides whether rows are mounted. */
         if (BBSSettings.editorZeitleisteBaum.get())
