@@ -5,6 +5,7 @@
     "client": [
         "CameraMixin",
         "GuiGraphicsExtractorAccessor",
+        "GuiRenderStateAccessor",
         "FirstPersonHandsRendererMixin",
         "GameRendererMixin",
         "MinecraftClientMixin",
