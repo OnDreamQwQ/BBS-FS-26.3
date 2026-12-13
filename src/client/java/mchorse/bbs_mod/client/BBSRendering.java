@@ -635,6 +635,7 @@ public class BBSRendering
             if (!fillSkipFramebufferGemeldet)
             {
                 fillSkipFramebufferGemeldet = true;
+                if (this.framebuffer == null) { this.setupFramebuffer(); }
                 System.out.println("[BBS fill] skip framebuffer=null");
             }
 
