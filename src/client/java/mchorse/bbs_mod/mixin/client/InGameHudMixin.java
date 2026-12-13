@@ -34,6 +34,16 @@ public class InGameHudMixin
          * suppresses the HUD while a screen is up, so the menu case needs no cancellation. */
         if (net.minecraft.client.Minecraft.getInstance().gui.screen() != null)
         {
+            /* ⛔ DER SCREEN-GUARD GILT NUR FUER DAS ABBRECHEN, NICHT FUER DAS FUELLEN (2026-12-13).
+             * ref fuellt die Vorschau aus SpielRendererLogik.vorGuiZeichnen() -- ein Weg, der
+             * nicht davon abhaengt, ob gerade ein HUD extrahiert wird. Solange das Fuellen hier
+             * hinter dem Guard stand, lief es im Film-Editor NIE: dort ist immer ein Screen offen,
+             * also kam kein einziger [BBS fill]-Treffer, und die Vorschau blieb eine leere Textur. */
+            if (net.minecraft.client.Minecraft.getInstance().level != null && BBSRendering.isCustomSize())
+            {
+                BBSRendering.fuellen();
+            }
+
             return;
         }
 
