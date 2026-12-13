@@ -77,7 +77,14 @@ public class GameRendererMixin
     /* CARRY-26.3.md resolved: renderHand is gone; the equivalent cancel lives in
      * FirstPersonHandsRendererMixin (FirstPersonHandsAndItemsRenderer#submitHandsWithItems). */
 
-private void onWorldRenderBegin(CallbackInfo callbackInfo)
+    /* 26.3: the world pass lives in GameRenderer#renderLevel; this injection was lost in the port
+     * (the method body survived without its annotation), so BBSRendering.renderingWorld stayed false
+     * for every world frame. Consequence: ModelDrawBatch.begin() took the "GUI" branch and uploaded
+     * the lighting UBO INSIDE the borrowed level pass -> "Close the existing render pass before
+     * performing additional commands" -> every world form failed to render (U1). Same shape as the
+     * reference (bbs2 reference-bbs2 .../GameRendererMixin.java:130). */
+    @Inject(at = @At("HEAD"), method = "renderLevel")
+    private void onWorldRenderBegin(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderBegin();
     }
@@ -179,7 +186,8 @@ private Vector4f onRenderSkyColor(Vector4f skyColor)
         return skyColor;
     }
 
-private void onWorldRenderEnd(CallbackInfo callbackInfo)
+    @Inject(at = @At("RETURN"), method = "renderLevel")
+    private void onWorldRenderEnd(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderEnd();
     }
