@@ -26,12 +26,14 @@ public final class ModelDrawBatch implements AutoCloseable
     /* Half of ModelVAORenderer's 256 uniform blocks: never overwrite a queued draw. */
     private static final int MAX_DRAWS = 128;
     private static ModelDrawBatch active;
+    private static com.mojang.renderpearl.api.buffers.GpuBufferSlice uiLicht;
     private final ModelDrawBatch parent;
     private final List<Draw> draws = new ArrayList<>();
     private final boolean enabled;
     private boolean closed;
 
     public static ModelDrawBatch begin()
+        uiLicht = mchorse.bbs_mod.client.BBSRendering.isRenderingWorld() ? null : UiLicht.scheibe();
     {
         RenderSystem.assertOnRenderThread();
         if (active != null)
@@ -87,8 +89,7 @@ public final class ModelDrawBatch implements AutoCloseable
             .getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
         active.draws.add(new Draw(label, color, depth, area, pipeline, vao, transforms, model, skin,
             RenderSystem.getProjectionMatrixBuffer(), RenderSystem.getShaderFog(),
-            RenderSystem.getGlobalSettingsUniform(), mchorse.bbs_mod.client.BBSRendering.isRenderingWorld()
-                ? RenderSystem.getShaderLights() : UiLicht.scheibe(),
+            RenderSystem.getGlobalSettingsUniform(), (uiLicht != null ? uiLicht : RenderSystem.getShaderLights()),
             texture.view(), texture.sampler(), mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.view(),
             renderer.lightmap(), smooth, uebersetzung));
         return true;
