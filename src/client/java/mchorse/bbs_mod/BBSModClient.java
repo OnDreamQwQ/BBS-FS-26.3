@@ -814,6 +814,33 @@ public class BBSModClient implements ClientModInitializer
         /* 26.3 has no AFTER_ENTITIES phase. AFTER_SOLID_FEATURES is the terminal "solid geometry is in,
          * the model-view stack is still valid" hook it kept, and it is where the parallel cml26 branch
          * renders this exact form pass; picking it keeps parity instead of inventing new timing. */
+        /* 26.3's only legal way for BBS to put vanilla-rendered content into the world image: sign the
+         * form sampler up to the ENGINE's collector during the collect phase, so the engine prepares and
+         * uploads the frame itself. A private prepareFrame inside the borrowed pass is illegal (command
+         * encoder upload -> "Close the existing render pass before performing additional commands"),
+         * which is what the QueueDispatch workaround hit. Ported from the reference
+         * (bbs2 .../BBSModClient.java:553-580); this hook was missing in the port. */
+        LevelRenderEvents.COLLECT_SUBMITS.register((context) ->
+        {
+            mchorse.bbs_mod.forms.FormSammler.anmelden(context.submitNodeCollector());
+            mchorse.bbs_mod.film.FilmControllerContext.sammelDurchgang = true;
+
+            try
+            {
+                if (UIScreen.getCurrentMenu() != null)
+                {
+                    UIScreen.getCurrentMenu().renderInWorld(context);
+                }
+
+                getFilms().render(context);
+            }
+            finally
+            {
+                mchorse.bbs_mod.film.FilmControllerContext.sammelDurchgang = false;
+                mchorse.bbs_mod.forms.FormSammler.abmelden();
+            }
+        });
+
         LevelRenderEvents.AFTER_SOLID_FEATURES.register((context) ->
         {
             StructureWand.renderWorld(context);

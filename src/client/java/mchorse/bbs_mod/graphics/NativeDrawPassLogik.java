@@ -66,8 +66,12 @@ public final class NativeDrawPassLogik
             target.getColorTextureView(), target.getDepthTextureView()))
         {
             original.call(sections, prepared, pass);
-            /* BBS content is submitted after the solid phase; draw it here, while the borrowed pass is still open. */
-            mchorse.bbs_mod.forms.QueueDispatch.flush();
+            /* No QueueDispatch flush here: replaying a private prepared frame inside the engine's pass
+             * uploads the staged buffer with the command encoder, which 26.3 refuses while a pass is open
+             * ("Close the existing render pass before performing additional commands"). The reference does
+             * no flush here either - world submissions go through COLLECT_SUBMITS into the engine's own
+             * collector (BBSModClient), and anything that still parks here is replayed by
+             * WorldRendererMixin#onRenderWorldEnd after the pass closed. */
         }
     }
 }
