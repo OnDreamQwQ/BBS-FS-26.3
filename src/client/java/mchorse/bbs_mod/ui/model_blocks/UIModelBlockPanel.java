@@ -1077,14 +1077,12 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         double x = mc.mouseHandler.xpos();
         double y = mc.mouseHandler.ypos();
 
-        /* TODO(1.21.11 render): mchorse.bbs_mod.graphics.ViewMatrices.getProjectionMatrix() and
-         * LevelRenderContext.positionMatrix() are removed. The hover ray-pick needs the live
-         * projection + camera-view matrices from the new render-pipeline foundation (BBSRendering
-         * still drives the old WorldRenderContextImpl). Using the cached gizmo projection and an
-         * identity view keeps this compiling; the cursor pick won't be accurate until ported. */
+        /* The hover ray needs the projection the world is drawn with and the world view (the
+         * viewless matrix this used before pointed the ray off everything: hovering a block never
+         * selected it). BBSRendering stamps both during the level render. */
         this.mouseDirection.set(CameraUtils.getMouseDirection(
             this.gizmoProjection,
-            new Matrix4f(),
+            BBSRendering.camera,
             (int) x, (int) y, 0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight()
         ));
         this.hovered = this.getClosestObject(new Vector3d(pos.x, pos.y, pos.z), this.mouseDirection);

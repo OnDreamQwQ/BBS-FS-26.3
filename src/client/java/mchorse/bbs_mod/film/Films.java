@@ -425,6 +425,13 @@ public class Films
         {
             this.recorder.render(context);
         }
+
+        /* Placed model blocks park their form draws in the block entity renderer (the level pass is
+         * not open when the vanilla renderer runs) and expect the world pass to replay them — this is
+         * the spot the renderer's javadoc names. Without this call the parked poses were never
+         * consumed and placed model blocks rendered nothing (U3: "model invisible" in the block
+         * editor). It runs twice per frame; weltzuegeZeichnen itself skips while collecting. */
+        mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer.weltzuegeZeichnen();
     }
 
     public void renderHud(Batcher2D batcher2D, float tickDelta)

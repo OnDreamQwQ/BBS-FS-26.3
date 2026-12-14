@@ -85,6 +85,13 @@ public class WorldRendererMixin
         if (kamera.viewRotationMatrix != null)
         {
             mchorse.bbs_mod.client.BBSRendering.camera.set(kamera.viewRotationMatrix);
+
+            /* The shim that replaced RenderSystem.getModelViewMatrix() was never written, so every
+             * world-phase reader saw identity: Gizmo.modelView()/reorientForSpace() and
+             * MatrixStackUtils.billboard() (gizmo placement is recorded into lastRenderMatrix here
+             * and drawn in the UI pass; the film and model-block gizmos came out without the camera
+             * rotation). Hold the live world view for the span of the level render. */
+            mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().set(kamera.viewRotationMatrix);
         }
     }
 
@@ -104,6 +111,10 @@ public class WorldRendererMixin
              * submit through FormTranslucentQueue, so nothing has to be closed before this point
              * (WorldMeshLane used to sit here; it had no ref counterpart). */
             QueueDispatch.drainPending();
+
+            /* Back to identity for the UI phase: the form editor and the film picker carry their
+             * camera in the pose stack and must not fold a stale world view in. */
+            mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().identity();
         }
     }
 

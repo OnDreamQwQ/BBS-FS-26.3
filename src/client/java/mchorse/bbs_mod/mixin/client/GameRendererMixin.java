@@ -138,6 +138,7 @@ public class GameRendererMixin
 private Matrix4f onRenderView(Matrix4f view)
     {
         BBSRendering.camera.set(view);
+        mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().set(view);
 
         return view;
     }
