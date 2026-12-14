@@ -183,7 +183,7 @@ public class ModelVAO implements IModelVAO
         /* TEMP(debug) [BBS-ITEM]: non-indexed path. verts%4==0 with idx=none is the locus. */
         if (mchorse.bbs_mod.forms.ItemProbe.einmal("modelvao-draw-" + (this.ecken % 4)))
         {
-            mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=modelvao verts=" + this.ecken + " idx=none tex=unbound quads=" + (this.ecken / 4));
+            mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=modelvao verts=" + this.ecken + " idx=none quads=" + (this.ecken / 4));
         }
     }
 

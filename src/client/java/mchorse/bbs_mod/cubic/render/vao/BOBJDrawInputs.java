@@ -23,7 +23,7 @@ record BOBJDrawInputs(BOBJModelVAO owner, GpuBuffer positions, GpuBuffer normals
 
             if (mchorse.bbs_mod.forms.ItemProbe.einmal("bobj-draw-idx-" + this.count))
             {
-                mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=bobj verts=" + this.count + " idx=" + this.count + " tex=unbound");
+                mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=bobj verts=" + this.count + " idx=" + this.count);
             }
         }
         else
@@ -32,7 +32,7 @@ record BOBJDrawInputs(BOBJModelVAO owner, GpuBuffer positions, GpuBuffer normals
 
             if (mchorse.bbs_mod.forms.ItemProbe.einmal("bobj-draw-noidx-" + this.count))
             {
-                mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=bobj verts=" + this.count + " idx=none tex=unbound quads=" + (this.count / 4));
+                mchorse.bbs_mod.forms.ItemProbe.zeile("draw src=bobj verts=" + this.count + " idx=none quads=" + (this.count / 4));
             }
         }
     }
