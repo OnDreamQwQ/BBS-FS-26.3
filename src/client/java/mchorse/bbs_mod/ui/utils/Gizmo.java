@@ -174,6 +174,16 @@ public class Gizmo
     private static Matrix4f interfaceProjection;
     private static boolean interfaceDrew;
 
+    /**
+     * Extra world-space overlay geometry drawn into the same off-screen interface pass as the gizmo
+     * handles and composited with the same premultiplied blit. The callback receives a pose stack
+     * already seeded with the world view (the pass draws in view space: world projection, identity
+     * model-view). The model block editor puts its selection boxes and block axes here: as their own
+     * world-phase draws they never showed (an immediate pass inside the level recording is deferred,
+     * and a queued POSITION_COLOR batch draws nothing — see MEMORY "模型方块编辑器世界相位").
+     */
+    public static java.util.function.Consumer<PoseStack> interfaceExtra;
+
     /** Ring the Projection UBO is written through, used by the interface pass. */
     private static MappableRingBuffer projectionRing;
 
@@ -280,6 +290,18 @@ public class Gizmo
     static BufferBuilder begin()
     {
         return Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+    }
+
+    /** Start a batch for {@link #interfaceExtra}; hand it back with {@link #flushOverlay}. */
+    public static BufferBuilder beginOverlay()
+    {
+        return begin();
+    }
+
+    /** Submit an {@link #interfaceExtra} batch into the interface pass. */
+    public static void flushOverlay(BufferBuilder builder)
+    {
+        flush(builder);
     }
 
     /** Submit visual geometry to the deferred interface target or the current scene layer. */
@@ -878,7 +900,7 @@ public class Gizmo
      */
     public void renderInterface(UIContext context, Matrix4f projection, Area area)
     {
-        if (BBSRendering.isIrisShadowPass() || !this.hasLastRenderMatrix
+        if (BBSRendering.isIrisShadowPass()
             || context == null || projection == null || area == null || area.w <= 0 || area.h <= 0)
         {
             return;
@@ -909,10 +931,22 @@ public class Gizmo
 
         try
         {
-            PoseStack stack = new PoseStack();
+            if (this.hasLastRenderMatrix)
+            {
+                PoseStack stack = new PoseStack();
 
-            MatrixStackUtils.scale(stack, this.lastRenderMatrix);
-            this.drawGizmo(stack);
+                MatrixStackUtils.scale(stack, this.lastRenderMatrix);
+                this.drawGizmo(stack);
+            }
+
+            if (interfaceExtra != null)
+            {
+                /* Same pass, same projection, same blit: the world-space markers of the caller. */
+                PoseStack overlay = new PoseStack();
+
+                MatrixStackUtils.scale(overlay, BBSRendering.camera);
+                interfaceExtra.accept(overlay);
+            }
         }
         finally
         {

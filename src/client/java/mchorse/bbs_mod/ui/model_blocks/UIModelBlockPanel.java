@@ -69,6 +69,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.client.Camera;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -466,6 +467,13 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     }
 
     /* Gizmo (editing the selected model block's transform in the world) */
+
+    /**
+     * World camera position of the last world pass. The selection boxes and block axes are drawn in
+     * the UI phase (through the gizmo's interface pass — the only overlay path that survives the
+     * world recording), so they need the camera the hover ray used in the same frame.
+     */
+    private final Vector3d overlayPos = new Vector3d();
 
     @Override
     public StencilFormFramebuffer getGizmoStencil()
@@ -987,10 +995,23 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
          * (gizmo.update / renderGizmoHover both consume the picked index). */
         this.renderGizmoStencilInterface(context);
 
-        if (this.canShowGizmo())
+        /* World markers (selection boxes, axes) ride along in the gizmo's off-screen interface pass:
+         * as their own world-phase draws they never showed — an immediate pass inside the level
+         * recording is deferred, and a queued POSITION_COLOR batch draws nothing (see MEMORY
+         * "模型方块编辑器世界相位"). The callback shares the pass's projection and blit. */
+        Gizmo.interfaceExtra = this::drawWorldOverlay;
+
+        try
         {
-            this.gizmo.renderGizmo(context);
-            this.gizmo.update(context);
+            if (this.canShowGizmo())
+            {
+                this.gizmo.renderGizmo(context);
+                this.gizmo.update(context);
+            }
+        }
+        finally
+        {
+            Gizmo.interfaceExtra = null;
         }
 
         String label = UIKeys.FILM_CONTROLLER_SPEED.format(this.dashboard.orbit.speed.getValue()).get();
@@ -1074,6 +1095,8 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         Camera camera = mc.gameRenderer.mainCamera();
         Vec3 pos = camera.position();
 
+        this.overlayPos.set(pos.x, pos.y, pos.z);
+
         double x = mc.mouseHandler.xpos();
         double y = mc.mouseHandler.ypos();
 
@@ -1118,6 +1141,73 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         }
 
         this.renderGizmo(context, pos);
+    }
+
+    /**
+     * Selection boxes and block axes for the world view, written into the gizmo's interface pass
+     * (view-space coordinates: the stack is already seeded with the world view). Mirrors the
+     * world-phase draws: blue box for the hovered/selected block, white box for the rest, RGB axes
+     * on every block that does not show the gizmo (ModelBlockEntityRenderer drew those in the world
+     * pass, where they were invisible for the same reason).
+     */
+    private void drawWorldOverlay(PoseStack stack)
+    {
+        if (this.modelBlocks.getList().isEmpty())
+        {
+            return;
+        }
+
+        BufferBuilder builder = Gizmo.beginOverlay();
+
+        for (ModelBlockEntity entity : this.modelBlocks.getList())
+        {
+            if (this.isEditing(entity))
+            {
+                continue;
+            }
+
+            BlockPos blockPos = entity.getBlockPos();
+            AABB box = entity.getBoundingBox();
+
+            stack.pushPose();
+            stack.translate(blockPos.getX() - this.overlayPos.x, blockPos.getY() - this.overlayPos.y, blockPos.getZ() - this.overlayPos.z);
+
+            if (this.hovered == entity || entity == this.modelBlock)
+            {
+                Draw.renderBox(builder, stack, (float) box.x, (float) box.y, (float) box.z, (float) box.w, (float) box.h, (float) box.d, 0F, 0.5F, 1F, 1F);
+            }
+            else
+            {
+                Draw.renderBox(builder, stack, (float) box.x, (float) box.y, (float) box.z, (float) box.w, (float) box.h, (float) box.d, 1F, 1F, 1F, 1F);
+            }
+
+            if (!(entity == this.modelBlock && this.canShowGizmo()))
+            {
+                /* The block's axes sit at its bottom centre (the renderer translated 0.5/0/0.5). */
+                stack.pushPose();
+                stack.translate(0.5F, 0F, 0.5F);
+                this.addAxes(builder, stack);
+                stack.popPose();
+            }
+
+            stack.popPose();
+        }
+
+        Gizmo.flushOverlay(builder);
+    }
+
+    /** Same RGB axis cross as {@code Draw.coolerAxes}, written into the overlay batch instead. */
+    private void addAxes(BufferBuilder builder, PoseStack stack)
+    {
+        float scale = BBSSettings.axesScale.get();
+        float thickness = BBSSettings.axesThickness.get();
+        float axisSize = 0.5F * scale;
+        float axisOffset = 0.005F * scale * thickness;
+
+        Draw.fillBox(builder, stack, 0F, -axisOffset, -axisOffset, axisSize, axisOffset, axisOffset, Colors.RED);
+        Draw.fillBox(builder, stack, -axisOffset, 0F, -axisOffset, axisOffset, axisSize, axisOffset, Colors.GREEN);
+        Draw.fillBox(builder, stack, -axisOffset, -axisOffset, 0F, axisOffset, axisOffset, axisSize, Colors.BLUE);
+        Draw.fillBox(builder, stack, -axisOffset, -axisOffset, -axisOffset, axisOffset, axisOffset, axisOffset, Colors.WHITE);
     }
 
     private ModelBlockEntity getClosestObject(Vector3d finalPosition, Vector3f mouseDirection)
