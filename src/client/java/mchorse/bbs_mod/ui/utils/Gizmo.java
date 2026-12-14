@@ -327,10 +327,6 @@ public class Gizmo
         }
     }
 
-    /** Interface-pass projection ring: the gizmo binds its own orthographic projection instead of
-     *  the world one. One ring is enough because the interface pass is single-threaded. */
-    private static MappableRingBuffer gizmoProjectionRing;
-
     /** Vertex buffers of recent interface-pass batches; kept alive until the GPU is done with them. */
     private static final java.util.ArrayDeque<GpuBuffer> gizmoInterfaceScratch = new java.util.ArrayDeque<>();
 
@@ -355,19 +351,18 @@ public class Gizmo
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
 
-        if (gizmoProjectionRing == null)
-        {
-            gizmoProjectionRing = new MappableRingBuffer(() -> "bbs:gizmo_interface_projection",
-                GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
-        }
+        /* One fresh Projection UBO per batch, like the vertex buffer below. A MappableRingBuffer
+         * cannot be used here: rotate()/currentBuffer() wait on the previous submit's fence, and
+         * the gizmo issues SEVERAL batches in one submit (handles + sweep pie), so the second
+         * currentBuffer() awaited a fence of the submit still being recorded and threw
+         * "Cannot wait on a fence for the current submit" (crash 2026-12-14_20.49.14). A 64-byte
+         * buffer per batch is cheap and carries no fence at all. */
+        GpuBuffer projectionBuffer = device.createBuffer(() -> "bbs:gizmo_interface_projection",
+            GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
 
-        gizmoProjectionRing.rotate();
-
-        GpuBuffer ringBuffer = gizmoProjectionRing.currentBuffer();
-
-        /* Writing the Projection UBO rotates a MappableRingBuffer, which issues a GPU fence. Do it
-         * before the pass is opened: the encoder rejects commands while a pass is active. */
-        try (GpuBufferSlice.MappedView view = ringBuffer.slice().map(false, true))
+        /* Write the Projection UBO before the pass is opened: the encoder rejects buffer writes
+         * while a pass is active. */
+        try (GpuBufferSlice.MappedView view = projectionBuffer.slice().map(false, true))
         {
             Std140Builder.intoBuffer(view.data()).putMat4f(projection);
         }
@@ -398,6 +393,7 @@ public class Gizmo
             new Matrix4f(), new org.joml.Vector4f(1F, 1F, 1F, 1F));
 
         gizmoInterfaceScratch.addLast(vertices);
+        gizmoInterfaceScratch.addLast(projectionBuffer);
 
         while (gizmoInterfaceScratch.size() > 32)
         {
@@ -416,7 +412,7 @@ public class Gizmo
             pass.setPipeline(RenderSystem.getCompiledPipeline(GIZMO_PIPELINE));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DynamicTransforms", transforms);
-            pass.setUniform("Projection", ringBuffer.slice(0L, 64L));
+            pass.setUniform("Projection", projectionBuffer.slice(0L, 64L));
 
             pass.setVertexBuffer(0, vertices.slice());
             pass.setIndexBuffer(indices, indexType);
