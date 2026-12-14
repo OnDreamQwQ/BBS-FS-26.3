@@ -15,7 +15,16 @@ import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
+import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOData;
+import mchorse.bbs_mod.client.render.MeshReplay;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import mchorse.bbs_mod.client.renderer.Tesselator;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -133,6 +142,50 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
                 ModelVAORenderer.render(picker, data, matrices, color.r, color.g, color.b, color.a, light, overlay, textureObject);
 
                 return;
+            }
+
+            /* Collected path: when the engine hands us its SubmitNodeCollector (item render state,
+             * world-form submission), submit a MeshData instead of opening an immediate pass. Drawing
+             * immediately here made every hand gun draw its own private "bbs-modell" pass (F4:
+             * [BBS-PASS] new ≈ 2 per frame ≈ 120/s in world while holding the gun). The same mesh in the
+             * ENTITY format the cubic path submits feeds the model layer the collector executes in its
+             * own pass — new passes drop to zero. Picking and UI previews keep the immediate draw. */
+            SubmitNodeCollector sammler = FormSammler.aktiv();
+
+            if (sammler != null && BBSRendering.isRenderingWorld())
+            {
+                ModelVAOData roh = BBSModClient.getTextures().getExtruder().getData(texture);
+
+                if (roh != null)
+                {
+                    float[] v = roh.vertices();
+                    float[] n = roh.normals();
+                    float[] uv = roh.texCoords();
+                    int ecken = v.length / 3;
+                    BufferBuilder bauer = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
+
+                    for (int i = 0; i < ecken; i++)
+                    {
+                        bauer.addVertex(v[i * 3], v[i * 3 + 1], v[i * 3 + 2])
+                            .setColor(color.r, color.g, color.b, color.a)
+                            .setUv(uv[i * 2], uv[i * 2 + 1])
+                            .setOverlay(overlay)
+                            .setLight(light)
+                            .setNormal(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
+                    }
+
+                    MeshData gebaut = bauer.build();
+
+                    if (gebaut != null)
+                    {
+                        RenderType lage = BBSShaders.getBoundModelLayer(
+                            new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, true));
+
+                        MeshReplay.submit(sammler, matrices, lage, gebaut);
+                    }
+
+                    return;
+                }
             }
 
             /* Blend/depth and the lightmap/overlay samplers are encoded by the model RenderType; the
