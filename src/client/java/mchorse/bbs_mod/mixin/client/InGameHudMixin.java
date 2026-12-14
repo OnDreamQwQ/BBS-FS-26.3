@@ -39,9 +39,17 @@ public class InGameHudMixin
              * nicht davon abhaengt, ob gerade ein HUD extrahiert wird. Solange das Fuellen hier
              * hinter dem Guard stand, lief es im Film-Editor NIE: dort ist immer ein Screen offen,
              * also kam kein einziger [BBS fill]-Treffer, und die Vorschau blieb eine leere Textur. */
-            if (net.minecraft.client.Minecraft.getInstance().level != null && BBSRendering.isCustomSize())
+            if (net.minecraft.client.Minecraft.getInstance().level != null)
             {
-                BBSRendering.fuellen();
+                if (BBSRendering.isCustomSize())
+                {
+                    BBSRendering.fuellen();
+                }
+
+                /* The film editor keeps a screen open for the whole session, so the world-mode tail
+                 * (abschliessen) never runs here and the "after next export frame" action parked by
+                 * the record button was never executed — clicking "Record video" did nothing. */
+                BBSRendering.runPendingExportResolutionAction();
             }
 
             return;

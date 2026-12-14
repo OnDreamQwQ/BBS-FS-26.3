@@ -14,6 +14,7 @@
         "IntegratedServerMixin",
         "WindowMixin",
         "WorldRendererAccessor",
+        "RenderTickCounterMixin",
         "RenderTargetAccessor",
         "LanguageManagerMixin",
         "LivingEntityMixin",

@@ -714,6 +714,20 @@ public class BBSRendering
 
         toggleFramebuffer(false);
 
+        runPendingExportResolutionAction();
+    }
+
+    /**
+     * Run the action parked by {@link #scheduleAfterNextExportFrame}.
+     *
+     * <p>While a screen is open (the film editor always has one) the world-mode tail
+     * {@link #abschliessen()} never runs — InGameHudMixin only fills the preview in that branch — so
+     * anything parked here (the video export start, a screenshot capture) was never executed: the
+     * record button did nothing at all. The screen branch calls this right after filling, which is
+     * also the frame the action asks for.</p>
+     */
+    public static void runPendingExportResolutionAction()
+    {
         if (pendingExportResolutionAction != null)
         {
             Runnable action = pendingExportResolutionAction;
