@@ -202,35 +202,12 @@ public class BBSShaders
      */
     private static final RenderPipeline SELECTION = registerSelection();
 
-    /**
-     * The std140 UBO block name shared by every migrated picker shader. The block packs the two
-     * BBS-custom uniforms the old loose {@code uniform int Target} / {@code uniform vec4 HighlightColor}
-     * became (vec4 first for std140 16-byte alignment):
-     * <pre>layout(std140) uniform BBSPicker { vec4 HighlightColor; int Target; };</pre>
-     * It is uploaded per draw by {@link mchorse.bbs_mod.client.render.picker.BBSPickerRenderer}; the
-     * RenderType immediate path cannot carry it (it binds only the engine builtins), so picker draws
-     * go through that renderer's manual render pass instead of {@link RenderType#draw}.
-     */
-    public static final String PICKER_UNIFORM = "BBSPicker";
-
-    /* ---- picker_preview ----
-     * VertexFormat: POSITION_TEX_COLOR
-     * Samplers: Sampler0
-     * Builtin std140 UBOs: DynamicTransforms (ModelViewMat/ColorModulator), Projection (ProjMat).
-     * Custom std140 UBO: BBSPicker (HighlightColor vec4, Target int).
-     */
-    private static final RenderPipeline PICKER_PREVIEW = registerPicker(
-        "picker_preview", DefaultVertexFormat.POSITION_TEX_COLOR, mchorse.bbs_mod.client.BBSPipelines.FILTER_BLOCK
-    );
-
-    /* ---- picker_models ----
-     * VertexFormat: ENTITY
-     * Samplers: Sampler0
-     * Custom std140 UBO: BBSPicker (Target int); per-vertex sub-index added from UV2.x in the shader.
-     */
-    private static final RenderPipeline PICKER_MODELS = registerPicker(
-        "picker_models", DefaultVertexFormat.ENTITY, mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.MODELL_BLOCK
-    );
+    /* Picker pipelines: ModelVAOPipeline.PICKER_MODELLE / PICKER_BILLBOARD / PICKER_BILLBOARD_OHNE_SCHATTIERUNG /
+     * PICKER_PARTIKEL. Their shaders take the same four vertex bindings and the same ModelInfo block as
+     * the model pipelines (Modus.y = base pick id, UV2.x = per-vertex bone sub-index). The hand-rolled
+     * registerPicker copies that used to live here declared a single ENTITY binding and a BBSPicker UBO
+     * that no shader reads, so they could never draw; picker meshes are repacked into the four picker
+     * bindings and drawn by mchorse.bbs_mod.client.render.picker.BBSPickerRenderer. */
 
     /* ---- particles ----
      * The NORMAL (non-picking) particle pipeline, the faithful equivalent of the 1.21.1
@@ -423,7 +400,7 @@ public class BBSShaders
 
     public static RenderPipeline getPickerModelsProgram()
     {
-        return PICKER_MODELS;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_MODELLE;
     }
 
     /**
@@ -1104,53 +1081,6 @@ public class BBSShaders
             .build();
 
         return RenderPipelinesAccess.register(pipeline);
-    }
-
-    /**
-     * Build and register a picker RenderPipeline. The migrated {@code bbs:core/picker_*} GLSL imports
-     * the builtin DynamicTransforms (ModelViewMat/ColorModulator) and Projection (ProjMat) std140 UBOs
-     * and declares one custom std140 block, {@link #PICKER_UNIFORM} (HighlightColor vec4, Target int),
-     * uploaded per draw. Only Sampler0 is used (picking never samples the lightmap). The original
-     * 1.21.1 picker programs declared a Sampler2 they never read; it is dropped here.
-     */
-    private static RenderPipeline registerPicker(String name, VertexFormat format, String block)
-    {
-        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/" + name);
-
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
-            .withVertexShader(shader)
-            .withFragmentShader(shader)
-            .withVertexBinding(0, format).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            /* Blend MUST be off for every picker pipeline. The geometry pickers encode an object index in
-             * the exact vertex colour, and a blended pixel is a corrupt id. picker_preview writes the
-             * highlight colour into an off-screen target that is later composited by the caller's blit:
-             * blending it against the transparent-black clear premultiplied it, so the blit multiplied by
-             * alpha a SECOND time and any highlight below full opacity came out dark (it looked right only
-             * at alpha 1, where the square is a no-op). */
-            /* One colour target with blending off: the picker writes an exact object id into the
-             * colour attachment, so it must not blend, but it must still write (a zero-target
-             * pipeline is only legal in a depth-only pass and throws when a colour pass binds it). */
-            .withColorTargetState(ColorTargetState.DEFAULT)
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
-             * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build())
-            /* Der Block, den der Shader selbst deklariert: picker_preview liest FilterInfo (Bildfilter-
-             * Vertrag), die vier Form-Picker lesen ModelInfo (Modus.x = Durchgangsart, Modus.y =
-             * Kennung - frueher das Uniform "Target"). Ohne diesen Eintrag scheitert schon das
-             * Erzeugen der Pipeline mit "Unable to find shader defined uniform (...)" und das
-             * Auswahlbild bleibt leer. */
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform(block, UniformType.UNIFORM_BUFFER).build())
-            /* Sampler0: every picker fragment shader samples the form texture, so the sampler binding has to be
-             * part of the pipeline contract - a shader that reads a sampler the pipeline never declares is a
-             * compile error, and the pipeline then comes back null from the cache. */
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0);
-
-        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**

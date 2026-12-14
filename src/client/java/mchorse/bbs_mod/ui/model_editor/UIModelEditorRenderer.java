@@ -952,6 +952,9 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
 
             this.stencilMap.setup();
             this.stencilBase = this.stencilMap.objectIndex;
+            /* Picker draws run immediately in the UI phase with the preview camera baked into the
+             * vertices; the pick pass needs the preview projection, not the GUI's ortho. */
+            mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.setProjectionOverride(this.getGizmoProjection());
             this.stencil.apply();
 
             /* The first-person hand has no stencil pass; only the gizmo's handles pick there. */
@@ -980,6 +983,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
             }
 
             this.stencil.unbind(this.stencilMap);
+            mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.setProjectionOverride(null);
 
             /* 1.21.11: Framebuffer.beginWrite(boolean) is gone — a render pass binds its own target, so
              * there is nothing left to rebind after the off-screen pick. Scissor still is global state. */

@@ -279,6 +279,7 @@ public class StencilFormFramebuffer
             .clearColorAndDepthTextures(this.colorTexture, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depthTexture, 0.0D);
 
         BBSPickerRenderer.setRenderTarget(this.colorView, this.depthView);
+        mchorse.bbs_mod.graphics.PickZiel.anmelden(this.colorView, this.depthView);
     }
 
     public void pickGUI(UIContext context, Area area)
@@ -372,7 +373,7 @@ public class StencilFormFramebuffer
     {
         this.asyncErgebnis = false;
 
-        if (radius <= 0 || this.framebuffer == null)
+        if (radius <= 0 || this.colorTexture == null || this.gpuWidth <= 0 || this.gpuHeight <= 0)
         {
             return;
         }
@@ -380,7 +381,7 @@ public class StencilFormFramebuffer
         /* The previous request must leave the buffer before it is reused. */
         this.aufloesen(true);
 
-        int[] lage = StencilAuswertung.region(this.framebuffer, x, y, radius, handleMax);
+        int[] lage = StencilAuswertung.region(this.gpuWidth, this.gpuHeight, x, y, radius, handleMax);
 
         if (lage == null)
         {
@@ -395,7 +396,9 @@ public class StencilFormFramebuffer
                 + " x=" + x + " y=" + y);
         }
 
-        this.leser().anfordern(this.framebuffer, lage);
+        /* The DEVICE colour texture, not the legacy BBS framebuffer's main texture: the picker pass
+         * renders into this one (see apply/ensureGpuTargets). Reading the other returned zeros. */
+        this.leser().anfordern(this.colorTexture, lage);
     }
 
     private static final java.util.Set<Integer> PICK_LOGGED = new java.util.HashSet<>();
@@ -410,7 +413,7 @@ public class StencilFormFramebuffer
 
         Map<Integer, Pair<Form, String>> karte = this.ausstehendeKarte == null ? new HashMap<>() : this.ausstehendeKarte;
         int ergebnis = this.leser.aufloesen(warten,
-            (daten, lage) -> StencilAuswertung.auswerten(this.framebuffer, daten, lage, karte));
+            (daten, lage) -> StencilAuswertung.auswerten(this.gpuWidth, this.gpuHeight, daten, lage, karte));
 
         if (ergebnis == StencilLeser.KEIN_ERGEBNIS)
         {
@@ -450,7 +453,7 @@ public class StencilFormFramebuffer
 
     public void pick(int x, int y, int radius, int handleMax)
     {
-        if (radius <= 0 || this.framebuffer == null)
+        if (radius <= 0 || this.colorTexture == null)
         {
             this.pick(x, y);
 
@@ -588,6 +591,7 @@ public class StencilFormFramebuffer
     public void unbind()
     {
         BBSPickerRenderer.clearRenderTarget();
+        mchorse.bbs_mod.graphics.PickZiel.abmelden();
     }
 
     public void clearPicking()

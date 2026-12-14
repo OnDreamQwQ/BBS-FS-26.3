@@ -363,6 +363,15 @@ public class ModelVAORenderer
         /* Den ZURUECKGEGEBENEN Block binden, nicht ein globales Feld: seit dem Ringpuffer
          * ist es je Zeichenaufruf ein anderer. */
         ModelDrawBatch.beforeUniformWrite();
+
+        /* Picking: the base id was recorded by FormRenderer#setupTarget into BBSPickerRenderer. The
+         * VAO callers (extruded / BOBJ models) pass kennung = 0, which would write Modus.y = 0 into
+         * the picker block and no click could ever hit; take the recorded id while a pick pass runs. */
+        if (mchorse.bbs_mod.graphics.PickZiel.aktiv() != null)
+        {
+            kennung = mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.getTarget();
+        }
+
         GpuBufferSlice block = blockScheibeFuer(normalMat, light, overlay, passMode, kennung, emission);
 
         /* Messfuehler 2026-08-02: der Auswahlpuffer traegt Alpha (100928 Punkte gemessen),

@@ -1,8 +1,6 @@
 package mchorse.bbs_mod.ui.utils;
 
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.graphics.Framebuffer;
-import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.utils.Pair;
 
 import java.nio.ByteBuffer;
@@ -12,13 +10,12 @@ import java.util.Map;
 final class StencilAuswertung
 {
     /** {x0, y0, w, h, x, y, radius, handleMax} of the tolerance region, or {@code null} if empty. */
-    static int[] region(Framebuffer framebuffer, int x, int y, int radius, int handleMax)
+    static int[] region(int textureWidth, int textureHeight, int x, int y, int radius, int handleMax)
     {
-        Texture texture = framebuffer.getMainTexture();
         int x0 = Math.max(0, x - radius);
         int y0 = Math.max(0, y - radius);
-        int x1 = Math.min(texture.width - 1, x + radius);
-        int y1 = Math.min(texture.height - 1, y + radius);
+        int x1 = Math.min(textureWidth - 1, x + radius);
+        int y1 = Math.min(textureHeight - 1, y + radius);
         int w = x1 - x0 + 1;
         int h = y1 - y0 + 1;
 
@@ -30,7 +27,7 @@ final class StencilAuswertung
      * then the exact pixel, then the nearest other id. Shared by the synchronous
      * {@code StencilFormFramebuffer#pick} and the asynchronous {@code pickAsync}. {@code karte} only names the hit for the probe.
      */
-    static int auswerten(Framebuffer framebuffer, ByteBuffer daten, int[] lage, Map<Integer, Pair<Form, String>> karte)
+    static int auswerten(int textureWidth, int textureHeight, ByteBuffer daten, int[] lage, Map<Integer, Pair<Form, String>> karte)
     {
         int x0 = lage[0];
         int y0 = lage[1];
@@ -162,12 +159,10 @@ final class StencilAuswertung
                     }
                 }
 
-                Texture t = framebuffer.getMainTexture();
-
                 mchorse.bbs_mod.graphics.Messpunkt.zaehle("stencil.inhalt",
                     "deckung=" + deckung + "/" + (w * h) + " maxId=" + maxId
                         + " region=" + x0 + "," + y0 + " " + w + "x" + h
-                        + " textur=" + t.width + "x" + t.height);
+                        + " textur=" + textureWidth + "x" + textureHeight);
             }
 
             /* Messfuehler 2026-08-02: prueft die ANNAHME aus ModelInstance#fillStencilMap --

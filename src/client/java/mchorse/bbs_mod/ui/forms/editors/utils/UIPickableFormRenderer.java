@@ -230,6 +230,10 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
              * the picker draws through a 1.21.11 render pass onto BBSPickerRenderer's target, which
              * owns its own viewport and leaves the UI's alone. */
             this.stencilMap.setup();
+            /* The pick pass draws immediately in the UI phase, where the engine's projection is the
+             * GUI ortho, while the picker vertices carry the preview camera's view. Give the picker
+             * draws the preview projection explicitly (same matrix as the visible gizmo). */
+            mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.setProjectionOverride(this.getGizmoProjection());
             this.stencil.apply();
 
             FormUtilsClient.render(this.form, formContext.stencilMap(this.stencilMap));
@@ -277,6 +281,7 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
             this.stencil.pick((int) px, (int) py, radius, Gizmo.STENCIL_MAX);
             this.stencil.unbind(this.stencilMap);
+            mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.setProjectionOverride(null);
         }
         else
         {

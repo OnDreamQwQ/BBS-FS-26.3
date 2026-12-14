@@ -4,6 +4,8 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -95,7 +97,20 @@ public final class Bildfilter
 
         loeschen(ziel);
 
-        lauf(BBSPipelines.getPickerPreview(), quelle, null, ziel.view());
+        lauf(BBSPipelines.getPickerPreview(), quelle.view(), quelle.sampler(), null, null, ziel.view());
+    }
+
+    /**
+     * Same recolouring, but over raw GPU textures (the stencil framebuffer's pick and highlight
+     * targets are not BBS {@link Texture}s). Called by BBSPickerRenderer#drawHighlight.
+     */
+    public static void kennungHervorheben(GpuTextureView quelle, GpuSampler quelleSampler, GpuTextureView ziel, GpuTexture zielGpu, int kennung, int farbe)
+    {
+        schreibeBlock(kennung, 0, 0, farbe, 0F, 0F);
+
+        mchorse.bbs_mod.graphics.PassGuard.encoder().clearColorTexture(zielGpu, new org.joml.Vector4f(0F, 0F, 0F, 0F));
+
+        lauf(BBSPipelines.getPickerPreview(), quelle, quelleSampler, null, null, ziel);
     }
 
     /**
@@ -113,7 +128,7 @@ public final class Bildfilter
         schreibeBlock(abIndex, breite, bisIndex, farbe, schrittX, schrittY);
         loeschen(ziel);
 
-        lauf(BBSPipelines.getReplayOutline(), quelle, null, ziel.view());
+        lauf(BBSPipelines.getReplayOutline(), quelle.view(), quelle.sampler(), null, null, ziel.view());
     }
 
     /**
@@ -126,7 +141,7 @@ public final class Bildfilter
         schreibeBlock(0, kantenlaenge, radieren ? 1 : 0, 0, breite, hoehe);
         loeschen(ziel);
 
-        lauf(BBSPipelines.getMultilink(), quelle, atlas, ziel.view());
+        lauf(BBSPipelines.getMultilink(), quelle.view(), quelle.sampler(), atlas.view(), atlas.sampler(), ziel.view());
     }
 
     /** Der Shader verwirft, was er nicht trifft -- ohne Loeschen bliebe das letzte Bild stehen. */
@@ -143,7 +158,7 @@ public final class Bildfilter
      * flache Projektion darauf -- der Durchgang deckt damit genau das Ziel ab, unabhaengig
      * von dessen Groesse.
      */
-    private static void lauf(RenderPipeline pipeline, Texture quelle, Texture zweite, GpuTextureView ziel)
+    private static void lauf(RenderPipeline pipeline, GpuTextureView quelle, GpuSampler quelleSampler, GpuTextureView zweite, GpuSampler zweiteSampler, GpuTextureView ziel)
     {
         /* ⛔ DIE PROJEKTION GEHOERT DIESEM DURCHGANG, NICHT DEM LETZTEN WELTBILD (2026-08-02).
          *
@@ -203,8 +218,8 @@ public final class Bildfilter
                     new Matrix4f(),
                     null,
                     zweite == null
-                        ? TextureSetup.singleTexture(quelle.view(), quelle.sampler())
-                        : TextureSetup.doubleTexture(quelle.view(), quelle.sampler(), zweite.view(), zweite.sampler()),
+                        ? TextureSetup.singleTexture(quelle, quelleSampler)
+                        : TextureSetup.doubleTexture(quelle, quelleSampler, zweite, zweiteSampler),
                     ziel, null,
                     (durchgang) -> durchgang.setUniform(BBSPipelines.FILTER_BLOCK, block));
             }
