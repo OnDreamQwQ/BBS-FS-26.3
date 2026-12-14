@@ -303,6 +303,12 @@ public class Gizmo
                 interfaceProjection,
                 interfaceDrew ? OptionalInt.empty() : OptionalInt.of(0x00000000));
 
+            /* Release the mesh: BBS' Tesselator is one shared ByteBufferBuilder, and a MeshData
+             * that is never closed keeps its slice alive (resultCount stays > 0), so the buffer
+             * grows with every batch until the 2 GB ceiling throws (crash-2026-12-14_20.53.59:
+             * "Maximum capacity of ByteBufferBuilder exceeded"). */
+            built.close();
+
             interfaceDrew = true;
         }
         else
@@ -695,13 +701,21 @@ public class Gizmo
             return;
         }
 
-        if (BBSPickerRenderer.drawGeometryHighlight(sphere, target, this.lastSphereMatrix, projection))
+        try
         {
-            int vw = this.sphereHighlight.getHighlightWidth();
-            int vh = this.sphereHighlight.getHighlightHeight();
+            if (BBSPickerRenderer.drawGeometryHighlight(sphere, target, this.lastSphereMatrix, projection))
+            {
+                int vw = this.sphereHighlight.getHighlightWidth();
+                int vh = this.sphereHighlight.getHighlightHeight();
 
-            context.batcher.texturedBox(this.sphereHighlight.getHighlightGlId(), Colors.WHITE,
-                area.x, area.y, area.w, area.h, 0, vh, vw, 0, vw, vh);
+                context.batcher.texturedBox(this.sphereHighlight.getHighlightGlId(), Colors.WHITE,
+                    area.x, area.y, area.w, area.h, 0, vh, vw, 0, vw, vh);
+            }
+        }
+        finally
+        {
+            /* The shape comes from the shared Tesselator allocator; release it after the draw. */
+            sphere.close();
         }
     }
 

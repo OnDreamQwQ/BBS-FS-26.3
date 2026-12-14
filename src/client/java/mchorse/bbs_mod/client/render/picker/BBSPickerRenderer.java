@@ -135,10 +135,21 @@ public class BBSPickerRenderer
     }
 
     public static void draw(RenderPipeline pipeline, MeshData buffer, Matrix4f modelView)
-    {}
+    {
+        /* Stub: nothing retains the mesh, so release it (shared Tesselator buffer). */
+        if (buffer != null)
+        {
+            buffer.close();
+        }
+    }
 
     public static void drawColorId(RenderPipeline pipeline, MeshData buffer, Matrix4f modelView)
-    {}
+    {
+        if (buffer != null)
+        {
+            buffer.close();
+        }
+    }
 
     public static boolean drawHighlight(GpuTextureView source, GpuTextureView target, int w, int h, int index, int highlightColor)
     {

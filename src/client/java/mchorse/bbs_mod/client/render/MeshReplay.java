@@ -38,7 +38,7 @@ public final class MeshReplay
     private MeshReplay()
     {}
 
-    /** 提交一个已经 {@code build()} 出来的网格。调用后仍由调用方负责 {@code built.close()}。 */
+    /** 提交一个已经 {@code build()} 出来的网格。顶点/索引在提交时已复制成 byte[]，这里会立刻 {@code built.close()}：网格来自共享的 {@code Tesselator} 缓冲，不关闭的话每次 build 都永久占住缓冲（2026-12-14 崩在 ByteBufferBuilder 2GB）。 */
     public static void submit(SubmitNodeCollector collector, PoseStack stack, RenderType layer, MeshData built)
     {
         if (collector == null || layer == null || built == null || stack == null)
@@ -65,8 +65,15 @@ public final class MeshReplay
         countLayer(layer);
         com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology = layer.primitiveTopology();
 
-        collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
-            replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, pose, consumer));
+        try
+        {
+            collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
+                replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, pose, consumer));
+        }
+        finally
+        {
+            built.close();
+        }
     }
 
     private static byte[] copy(ByteBuffer buffer)
