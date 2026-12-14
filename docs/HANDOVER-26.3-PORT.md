@@ -6,8 +6,8 @@
 
 ## 0. 一句话现状
 
-- 仓库 `bbs-explore/bbsfs`：分支 `master`，HEAD `8101498`（19 个修复 commit，`9229ef2..8101498`）。推送目标 `origin master:fix/26.3-local-verified`，远端 `fix/26.3-local-verified` = `8101498`。工作树干净（`git status` 空）；客户端已停。
-- 补丁/差异：`bbs-explore/patches/0001..0019-*.patch`、`bbs-explore/FIXES.diff`（2262 行）。
+- 仓库 `bbs-explore/bbsfs`：分支 `master`，HEAD = 远端 `fix/26.3-local-verified`（19 个修复 commit `9229ef2..8101498` + 交接文档 commit；见 `git log --oneline -3`）。推送目标 `origin master:fix/26.3-local-verified`。工作树干净（`git status` 空）；客户端已停。
+- 补丁/差异：`bbs-explore/patches/0001..00NN-*.patch`（19 个修复 + 文档 commit）、`bbs-explore/FIXES.diff`；以文件为准（每加一个 commit 都重新生成）。
 - **已确认问题清单**（见 `FIX-PLAN.md` / `PROJECT-REPORT.md`）全部修完并实机验证（§1）。
 - **未完成**（§2）：Label 表单 3D 文字 + 拾取、`FormRenderCapture` 失效（block/item/mob/structure 表单不可拾取）、通用 item 表单 world 相位不显示、structure wand 轮廓、影片编辑器拾取（缺夹具）。
 
@@ -99,7 +99,7 @@
 - `MEMORY.md`：最详细的逐日/逐轮记录与坑（含 `§5 拾取层`、`§5 Label 表单`、round 8–12 记录）。
 - `REPORT-round3.md`：12-14 晚 ~ 12-15 的逐轮报告（§7 拾取层、§8–§9 模型方块、§11 导出、§12 选框/轴、§13 tex=unbound+Label、§14–§17 round 8–11）。
 - `PROJECT-REPORT.md`（交接包总报告，§15.x 对应各轮）、`FIX-PLAN.md`、`REPORT-src-map.md`、`REPORT-queue.md`、`REPORT-pass.md`、`REPORT-ref-bbs2.md`、`REPORT-docs-status.md`、`REPORT-u4.md`、`REPORT-u5.md`、`REPORT-round2.md`。
-- `patches/0001..0019-*.patch`、`FIXES.diff`（`git diff 9229ef2..HEAD`，2262 行）。
+- `patches/0001..00NN-*.patch`、`FIXES.diff`（`git diff 9229ef2..HEAD`；数字见 `ls patches` / `wc -l FIXES.diff`）。
 - `bbs2/`：闭源参考树（只读对照，不可再分发）。`bbsfs/run/`：测试世界、截图、导出视频、日志。
 - 仓库内文档：`bbsfs/docs/`（`BBS2-RENDER-PORT.md`、`API-26.3-NOTES.md`、`AUDIT-*.md` 等 26.3 移植资料）。
 
