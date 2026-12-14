@@ -60,6 +60,7 @@ public final class FormSammler
      * form at a different transform is a different submission and is always drawn.
      * ------------------------------------------------------------------------------------- */
     private static SubmitNodeCollector dedupSammler;
+    private static long dedupFrame = -1L;
     private static final java.util.Set<Long> dedupSet = new java.util.HashSet<>();
     private static int dedupMeldungen;
 
@@ -75,9 +76,17 @@ public final class FormSammler
             return true;
         }
 
-        if (sammler != dedupSammler)
+        /* The guard is per FRAME, not per collector instance: the engine's collector object is
+         * reused across frames, so a key added in one frame stayed in the set and suppressed the
+         * very first submission of every later frame (measured 2026-12-14: with the per-instance
+         * reset the gun's dedup answered false on all 120 calls/s, so the collected path never
+         * ran). Frame time comes from Minecraft#getFrameTimeNs, stable within one frame. */
+        long frame = Minecraft.getInstance().getFrameTimeNs();
+
+        if (sammler != dedupSammler || frame != dedupFrame)
         {
             dedupSammler = sammler;
+            dedupFrame = frame;
             dedupSet.clear();
         }
 
