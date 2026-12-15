@@ -1,20 +1,18 @@
 package mchorse.bbs_mod.ui.utils.keys;
 
-import mchorse.bbs_mod.utils.BBSKeys;
+import com.mojang.blaze3d.platform.InputConstants;
 
-
-import org.lwjgl.glfw.GLFW;
 public enum KeyAction
 {
     PRESSED, RELEASED, REPEAT;
 
     public static KeyAction get(int action)
     {
-        if (action == BBSKeys.GLFW.GLFW_PRESS)
+        if (action == InputConstants.PRESS)
         {
             return PRESSED;
         }
-        else if (action == BBSKeys.GLFW_REPEAT)
+        else if (action == InputConstants.REPEAT)
         {
             return REPEAT;
         }

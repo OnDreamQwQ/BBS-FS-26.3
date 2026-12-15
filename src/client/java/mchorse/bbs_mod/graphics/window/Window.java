@@ -144,12 +144,18 @@ public class Window
     {
         if (mchorse.bbs_mod.arbeitsplatz.Arbeitsplaetze.aktuell() != null) return mchorse.bbs_mod.arbeitsplatz.Arbeitsplaetze.aktuell().tasten.contains(key);
 
-        if (mchorse.bbs_mod.ui.utils.keys.LegacyKeyboardKeys.isUnmapped(key))
+        /* BBS key codes are GLFW codes, while 26.3's InputConstants.isKeyDown expects an SDL
+         * scancode (it indexes SDL_GetKeyboardState directly). Translate at this boundary and
+         * never hand the unmapped F25 placeholder or an unknown code to SDL. The Arbeitsplatz
+         * test harness above still receives the original GLFW code. */
+        int scancode = mchorse.bbs_mod.ui.utils.keys.LegacyKeyboardKeys.fromGlfw(key);
+
+        if (scancode <= 0 || mchorse.bbs_mod.ui.utils.keys.LegacyKeyboardKeys.isUnmapped(scancode))
         {
             return false;
         }
 
-        return InputConstants.isKeyDown(key);
+        return InputConstants.isKeyDown(scancode);
     }
 
     public static String getClipboard()
