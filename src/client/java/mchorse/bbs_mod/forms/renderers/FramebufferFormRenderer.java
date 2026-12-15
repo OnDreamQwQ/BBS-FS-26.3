@@ -102,6 +102,12 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
     }
 
     @Override
+    protected boolean flacheVorschau()
+    {
+        return this.form.parts.getAll().isEmpty();
+    }
+
+    @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         if (this.form.parts.getAll().isEmpty())
@@ -146,18 +152,23 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         stack.pushPose();
 
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.translate(0F, 1F, 0F);
-        stack.scale(1.5F, 1.5F, 1.5F);
+        try
+        {
+            MatrixStackUtils.scale(stack, uiMatrix);
+            stack.translate(0F, 1F, 0F);
+            stack.scale(1.5F, 1.5F, 1.5F);
 
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            stack.last().normal().getScale(Vectors.EMPTY_3F);
+            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
-        this.renderBodyParts(new FormRenderingContext()
-            .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
-            .inUI());
-
-        stack.popPose();
+            this.renderBodyParts(new FormRenderingContext()
+                .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
+                .inUI());
+        }
+        finally
+        {
+            stack.popPose();
+        }
     }
 
     /**
@@ -170,6 +181,13 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
     @Override
     public void renderBodyParts(FormRenderingContext context)
     {
+        if (context.ui || mchorse.bbs_mod.graphics.FramebufferUtils.inPass())
+        {
+            super.renderBodyParts(context);
+
+            return;
+        }
+
         FormFramebufferPool pool = BBSModClient.getFramebuffers().getFormFramebuffers();
         /* Safe by construction: this pool only ever produces FormFramebuffer (see FormFramebufferPool). */
         FormFramebuffer framebuffer = (FormFramebuffer) pool.get(MathUtils.clamp(this.form.width.get(), 2, 4096), MathUtils.clamp(this.form.height.get(), 2, 4096));

@@ -30,6 +30,12 @@ public class AnchorFormRenderer extends FormRenderer<AnchorForm>
     }
 
     @Override
+    protected boolean flacheVorschau()
+    {
+        return true;
+    }
+
+    @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         if (this.form.parts.getAll().isEmpty())
@@ -54,18 +60,23 @@ public class AnchorFormRenderer extends FormRenderer<AnchorForm>
             /* TODO(1.21.11 render): depth func is now encoded in the RenderPipeline; was GL_LEQUAL. */
             stack.pushPose();
 
-            this.applyTransforms(uiMatrix, context.getTransition());
-            MatrixStackUtils.scale(stack, uiMatrix);
-            /* Why? I don't know, because fuck you */
-            stack.rotate(com.mojang.math.Axis.YN.rotationDegrees(180F));
-            stack.last().normal().getScale(Vectors.EMPTY_3F);
-            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            try
+            {
+                this.applyTransforms(uiMatrix, context.getTransition());
+                MatrixStackUtils.scale(stack, uiMatrix);
+                /* Why? I don't know, because fuck you */
+                stack.rotate(com.mojang.math.Axis.YN.rotationDegrees(180F));
+                stack.last().normal().getScale(Vectors.EMPTY_3F);
+                stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
-            this.renderBodyParts(new FormRenderingContext()
-                .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
-                .inUI());
-
-            stack.popPose();
+                this.renderBodyParts(new FormRenderingContext()
+                    .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
+                    .inUI());
+            }
+            finally
+            {
+                stack.popPose();
+            }
             /* TODO(1.21.11 render): depth func is now encoded in the RenderPipeline; was GL_ALWAYS. */
         }
     }

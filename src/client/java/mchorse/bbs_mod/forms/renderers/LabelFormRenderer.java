@@ -118,6 +118,12 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
     }
 
     @Override
+    protected boolean flacheVorschau()
+    {
+        return true;
+    }
+
+    @Override
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         int color = this.form.color.get().getARGBColor();

@@ -81,25 +81,30 @@ public class BillboardFormRenderer <T extends BillboardForm> extends FormRendere
 
         stack.pushPose();
 
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.translate(0F, 1F, 0F);
-        stack.scale(1.5F, 1.5F, 1.5F);
-        stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
+        try
+        {
+            MatrixStackUtils.scale(stack, uiMatrix);
+            stack.translate(0F, 1F, 0F);
+            stack.scale(1.5F, 1.5F, 1.5F);
+            stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
 
-        VertexFormat format = DefaultVertexFormat.ENTITY;
+            VertexFormat format = DefaultVertexFormat.ENTITY;
 
-        /* The shading (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL) path uses the culled BBS model
-         * layer (formerly GameRenderer::getRenderTypeEntityTranslucentProgram, drawn with the global
-         * GL culling vanilla keeps on) — see the note in render3D. The preview stack carries a
-         * negative Z scale, which flips both faces' winding at once, so culling still keeps the one
-         * turned towards the viewer. */
-        this.renderModel(format, BBSShaders::getBoundCulledModelLayer, null, false,
-            stack,
-            OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
-            transition, null
-        );
-
-        stack.popPose();
+            /* The shading (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL) path uses the culled BBS model
+             * layer (formerly GameRenderer::getRenderTypeEntityTranslucentProgram, drawn with the global
+             * GL culling vanilla keeps on) — see the note in render3D. The preview stack carries a
+             * negative Z scale, which flips both faces' winding at once, so culling still keeps the one
+             * turned towards the viewer. */
+            this.renderModel(format, BBSShaders::getBoundCulledModelLayer, null, false,
+                stack,
+                OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
+                transition, null
+            );
+        }
+        finally
+        {
+            stack.popPose();
+        }
     }
 
     @Override

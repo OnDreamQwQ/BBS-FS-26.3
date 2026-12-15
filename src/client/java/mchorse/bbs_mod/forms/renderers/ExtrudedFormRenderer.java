@@ -72,24 +72,29 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
 
         stack.pushPose();
 
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.translate(0F, 1F, 0F);
-        stack.scale(1.5F, 1.5F, 4F);
-        stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
+        try
+        {
+            MatrixStackUtils.scale(stack, uiMatrix);
+            stack.translate(0F, 1F, 0F);
+            stack.scale(1.5F, 1.5F, 4F);
+            stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
 
-        /* Shading fix */
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            /* Shading fix */
+            stack.last().normal().getScale(Vectors.EMPTY_3F);
+            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
-        /* Was: RenderSystem.depthFunc(GL_LEQUAL) ... depthFunc(GL_ALWAYS). Depth test is now
-         * per-pipeline (the model pipeline declares LEQUAL_DEPTH_TEST). */
-        this.renderModel(null,
-            stack,
-            OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
-            transition
-        );
-
-        stack.popPose();
+            /* Was: RenderSystem.depthFunc(GL_LEQUAL) ... depthFunc(GL_ALWAYS). Depth test is now
+             * per-pipeline (the model pipeline declares LEQUAL_DEPTH_TEST). */
+            this.renderModel(null,
+                stack,
+                OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, Colors.WHITE,
+                transition
+            );
+        }
+        finally
+        {
+            stack.popPose();
+        }
     }
 
     @Override

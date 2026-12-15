@@ -89,34 +89,40 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
         Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
 
         stack.pushPose();
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
-        stack.translate(-0.5F, 0F, -0.5F);
-
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
-
-        Color set = Color.white();
-        FormColorBlend.blend(set, this.form.color.get());
-
-        Color overlay = this.form.overlayColor.get();
-        boolean overlayActive = OverlayBlend.isActive(overlay);
-
-        if (overlayActive)
+        try
         {
-            FormOverlay.swatch(overlay);
+            MatrixStackUtils.scale(stack, uiMatrix);
+            stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
+            stack.translate(-0.5F, 0F, -0.5F);
+
+            stack.last().normal().getScale(Vectors.EMPTY_3F);
+            stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+
+            Color set = Color.white();
+            FormColorBlend.blend(set, this.form.color.get());
+
+            Color overlay = this.form.overlayColor.get();
+            boolean overlayActive = OverlayBlend.isActive(overlay);
+
+            if (overlayActive)
+            {
+                FormOverlay.swatch(overlay);
+            }
+
+            consumers.setSubstitute(BBSRendering.getColorConsumer(set));
+            consumers.setUI(true);
+            consumers.setLayerMapper(overlayActive ? FormOverlay::withOverlay : null);
+            this.renderBlock(stack, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY, false);
+            consumers.setLayerMapper(null);
+            consumers.draw();
         }
-
-        consumers.setSubstitute(BBSRendering.getColorConsumer(set));
-        consumers.setUI(true);
-        consumers.setLayerMapper(overlayActive ? FormOverlay::withOverlay : null);
-        this.renderBlock(stack, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY, false);
-        consumers.setLayerMapper(null);
-        consumers.draw();
-        consumers.setUI(false);
-        consumers.setSubstitute(null);
-
-        stack.popPose();
+        finally
+        {
+            consumers.setLayerMapper(null);
+            consumers.setUI(false);
+            consumers.setSubstitute(null);
+            stack.popPose();
+        }
     }
 
     @Override

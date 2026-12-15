@@ -28,6 +28,15 @@ public class VideoFormRenderer extends BillboardFormRenderer<VideoForm>
     }
 
     @Override
+    protected boolean flacheVorschau()
+    {
+        this.seconds = this.form.videoOffset.get();
+        this.still = true;
+
+        return this.getTexture() == null;
+    }
+
+    @Override
     public void render3D(FormRenderingContext context)
     {
         VideoForm form = this.form;
@@ -46,15 +55,17 @@ public class VideoFormRenderer extends BillboardFormRenderer<VideoForm>
         this.seconds = this.form.videoOffset.get();
         this.still = true;
 
-        super.renderInUI(context, x1, y1, x2, y2);
-
         if (this.getTexture() == null)
         {
             /* No file picked, or the first frame is still decoding - show SOMETHING */
             int size = 32;
 
             context.batcher.scaledIcon(Icons.VIDEO_CAMERA, Colors.WHITE, (x1 + x2 - size) / 2, (y1 + y2 - size) / 2, size);
+
+            return;
         }
+
+        super.renderInUI(context, x1, y1, x2, y2);
     }
 
     @Override

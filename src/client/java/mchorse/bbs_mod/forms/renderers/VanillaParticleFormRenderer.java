@@ -76,6 +76,12 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
     }
 
     @Override
+    protected boolean flacheVorschau()
+    {
+        return true;
+    }
+
+    @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         int size = Math.min(x2 - x1, y2 - y1) - 4;

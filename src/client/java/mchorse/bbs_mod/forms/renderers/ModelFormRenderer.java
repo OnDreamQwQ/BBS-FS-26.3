@@ -440,35 +440,45 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         stack.pushPose();
 
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.scale(scale, scale, scale);
+        try
+        {
+            MatrixStackUtils.scale(stack, uiMatrix);
+            stack.scale(scale, scale, scale);
 
-        boolean additive = this.form.additiveColor.get();
+            boolean additive = this.form.additiveColor.get();
 
-        BBSModClient.getTextures().bindTexture(this.albedo("", texture));
+            BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
-        this.renderModel(this.entity, stack, model,
-            LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY,
-            contextColor, formColor, additive, true, null, transition, null);
+            this.renderModel(this.entity, stack, model,
+                LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY,
+                contextColor, formColor, additive, true, null, transition, null);
 
-        /* The attached body parts, on the model that was just drawn. They ride the world path through
-         * FormRenderer#render, which the thumbnail never goes through — it calls renderUIPreview
-         * directly — so without this a cell shows the bare form and none of what is pinned to it.
-         *
-         * The normal matrix takes the same Y flip the model's own draw does (see renderModel's ui
-         * branch): the preview frame is mirrored in Y, and a part drawn without it is lit from the
-         * wrong side. */
-        stack.pushPose();
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
+            /* The attached body parts, on the model that was just drawn. They ride the world path through
+             * FormRenderer#render, which the thumbnail never goes through — it calls renderUIPreview
+             * directly — so without this a cell shows the bare form and none of what is pinned to it.
+             *
+             * The normal matrix takes the same Y flip the model's own draw does (see renderModel's ui
+             * branch): the preview frame is mirrored in Y, and a part drawn without it is lit from the
+             * wrong side. */
+            stack.pushPose();
+            try
+            {
+                stack.last().normal().getScale(Vectors.EMPTY_3F);
+                stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
-        this.renderBodyParts(new FormRenderingContext()
-            .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
-            .inUI());
-
-        stack.popPose();
-
-        stack.popPose();
+                this.renderBodyParts(new FormRenderingContext()
+                    .set(FormRenderType.ENTITY, this.entity, stack, LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, transition)
+                    .inUI());
+            }
+            finally
+            {
+                stack.popPose();
+            }
+        }
+        finally
+        {
+            stack.popPose();
+        }
     }
 
     private void renderModel(IEntity target, PoseStack stack, ModelInstance model, int light, int overlay, Color contextColor, Color formColor, boolean additive, boolean ui, StencilMap stencilMap, float transition, PoseStack world)
