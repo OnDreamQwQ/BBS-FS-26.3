@@ -175,28 +175,164 @@ public abstract class UIBaseMenu
     protected void viewportSet()
     {}
 
+    /** How many click dispatches the diagnostic below will report (see bbs$logClick). */
+    private static int clickLogs;
+
+    /**
+     * Name the element that took a mouse click, and what happened to the focus.
+     *
+     * <p>A click that lands on nothing and a click that lands on the wrong element look identical from
+     * the outside: the field the user aimed at stays unfocused either way. This is the one place every
+     * click passes through, so it is also the only place that can say which of the two it was.</p>
+     */
+    private void bbs$logClick(int mouseX, int mouseY, int mouseButton, IUIElement owner, IUIElement element, IFocusedUIElement before)
+    {
+        if (clickLogs >= 200)
+        {
+            return;
+        }
+
+        clickLogs++;
+
+        System.out.println("[BBS-CLICK] at " + mouseX + "," + mouseY + " btn=" + mouseButton
+            + " owner=" + bbs$describe(owner)
+            + " consumed=" + bbs$describe(element)
+            + " focus " + bbs$describe(before) + "->" + bbs$describe(this.context.activeElement));
+
+        this.bbs$logHit(mouseX, mouseY);
+    }
+
+    private static String bbs$describe(Object element)
+    {
+        if (element == null)
+        {
+            return "none";
+        }
+
+        String name = element.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(element));
+
+        /* Saying whether the element that took the click is a container is what separates "a real
+         * widget claimed this click" from "a pane claimed it on its way back out" at a glance. */
+        return element instanceof UIElement ui && ui.isContainer() ? name + "{container}" : name;
+    }
+
+    /**
+     * Report every element whose rectangle contains the click, in tree order (a parent before its
+     * children; siblings are dispatched in reverse of the order printed here), capped so one click
+     * cannot flood the log.
+     */
+    private void bbs$logHit(int mouseX, int mouseY)
+    {
+        StringBuilder builder = new StringBuilder("[BBS-HIT] at ").append(mouseX).append(',').append(mouseY);
+
+        this.bbs$collectHits(this.root, mouseX, mouseY, builder, new int[]{0});
+
+        System.out.println(builder);
+
+        this.bbs$logFields();
+    }
+
+    private void bbs$collectHits(UIElement element, int mouseX, int mouseY, StringBuilder builder, int[] counter)
+    {
+        for (IUIElement child : element.getChildren())
+        {
+            if (counter[0] >= 12)
+            {
+                return;
+            }
+
+            if (!(child instanceof UIElement ui) || !ui.isEnabled() || !ui.area.isInside(mouseX, mouseY))
+            {
+                continue;
+            }
+
+            counter[0] += 1;
+
+            builder.append(" <").append(bbs$describe(ui)).append(' ').append(bbs$describeArea(ui.area)).append('>');
+
+            this.bbs$collectHits(ui, mouseX, mouseY, builder, counter);
+        }
+    }
+
+    /** How many times the text-field inventory is dumped (see bbs$logFields). */
+    private static int fieldLogs;
+
+    /**
+     * List every text field in the tree with the rectangle it believes it occupies, once, so the
+     * click log can be read against where the fields actually are. A field that reports a stale or
+     * zero rectangle is the answer to "the click missed the box" without needing a screenshot.
+     */
+    private void bbs$logFields()
+    {
+        if (fieldLogs >= 3)
+        {
+            return;
+        }
+
+        fieldLogs += 1;
+
+        StringBuilder builder = new StringBuilder("[BBS-FIELDS]");
+
+        this.bbs$collectFields(this.root, builder, new int[]{0});
+
+        System.out.println(builder);
+    }
+
+    private void bbs$collectFields(UIElement element, StringBuilder builder, int[] counter)
+    {
+        for (IUIElement child : element.getChildren())
+        {
+            if (counter[0] >= 24)
+            {
+                return;
+            }
+
+            if (!(child instanceof UIElement ui))
+            {
+                continue;
+            }
+
+            String name = ui.getClass().getSimpleName();
+
+            if (name.contains("Textbox") || name.contains("NumericInput") || name.contains("StringInput"))
+            {
+                counter[0] += 1;
+
+                builder.append(" | ").append(bbs$describe(ui)).append(' ').append(bbs$describeArea(ui.area))
+                    .append(ui.isVisible() ? " vis" : " hidden")
+                    .append(ui.isEnabled() ? " on" : " off")
+                    .append(" parent=").append(bbs$describe(ui.getParent()));
+            }
+
+            this.bbs$collectFields(ui, builder, counter);
+        }
+    }
+
     public boolean mouseClicked(int mouseX, int mouseY, int mouseButton)
     {
         boolean result = false;
 
         this.context.setMouse(mouseX, mouseY, mouseButton);
 
+        IFocusedUIElement focused = this.context.activeElement;
         IUIElement owner = this.getPointerOwner();
+        IUIElement element = null;
 
         if (owner != null)
         {
+            element = owner;
             owner.mouseClicked(this.context);
+
+            this.bbs$logClick(mouseX, mouseY, mouseButton, owner, element, focused);
 
             return true;
         }
 
         if (this.root.isEnabled())
         {
-            IFocusedUIElement focused = this.context.activeElement;
-
             this.context.pushViewport(this.viewport);
 
-            IUIElement element = this.root.mouseClicked(this.context);
+            element = this.root.mouseClicked(this.context);
 
             this.context.popViewport();
 
@@ -204,6 +340,8 @@ public abstract class UIBaseMenu
 
             result = element != null;
         }
+
+        this.bbs$logClick(mouseX, mouseY, mouseButton, owner, element, focused);
 
         return result;
     }
@@ -337,12 +475,45 @@ public abstract class UIBaseMenu
 
     public void handleTextInput(int key)
     {
-        this.context.setKeyTyped((char) key);
+        this.bbs$handleTextInputConsumes(key);
+    }
 
-        if (this.root.isEnabled())
+    /** How many unclaimed-character reports the diagnostic below will print. */
+    private static int textLogs;
+
+    /**
+     * A character that no element wanted is not merely lost - it says whether any field was focused
+     * when it arrived, and which element held the focus if one did. That is the whole question when
+     * typing dies: "the field never got the focus" and "a different element owns the focus" look
+     * identical from the outside, and both look identical to a click that never landed either.
+     *
+     * <p>Only printed when a character is dropped, so normal typing stays silent. Capped because a
+     * dead field is hit once per keystroke and would otherwise bury the log again.</p>
+     */
+    private void bbs$logUnclaimed(int key)
+    {
+        if (textLogs >= 64)
         {
-            this.root.textInput(this.context);
+            return;
         }
+
+        textLogs++;
+
+        IFocusedUIElement focused = this.context.activeElement;
+
+        System.out.println("[BBS-TEXT] unclaimed cp=" + key + " ('" + (char) key + "')"
+            + " focus=" + bbs$describe(focused)
+            + (focused instanceof UIElement ? " " + bbs$describeArea(((UIElement) focused).area) : "")
+            + " rootEnabled=" + this.root.isEnabled());
+
+        /* Typing with nothing focused is also when the field inventory is worth printing: it says
+         * where every field sits even if the user never managed to click one. */
+        this.bbs$logFields();
+    }
+
+    private static String bbs$describeArea(Area area)
+    {
+        return "area=" + area.x + "," + area.y + " " + area.w + "x" + area.h;
     }
 
     /**
@@ -356,7 +527,14 @@ public abstract class UIBaseMenu
 
         if (this.root.isEnabled())
         {
-            return this.root.textInput(this.context) != null;
+            IUIElement element = this.root.textInput(this.context);
+
+            if (element == null)
+            {
+                this.bbs$logUnclaimed(key);
+            }
+
+            return element != null;
         }
 
         return false;

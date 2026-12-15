@@ -15,9 +15,13 @@ import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.world.entity.monster.breeze.Slide;
 import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
 
+import com.mojang.renderpearl.api.GpuFormat;
+
+import mchorse.bbs_mod.graphics.BBSRenderContext;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.gui.BBSGuiRenderState;
 import mchorse.bbs_mod.client.BBSRendering;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
@@ -105,6 +109,9 @@ public abstract class UIModelRenderer extends UIElement
     private final Vector3f targetPos = new Vector3f();
     private float distance;
     private float targetDistance;
+
+    /** Bounded {@code [BBS-CAM]} budget, see OrbitCamera#smoothingLogs. */
+    private int smoothingLogs;
 
     private Vector3d cachedPlaneIntersection = new Vector3d();
     private Vector3f cachedPos = new Vector3f();
@@ -307,7 +314,19 @@ public abstract class UIModelRenderer extends UIElement
         }
 
         float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
-        float factor = 0F;
+
+        /* Same formula as BBS 2.3.1's OrbitCamera#applySmoothing: the setting is the share of
+         * the remaining distance left after one tick, raised to the elapsed ticks so the ease
+         * does not depend on the frame rate. A literal 0F froze every preview at its reset
+         * pose, because the rendered state chased the target by exactly nothing. */
+        float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
+
+        if (this.smoothingLogs < 3 || (Boolean.getBoolean("bbs.debug") && (this.smoothingLogs % 100) == 0))
+        {
+            this.smoothingLogs++;
+
+            LOGGER.info("[BBS-CAM] model preview smoothing dt={} s={} factor={}", dt, smoothness, factor);
+        }
 
         this.camera.rotation.x = Lerps.lerp(this.camera.rotation.x, this.targetRotation.x, factor);
         this.camera.rotation.y = Lerps.lerp(this.camera.rotation.y, this.targetRotation.y, factor);
@@ -346,107 +365,14 @@ public abstract class UIModelRenderer extends UIElement
     }
 
     /**
-     * Collect this element's model into the engine's picture-in-picture pass.
+     * GUI phase: record this panel's 3D preview, then process viewport input.
      *
-     * <p>Called from {@link ModelPreviewPipRenderer#renderToTexture} while the engine's own render pass is
-     * open, with the collector it prepared. This is the BBS2 2.3.1 split: {@link #renderModel} only
-     * <i>records</i> the preview during the UI phase, and every draw happens here, inside a pass that
-     * belongs to the engine. The old path did the same work from the client tick and then handed the nodes
-     * to a shared {@code FeatureRenderDispatcher} frame; failing there left the encoder thinking a pass was
-     * still open, and the next glyph bake died with "Close the existing render pass". Nothing here can do
-     * that — the collector is a plain node list, and the only pass involved is opened and closed by
-     * {@code prepare}.</p>
-     *
-     * <p>The four preview globals are pushed like brackets, not switched on: a nested preview (a form
-     * palette inside a model editor, a thumbnail inside a panel) inherits whatever the outer one set, and
-     * restoring the previous values on the way out is what keeps two previews in one frame from eating each
-     * other's texture key.</p>
-     */
-    public void renderModelToPip(ModelPreviewRenderState state, SubmitNodeCollector collector)
-    {
-        UIContext context = state.context();
-
-        boolean previousActive = ModelPreviewRenderer.ACTIVE;
-        net.minecraft.resources.Identifier previousTexture = ModelPreviewRenderer.TEXTURE;
-        SubmitNodeCollector previousCollector = ModelPreviewRenderer.COLLECTOR;
-        Matrix4f previousProjection = ModelPreviewRenderer.PROJECTION;
-        SubmitNodeCollector previousFallback = FormRenderingContext.collectorFallback;
-        SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(collector);
-        boolean worldFormsWere = BBSRendering.suspendWorldForms();
-
-        ModelPreviewRenderer.ACTIVE = true;
-        /* Cleared rather than inherited: ModelFormRenderer.render3D sets it from the model it is about to
-         * draw, and a stale value from the previous preview would key this geometry on that model's
-         * texture — an invisible model, with everything else looking right. */
-        ModelPreviewRenderer.TEXTURE = null;
-        ModelPreviewRenderer.COLLECTOR = collector;
-        /* The gizmo lens reads the projection it is drawn through; give it the same reversed-Z matrix
-         * ModelPreviewPipRenderer uploaded, or it draws itself through the world's frame. */
-        ModelPreviewRenderer.PROJECTION = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
-        FormRenderingContext.collectorFallback = collector;
-
-        InverseView.set(new Matrix3f(this.camera.view).invert());
-
-        try
-        {
-            /* Grid first, model second: the grid is depth-tested, so the model occludes the lines behind
-             * it — the 1.21.1 ordering. Both reach the collector through QueueDispatch, which is why it is
-             * pushed before either of them runs. */
-            if (this.grid)
-            {
-                this.renderGrid(context);
-            }
-
-            this.renderUserModel(context);
-        }
-        catch (Exception e)
-        {
-            /* The model may already be queued; what a throw really costs is everything after it (the
-             * editor's gizmo and its pick stencil). Swallowing it blind is what made "the gizmo does not
-             * render" impossible to diagnose, so report each distinct failure once. */
-            reportPreviewFailure(e);
-        }
-        finally
-        {
-            BBSRendering.restoreWorldForms(worldFormsWere);
-            QueueDispatch.popQueue(previousQueue);
-            FormRenderingContext.collectorFallback = previousFallback;
-            ModelPreviewRenderer.PROJECTION = previousProjection;
-            ModelPreviewRenderer.COLLECTOR = previousCollector;
-            ModelPreviewRenderer.TEXTURE = previousTexture;
-            ModelPreviewRenderer.ACTIVE = previousActive;
-        }
-    }
-
-    /** Distinct preview failures already reported, so a per-frame throw logs once instead of every frame. */
-    private static final Set<String> reportedPreviewFailures = new HashSet<>();
-
-    /**
-     * Log a swallowed preview-pass failure the first time each distinct one is seen. The editor keeps
-     * running (the model still blits), but the overlays that were queued behind the failure are gone,
-     * so this must not stay invisible.
-     */
-    private static void reportPreviewFailure(Exception e)
-    {
-        StackTraceElement[] trace = e.getStackTrace();
-        String key = e.getClass().getName() + ":" + e.getMessage()
-            + (trace.length > 0 ? "@" + trace[0] : "");
-
-        if (reportedPreviewFailures.add(key))
-        {
-            LOGGER.error("[BBS preview] model preview pass failed — the gizmo visual and its pick "
-                + "stencil were dropped for this frame", e);
-        }
-    }
-
-    /**
-     * GUI phase: describe this panel's 3D preview to the renderer, then process viewport input.
-     *
-     * <p>Nothing is drawn here — that is the whole difference from the old path. The camera is set up now
-     * (the projection must describe the panel's aspect, and the orbit input has already been applied this
-     * frame), and the rect plus the current scissor go into {@code GuiRenderState}. The engine's
-     * picture-in-picture phase picks the state up later in the same frame, hands it to
-     * {@link ModelPreviewPipRenderer#prepare}, and composites the result where this rect was recorded.</p>
+     * <p>The camera is set up now (the projection must describe the panel's aspect, and the orbit input
+     * has already been applied this frame) and the model is replayed into a {@link BBSRenderContext};
+     * the snapshot travels to {@code BBSGuiRenderer} inside a {@code BBSGuiRenderState}, which is
+     * composited where this rect was recorded. The engine's own picture-in-picture collector is no
+     * longer used here: it could not execute a BBS pipeline (see {@code ModelPreviewRenderer#isEngineLayer}),
+     * and it could not rebuild the quad indices 26.3 drops either.</p>
      */
     private void renderModel(UIContext context)
     {
@@ -455,11 +381,6 @@ public abstract class UIModelRenderer extends UIElement
             this.setupPosition();
             this.setupViewport(context);
 
-            /* The lighting UBO is rebuilt here, per frame, because its directions are re-bound from the
-             * editor profile: prepare() runs after the whole screen was recorded, so the slice has to be
-             * the one this frame's camera wants, not a snapshot from tick time. */
-            GpuBufferSlice lights = this.editorLights();
-
             /* Flush the element's own quad batch first, so the preview composites at the point in the
              * layer order where it was recorded instead of after whatever chrome is still pending in the
              * batcher — the same order the form-list thumbnails use. */
@@ -467,15 +388,61 @@ public abstract class UIModelRenderer extends UIElement
 
             GuiGraphicsExtractor dc = context.batcher.getContext();
 
-            dc.guiRenderState.addPicturesInPictureState(new ModelPreviewRenderState(
-                this, context, lights,
-                context.globalX(this.area.x), context.globalY(this.area.y),
-                context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
-                dc.scissorStack.peek()));
+            /* 26.3 cannot execute a BBS pipeline from the engine's collector (see
+             * ModelPreviewRenderer#isEngineLayer), so the panel stops submitting geometry to the engine
+             * and BBS replays it itself: the geometry is recorded into BBSRenderContext here, carried in
+             * BBSGuiRenderState, and drawn by BBSGuiRenderer's own pass. Same split as BBS2 2.3.1. */
+            Matrix4f projection = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
+
+            try (BBSRenderContext render = new BBSRenderContext(projection, new Matrix4f(), BBS_GUI_COLOR_FORMAT, true))
+            {
+                render.setInverseViewRotation(new Matrix3f(this.camera.view).invert());
+
+                /* The legacy bracket is kept as the "this is an in-panel preview" marker: the cubic
+                 * builders read ModelPreviewRenderer.ACTIVE to pick their preview exit, and TEXTURE is
+                 * filled in by the model form renderer while it walks the bones. Only the collector is
+                 * gone — geometry now lands in this context. Restored in a finally so an exception in the
+                 * walk can never leak ACTIVE into the world phase. */
+                var previousActive = ModelPreviewRenderer.ACTIVE;
+                var previousTexture = ModelPreviewRenderer.TEXTURE;
+
+                ModelPreviewRenderer.ACTIVE = true;
+                ModelPreviewRenderer.TEXTURE = null;
+
+                try
+                {
+                    /* Grid first, model second: the grid is depth-tested, so the model occludes the
+                     * lines behind it — the 1.21.1 ordering. */
+                    if (this.grid)
+                    {
+                        this.renderGrid(context);
+                    }
+
+                    this.renderUserModel(context);
+                }
+                finally
+                {
+                    ModelPreviewRenderer.TEXTURE = previousTexture;
+                    ModelPreviewRenderer.ACTIVE = previousActive;
+                }
+
+                dc.guiRenderState.addPicturesInPictureState(new BBSGuiRenderState(
+                    render.snapshot(),
+                    context.globalX(this.area.x), context.globalY(this.area.y),
+                    context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
+                    dc.scissorStack.peek()));
+            }
         }
 
         this.processInputs(context);
     }
+
+    /**
+     * Colour format of the target {@link mchorse.bbs_mod.graphics.gui.BBSGuiRenderer} replays into: it
+     * creates its picture-in-picture colour attachment as {@code RGBA8_UNORM}, so every mesh recorded
+     * here has to be compiled for that format or its pipeline does not match the pass.
+     */
+    private static final GpuFormat BBS_GUI_COLOR_FORMAT = GpuFormat.RGBA8_UNORM;
 
     /**
      * Build the per-vertex {@link PoseStack} pre-loaded with the camera model-view
@@ -662,10 +629,10 @@ public abstract class UIModelRenderer extends UIElement
      * into the model vertices — instead of {@code DrawContext.getMatrices()} (now 2D); (2) the flush goes
      * through the BBS POSITION_COLOR DEBUG_LINES pipeline ({@link Draw#flushLines}) since
      * {@code RenderSystem.setShader} + {@code BufferRenderer.drawWithGlobalProgram} were removed in 1.21.5.
-     * Called from {@link #renderModelToPip}, i.e. while the picture-in-picture pass is being collected: the
+     * Called from {@link #renderModel}, i.e. while the preview's {@code BBSRenderContext} is recording: the
      * perspective projection is the preview's and the global model-view is identity, and the lines leave
-     * through {@link Draw#flushLines} → {@code QueueDispatch}, which that method has pointed at the
-     * engine's collector.</p>
+     * through {@link Draw#flushLines} → {@code QueueDispatch.pushQueue}, which that method points at the
+     * context's own collector.</p>
      */
     protected void renderGrid(UIContext context)
     {
@@ -701,6 +668,15 @@ public abstract class UIModelRenderer extends UIElement
             }
         }
 
-        Draw.flushLines(builder);
+        /* Inside the picture-in-picture pass the engine executes our collector, and it can only run its own
+         * pipelines (crash 2026-12-10 21:03:56) — so the grid goes out on the engine's line layer there. */
+        if (ModelPreviewRenderer.ACTIVE)
+        {
+            Draw.flushLines(builder, net.minecraft.client.renderer.rendertype.RenderTypes.lines());
+        }
+        else
+        {
+            Draw.flushLines(builder);
+        }
     }
 }

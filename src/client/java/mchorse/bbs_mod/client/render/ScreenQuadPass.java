@@ -251,7 +251,7 @@ public class ScreenQuadPass
         try (RenderPass pass = encoder.createRenderPass(() -> name, quad.target,
             quad.clear ? Optional.<org.joml.Vector4fc>of(new Vector4f(0F, 0F, 0F, 0F)) : Optional.<org.joml.Vector4fc>empty()))
         {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(quad.pipeline));
+            pass.setPipeline(mchorse.bbs_mod.client.BBSPipelineCache.compiled(quad.pipeline));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("Projection", projection.slice(0L, 64));
 

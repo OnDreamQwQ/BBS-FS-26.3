@@ -87,7 +87,17 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
     @Override
     public void extractRenderState(ActorEntity entity, ActorRenderState state, float tickDelta)
     {
-        super.extractRenderState(entity, state, tickDelta);
+        /* The vanilla extraction is the outer half of the per-entity task that the engine aborts wholesale
+         * ("Extracting render state for an entity in world"), so a throw in here costs the whole level and
+         * leaves the screen showing only the sky. Guard it, and prove where the id is actually read. */
+        try
+        {
+            super.extractRenderState(entity, state, tickDelta);
+        }
+        catch (IllegalStateException unassigned)
+        {
+            EntityId.reportOnce("ActorEntityRenderer.extractRenderState/super", unassigned);
+        }
 
         state.entity = entity;
         state.tickDelta = tickDelta;
@@ -115,7 +125,7 @@ public class ActorEntityRenderer extends EntityRenderer<ActorEntity, ActorEntity
         /* A film running on this client draws its own actors, from their keyframes — drawing them
          * here as well would be a second body, a frame behind the first. This is for everyone else:
          * a player who happens to be standing in someone else's scene still sees the cast. */
-        if (entity != null && BBSModClient.getFilms().isActorDrawn(entity.getId()))
+        if (entity != null && BBSModClient.getFilms().isActorDrawn(EntityId.of(entity)))
         {
             return;
         }

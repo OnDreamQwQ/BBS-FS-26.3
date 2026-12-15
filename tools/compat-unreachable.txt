@@ -1,0 +1,8 @@
+# Stub throws that are allowed to stay because nothing can reach them.
+#
+# Format: <path relative to repo root>  // unreachable: <evidence>
+# `tools/check-compat-throws.py` only tolerates an entry when the throw itself carries the
+# `// unreachable: ...` comment, so a future caller cannot quietly resurrect a dead stub.
+#
+# (empty: P2c-0b removed the last two -- Texture.glId() had no caller at all and was deleted,
+#  Texture.setParameter(int,int) was implemented as a level bound instead of a throw.)

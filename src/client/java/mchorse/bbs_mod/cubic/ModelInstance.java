@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.cubic;
-import mchorse.bbs_mod.client.render.MeshReplay;
 
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -13,6 +12,9 @@ import net.minecraft.world.level.pathfinder.Target;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.graphics.BBSRenderContext;
+import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
+import mchorse.bbs_mod.forms.WorldMeshLane;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -58,6 +60,7 @@ import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -72,6 +75,41 @@ import java.util.function.Function;
 
 public class ModelInstance implements IModelInstance
 {
+    /** Identity capture pose for the preview exit: the camera is baked into the vertices. */
+    private static final Matrix4f MESH_IDENTITY = new Matrix4f();
+    private static final Matrix3f MESH_IDENTITY_NORMAL = new Matrix3f();
+
+    /** Budget for the per-draw "[BBS mesh] captured ..." trace, shared by every instance. */
+    private static int MESH_LOG = 4;
+
+    /**
+     * Distinct fallback reasons already reported. Kept separate from {@link #MESH_LOG} so a world
+     * frame (which falls back on every model) cannot eat the capture budget the preview needs.
+     */
+    private static final java.util.Set<String> MESH_SAID = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void meshLog(String message)
+    {
+        if (MESH_LOG <= 0)
+        {
+            return;
+        }
+
+        MESH_LOG--;
+
+        System.out.println("[BBS mesh] " + message);
+    }
+
+    /** Report one fallback reason exactly once, capped so a bad frame cannot flood the log. */
+    private static void meshOnce(String key, String message)
+    {
+        if (MESH_SAID.size() >= 8 || !MESH_SAID.add(key))
+        {
+            return;
+        }
+
+        System.out.println("[BBS mesh] " + message);
+    }
 
     public final String id;
     public IModel model;
@@ -530,7 +568,30 @@ public class ModelInstance implements IModelInstance
         }
     }
 
-    /**
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/tex");
+    private static final java.util.Set<String> TEXTURE_LOGGED = new java.util.HashSet<>();
+    /** Sampler0 diagnostic: which texture each material pass feeds the capture, versus what was bound
+     *  before and what the material itself names. One line per model+material, capped — the 18:53 report
+     *  ("one frame of the whole atlas") can only be judged from these three ids. */
+    private static void logTextureOnce(String key, Texture pass, Texture lastBound, Link materialLink, String material)
+    {
+        if (TEXTURE_LOGGED.size() >= 24 || !TEXTURE_LOGGED.add(key))
+        {
+            return;
+        }
+
+        Texture linkTex = materialLink == null ? null : BBSModClient.getTextures().getTexture(materialLink);
+
+        LOGGER.info("[BBS-TEX] material={} pass=#{} {}x{} lastBound=#{} link=#{} linkSize={}x{} {}",
+            material,
+            pass == null ? -1 : pass.id, pass == null ? 0 : pass.width, pass == null ? 0 : pass.height,
+            lastBound == null ? -1 : lastBound.id,
+            linkTex == null ? -1 : linkTex.id,
+            linkTex == null ? 0 : linkTex.width, linkTex == null ? 0 : linkTex.height,
+            pass == linkTex ? "match" : "MISMATCH");
+    }
+
+        /**
      * The materials to draw in turn, or a single null pass — "draw everything, with whatever is
      * bound" — for a model that has no materials to tell apart. The empty name comes first: it is
      * the model's own geometry, drawn with the texture the caller bound.
@@ -589,6 +650,11 @@ public class ModelInstance implements IModelInstance
              * UVs into ITS OWN texture (the model sheet stays 1x1, see CubicModelLoader), so a
              * single pass would sample every material against one sheet. A model with at most one
              * material keeps its single unfiltered pass. */
+            /* The texture this pass bound last. The capture below samples Sampler0 from it, so a leftover
+             * atlas binding (GUI, item sheets) can no longer end up as the model's Sampler0 — that is
+             * the "one frame of the whole atlas" flash the 2026-12-11 report described. */
+            Texture passTexture = null;
+
             for (String material : this.renderPasses(textureResolver))
             {
                 if (material != null && !material.isEmpty())
@@ -597,7 +663,10 @@ public class ModelInstance implements IModelInstance
 
                     if (materialTexture != null)
                     {
+                        logTextureOnce(this.id + "|" + material, materialTexture,
+                            BBSModClient.getTextures().getLastBound(), this.getMaterialTexture(material, this.getTexture()), material);
                         BBSModClient.getTextures().bindTexture(materialTexture);
+                        passTexture = materialTexture;
 
                         /* The pick pass cuts out against Sampler0, so it follows the same texture —
                          * otherwise a material's UVs would be judged against the form's sheet. */
@@ -656,26 +725,89 @@ public class ModelInstance implements IModelInstance
                          * vertices, same as the visible draw above). Target/Sampler0 were set by the renderer. */
                         BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
                     }
-                    else if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.TEXTURE != null)
+                    else if (ModelPreviewRenderer.ACTIVE)
                     {
-                        /* In-panel preview (form editor viewport, list thumbnails). This used to draw through
-                         * vanilla entityCutoutNoCull — a port stopgap from before the BBS model layer existed.
-                         * CUTOUT has no blending: a fragment either fully lands (writing its FULL colour, so a
-                         * faded model read as "lighter" over the premultiplied FBO blit instead of transparent)
-                         * or is discarded once final alpha drops under 0.1 (the "suddenly disappears" cliff at
-                         * the bottom of the alpha slider). The BBS model layer blends, so the form's colour
-                         * alpha fades the preview exactly like the world; same entity vertex format, and the
-                         * layer keyed on the SAME adopted texture the cutout branch used. */
-                        if (ModelPreviewRenderer.TEXTURE != null)
+                        /* In-panel preview (form editor viewport, list thumbnails). 26.3 keeps no CPU index
+                         * table for a QUADS mesh (MeshData#indexBuffer() is null, proven by the
+                         * "[BBS geo] path=indexed idx=[]" dump), so replaying through the engine collector
+                         * cannot rebuild the quad corners and silently drops the last triangle. The BBS
+                         * geometry does build that table itself (BBSGeometry#indices synthesises
+                         * {0,1,2, 2,3,0} per quad), so the mesh is recorded into the active render context
+                         * instead and replayed by BBSGuiRenderer's own pass. */
+                        /* The gate is ACTIVE alone on purpose: the legacy bracket only sets ACTIVE, so requiring
+                         * TEXTURE as well made this branch unreachable and the preview silently empty. The
+                         * texture comes from whatever the renderer bound for this draw. */
+                        BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
+                        Texture previewTexture = passTexture != null ? passTexture : BBSModClient.getTextures().getLastBound();
+
+                        ModelPreviewRenderer.enter("ModelInstance", previewTexture != null, context != null);
+
+                        if (context == null)
                         {
-                            ModelPreviewRenderer.trace("ModelInstance", built.drawState().vertexCount());
-                            MeshReplay.submit(ModelPreviewRenderer.collector(),
-                                ModelPreviewRenderer.IDENTITY,
-                                BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), built);
+                            /* No capture context: drop the mesh rather than pushing it into the engine queue.
+                             * FormTranslucentQueue hands the pass an engine RenderType, and inside a
+                             * picture-in-picture pass that path cannot run a BBS pipeline at all (crash
+                             * 2026-12-10 21:03:56), so a fallback here would cost the frame, not the model.
+                             * Close it so the dropped draw does not leak, and say so once. */
+                            meshOnce("preview:inactive", "preview-fallback (context inactive; mesh dropped)");
+
+                            built.close();
+                        }
+                        else
+                        {
+                            /* The camera is already baked into the vertices by CubicCubeRenderer, so the
+                             * capture pose is identity — same convention as the picker branch above.
+                             *
+                             * BBSModelCapture re-emits the ENTITY layout into
+                             * BBSShaders#MODEL_TEXTURE_FORMAT (Position, Color, UV0 — the exact attribute
+                             * list bbs:core/texture.vsh reads) and records it with Sampler0 bound. When that
+                             * rewrite is impossible it records the mesh in vertex colours and logs
+                             * "[BBS mesh] capture-fallback (<reason>)", so a conversion gap costs the
+                             * texture, never the mesh. */
+                            BBSModelCapture.capture(context, built, previewTexture);
+
+                            /* BBSGeometry copies the vertex bytes and the synthesised indices into its own
+                             * arrays and does NOT close the source, so the mesh is ours to release —
+                             * without this the preview leaks one MeshData per frame. */
+                            built.close();
                         }
                     }
                     else
                     {
+                        /* World (or any non-preview) draw.
+                         *
+                         * WorldMeshLane owns a BBSRenderContext for the duration of the level pass
+                         * (LevelRenderer.render HEAD -> RETURN) and replays every recorded command into
+                         * the client's main render target. When the lane is armed this mesh is recorded
+                         * with its own vertex and index arrays - 26.3 keeps no CPU index table for an
+                         * engine mesh (MeshData#indexBuffer() is null), which is exactly the missing
+                         * second triangle these QUADS used to lose through FormTranslucentQueue.
+                         *
+                         * The lane disables itself on the first failure and then returns null here, so
+                         * every later draw takes the untouched queue below. Cases the capture path does
+                         * not model yet keep the queue unchanged, on purpose: translucent/tinted draws
+                         * rely on FormTranslucentQueue's texture-alpha split and the far-to-near sort, and
+                         * the stencil pass is the picker's. */
+                        BBSRenderContext context = WorldMeshLane.active();
+
+                        if (context == null)
+                        {
+                            meshOnce("world:inactive", "world-fallback (context inactive)");
+                        }
+                        else if (color.a < 1F || tinted)
+                        {
+                            meshOnce("world:blend", "world-fallback (translucent/tinted: engine queue keeps the sort)");
+                        }
+                        else if (WorldMeshLane.capture(built, BBSModClient.getTextures().getLastBound()))
+                        {
+                            meshLog("world-captured verts=" + built.drawState().vertexCount()
+                                + " idx=" + built.drawState().indexCount());
+
+                            built.close();
+
+                            continue;
+                        }
+
                         /* model.culling picks the layer variant. On 1.21.1 it was a global GL toggle
                          * (ModelFormRenderer disabled culling around the whole render when the model
                          * asked for it and restored it afterwards); the pipeline encodes it now.

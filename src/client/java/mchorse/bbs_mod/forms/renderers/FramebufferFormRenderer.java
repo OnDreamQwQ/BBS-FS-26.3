@@ -34,7 +34,7 @@ import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
 import mchorse.bbs_mod.graphics.FormFramebuffer;
-import mchorse.bbs_mod.graphics.FramebufferPool;
+import mchorse.bbs_mod.graphics.FormFramebufferPool;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -170,8 +170,9 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
     @Override
     public void renderBodyParts(FormRenderingContext context)
     {
-        FramebufferPool pool = BBSModClient.getFramebuffers().getFormFramebuffers();
-        FormFramebuffer framebuffer = pool.get(MathUtils.clamp(this.form.width.get(), 2, 4096), MathUtils.clamp(this.form.height.get(), 2, 4096));
+        FormFramebufferPool pool = BBSModClient.getFramebuffers().getFormFramebuffers();
+        /* Safe by construction: this pool only ever produces FormFramebuffer (see FormFramebufferPool). */
+        FormFramebuffer framebuffer = (FormFramebuffer) pool.get(MathUtils.clamp(this.form.width.get(), 2, 4096), MathUtils.clamp(this.form.height.get(), 2, 4096));
         boolean outermost = renderDepth == 0;
 
         BBSProfiler.count(BBSProfiler.Section.FRAMEBUFFER_RENDERS);

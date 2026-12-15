@@ -14,7 +14,6 @@ import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.graphics.PixelPackState;
-import mchorse.bbs_mod.graphics.Renderbuffer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.MathUtils;
@@ -193,14 +192,15 @@ public class StencilFormFramebuffer
             texture.setFilter(GL11.GL_NEAREST);
             texture.setWrap(GL13.GL_CLAMP_TO_EDGE);
 
-            Renderbuffer renderbuffer = new Renderbuffer();
+            /* 26.3 has no renderbuffer face: the stencil/depth attachment is a device texture. */
+            Texture depth = new Texture();
 
-            renderbuffer.resize(2, 2);
+            depth.setFormat(TextureFormat.DEPTH_STENCIL);
+            depth.setSize(2, 2);
 
             framebuffer.deleteTextures().attach(texture, GL30.GL_COLOR_ATTACHMENT0);
-            framebuffer.attach(renderbuffer);
-            framebuffer.unbind();
-        });
+            framebuffer.attach(depth);
+            framebuffer.unbind();        });
     }
 
     public void resizeGUI(int w, int h)

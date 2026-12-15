@@ -48,6 +48,11 @@ public abstract class OrbitViewportController implements ICameraController
     /** How far the cursor must travel before a press counts as a drag rather than a click. */
     private static final int DRAG_THRESHOLD = 3;
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/camera");
+
+    /** Bounded {@code [BBS-CAM]} budget, see OrbitCamera#smoothingLogs. */
+    private int smoothingLogs;
+
     public boolean enabled;
 
     private boolean orbiting;
@@ -305,7 +310,20 @@ public abstract class OrbitViewportController implements ICameraController
         }
 
         float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
-        float factor = 0F;
+
+        /* BBS 2.3.1's OrbitCamera#applySmoothing: the setting is the share of the remaining
+         * distance left after one tick, so the frame rate independence comes from raising it
+         * to the elapsed ticks. A factor of zero (what a literal 0F gave) froze the rendered
+         * state on wherever reset() put it, which is what made the editor cameras unable to
+         * follow the input at all. */
+        float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
+
+        if (this.smoothingLogs < 3 || (Boolean.getBoolean("bbs.debug") && (this.smoothingLogs % 100) == 0))
+        {
+            this.smoothingLogs++;
+
+            LOGGER.info("[BBS-CAM] orbit viewport smoothing dt={} s={} factor={}", dt, smoothness, factor);
+        }
 
         this.rotation.lerp(this.targetRotation, factor);
         this.pivot.lerp(this.targetPivot, factor);

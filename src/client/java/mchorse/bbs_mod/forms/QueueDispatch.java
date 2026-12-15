@@ -166,6 +166,10 @@ public class QueueDispatch
     public static void beginLevelPass()
     {
         inLevelPass = true;
+
+        /* Arm the world capture lane for the whole level pass: form models drawn while the world renders
+         * are recorded here instead of going through a RenderType whose 26.3 mesh has no CPU indices. */
+        WorldMeshLane.begin();
     }
 
     public static void endLevelPass()
@@ -328,6 +332,12 @@ public class QueueDispatch
         {
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
 
+        }
+        finally
+        {
+            /* CommandEncoder has no close() on 26.3 — submit() releases the acquired front-end surface.
+             * Every encoder this mod creates goes through this one release path. */
+            WorldMeshLane.submit(encoder);
         }
 
     }

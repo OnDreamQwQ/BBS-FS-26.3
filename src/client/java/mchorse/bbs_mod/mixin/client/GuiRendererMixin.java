@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderer;
-import mchorse.bbs_mod.ui.framework.elements.utils.ModelPreviewPipRenderer;
+import mchorse.bbs_mod.graphics.gui.BBSGuiRenderer;
 import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import net.minecraft.client.Minecraft;
 
@@ -50,9 +50,51 @@ public class GuiRendererMixin
          * pass-through, with no error anywhere. */
         List<PictureInPictureRenderer<?>> renderers = new ArrayList<>(original);
 
-        renderers.add(new ModelPreviewPipRenderer());
+        /* BBS-replayed GUI geometry (BBSGuiRenderState): the panel records its own meshes in the UI
+         * phase and this renderer draws them in a pass of its own. A state whose class no renderer
+         * claims is dropped silently by the engine, so leaving this out blanks every preview. */
+        renderers.add(new BBSGuiRenderer());
+
+        bbs$reportRegistry(renderers);
 
         return renderers;
+    }
+
+    private static boolean bbs$registryReported;
+
+    /**
+     * One line listing what actually entered the picture-in-picture registry. {@code GuiRenderer} builds its
+     * lookup map from {@link PictureInPictureRenderer#getRenderStateClass()} and resolves a state with
+     * {@code map.get(state.getClass())}, silently skipping anything no renderer claims — so "the preview is
+     * blank" and "our renderer never entered" look identical from outside. Verified against 26.3's bytecode:
+     * the constructor takes {@code List<PictureInPictureRenderer<?>>} as its third argument and collects the
+     * {@code getRenderStateClass()} keys, which is exactly what this hook rewrites.
+     */
+    private static void bbs$reportRegistry(List<PictureInPictureRenderer<?>> renderers)
+    {
+        if (bbs$registryReported)
+        {
+            return;
+        }
+
+        bbs$registryReported = true;
+
+        StringBuilder names = new StringBuilder();
+
+        for (PictureInPictureRenderer<?> renderer : renderers)
+        {
+            if (names.length() > 0)
+            {
+                names.append(',');
+            }
+
+            names.append(renderer.getClass().getSimpleName()).append('(').append(renderer.getRenderStateClass().getSimpleName()).append(')');
+        }
+
+        String text = names.toString();
+
+        org.slf4j.LoggerFactory.getLogger("BBS/preview").info("[BBS-PREVIEW] gui renderers={} [{}]",
+            renderers.size(), text.length() > 240 ? text.substring(0, 240) + "…" : text);
     }
 
     /**

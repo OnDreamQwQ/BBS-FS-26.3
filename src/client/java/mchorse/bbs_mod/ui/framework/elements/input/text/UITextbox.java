@@ -147,35 +147,52 @@ public class UITextbox extends UIBaseTextbox implements ITextColoring
         }
     }
 
-    /* TEMP(diagnostic): a text box that neither focuses nor receives typing has three possible breaks -
-     * the click never lands in its area, the click lands but the inner Textbox refuses it, or focus flips
-     * and the character still never arrives. One line per click (capped) separates them without a debugger. */
+    /* Diagnostic for "the field never takes typing". Three breaks have to be told apart: the click
+     * never lands in the field's area (something else swallowed it - see the [BBS-CLICK] line in
+     * UIBaseMenu), the click lands but the inner Textbox refuses it, or focus does flip and the
+     * character still never arrives. A hit on the field is always reported (there are few of those
+     * and each one is evidence); misses are sampled, because a miss only proves that clicks are
+     * delivered somewhere. Capped either way so a session cannot bury its own log again. */
     private static int clickLogs;
 
     @Override
     public boolean subMouseClicked(UIContext context)
     {
         boolean wasFocused = this.textbox.isFocused();
-        boolean inside = context.mouseX >= this.area.x && context.mouseX < this.area.x + this.area.w
-            && context.mouseY >= this.area.y && context.mouseY < this.area.y + this.area.h;
+        boolean inside = this.area.isInside(context);
+        boolean innerInside = this.textbox.area.isInside(context);
 
         this.textbox.mouseClicked(context.mouseX, context.mouseY, context.mouseButton);
 
-        if (wasFocused != this.textbox.isFocused())
+        boolean nowFocused = this.textbox.isFocused();
+
+        if (wasFocused != nowFocused)
         {
-            context.focus(wasFocused ? null : this);
+            context.focus(nowFocused ? this : null);
         }
 
-        if (clickLogs < 8)
+        if (inside || wasFocused != nowFocused)
+        {
+            if (clickLogs < 200)
+            {
+                clickLogs++;
+                System.out.println("[BBS-TEXT] click hit mx=" + context.mouseX + " my=" + context.mouseY
+                    + " btn=" + context.mouseButton
+                    + " area=" + this.area.x + "," + this.area.y + "," + this.area.w + "x" + this.area.h
+                    + " inner=" + this.textbox.area.x + "," + this.textbox.area.y + "," + this.textbox.area.w + "x" + this.textbox.area.h
+                    + " innerInside=" + innerInside
+                    + " focus " + wasFocused + "->" + nowFocused
+                    + " ctxFocused=" + context.isFocused());
+            }
+        }
+        else if (clickLogs < 20)
         {
             clickLogs++;
-            System.out.println("[BBS-TEXT] click mx=" + context.mouseX + " my=" + context.mouseY
-                + " btn=" + context.mouseButton + " area=" + this.area.x + "," + this.area.y + "," + this.area.w + "," + this.area.h
-                + " inside=" + inside + " focus " + wasFocused + "->" + this.textbox.isFocused()
-                + " ctxFocused=" + context.isFocused());
+            System.out.println("[BBS-TEXT] click miss mx=" + context.mouseX + " my=" + context.mouseY
+                + " area=" + this.area.x + "," + this.area.y + "," + this.area.w + "x" + this.area.h);
         }
 
-        return context.mouseButton == 0 && this.area.isInside(context);
+        return context.mouseButton == 0 && inside;
     }
 
     @Override

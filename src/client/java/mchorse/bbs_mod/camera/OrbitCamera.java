@@ -39,6 +39,16 @@ public class OrbitCamera
     });
     public float fov;
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/camera");
+
+    /**
+     * Budget for the {@code [BBS-CAM]} smoothing line. Three samples are enough to tell whether
+     * the factor is non-zero on one drag, and the cap keeps a session from burying its own log
+     * (which is exactly what the unbounded {@code [BBS-TEXT]} line did). Pass {@code -Dbbs.debug}
+     * for one extra line per hundred frames.
+     */
+    private int smoothingLogs;
+
     /* The state the input drives; position/rotation/fov smoothly chase these. */
     protected final Vector3d targetPosition = new Vector3d();
     protected final Vector3f targetRotation = new Vector3f();
@@ -439,7 +449,22 @@ public class OrbitCamera
         }
 
         float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
-        float factor = 0F;
+
+        /* BBS 2.3.1's OrbitCamera#applySmoothing, verbatim in meaning: the setting is the share
+         * of the remaining distance left after ONE tick, so frame rate independence comes from
+         * raising it to the elapsed ticks. A literal 0F used to stand here, which made every
+         * lerp below a no-op: the rendered position/rotation/fov then never left whatever
+         * reset() put them at, and the film flight camera ignored the mouse and the keyboard
+         * alike while its target state moved on invisibly. dt stays in ticks because that is
+         * what getGameTimeDeltaTicks() returns and what BBS 2.3.1 fed into the same exponent. */
+        float factor = MathUtils.clamp(1F - (float) Math.pow(Math.min(smoothness, 0.99F), dt), 0F, 1F);
+
+        if (this.smoothingLogs < 3 || (Boolean.getBoolean("bbs.debug") && (this.smoothingLogs % 100) == 0))
+        {
+            this.smoothingLogs++;
+
+            LOGGER.info("[BBS-CAM] orbit camera smoothing dt={} s={} factor={}", dt, smoothness, factor);
+        }
 
         this.position.lerp(this.targetPosition, factor);
         this.rotation.lerp(this.targetRotation, factor);

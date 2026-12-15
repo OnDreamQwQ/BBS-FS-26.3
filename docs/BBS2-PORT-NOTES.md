@@ -1,0 +1,119 @@
+# BBS2 (2.3.1-26.3) 移植对照表
+
+本文件是 P3-1（预览）、P3-3（世界表单）与后续 Iris 批次的**唯一依据**。规则：只登记已经用
+`javap` / 反编译实证过的对应关系；没有对应物的一律进「无对应物」一节，并写清替代方案或禁用方式。
+凭印象写下的映射视为缺陷。
+
+参考物：`_tmp\bbs231\bbs-2.3.1-26.3.jar`（FS 血统的 BBS2 首个 26.3 版本）。
+反编译池：`_tmp\bbs231\p1dec2`（graphics 闭包）、`_tmp\bbs231\src`（早期抓取的单个类）。
+
+## 0. 三条红线（来自 lead，P3-1 起生效）
+
+1. **不许**在旧 `BBSPipelineCache` / `RenderTypeFactory` 上包一层去"实现" `BBSRenderContext`。
+   那等于把旧路径换壳，崩法不变。必须从 `BBSShader` 的描述（shader 源 + uniform 表）直接建
+   `RenderPipeline` / `BindGroupLayout`。
+2. 26.3 没有的能力**一律禁用 + 打日志**（照 `InterfaceBlur`），不许写"看起来能跑的替身"。
+3. 每个对应关系写进 commit message；"没有对应物"的单独列节，写清替代/禁用方式。
+
+补充口径：`BBSRenderContext` 与 `BBSRenderState` 是一对，**要么一起搬，要么整条路径禁用到 P3-3**
+（"顺手实现一个简化版" = 第二个半死路径）。
+
+## 1. 依赖闭包（2.3.1 jar 实测体积）
+
+| 类 | 字节 | 作用 | P3-1 是否必需 |
+|---|---|---|---|
+| `graphics/BBSRenderContext` | 22 814 | 记录式渲染上下文（begin/end、命令表、缓冲区借用） | ✅ |
+| `graphics/BBSRenderState` | — | 与 Context 配对的提交态（PiP 的 record 载荷） | ✅（成对搬） |
+| `graphics/BBSNativeDraw` | 20 889 | native 管线缓存 + 深度/混合状态装配 | ✅ |
+| `graphics/shader/BBSMesh` | 13 243 | 顶点数据 → 上传缓冲 | ✅ |
+| `graphics/shader/BBSGeometry` | 12 325 | 顶点布局/growable 写入 | ✅ |
+| `graphics/shader/BBSShader` | 8 875 | shader 描述表（源 + uniform 声明） | ✅ |
+| `graphics/shader/BBSUniform` | — | uniform 声明与写入 | ✅ |
+| `graphics/BBSTransparency` | 7 703 | 透明队列管线 | ✅（预览也在用） |
+| `graphics/BBSFramebufferDraw` | 6 107 | 把命令表画进指定 FB | ✅ |
+| `graphics/BBSNativeBounds` / `BBSBounds` | 5 926 / — | 包围盒收集（拾取/裁剪） | P3-3 |
+| `graphics/FramebufferPool` | — | 离屏目标池 | ✅（预览目标） |
+| `graphics/texture/Texture` | 9 266 | 纹理与 `getSamplerBinding()` | ✅ |
+
+总量约 120 KB Java，必须分批过 CI，每批 ≤10 处改动。
+
+## 2. 已实证的对应关系（javap / 反编译）
+
+| BBS2 用法 | 26.3 / renderpearl 对应物 | 证据 |
+|---|---|---|
+| `CommandEncoder.createRenderPass(name, colorView, Optional<Vector4fc> clear, depthView, OptionalDouble clearDepth)` | 同名同参重载存在（另有 3 参、6 参带 `RenderArea`、descriptor 版） | `javap` CommandEncoder |
+| `CommandEncoder.clearColorAndDepthTextures(GpuTexture, Vector4fc, GpuTexture, double)` | 存在 | 同上 |
+| `CommandEncoder.writeToBuffer(GpuBufferSlice, ByteBuffer)` | 存在 | 同上 |
+| `RenderPass.drawIndexed(int, int, int, int)` | 存在 | `javap` RenderPass |
+| `RenderPass.enableScissor(int,int,int,int)` / `setUniform(...)` | 存在 | 同上 |
+| `RenderPass` 的 `bindDefaultUniforms` | `RenderSystem.bindDefaultUniforms(RenderPass)` | 同上 |
+| `GpuDevice.createTexture(Supplier<String>, int usage, GpuFormat, w, h, depth, mip)` | 存在 | `javap` GpuDevice |
+| `GpuTexture.USAGE_RENDER_ATTACHMENT \| USAGE_TEXTURE_BINDING` + `GpuFormat.RGBA8_UNORM` / `D32_FLOAT` | 常量存在 | 同上 |
+| `TransientMemory.uploadGpu(ByteBuffer)` / `allocateCpu(int)` | 存在（前者**消费** buffer） | `javap` TransientMemory |
+| `TextureViewAndSampler`、`SamplerCache.getRepeat/getClampToEdge(FilterMode)` | 存在 | `javap` SamplerCache |
+| `RenderPipeline.Builder`（`withVertexShader`/`withFragmentShader`/`withBindGroupLayout`/`withVertexBinding`/`withColorTargetState`/`withDepthStencilState`/`withPrimitiveTopology`/`build`） | 存在 | `javap` RenderPipeline$Builder |
+| `BindGroupLayout.builder(...).withUniform(name, UniformType, int).build()` | 存在 | `javap` BindGroupLayout |
+| `ColorTargetState(GpuFormat, BlendFunction, int writeMask)` | 存在，第三个参数是 int | 同上 |
+| `DepthStencilState` | 有 `(CompareOp, boolean)` 与 `(CompareOp, boolean, float, float)` 两种 | 同上 |
+| `RenderPipeline.getLocation()` | 存在（用作 `RenderType.pipeline()` 的键） | 同上 |
+| `SubmitNodeCollector.submitCustomGeometry(PoseStack, RenderType, VertexConsumer)` | 存在 | `javap` SubmitNodeCollector |
+| `PictureInPictureRenderer` 的 `prepare` / `blitTexture` / `getTranslateY` | 与 26.3 vanilla 一致（已用于 `ModelPreviewPipRenderer`） | 反编译 vanilla |
+| `BlitRenderState` 13/14 参构造 | 存在（`GUI_TEXTURED_PREMULTIPLIED_ALPHA`） | `javap` BlitRenderState |
+| `ProjectionMatrixBuffer.getBuffer(Projection \| Matrix4f)` | 存在 | `javap` ProjectionMatrixBuffer |
+| `FeatureRenderDispatcher.prepareFrame(SubmitNodeStorage)` + `static renderAllFeatures(RenderPass, PreparedFrame)` | 存在 | `javap` FeatureRenderDispatcher |
+| `RenderSystem.getShaderLights()` / `setShaderLights(GpuBufferSlice)` | 存在（回读需要 GPU 端 copy，见 §3） | `javap` RenderSystem |
+| `RenderSystem.getModelViewStack()` → `Matrix4fStack` | 存在 | 同上 |
+
+## 3. 无对应物 / 必须禁用
+
+| BBS2 能力 | 26.3 现状 | 处置 |
+|---|---|---|
+| shader 源内 `uniform` 自动反射 | 无反射 API；BBS2 用 `BBSShader` 自带描述表声明 uniform 名/类型 | 照搬描述表，**不**依赖反射 |
+| `RenderSystem.getShaderLights()` 的内容回读 | 只给 `GpuBufferSlice`，无 CPU 侧读回（需 GPU copy） | 需要灯光快照时走 porthole 式 GPU copy，否则空缓冲并在日志说明 |
+| `BBSResumableRenderPass`（跨相位续画） | 26.3 无续画语义 | 禁用；一条命令表一次 `createRenderPass` 画完 |
+| `BBSRenderTargets` 多目标聚合 | 无 | 用 `FramebufferPool` + 显式 view 组合 |
+| `IrisMeshRenderer` | 依赖 Iris，不在 26.3 契约内 | 整条禁用 + 日志（Iris 批次再议） |
+| `Draw` 的 GL 立即模式（`glDraw*` 直调） | 26.3 走 RenderPass | 一律改 RenderPass；已有的 `Draw.flushLines` 保留（`MeshReplay` → collector） |
+
+## 4. 批次计划（每批一编译、CI 绿才合并）
+
+| 批次 | 内容 | 门禁 |
+|---|---|---|
+| P3-1a | `BBSShader` / `BBSUniform` / `BBSGeometry` / `BBSMesh` | 编译 + 单元性静态自查（uniform 表与 shader 源逐个对齐） |
+| P3-1b | `BBSNativeDraw` / `BBSTransparency` / `BBSFramebufferDraw` | 编译 + `path=`/`idx=` 级别的运行时冒烟不回归 |
+| P3-1c | `BBSRenderContext` + `BBSRenderState`（成对） | 编译；预览切到新路径后旧 `ModelPreviewPipRenderer` 必须删除 |
+| P3-1d | `UIModelRenderer` 改 `BBSRenderContext`、`ModelInstance` 去掉 `ModelPreviewRenderer.ACTIVE/TEXTURE` 分支 | 整条切换，不留半死路径 |
+
+## 5. 待补
+
+- `BBSRenderState` 的字段表（随 P3-1c 一起抓）。
+- `BBSTransparency` 的管线键结构（随 P3-1b）。
+- 预览的 scissor / 视口坐标口径（现有 `ModelPreviewRenderState` 已实证可用，切路径时对齐）。
+
+## 2026-12-11 渲染侧四件（P3 收尾）
+
+| BBS2 2.3.1 API | 26.3 对接 | 备注 |
+| --- | --- | --- |
+| `SofortZeichner`（即时绘制） | `BBSRenderContext.capture(...)` + `BBSRenderContext.render(...)` | Gizmo 世界通路改为 capture（identity model-view，顶点已含 model-view）；`MeshReplay` 只回放引擎管线，自定义 pass 上会被丢 |
+| — | `BBSRenderContext.capture(MeshData/BBSGeometry, BBSShader)` 新重载 | 传上下文的 `modelView` + `normal()`，不再传 identity |
+| `ModelInfo` UBO 版 model.vsh | 我们的 `bbs:core/model.vsh`（vanilla 实体式 `Position/Color/UV0/ivec1/ivec2/Normal`） | `_ref` 里的 BBS2 2.3.1 `BBSModelGeometry` **不存在**（2593 文件零命中），无法原样搬 |
+| `TextureManager` 隐式当前贴图 | `passTexture`（本 pass 绑定值）→ 兜底 `getLastBound()` | 拖拽期间 lastBound 可能是 GUI 图集，造成图集闪帧 |
+| — | 26.3 无 `MeshData.indexBuffer()` 的 CPU 读 | `[BBS geo] path=indexed indexCount=N idx=[]` 为已知降级，见第 5 节 |
+
+- 已知降级/未接：非索引三角汤（`ModelVAORenderer` 的 `[BBS mesh] fallback (context inactive)`）、
+  `texture.vsh` 上 UV1/UV2/Normal 缺失（实体格式模型会走 `bbs:core/model`，见上表）、Iris/Sodium 通路未动。
+- 关闭泄漏：26.3 `CommandEncoder` 无 `close()`，必须 `submit()`；已在四处 encoder 与 `Minecraft.close` HEAD 兜底。
+
+## 专题：引擎缓存不认识我们的东西（第三次）
+
+同一个根因在项目里出现了三次，症状完全不同，排查时必须先想到它：**26.3 的引擎只认识「在它自己的注册表里、由它自己的源加载」的东西**，凡是我们自持的源/管线/纹理，必须显式进入它的注册表或走我们自己的编译入口，否则一律在首个 draw 静默失败。
+
+| # | 现象（日志原文） | 根因 | 我们的对策 |
+| --- | --- | --- | --- |
+| 1 | shader include 解析失败 / `FileNotFoundException` | 引擎的 shader reload 用自己的 ResourceManager 找 `bbs:shaders/core/*` | `BBSShaderSource` 从 jar 读并 **在 Java 侧 flatten**，不再依赖引擎 include |
+| 2 | `Couldn't preload shader` 42 行 + 黑屏（无字体/图集） | 把我们的管线塞进 `RenderPipelines.register`，reload 用**引擎的源**编译并整批中止 | `RenderPipelinesAccess` 延迟登记 + `BBSPipelineCache` 委派：引擎缓存查不到时用 `BBSShaderSource` 自己编 |
+| 3 | `IllegalStateException: Failed to find or load pipeline bbs:pipeline/bbs/core/texture_model/0` → `[BBS mesh] world-lane disabled` | 懒建的管线（`BBSShader.pipeline`）**从未进过** `RenderPipelinesAccess.register`，引擎按 location 在注册表查不到 | 产出即登记 + `BBSPipelineCache.get` 对 `bbs:` 管线「注册后重试一次」 |
+
+定式结论：**shader 源从来不是问题**。`BBSShader.this.source` 本来就是 `Identifier("bbs","core/<file>")`，`BBSShaderSource` 按 id 从 jar 读 `assets/bbs/shaders/core/<file>.vsh` 并 flatten。失败点永远是「这条路径没有登记 / 没走我们的编译入口」。
+
+排查口诀：日志里出现 `Failed to find or load pipeline bbs:` / `Couldn't preload shader` / `fallback (context inactive)`，先查**登记**，再查 GLSL。

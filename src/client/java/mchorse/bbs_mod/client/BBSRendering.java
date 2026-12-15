@@ -295,10 +295,15 @@ public class BBSRendering
         if (texture == null)
         {
             texture = new Texture();
-            /* RGB8 (no alpha) on purpose: the world framebuffer's sky/cleared regions carry a non-opaque alpha
-             * that, if preserved, would make the sky show through as the panel background in the preview blit
-             * (GUI_TEXTURED multiplies texel alpha). Capturing into RGB8 drops it so the preview stays opaque. */
-            texture.setFormat(TextureFormat.RGB_U8);
+            /* RGBA8, not the old RGB8: 26.3 refuses RGB8_UNORM at createTexture (GlConst has no internal
+             * enum for it, so the backend throws "format cannot be used to create textures" before any
+             * attachment question). Cost: one wasted alpha byte per texel, +33% VRAM for this capture.
+             *
+             * The RGB8 choice had a second purpose - dropping the world target's non-opaque alpha so the
+             * preview blit (GUI_TEXTURED_PREMULTIPLIED_ALPHA) does not show the sky through the panel.
+             * With RGBA8 that alpha now survives the capture, so if the preview looks translucent the fix
+             * belongs in the preview's own blit/pipeline, not here. See docs/BBS2-PORT-NOTES.md. */
+            texture.setFormat(TextureFormat.RGBA_U8);
             texture.setFilter(GL11.GL_NEAREST);
         }
 
@@ -1105,6 +1110,12 @@ public class BBSRendering
      * see {@link IrisUtils#renderOffscreen(Runnable)}, where the nesting is counted, so an inner
      * framebuffer form does not hand the main target back while the outer one is still drawing.
      */
+    /** BBS2 name for "an Iris world shader pack is active"; the framebuffer draw needs it to pick the unpremultiply pass. */
+    public static boolean isIrisWorldShadersEnabled()
+    {
+        return iris;
+    }
+
     public static void renderOffscreen(Runnable render)
     {
         boolean prev = worldForms;

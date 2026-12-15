@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.client;
 
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -18,6 +19,10 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.pathfinder.Target;
 import java.util.HashMap;
+import java.util.List;
+
+import mchorse.bbs_mod.graphics.shader.BBSShader;
+import mchorse.bbs_mod.graphics.shader.BBSUniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -1105,5 +1110,72 @@ public class BBSShaders
         }
 
         return RenderType.create(BBSMod.MOD_ID + "_" + name, setup.createRenderSetup());
+    }
+
+    /* ------------------------------------------------------------------ *
+     * BBS2 shader descriptors
+     *
+     * BBSRenderContext.State defaults its shader to BBSShaders.getColor(), so
+     * the descriptor below is copied from BBS2 (name/format/samplers/uniforms)
+     * while the pipeline itself still comes from the RenderType path above.
+     * The wholesale switch to BBS2's BBSShaders happens once the three draw
+     * paths have been moved onto BBSRenderContext.
+     * ------------------------------------------------------------------ */
+
+    private static final float[] IDENTITY_MAT4 = {
+        1F, 0F, 0F, 0F,
+        0F, 1F, 0F, 0F,
+        0F, 0F, 1F, 0F,
+        0F, 0F, 0F, 1F
+    };
+
+    private static final BBSShader COLOR = new BBSShader("color", DefaultVertexFormat.POSITION_COLOR, List.of(), new BBSUniform[] {
+        BBSUniform.matrix("ModelViewMat", IDENTITY_MAT4),
+        BBSUniform.matrix("ProjMat", IDENTITY_MAT4),
+        BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
+    });
+
+    /** Same shape as {@link #COLOR}, but sampling a texture with the RGB channels de-multiplied. */
+    private static final BBSShader UNPREMULTIPLY = new BBSShader("texture_unpremultiply", "texture", DefaultVertexFormat.POSITION_TEX_COLOR, List.of("Sampler0"), List.of("BBS_UNPREMULTIPLY"), new BBSUniform[] {
+        BBSUniform.matrix("ModelViewMat", IDENTITY_MAT4),
+        BBSUniform.matrix("ProjMat", IDENTITY_MAT4),
+        BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
+    });
+
+    public static BBSShader getColor()
+    {
+        return COLOR;
+    }
+
+    public static BBSShader getUnpremultiply()
+    {
+        return UNPREMULTIPLY;
+    }
+
+    /**
+     * Model-capture vertex layout: exactly the attribute list {@code bbs:core/texture.vsh} declares
+     * (Position, Color, UV0). It is built here instead of reusing an engine format so the shader
+     * locations and the vertex binding come from one list and cannot drift apart.
+     */
+    public static final VertexFormat MODEL_TEXTURE_FORMAT = VertexFormat.builder(0)
+        .addAttribute("Position", GpuFormat.RGB32_FLOAT)
+        .addAttribute("Color", GpuFormat.RGBA8_UNORM)
+        .addAttribute("UV0", GpuFormat.RG32_FLOAT)
+        .build();
+
+    /**
+     * Textured model capture: the {@code texture} program with Sampler0. Deliberately without the
+     * BBS_UNPREMULTIPLY define — model atlases are straight-alpha, so the RGB divide that
+     * {@link #UNPREMULTIPLY} performs for framebuffer composites would brighten every alpha edge.
+     */
+    private static final BBSShader MODEL_TEXTURE = new BBSShader("texture_model", "texture", MODEL_TEXTURE_FORMAT, List.of("Sampler0"), List.of(), new BBSUniform[] {
+        BBSUniform.matrix("ModelViewMat", IDENTITY_MAT4),
+        BBSUniform.matrix("ProjMat", IDENTITY_MAT4),
+        BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
+    });
+
+    public static BBSShader getModelTexture()
+    {
+        return MODEL_TEXTURE;
     }
 }
