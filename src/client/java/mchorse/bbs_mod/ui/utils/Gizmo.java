@@ -931,14 +931,8 @@ public class Gizmo
 
         try
         {
-            if (this.hasLastRenderMatrix)
-            {
-                PoseStack stack = new PoseStack();
-
-                MatrixStackUtils.scale(stack, this.lastRenderMatrix);
-                this.drawGizmo(stack);
-            }
-
+            /* Caller markers (selection boxes, axes) go into the pass FIRST, so the
+             * gizmo handles that follow always paint over them. */
             if (interfaceExtra != null)
             {
                 /* Same pass, same projection, same blit: the world-space markers of the caller. */
@@ -946,6 +940,14 @@ public class Gizmo
 
                 MatrixStackUtils.scale(overlay, BBSRendering.camera);
                 interfaceExtra.accept(overlay);
+            }
+
+            if (this.hasLastRenderMatrix)
+            {
+                PoseStack stack = new PoseStack();
+
+                MatrixStackUtils.scale(stack, this.lastRenderMatrix);
+                this.drawGizmo(stack);
             }
         }
         finally

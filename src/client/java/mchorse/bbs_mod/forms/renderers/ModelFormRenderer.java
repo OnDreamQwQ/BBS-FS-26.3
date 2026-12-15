@@ -445,6 +445,8 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         boolean additive = this.form.additiveColor.get();
 
+        BBSModClient.getTextures().bindTexture(this.albedo("", texture));
+
         this.renderModel(this.entity, stack, model,
             LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY,
             contextColor, formColor, additive, true, null, transition, null);

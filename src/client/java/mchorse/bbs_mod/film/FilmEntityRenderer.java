@@ -60,6 +60,9 @@ import mchorse.bbs_mod.client.renderer.MultiBufferSource;
  */
 public class FilmEntityRenderer
 {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/phase");
+    private static final java.util.Set<String> PHASE_LOGGED = new java.util.HashSet<>();
+
     public static void renderEntity(FilmControllerContext context)
     {
         FormPoseEvents.ACTOR_BEFORE.invoker().prepare(context);
@@ -151,6 +154,19 @@ public class FilmEntityRenderer
             .stencilMap(context.map)
             .color(context.color);
 
+        boolean collecting = FilmControllerContext.sammelDurchgang;
+        FormRenderer phaseRenderer = FormUtilsClient.getRenderer(form);
+        boolean collectorForm = phaseRenderer != null && phaseRenderer.usesCollector();
+        boolean phaseSplit = context.map == null && BBSRendering.isRenderingWorld();
+        boolean drawBody = !phaseSplit || collectorForm == collecting;
+
+        if (phaseSplit && PHASE_LOGGED.add(form.getClass().getSimpleName() + "|" + (collecting ? "collect" : "after")))
+        {
+            LOGGER.info("[BBS-PHASE] film form={} phase={} usesCollector={} action={}",
+                form.getClass().getSimpleName(), collecting ? "collect" : "after", collectorForm,
+                drawBody ? "draw" : "skip");
+        }
+
         stack.pushPose();
 
         if (relative)
@@ -172,18 +188,21 @@ public class FilmEntityRenderer
          * itself - and zero, hence nothing, for everyone still alive. */
         DeathPose.apply(stack, entity.getDeathTime(), transition);
 
-        FormUtilsClient.render(form, formContext);
+        if (drawBody)
+        {
+            FormUtilsClient.render(form, formContext);
+        }
 
         /* A second, post-render span: the gizmo, the axes preview and the anchor gizmo are adjacent and all
          * read the pose the form just rendered with (states applied), so they share one evaluation — the
          * gizmo and the preview resolve the very same form and entity, which in the editor is every frame,
          * in both the visible and the stencil-picking pass. It must stay separate from `anchorFrame` above,
          * which was taken before the states moved the pose. */
-        FormFrameCache gizmoFrame = UIBaseMenu.shouldRenderAxes() ? new FormFrameCache() : null;
+        FormFrameCache gizmoFrame = !collecting && UIBaseMenu.shouldRenderAxes() ? new FormFrameCache() : null;
 
         FilmTarget gizmoTarget = context.gizmoTarget;
 
-        if (UIBaseMenu.shouldRenderAxes())
+        if (!collecting && UIBaseMenu.shouldRenderAxes())
         {
             /* The bone case is the only one drawn INSIDE the form's frame; the other two are
              * placed on matrices of their own and so live past the pop below. Both halves read
@@ -194,7 +213,7 @@ public class FilmEntityRenderer
 
         stack.popPose();
 
-        if (UIBaseMenu.shouldRenderAxes())
+        if (!collecting && UIBaseMenu.shouldRenderAxes())
         {
             if (gizmoTarget.is(FilmTarget.Kind.ANCHOR))
             {
@@ -206,7 +225,7 @@ public class FilmEntityRenderer
             }
         }
 
-        if (!relative && context.map == null && opacity > 0F && context.shadowRadius > 0F && form.visible.get())
+        if (!collecting && !relative && context.map == null && opacity > 0F && context.shadowRadius > 0F && form.visible.get())
         {
             /* No shadow while the form is hidden (form.visible, keyframable) — the form renders
              * nothing then, so its shadow must vanish too.
@@ -251,7 +270,7 @@ public class FilmEntityRenderer
             stack.popPose();
         }
 
-        if (!relative && !context.nameTag.isEmpty() && context.map == null && form.visible.get())
+        if (!collecting && !relative && !context.nameTag.isEmpty() && context.map == null && form.visible.get())
         {
             /* Hide the name tag along with the form (form.visible, animatable via keyframes): when the
              * form renders nothing, its name tag must vanish too - same reasoning as the shadow above. */

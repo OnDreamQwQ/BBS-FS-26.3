@@ -72,6 +72,16 @@ public abstract class FormRenderer <T extends Form>
         this.form = form;
     }
 
+    /**
+     * Whether this renderer submits its geometry into the engine's
+     * {@code SubmitNodeCollector} during the collect phase. Collector renderers must
+     * run in {@code COLLECT_SUBMITS}; immediate renderers must run after the solid pass.
+     */
+    public boolean usesCollector()
+    {
+        return false;
+    }
+
     public T getForm()
     {
         return this.form;

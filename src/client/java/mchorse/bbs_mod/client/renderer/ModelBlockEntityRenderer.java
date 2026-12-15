@@ -9,6 +9,7 @@ import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
 import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.cubic.model.View;
 import mchorse.bbs_mod.entity.ActorEntity;
+import mchorse.bbs_mod.film.FilmControllerContext;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -16,6 +17,7 @@ import mchorse.bbs_mod.forms.forms.MobForm;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderType;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.forms.renderers.ModelFormRenderer;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.graphics.Draw;
@@ -239,28 +241,46 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         }
     }
 
-    /** Form draws kept from submit for BBS' world pass, cleared there each frame. */
-    private static final java.util.List<Runnable> WELTZUEGE = new java.util.ArrayList<>();
+    /** Form draws kept from submit for BBS' world pass, cleared after the after-solid pass. */
+    private record WeltZug(String form, Runnable run, boolean collector)
+    {
+    }
+
+    private static final java.util.List<WeltZug> WELTZUEGE = new java.util.ArrayList<>();
+    private static final java.util.Set<String> PHASE_LOGGED = new java.util.HashSet<>();
+    private static final org.slf4j.Logger PHASE_LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/phase");
 
     /**
-     * Draws the model blocks kept since the last frame; called from Films.render, which runs
-     * twice per frame. Like the film actors (NativeCrowdPreparation.renderOrCollect) nothing is
-     * drawn in the collect pass: the main pass clears color and depth after it, so immediate
-     * draws there were lost -- the first version of this did exactly that.
+     * Draws the model blocks kept since the last frame; called from Films.render, which runs in
+     * both the collect pass and the after-solid pass. Collector-backed renderers run in the
+     * collect pass (their submissions must exist before the engine prepares the frame);
+     * immediate renderers run in the after-solid pass (drawing them in collect would be
+     * cleared by the main pass). The list is cleared only after the after-solid pass.
      */
     public static void weltzuegeZeichnen()
     {
-        if (mchorse.bbs_mod.film.FilmControllerContext.sammelDurchgang)
+        boolean collecting = FilmControllerContext.sammelDurchgang;
+
+        for (WeltZug zug : WELTZUEGE)
         {
-            return;
+            boolean draw = zug.collector() == collecting;
+
+            if (PHASE_LOGGED.add(zug.form() + "|" + (collecting ? "collect" : "after")))
+            {
+                PHASE_LOGGER.info("[BBS-PHASE] block form={} phase={} usesCollector={} action={}",
+                    zug.form(), collecting ? "collect" : "after", zug.collector(), draw ? "draw" : "skip");
+            }
+
+            if (draw)
+            {
+                zug.run().run();
+            }
         }
 
-        for (Runnable zug : WELTZUEGE)
+        if (!collecting)
         {
-            zug.run();
+            WELTZUEGE.clear();
         }
-
-        WELTZUEGE.clear();
     }
 
     @Override
@@ -310,7 +330,10 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
                 WELTZUEGE.clear();
             }
 
-            WELTZUEGE.add(() ->
+            FormRenderer formRenderer = FormUtilsClient.getRenderer(form);
+            boolean collectorForm = formRenderer != null && formRenderer.usesCollector();
+
+            WELTZUEGE.add(new WeltZug(form.getClass().getSimpleName(), () ->
             {
                 PoseStack stapel = new PoseStack();
 
@@ -318,7 +341,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
                 FormUtilsClient.render(form, new FormRenderingContext()
                     .set(FormRenderType.MODEL_BLOCK, bbsEntity, stapel, licht, OverlayTexture.NO_OVERLAY, teilTick)
                     .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
-            });
+            }, collectorForm));
 
             if (zustand.achsen)
             {
@@ -508,14 +531,9 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return false;
         }
 
-        if (UIScreen.getCurrentMenu() instanceof UIDashboard dashboard)
-        {
-            if (dashboard.getPanels().panel instanceof UIModelBlockPanel modelBlockPanel)
-            {
-                return !modelBlockPanel.isEditing(entity) || UIModelBlockPanel.toggleRendering;
-            }
-        }
-
+        /* The world form stays visible while the block is being edited: the editor's
+         * gizmo and field edits operate on this very render, so hiding it forced the
+         * preview to carry the model alone and the two were never on screen together. */
         return true;
     }
 

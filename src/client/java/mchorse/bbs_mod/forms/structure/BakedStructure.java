@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -188,6 +189,8 @@ public class BakedStructure
         int tintG = (tint >> 8) & 0xFF;
         int tintB = tint & 0xFF;
 
+        SubmitNodeCollector sammler = consumers.sammler();
+
         for (ChunkSectionLayer layer : LAYERS)
         {
             List<Vertex> vertices = this.byLayer.get(layer);
@@ -200,27 +203,49 @@ public class BakedStructure
             RenderType renderType = layer == ChunkSectionLayer.TRANSLUCENT
                 ? RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS)
                 : RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
+
+            if (sammler != null)
+            {
+                /* Collector mode (item/world/GUI submits): the submit-path provider's getBuffer()
+                 * returns null by design, so the immediate loop below would throw an NPE for every
+                 * block and fluid in the mesh. Hand the same decoded vertices to the collector as
+                 * custom geometry instead; the engine executes the body when it prepares the frame. */
+                PoseStack stapel = new PoseStack();
+                stapel.last().set(entry);
+
+                sammler.submitCustomGeometry(stapel, consumers.gemappt(renderType),
+                    (pose, out) -> this.emit(out, pose, vertices, contextBlock, contextSky, tintR, tintG, tintB, tintA));
+
+                continue;
+            }
+
             VertexConsumer out = consumers.getBuffer(renderType);
 
-            for (Vertex v : vertices)
-            {
-                int color = v.color();
-                int r = ((color >> 16) & 0xFF) * tintR / 255;
-                int g = ((color >> 8) & 0xFF) * tintG / 255;
-                int b = (color & 0xFF) * tintB / 255;
-                int a = ((color >>> 24) & 0xFF) * tintA / 255;
+            this.emit(out, entry, vertices, contextBlock, contextSky, tintR, tintG, tintB, tintA);
+        }
+    }
 
-                int light = v.light();
-                int block = Math.max(light & 0xFFFF, contextBlock);
-                int sky = Math.max((light >> 16) & 0xFFFF, contextSky);
+    private void emit(VertexConsumer out, PoseStack.Pose entry, List<Vertex> vertices,
+                      int contextBlock, int contextSky, int tintR, int tintG, int tintB, int tintA)
+    {
+        for (Vertex v : vertices)
+        {
+            int color = v.color();
+            int r = ((color >> 16) & 0xFF) * tintR / 255;
+            int g = ((color >> 8) & 0xFF) * tintG / 255;
+            int b = (color & 0xFF) * tintB / 255;
+            int a = ((color >>> 24) & 0xFF) * tintA / 255;
 
-                out.addVertex(entry, v.x(), v.y(), v.z())
-                    .setColor(r, g, b, a)
-                    .setUv(v.u(), v.v())
-                    .setOverlay(v.overlay())
-                    .setLight((block & 0xFFFF) | ((sky & 0xFFFF) << 16))
-                    .setNormal(entry, v.nx(), v.ny(), v.nz());
-            }
+            int light = v.light();
+            int block = Math.max(light & 0xFFFF, contextBlock);
+            int sky = Math.max((light >> 16) & 0xFFFF, contextSky);
+
+            out.addVertex(entry, v.x(), v.y(), v.z())
+                .setColor(r, g, b, a)
+                .setUv(v.u(), v.v())
+                .setOverlay(v.overlay())
+                .setLight((block & 0xFFFF) | ((sky & 0xFFFF) << 16))
+                .setNormal(entry, v.nx(), v.ny(), v.nz());
         }
     }
 

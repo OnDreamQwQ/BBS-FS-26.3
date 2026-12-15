@@ -169,6 +169,27 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
         this.layerMapper = layerMapper;
     }
 
+    /**
+     * Applies the installed layer mapper to a layer without going through {@link #getBuffer}.
+     * The collector path needs this: it names its layer directly in
+     * {@code submitCustomGeometry}, and without the mapped layer a form colour overlay would
+     * silently be lost there.
+     */
+    public RenderType gemappt(RenderType renderType)
+    {
+        if (this.layerMapper != null)
+        {
+            RenderType mapped = this.layerMapper.apply(renderType);
+
+            if (mapped != null)
+            {
+                return mapped;
+            }
+        }
+
+        return renderType;
+    }
+
     public void setUI(boolean ui)
     {
         this.ui = ui;

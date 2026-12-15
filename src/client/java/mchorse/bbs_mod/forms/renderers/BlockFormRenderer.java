@@ -64,6 +64,12 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
     }
 
     @Override
+    public boolean usesCollector()
+    {
+        return true;
+    }
+
+    @Override
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* List/icon preview: submit a special GUI element so the block draws off-screen during the GUI prepare

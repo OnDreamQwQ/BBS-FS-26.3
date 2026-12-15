@@ -575,8 +575,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     {
         return this.modelBlock != null
             && BBSSettings.gizmos.get()
-            && !UIBaseMenu.isHideGizmoHeld()
-            && this.getChildren(UIFormPalette.class).isEmpty();
+            && !UIBaseMenu.isHideGizmoHeld();
     }
 
     private void renderGizmo(LevelRenderContext context, Vec3 cameraPos)
@@ -746,10 +745,20 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
             BBSModClient.getCameraController().add(this.cameraController);
 
-            Transform transform = this.modelBlock.getProperties().getTransform().copy();
+            /* Live preview transform: read the block's current transform on every
+             * draw instead of snapshotting it once. Translate is still zeroed so
+             * the preview stays centred while the world block (and its gizmo)
+             * carry the real offset. */
+            ModelBlockEntity block = this.modelBlock;
 
-            transform.translate.set(0F, 0F, 0F);
-            palette.editor.renderer.setTransform(transform.createMatrix());
+            palette.editor.renderer.setTransform(() ->
+            {
+                Transform transform = block.getProperties().getTransform().copy();
+
+                transform.translate.set(0F, 0F, 0F);
+
+                return transform.createMatrix();
+            });
         }
     }
 
@@ -995,25 +1004,6 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
          * (gizmo.update / renderGizmoHover both consume the picked index). */
         this.renderGizmoStencilInterface(context);
 
-        /* World markers (selection boxes, axes) ride along in the gizmo's off-screen interface pass:
-         * as their own world-phase draws they never showed — an immediate pass inside the level
-         * recording is deferred, and a queued POSITION_COLOR batch draws nothing (see MEMORY
-         * "模型方块编辑器世界相位"). The callback shares the pass's projection and blit. */
-        Gizmo.interfaceExtra = this::drawWorldOverlay;
-
-        try
-        {
-            if (this.canShowGizmo())
-            {
-                this.gizmo.renderGizmo(context);
-                this.gizmo.update(context);
-            }
-        }
-        finally
-        {
-            Gizmo.interfaceExtra = null;
-        }
-
         String label = UIKeys.FILM_CONTROLLER_SPEED.format(this.dashboard.orbit.speed.getValue()).get();
         FontRenderer font = context.batcher.getFont();
         int w = font.getWidth(label);
@@ -1041,6 +1031,25 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         finally
         {
             BBSSettings.lightInputs = false;
+        }
+
+        /* World markers (selection boxes, axes) ride along in the gizmo's off-screen interface pass,
+         * drawn before the gizmo inside that pass so they can never cover its handles. The gizmo
+         * itself is composited after the panel's children, so any model/preview drawn there stays
+         * underneath it. */
+        Gizmo.interfaceExtra = this::drawWorldOverlay;
+
+        try
+        {
+            if (this.canShowGizmo())
+            {
+                this.gizmo.renderGizmo(context);
+                this.gizmo.update(context);
+            }
+        }
+        finally
+        {
+            Gizmo.interfaceExtra = null;
         }
 
         this.renderGizmoHover(context);
@@ -1161,7 +1170,9 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
         for (ModelBlockEntity entity : this.modelBlocks.getList())
         {
-            if (this.isEditing(entity))
+            /* The selected block owns the gizmo drawn on top of this overlay: drawing
+             * its own box here would paint over the handles. */
+            if (this.isEditing(entity) || entity == this.modelBlock)
             {
                 continue;
             }
@@ -1181,14 +1192,11 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
                 Draw.renderBox(builder, stack, (float) box.x, (float) box.y, (float) box.z, (float) box.w, (float) box.h, (float) box.d, 1F, 1F, 1F, 1F);
             }
 
-            if (!(entity == this.modelBlock && this.canShowGizmo()))
-            {
-                /* The block's axes sit at its bottom centre (the renderer translated 0.5/0/0.5). */
-                stack.pushPose();
-                stack.translate(0.5F, 0F, 0.5F);
-                this.addAxes(builder, stack);
-                stack.popPose();
-            }
+            /* The block's axes sit at its bottom centre (the renderer translated 0.5/0/0.5). */
+            stack.pushPose();
+            stack.translate(0.5F, 0F, 0.5F);
+            this.addAxes(builder, stack);
+            stack.popPose();
 
             stack.popPose();
         }

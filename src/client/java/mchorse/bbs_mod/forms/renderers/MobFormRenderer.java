@@ -101,6 +101,12 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         super(form);
     }
 
+    @Override
+    public boolean usesCollector()
+    {
+        return true;
+    }
+
     /**
      * The table {@code MobFormPose} saves vanished part values in before laying a pose on, and
      * reads back when it unwinds one.

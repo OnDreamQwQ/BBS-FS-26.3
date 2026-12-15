@@ -46,6 +46,12 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
     }
 
     @Override
+    public boolean usesCollector()
+    {
+        return true;
+    }
+
+    @Override
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* List/icon preview: submit a special GUI element so the extruded model draws off-screen during the GUI

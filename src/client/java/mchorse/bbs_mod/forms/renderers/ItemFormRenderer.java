@@ -52,6 +52,12 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         super(form);
     }
 
+    @Override
+    public boolean usesCollector()
+    {
+        return true;
+    }
+
     /** The icon goes through the batcher's surface stack, not through a pass — do not queue it. */
     @Override
     protected boolean flacheVorschau()

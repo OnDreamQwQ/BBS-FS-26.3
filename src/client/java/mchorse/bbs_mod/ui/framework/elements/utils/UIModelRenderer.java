@@ -127,6 +127,7 @@ public abstract class UIModelRenderer extends UIElement
 
     private long tick;
     private Matrix4f transform = new Matrix4f();
+    private java.util.function.Supplier<Matrix4f> transformSupplier;
 
     protected int viewportW;
     protected int viewportH;
@@ -141,6 +142,23 @@ public abstract class UIModelRenderer extends UIElement
     public void setTransform(Matrix4f transform)
     {
         this.transform = transform;
+        this.transformSupplier = null;
+    }
+
+    /**
+     * Bind the preview transform to a live source instead of a one-time matrix
+     * snapshot. The supplier is evaluated each time the preview is drawn (or
+     * asked for its frame), so edits to the owning model keep the preview in
+     * step with the world.
+     */
+    public void setTransform(java.util.function.Supplier<Matrix4f> transformSupplier)
+    {
+        this.transformSupplier = transformSupplier;
+    }
+
+    private Matrix4f transform()
+    {
+        return this.transformSupplier != null ? this.transformSupplier.get() : this.transform;
     }
 
     /**
@@ -157,7 +175,7 @@ public abstract class UIModelRenderer extends UIElement
      */
     public Matrix3f getSceneAxes()
     {
-        return MatrixStackUtils.stripScale(this.transform).get3x3(new Matrix3f());
+        return MatrixStackUtils.stripScale(this.transform()).get3x3(new Matrix3f());
     }
 
     /**
@@ -177,7 +195,7 @@ public abstract class UIModelRenderer extends UIElement
      */
     public Matrix4f toSceneMatrix(Matrix4f matrix)
     {
-        return new Matrix4f(this.transform).mul(matrix);
+        return new Matrix4f(this.transform()).mul(matrix);
     }
 
     public void setRotation(float yaw, float pitch)
@@ -396,7 +414,7 @@ public abstract class UIModelRenderer extends UIElement
         stack.pushPose();
         MatrixStackUtils.multiply(stack, this.camera.view);
         stack.translate(-this.camera.position.x, -this.camera.position.y, -this.camera.position.z);
-        MatrixStackUtils.multiply(stack, this.transform);
+        MatrixStackUtils.multiply(stack, this.transform());
 
         /* 26.3: the two light directions are fixed presets now (Lighting.Entry); there is no public
          * way left to set a custom pair. LEVEL is vanilla's own choice for exactly this case, so the
@@ -445,7 +463,7 @@ public abstract class UIModelRenderer extends UIElement
 
         MatrixStackUtils.scale(stack, this.camera.view);
         stack.translate(-this.camera.position.x, -this.camera.position.y, -this.camera.position.z);
-        MatrixStackUtils.scale(stack, this.transform);
+        MatrixStackUtils.scale(stack, this.transform());
 
         return stack;
     }

@@ -100,6 +100,12 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
         super(form);
     }
 
+    @Override
+    public boolean usesCollector()
+    {
+        return true;
+    }
+
     /** Reload structure/biome when the form properties change, or the manager dropped its cache. */
     private void ensureData()
     {
@@ -463,7 +469,12 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             return;
         }
 
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
+        /* Same carrier split as BlockFormRenderer: inside a collector phase (world collect pass,
+         * item in hand/inventory) the geometry has to be submitted to that collector, because an
+         * immediate draw there either opens an illegal second pass or is cleared by the engine;
+         * outside (picking, plain overlays) the immediate provider stays. */
+        SubmitNodeCollector sammler = context.isPicking() ? null : FormSammler.aktiv();
+        CustomVertexConsumerProvider consumers = sammler != null ? FormUtilsClient.getProvider(sammler) : FormUtilsClient.getProvider();
         Vector3f offset = this.getOffset();
 
         Color overlay = this.form.overlayColor.get();
