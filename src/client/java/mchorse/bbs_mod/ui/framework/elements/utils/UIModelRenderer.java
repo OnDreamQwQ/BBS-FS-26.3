@@ -124,6 +124,8 @@ public abstract class UIModelRenderer extends UIElement
     private Vector3d plane = new Vector3d();
     private float lastX;
     private float lastY;
+    private boolean cameraSyncedForFrame;
+    private UIContext lastUiContext;
 
     private long tick;
     private Matrix4f transform = new Matrix4f();
@@ -293,6 +295,7 @@ public abstract class UIModelRenderer extends UIElement
     @Override
     public void render(UIContext context)
     {
+        this.lastUiContext = context;
         this.updateLogic(context);
 
         context.batcher.clip(this.area, context);
@@ -307,6 +310,44 @@ public abstract class UIModelRenderer extends UIElement
      * worth. With the smoothing turned off it simply is what the input set.
      */
     private void applySmoothing()
+    {
+        /* The immersive model-block camera controller advances the same camera before the
+         * world is rendered (see syncCameraForWorld). The GUI pass then merely consumes that
+         * state; smoothing twice in one frame would make the preview run ahead of the world. */
+        if (this.cameraSyncedForFrame)
+        {
+            this.cameraSyncedForFrame = false;
+
+            return;
+        }
+
+        this.doSmoothCamera();
+    }
+
+    /**
+     * Advance the orbit camera once, before the world is rendered. 26.3 renders the level
+     * before the GUI, while the model-block camera controller reads this camera during
+     * camera setup. Without this the world would use the preview camera of the previous
+     * frame and the model inside the editor would visibly trail the world by one step.
+     */
+    public void syncCameraForWorld()
+    {
+        if (this.cameraSyncedForFrame)
+        {
+            return;
+        }
+
+        this.cameraSyncedForFrame = true;
+
+        if (this.lastUiContext != null)
+        {
+            this.processInputs(this.lastUiContext);
+        }
+
+        this.doSmoothCamera();
+    }
+
+    private void doSmoothCamera()
     {
         float smoothness = BBSSettings.editorCameraSmoothness.get();
 

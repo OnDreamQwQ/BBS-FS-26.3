@@ -25,6 +25,7 @@ public class ImmersiveModelBlockCameraController implements ICameraController
         UIModelRenderer renderer = this.modelRenderer;
         Transform transform = this.modelBlock.getProperties().getTransform();
 
+        renderer.syncCameraForWorld();
         renderer.setupPosition();
 
         BlockPos pos = this.modelBlock.getBlockPos();
