@@ -88,4 +88,68 @@ public final class UISkala
 
         return new ScreenRectangle(x0, y0, x1 - x0, y1 - y0);
     }
+
+    /**
+     * Live version: the element area is pushed through the current GUI pose (root scale,
+     * scroll shift, panel zoom and whatever else the element itself pushed) before it is
+     * handed to a picture-in-picture state. The old static version above ignored all of
+     * that -- scrolled lists left their model previews standing at the unscrolled cell
+     * while the model inside (drawn with the live pose) wandered off with the scroll.
+     *
+     * <p>Same recipe as {@code Miniaturschlange#einreihen}: the GUI pose already is the
+     * full element-to-GUI mapping, so no extra {@code rest} factor is applied here.</p>
+     */
+    public static ScreenRectangle nachMinecraft(Area flaeche, UIContext kontext)
+    {
+        org.joml.Matrix3x2fc pose = kontext.batcher.getContext().pose();
+        org.joml.Vector2f a = new org.joml.Vector2f(flaeche.x, flaeche.y);
+        org.joml.Vector2f b = new org.joml.Vector2f(flaeche.ex(), flaeche.ey());
+
+        pose.transformPosition(a);
+        pose.transformPosition(b);
+
+        int x0 = Math.round(Math.min(a.x, b.x));
+        int y0 = Math.round(Math.min(a.y, b.y));
+        int x1 = Math.round(Math.max(a.x, b.x));
+        int y1 = Math.round(Math.max(a.y, b.y));
+
+        return new ScreenRectangle(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /**
+     * The live GUI scissor converted into the same picture-in-picture coordinates as
+     * {@link #nachMinecraft(Area, UIContext)}, intersected with the given rectangle.
+     * Returns {@code null} when nothing of the rectangle is visible.
+     */
+    public static ScreenRectangle sichtbar(ScreenRectangle flaeche, Area element, UIContext kontext)
+    {
+        ScreenRectangle schnitt = kontext.batcher.aktuellerSchnitt();
+
+        if (schnitt == null)
+        {
+            return flaeche;
+        }
+
+        float rest = rest();
+        org.joml.Matrix3x2fc pose = kontext.batcher.getContext().pose();
+        float dx = element.x - kontext.globalX(element.x);
+        float dy = element.y - kontext.globalY(element.y);
+        org.joml.Vector2f a = new org.joml.Vector2f(schnitt.left() / rest + dx, schnitt.top() / rest + dy);
+        org.joml.Vector2f b = new org.joml.Vector2f(schnitt.right() / rest + dx, schnitt.bottom() / rest + dy);
+
+        pose.transformPosition(a);
+        pose.transformPosition(b);
+
+        int sx = Math.max(flaeche.left(), (int) Math.floor(Math.min(a.x, b.x)));
+        int sy = Math.max(flaeche.top(), (int) Math.floor(Math.min(a.y, b.y)));
+        int sr = Math.min(flaeche.right(), (int) Math.ceil(Math.max(a.x, b.x)));
+        int sb = Math.min(flaeche.bottom(), (int) Math.ceil(Math.max(a.y, b.y)));
+
+        if (sr <= sx || sb <= sy)
+        {
+            return null;
+        }
+
+        return new ScreenRectangle(sx, sy, sr - sx, sb - sy);
+    }
 }

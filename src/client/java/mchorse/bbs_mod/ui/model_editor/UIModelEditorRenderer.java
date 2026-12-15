@@ -912,16 +912,22 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
              * lands before the whole GUI and the panel background paints over it (measured in the
              * form editor, see UIFormRenderer / UIPickableFormRenderer). The bones are still read
              * off the renderer itself, which is why the capture below stays. */
-            org.joml.Matrix4f pose = new org.joml.Matrix4f(context.batcher.pose().last().pose());
+            /* Camera-only view; the live GUI pose places the blitted texture below. */
+            org.joml.Matrix4f pose = new org.joml.Matrix4f(this.createCameraStack().last().pose());
             net.minecraft.client.gui.navigation.ScreenRectangle flaeche =
-                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area, context);
+            net.minecraft.client.gui.navigation.ScreenRectangle sichtbar =
+                mchorse.bbs_mod.ui.framework.UISkala.sichtbar(flaeche, this.area, context);
 
-            context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
-                this.form, this.entity, this.camera,
-                new org.joml.Matrix4f(this.camera.projection), pose,
-                mchorse.bbs_mod.graphics.Standbild.uebergang(context.getTransition()),
-                flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
-                flaeche, flaeche));
+            if (sichtbar != null)
+            {
+                context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
+                    this.form, this.entity, this.camera,
+                    new org.joml.Matrix4f(this.camera.projection), pose,
+                    mchorse.bbs_mod.graphics.Standbild.uebergang(context.getTransition()),
+                    flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+                    sichtbar, flaeche));
+            }
 
             this.captureBones(context);
         }

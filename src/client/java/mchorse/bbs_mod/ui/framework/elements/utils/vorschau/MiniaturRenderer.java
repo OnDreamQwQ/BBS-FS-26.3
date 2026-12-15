@@ -54,6 +54,18 @@ public class MiniaturRenderer extends PictureInPictureRenderer<MiniaturZustand>
             return;
         }
 
+        if (tiefe != null)
+        {
+            /* Farbe und Tiefe leeren -- Vanilla raeumt die Bild-im-Bild-Textur nicht auf. */
+            try (com.mojang.renderpearl.api.commands.RenderPass leeren = com.mojang.blaze3d.systems.RenderSystem
+                .getDevice().createCommandEncoder().createRenderPass(
+                    () -> "bbs-miniatur-leeren", farbe,
+                    java.util.Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)),
+                    tiefe, java.util.OptionalDouble.of(0.0)))
+            {
+            }
+        }
+
         Zeichenziel.setzen(farbe, tiefe);
 
         try

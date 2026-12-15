@@ -55,6 +55,9 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
  */
 public class VorschauGitterRenderer extends PictureInPictureRenderer<VorschauGitterZustand>
 {
+    private static java.lang.reflect.Field farbFeld;
+    private static java.lang.reflect.Field tiefenFeld;
+
     /**
      * Wie die Perspektive entsteht: durch eine untergeschobene Projektion (an) oder durch
      * eigene Teilung durch w auf der CPU (aus).
@@ -94,6 +97,22 @@ public class VorschauGitterRenderer extends PictureInPictureRenderer<VorschauGit
     @Override
     protected void renderToTexture(VorschauGitterZustand zustand, PoseStack stapel, SubmitNodeCollector sammler)
     {
+        com.mojang.renderpearl.api.textures.GpuTextureView farbe = feld(true);
+        com.mojang.renderpearl.api.textures.GpuTextureView tiefe = feld(false);
+
+        if (farbe != null && tiefe != null)
+        {
+            /* Farbe und Tiefe leeren: Vanilla raeumt die Bild-im-Bild-Textur nicht auf, und
+             * dieses Ziel wird ueber mehrere Bilder und Rechteckgroessen wiederverwendet. */
+            try (com.mojang.renderpearl.api.commands.RenderPass leeren = com.mojang.blaze3d.systems.RenderSystem
+                .getDevice().createCommandEncoder().createRenderPass(
+                    () -> "bbs-vorschau-gitter-leeren", farbe,
+                    java.util.Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)),
+                    tiefe, java.util.OptionalDouble.of(0.0)))
+            {
+            }
+        }
+
         /* Messfuehler Aufgabe 96: kommt der Bildgraph hier ueberhaupt an? Ohne das sind
          * "der Zustand wird nie zugestellt" und "er wird zugestellt und zeichnet ins Leere"
          * von aussen nicht zu unterscheiden. Standardmaessig aus, siehe Messpunkt. */
@@ -190,6 +209,33 @@ public class VorschauGitterRenderer extends PictureInPictureRenderer<VorschauGit
         });
 
         stapel.popPose();
+    }
+
+    private com.mojang.renderpearl.api.textures.GpuTextureView feld(boolean farbe)
+    {
+        try
+        {
+            if (farbFeld == null)
+            {
+                java.lang.reflect.Field f = PictureInPictureRenderer.class.getDeclaredField("textureView");
+                java.lang.reflect.Field t = PictureInPictureRenderer.class.getDeclaredField("depthTextureView");
+
+                f.setAccessible(true);
+                t.setAccessible(true);
+
+                farbFeld = f;
+                tiefenFeld = t;
+            }
+
+            return (com.mojang.renderpearl.api.textures.GpuTextureView) (farbe ? farbFeld : tiefenFeld).get(this);
+        }
+        catch (Exception e)
+        {
+            mchorse.bbs_mod.graphics.Messpunkt.stoerung("vorschau-gitter.reflexion",
+                e.getClass().getSimpleName() + ": " + e.getMessage());
+
+            return null;
+        }
     }
 
     /**

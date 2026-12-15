@@ -31,8 +31,20 @@ public class UIFormRenderer extends UIModelRenderer
          *
          * The pose and the projection are copied: the element keeps moving its stack, and the
          * camera is drawn from in the same frame. */
-        Matrix4f pose = new Matrix4f(context.batcher.pose().last().pose());
-        ScreenRectangle flaeche = UISkala.nachMinecraft(this.area);
+        /* Camera-only view (camera.view * translate(-camera.pos) * transform()), NOT the live
+         * GUI pose: that one now only places the finished texture (via the live rectangle
+         * below), while the model itself is drawn around the texture's own centre. */
+        Matrix4f pose = new Matrix4f(this.createCameraStack().last().pose());
+        /* Live rectangle, pushed through the current GUI pose: scroll shift and panel zoom
+         * included. The static area*rest version left scrolled previews standing at their
+         * unscrolled cell while the model wandered off inside with the scroll. */
+        ScreenRectangle flaeche = UISkala.nachMinecraft(this.area, context);
+        ScreenRectangle sichtbar = UISkala.sichtbar(flaeche, this.area, context);
+
+        if (sichtbar == null)
+        {
+            return;
+        }
 
         context.batcher.bildImBild(new VorschauModellZustand(
             this.form, this.entity, this.camera,
@@ -41,6 +53,6 @@ public class UIFormRenderer extends UIModelRenderer
              * between two poses while the tick stands still. */
             Standbild.uebergang(context.getTransition()),
             flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
-            flaeche, flaeche));
+            sichtbar, flaeche));
     }
 }

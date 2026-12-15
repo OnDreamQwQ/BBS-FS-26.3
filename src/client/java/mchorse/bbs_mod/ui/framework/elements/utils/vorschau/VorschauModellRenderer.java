@@ -114,11 +114,14 @@ public class VorschauModellRenderer extends PictureInPictureRenderer<VorschauMod
          * Belegt: bunte Proben auf der Buehne von ~130 auf 10686, und aus vier gedrehten
          * Blickwinkeln bleibt das Modell massiv (Achsenlinien korrekt verdeckt).
          *
-         * Farbe bleibt unangetastet (Optional.empty()) -- die kommt von Vanillas
-         * Bild-im-Bild-Durchgang. */
+         * Farbe WIRD MITGELOESCHT (transparent). Vanillas Bild-im-Bild-Durchgang raeumt die
+         * Textur NICHT auf: nach einem Groessenwechsel (anderes Vorschau-Rechteck) stand dort
+         * das alte Bild, und bei mehreren Zustaenden derselben Klasse im selben Bild zeigte
+         * jeder fruehere Blit den zuletzt gezeichneten Inhalt. Mit Alpha 0 bleibt nur das
+         * frisch gezeichnete Modell stehen. */
         try (com.mojang.renderpearl.api.commands.RenderPass leeren = com.mojang.blaze3d.systems.RenderSystem
             .getDevice().createCommandEncoder().createRenderPass(
-                () -> "bbs-vorschau-tiefe-leeren", farbe, java.util.Optional.empty(),
+                () -> "bbs-vorschau-leeren", farbe, java.util.Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)),
                 tiefe, java.util.OptionalDouble.of(0.0)))
         {
             /* Nichts zeichnen: das Anlegen des Durchgangs fuehrt den Loeschwert aus. */

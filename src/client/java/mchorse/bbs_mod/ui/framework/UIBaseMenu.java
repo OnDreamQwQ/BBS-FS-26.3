@@ -72,7 +72,21 @@ public abstract class UIBaseMenu
         this.main.full(this.viewport);
         this.overlay = new UIElement();
         this.overlay.full(this.viewport);
-        this.root.add(this.main, this.overlay);
+        /* Thumbnail sheet flusher, rendered BETWEEN main and overlay: its single picture-in-
+         * picture state is recorded after all panels/backgrounds (so thumbnails are not painted
+         * over by them) and BEFORE context menus, tooltips and popups (so those stay on top).
+         * It also guarantees exactly ONE MiniaturSammelZustand per frame. */
+        UIElement miniaturAbgabe = new UIElement()
+        {
+            @Override
+            public void render(UIContext context)
+            {
+                mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.abgeben(
+                    context, UIBaseMenu.this.viewport.w, UIBaseMenu.this.viewport.h);
+            }
+        };
+        miniaturAbgabe.full(this.viewport);
+        this.root.add(this.main, miniaturAbgabe, this.overlay);
 
         UIElement popka = new UIElement();
 
@@ -577,23 +591,8 @@ public abstract class UIBaseMenu
             this.root.render(this.context);
             BBSProfiler.end(BBSProfiler.Timer.UI_TOTAL);
 
-            /* The collected form thumbnails leave here -- ONE screen-sized picture-in-picture submission
-             * for all of them. It has to come AFTER root.render: before that the queue is empty, because
-             * the elements only enqueue while rendering. See Miniaturschlange. */
-            mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.abgeben(
-                this.context, this.viewport.w, this.viewport.h);
-
             this.context.popViewport();
             this.context.postRender();
-
-            /* A second submission because postRender enqueues too: postRender draws what lies above
-             * everything, including the keyframe preview (UIKeyframeDopeSheet#postRender), whose
-             * FormRenderer#renderUI enqueues into the same queue -- but only after the submission above.
-             * Without this line that thumbnail waits for the next frame and is inserted at a place that
-             * lies BEFORE the panel background, i.e. it is drawn and immediately painted over.
-             * abgeben() is a no-op on an empty queue, so the second call costs nothing. */
-            mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.abgeben(
-                this.context, this.viewport.w, this.viewport.h);
 
             bbs$reportMiniatur();
         }

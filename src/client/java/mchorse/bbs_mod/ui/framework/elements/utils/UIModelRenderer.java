@@ -589,7 +589,8 @@ public abstract class UIModelRenderer extends UIElement
      */
     protected void renderGrid(UIContext context)
     {
-        Matrix4f matrix4f = new Matrix4f(context.batcher.pose().last().pose());
+        /* Camera-only view, independent of the live 2D pose that now only places the blit. */
+        Matrix4f matrix4f = new Matrix4f(this.createCameraStack().last().pose());
 
         /* A picture-in-picture state gets its own texture WITH its own projection from the
          * picture graph; queueing it through the batcher was not enough (the geometry arrived
@@ -598,7 +599,14 @@ public abstract class UIModelRenderer extends UIElement
         if (GITTER_UEBER_BILD_IM_BILD)
         {
             net.minecraft.client.gui.navigation.ScreenRectangle gitterFlaeche =
-                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area, context);
+            net.minecraft.client.gui.navigation.ScreenRectangle gitterSichtbar =
+                mchorse.bbs_mod.ui.framework.UISkala.sichtbar(gitterFlaeche, this.area, context);
+
+            if (gitterSichtbar == null)
+            {
+                return;
+            }
 
             context.batcher.bildImBild(new VorschauGitterZustand(
                 /* Projection and view travel SEPARATELY: the drawer needs both, depending on
@@ -608,7 +616,7 @@ public abstract class UIModelRenderer extends UIElement
                 new Matrix4f(this.camera.projection),
                 new Matrix4f(matrix4f),
                 gitterFlaeche.left(), gitterFlaeche.top(), gitterFlaeche.right(), gitterFlaeche.bottom(),
-                gitterFlaeche,
+                gitterSichtbar,
                 gitterFlaeche));
         }
     }

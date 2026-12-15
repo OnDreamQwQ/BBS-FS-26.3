@@ -53,11 +53,20 @@ public class MiniaturSammelRenderer extends PictureInPictureRenderer<MiniaturSam
             return;
         }
 
-        /* ⚗️ WIDERLEGT 2026-08-05, damit es niemand nochmal bezahlt: hier stand ein leerer
-         * Durchgang, der die Tiefe auf 0.0 loescht -- dieselbe Massnahme, die #17a geloest
-         * hat. Sie AENDERT HIER NICHTS. Gemessen: `tiefe=true` (das Ziel existiert, die
-         * Loeschung lief also wirklich) und die Modell-Miniaturen blieben unsichtbar.
-         * Die Ursache von #13 liegt woanders. */
+        /* Farbe UND Tiefe leeren. Vanilla raeumt die Bild-im-Bild-Textur nicht auf; das Ziel
+         * wird ueber Fensterbilder und Groessen hinweg wiederverwendet, und bei mehreren
+         * Zustaenden derselben Klasse im selben Bild teilen sich alle Blits diese eine
+         * Textur. Ohne Loeschen bleibt das alte Bild in den leeren Stellen stehen. */
+        if (tiefe != null)
+        {
+            try (com.mojang.renderpearl.api.commands.RenderPass leeren = com.mojang.blaze3d.systems.RenderSystem
+                .getDevice().createCommandEncoder().createRenderPass(
+                    () -> "bbs-miniaturen-leeren", farbe,
+                    java.util.Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)),
+                    tiefe, java.util.OptionalDouble.of(0.0)))
+            {
+            }
+        }
 
         /* ⛔ DIE ABBILDUNG GEHOERT DIESEM DURCHGANG (2026-08-05, Bugliste #13).
          *

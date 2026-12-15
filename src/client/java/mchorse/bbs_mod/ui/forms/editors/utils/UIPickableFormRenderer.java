@@ -174,16 +174,22 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
              * preview, see UIFormRenderer). The gizmo and the picking pass below stay immediate
              * on purpose -- the reference keeps them on their own paths, they are UI state and
              * not part of the picture. */
-            Matrix4f pose = new Matrix4f(context.batcher.pose().last().pose());
+            /* Camera-only view; the live GUI pose places the blitted texture below. */
+            Matrix4f pose = new Matrix4f(this.createCameraStack().last().pose());
             net.minecraft.client.gui.navigation.ScreenRectangle flaeche =
-                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area, context);
+            net.minecraft.client.gui.navigation.ScreenRectangle sichtbar =
+                mchorse.bbs_mod.ui.framework.UISkala.sichtbar(flaeche, this.area, context);
 
-            context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
-                this.form, this.target == null ? this.entity : this.target, this.camera,
-                new Matrix4f(this.camera.projection), pose,
-                Standbild.uebergang(context.getTransition()),
-                flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
-                flaeche, flaeche));
+            if (sichtbar != null)
+            {
+                context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
+                    this.form, this.target == null ? this.entity : this.target, this.camera,
+                    new Matrix4f(this.camera.projection), pose,
+                    Standbild.uebergang(context.getTransition()),
+                    flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+                    sichtbar, flaeche));
+            }
 
             if (this.form.hitbox.get())
             {
