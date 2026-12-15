@@ -864,7 +864,12 @@ public class BBSModClient implements ClientModInitializer
                  * Without it MobFormRenderer/BlockFormRenderer fall back to QueueDispatch and call
                  * FeatureRenderDispatcher.prepareFrame() inside the still-open solid pass, which
                  * rejects texture/vertex uploads ("Close the existing render pass..."). */
-                mchorse.bbs_mod.forms.FormSammler.anmelden(context.submitNodeCollector());
+                /* This collector is registered after the engine's prepareFrame already drained the
+                 * frame. Direct form draws still submit into it (as before), but FormTranslucentQueue
+                 * must treat it as late (next frame with this frame's pose) and route its meshes to
+                 * the same-frame QueueDispatch storage instead. The flag is cleared by abmelden()
+                 * in the finally below. */
+                mchorse.bbs_mod.forms.FormSammler.anmeldenSpaet(context.submitNodeCollector());
 
                 try
                 {

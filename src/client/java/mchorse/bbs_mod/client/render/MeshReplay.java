@@ -64,11 +64,12 @@ public final class MeshReplay
         logStructure(layer, built);
         countLayer(layer);
         com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology = layer.primitiveTopology();
+        com.mojang.renderpearl.api.pipeline.PrimitiveTopology sourceTopology = state.primitiveTopology();
 
         try
         {
             collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
-                replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, pose, consumer));
+                replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, sourceTopology, pose, consumer));
         }
         finally
         {
@@ -92,7 +93,8 @@ public final class MeshReplay
     }
 
     private static void replay(byte[] vertices, byte[] indices, int vertexCount, int indexCount, boolean intIndices,
-        VertexFormat format, com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer)
+        VertexFormat format, com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology,
+        com.mojang.renderpearl.api.pipeline.PrimitiveTopology sourceTopology, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer)
     {
         int stride = format.getVertexSize();
         List<Slot> slots = new ArrayList<>();
@@ -103,6 +105,10 @@ public final class MeshReplay
         }
 
         ByteBuffer vertexBuffer = ByteBuffer.wrap(vertices).order(ByteOrder.LITTLE_ENDIAN);
+        com.mojang.renderpearl.api.pipeline.PrimitiveTopology source = sourceTopology == null ? topology : sourceTopology;
+        boolean indexed = indexCount > 0 && indices != null;
+        ByteBuffer indexBuffer = indexed ? ByteBuffer.wrap(indices).order(ByteOrder.LITTLE_ENDIAN) : null;
+        int indexWidth = intIndices ? 4 : 2;
 
         int drawCount = indexCount > 0 ? indexCount : vertexCount;
 
@@ -110,9 +116,11 @@ public final class MeshReplay
          * six indices of two triangles makes every following quad start four vertices early, which shows up
          * as one clipped triangle and then a cascading mess. Collapse the [a,b,c,a,c,d] pattern back to
          * [a,b,c,d] so a triangle mesh can be replayed into a quad layer without deforming it. */
-        boolean quadsPath = topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS && indexCount > 0 && indices != null && indexCount % 6 == 0;
+        boolean quadsPath = topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS
+            && source == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS
+            && indexed && indexCount % 6 == 0;
 
-        logPath(quadsPath, indexCount, indices, intIndices, vertexCount);
+        logPath(quadsPath, indexCount, indices, intIndices, vertexCount, source, topology);
 
         if (quadsPath)
         {
@@ -121,23 +129,77 @@ public final class MeshReplay
             return;
         }
 
-        for (int i = 0; i < drawCount; i++)
+        /* A TRIANGLES source is a triangle soup (indexed, or one vertex per index without an index list).
+         * Feeding it to a QUADS consumer as-is makes the consumer group every four vertices and re-cut
+         * the twelve vertices of a billboard into three quads, dropping one triangle ("one triangle
+         * missing", 2026-12-15). Pad each triangle to a quad by repeating its last vertex (a,b,c,c). */
+        if (topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS
+            && source == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.TRIANGLES)
         {
-            int vertexIndex = i;
+            int i = 0;
 
-            if (indexCount > 0 && indices != null)
+            for (; i + 2 < drawCount; i += 3)
             {
-                ByteBuffer indexBuffer = ByteBuffer.wrap(indices).order(ByteOrder.LITTLE_ENDIAN);
-                int byteOffset = i * (intIndices ? 4 : 2);
+                int a = resolveIndex(indexBuffer, indexed, intIndices, indexWidth, i, vertexCount);
+                int b = resolveIndex(indexBuffer, indexed, intIndices, indexWidth, i + 1, vertexCount);
+                int c = resolveIndex(indexBuffer, indexed, intIndices, indexWidth, i + 2, vertexCount);
 
-                if (byteOffset + (intIndices ? 4 : 2) <= indices.length)
-                {
-                    vertexIndex = intIndices ? indexBuffer.getInt(byteOffset) : (indexBuffer.getShort(byteOffset) & 0xFFFF);
-                }
+                emitVertex(vertexBuffer, a, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, b, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, c, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, c, stride, slots, pose, consumer);
             }
 
-            emitVertex(vertexBuffer, vertexIndex, stride, slots, pose, consumer);
+            for (; i < drawCount; i++)
+            {
+                emitVertex(vertexBuffer, resolveIndex(indexBuffer, indexed, intIndices, indexWidth, i, vertexCount), stride, slots, pose, consumer);
+            }
+
+            return;
         }
+
+        /* Reverse mismatch: a QUADS mesh in a TRIANGLES destination must be expanded into two triangles
+         * [a,b,c,a,c,d] per quad. An indexed quads buffer already lists that six-index sequence and is
+         * replayed verbatim by the generic loop below; only non-indexed quad vertices (4 per quad) need
+         * the expansion. */
+        if (topology == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.TRIANGLES
+            && source == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS
+            && !indexed)
+        {
+            int i = 0;
+
+            for (; i + 3 < drawCount; i += 4)
+            {
+                emitVertex(vertexBuffer, i, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, i + 1, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, i + 2, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, i, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, i + 2, stride, slots, pose, consumer);
+                emitVertex(vertexBuffer, i + 3, stride, slots, pose, consumer);
+            }
+
+            for (; i < drawCount; i++)
+            {
+                emitVertex(vertexBuffer, i, stride, slots, pose, consumer);
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < drawCount; i++)
+        {
+            emitVertex(vertexBuffer, resolveIndex(indexBuffer, indexed, intIndices, indexWidth, i, vertexCount), stride, slots, pose, consumer);
+        }
+    }
+
+    private static int resolveIndex(ByteBuffer indexBuffer, boolean indexed, boolean intIndices, int width, int i, int vertexCount)
+    {
+        if (!indexed)
+        {
+            return i;
+        }
+
+        return readIndex(indexBuffer, i, width, intIndices, vertexCount);
     }
 
     /**
@@ -596,7 +658,8 @@ public final class MeshReplay
      * therefore looks identical before and after any collapse fix. This line reports the branch decision
      * plus the first eight indices, so the emitted corner set can be checked without guessing.
      */
-    private static void logPath(boolean quadsPath, int indexCount, byte[] indices, boolean intIndices, int vertexCount)
+    private static void logPath(boolean quadsPath, int indexCount, byte[] indices, boolean intIndices, int vertexCount,
+        com.mojang.renderpearl.api.pipeline.PrimitiveTopology sourceTopology, com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology)
     {
         if (PATH_LOG <= 0)
         {
@@ -625,6 +688,7 @@ public final class MeshReplay
         }
 
         System.out.println("[BBS geo] path=" + (quadsPath ? "quads" : (indexCount > 0 ? "indexed" : "soup"))
+            + " src=" + sourceTopology + " dst=" + topology
             + " indexCount=" + indexCount + " idx=[" + values + "]");
     }
 

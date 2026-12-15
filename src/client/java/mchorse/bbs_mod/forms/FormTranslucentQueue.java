@@ -209,9 +209,20 @@ public class FormTranslucentQueue
      * silently ({@code built.close()} with nothing drawn) — the empty Model cells. The world pass
      * registers a collector too, so preferring the registered one covers both phases; the fallback
      * keeps the old behaviour wherever neither is set.
+     *
+     * <p>Late world collector (AFTER_SOLID_FEATURES): by then the engine has already prepared its
+     * frame, so a mesh submitted into that collector only appears NEXT frame with this frame's
+     * pose - the duplicate copy that drifts when the camera turns. That phase routes to
+     * {@link QueueDispatch#queue()} instead, which is drained same-frame at the end of
+     * {@code LevelRenderer.render}. COLLECT_SUBMITS and PiP/thumbnail collectors keep priority.
      */
     private static net.minecraft.client.renderer.SubmitNodeCollector sammlung()
     {
+        if (FormSammler.spaet() && isActive())
+        {
+            return QueueDispatch.queue();
+        }
+
         net.minecraft.client.renderer.SubmitNodeCollector registriert = FormSammler.aktiv();
 
         return registriert != null ? registriert : QueueDispatch.queue();
@@ -575,8 +586,8 @@ public class FormTranslucentQueue
              * QUADS->TRIANGLES itself, the same way the item path (FormRenderCapture:300) does. */
 
 
-            /* The submitCustomGeometry call above IS the 26.3 path: the captured bytes are emitted
-             * straight into the collector through FormRenderCapture.emit, so there is no remaining
+            /* The submitCustomGeometry call above IS the 26.3 path: the captured bytes are emitted
+             * straight into the collector through FormRenderCapture.emit, so there is no remaining
              * BufferBuilder/MeshData rebuild to wait for. */
         }
     }

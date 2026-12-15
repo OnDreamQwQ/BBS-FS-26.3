@@ -43,6 +43,16 @@ public final class FormSammler
 {
     private static SubmitNodeCollector aktiv;
 
+    /**
+     * True while {@link #aktiv} is the world collector registered during AFTER_SOLID_FEATURES
+     * (BBSModClient). That frame's phases were already drained by the engine's prepareFrame, so a
+     * submission made into it now is only picked up NEXT frame, with the pose of this frame
+     * (→ the "wrong copy drifts when the camera turns" report). QueueDispatch is the same-frame
+     * storage for that phase. Keep this false for COLLECT_SUBMITS and for every explicit
+     * mitSammler/mitEigenemSammler collector: those are either prepared later or executed at once.
+     */
+    private static boolean spaet;
+
     /* -------------------------------------------------------------------------------------
      * Per-frame duplicate-submission guard.
      *
@@ -138,17 +148,36 @@ public final class FormSammler
     public static void anmelden(SubmitNodeCollector sammler)
     {
         aktiv = sammler;
+        spaet = false;
+    }
+
+    /**
+     * Registers the AFTER_SOLID_FEATURES world collector and marks it as late (next-frame) for
+     * {@link FormTranslucentQueue#sammlung()}. Callers must pair it with {@link #abmelden()} in a
+     * finally block.
+     */
+    public static void anmeldenSpaet(SubmitNodeCollector sammler)
+    {
+        aktiv = sammler;
+        spaet = true;
     }
 
     public static void abmelden()
     {
         aktiv = null;
+        spaet = false;
     }
 
     /** Der angemeldete Sammler, oder {@code null} ausserhalb eines Weltdurchgangs. */
     public static SubmitNodeCollector aktiv()
     {
         return aktiv;
+    }
+
+    /** Whether the registered collector is the late AFTER_SOLID_FEATURES world collector. */
+    public static boolean spaet()
+    {
+        return spaet;
     }
 
     /**
@@ -183,8 +212,10 @@ public final class FormSammler
     {
         SubmitNodeStorage eigener = new SubmitNodeStorage();
         SubmitNodeCollector vorheriger = aktiv;
+        boolean vorherigerSpaet = spaet;
 
         aktiv = eigener;
+        spaet = false;
 
         try
         {
@@ -193,6 +224,7 @@ public final class FormSammler
         finally
         {
             aktiv = vorheriger;
+            spaet = vorherigerSpaet;
         }
 
         zeichnenLassen(eigener);
@@ -228,8 +260,10 @@ public final class FormSammler
     public static void mitSammler(SubmitNodeCollector sammler, Runnable zeichnen)
     {
         SubmitNodeCollector vorheriger = aktiv;
+        boolean vorherigerSpaet = spaet;
 
         aktiv = sammler;
+        spaet = false;
 
         try
         {
@@ -238,6 +272,7 @@ public final class FormSammler
         finally
         {
             aktiv = vorheriger;
+            spaet = vorherigerSpaet;
         }
     }
 
