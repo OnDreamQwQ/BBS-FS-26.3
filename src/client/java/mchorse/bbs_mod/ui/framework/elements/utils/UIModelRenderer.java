@@ -9,6 +9,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.chat.report.Report;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.world.entity.monster.breeze.Slide;
 import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
@@ -27,7 +29,9 @@ import java.util.Set;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.OrbitCamera;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -112,18 +116,8 @@ public abstract class UIModelRenderer extends UIElement
     private long tick;
     private Matrix4f transform = new Matrix4f();
 
-    /* In-panel 3D preview off-screen target (1.21.11): the model is rendered into its own colour+depth
-     * textures via a vanilla entity RenderLayer, then blitted back into the GUI. */
-    private final ModelPreviewRenderer preview = new ModelPreviewRenderer();
     protected int viewportW;
     protected int viewportH;
-
-    /* Off-screen preview texture rendered during the world phase (renderModelToTexture), blitted during
-     * the GUI phase (renderModel). previewGlId < 0 means "nothing rendered this frame -> skip blit". */
-    private int previewGlId = -1;
-    private static long previewLogCounter;
-    private int previewVw;
-    private int previewVh;
 
     /* Editor-preview diffuse lighting (faithful to 1.21.1 commit 0affc6c4): the original called
      * RenderSystem.setupLevelDiffuseLighting(new Vector3f(0, 0.85, -1).normalize(),
@@ -352,91 +346,75 @@ public abstract class UIModelRenderer extends UIElement
     }
 
     /**
-     * Render the model into the OFF-SCREEN preview texture. Called during the world phase (driven by
-     * UIScreen.renderInWorld), OUTSIDE the two-phase-GUI recording window: the immediate entity
-     * RenderType.draw it issues opens its own GPU render pass, and during Screen.render the GUI's
-     * colour-write mask has alpha disabled (which would zero the FBO alpha). Doing it here (pre-GUI)
-     * avoids both; Screen.render then only RECORDS the blit (see {@link #renderModel}, which isolates
-     * the blit on its own root layer so it composites correctly).
+     * Collect this element's model into the engine's picture-in-picture pass.
+     *
+     * <p>Called from {@link ModelPreviewPipRenderer#renderToTexture} while the engine's own render pass is
+     * open, with the collector it prepared. This is the BBS2 2.3.1 split: {@link #renderModel} only
+     * <i>records</i> the preview during the UI phase, and every draw happens here, inside a pass that
+     * belongs to the engine. The old path did the same work from the client tick and then handed the nodes
+     * to a shared {@code FeatureRenderDispatcher} frame; failing there left the encoder thinking a pass was
+     * still open, and the next glyph bake died with "Close the existing render pass". Nothing here can do
+     * that — the collector is a plain node list, and the only pass involved is opened and closed by
+     * {@code prepare}.</p>
+     *
+     * <p>The four preview globals are pushed like brackets, not switched on: a nested preview (a form
+     * palette inside a model editor, a thumbnail inside a panel) inherits whatever the outer one set, and
+     * restoring the previous values on the way out is what keeps two previews in one frame from eating each
+     * other's texture key.</p>
      */
-    public void renderModelToTexture(UIContext context)
+    public void renderModelToPip(ModelPreviewRenderState state, SubmitNodeCollector collector)
     {
-        this.setupPosition();
-        this.setupViewport(context);
+        UIContext context = state.context();
+
+        boolean previousActive = ModelPreviewRenderer.ACTIVE;
+        net.minecraft.resources.Identifier previousTexture = ModelPreviewRenderer.TEXTURE;
+        SubmitNodeCollector previousCollector = ModelPreviewRenderer.COLLECTOR;
+        Matrix4f previousProjection = ModelPreviewRenderer.PROJECTION;
+        SubmitNodeCollector previousFallback = FormRenderingContext.collectorFallback;
+        SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(collector);
+        boolean worldFormsWere = BBSRendering.suspendWorldForms();
+
+        ModelPreviewRenderer.ACTIVE = true;
+        /* Cleared rather than inherited: ModelFormRenderer.render3D sets it from the model it is about to
+         * draw, and a stale value from the previous preview would key this geometry on that model's
+         * texture — an invisible model, with everything else looking right. */
+        ModelPreviewRenderer.TEXTURE = null;
+        ModelPreviewRenderer.COLLECTOR = collector;
+        /* The gizmo lens reads the projection it is drawn through; give it the same reversed-Z matrix
+         * ModelPreviewPipRenderer uploaded, or it draws itself through the world's frame. */
+        ModelPreviewRenderer.PROJECTION = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
+        FormRenderingContext.collectorFallback = collector;
 
         InverseView.set(new Matrix3f(this.camera.view).invert());
 
-        int vw = this.viewportW;
-        int vh = this.viewportH;
-
-        this.previewGlId = -1;
-
-        if (vw > 0 && vh > 0)
+        try
         {
-            /* Tell Iris the main target is unbound for this pass. It runs during the world phase (see
-             * UIScreen#renderInWorld), and the preview draws through a VANILLA entity RenderLayer —
-             * which is exactly the kind a shaderpack claims. Iris would swap in the pack's entity
-             * program, and the last thing that program does when it sets up is bind the pack's own
-             * G-buffer, overriding the outputColorTextureOverride the preview just installed. The
-             * viewport geometry then lands in the WORLD's buffers, carrying the preview's GUI
-             * projection with it: the panel shows nothing while a huge smeared copy of the model
-             * appears in the world. Iris gates the swap on this flag
-             * (shouldOverrideShaders = isRenderingWorld && isMainBound), so clearing it keeps the
-             * vanilla program — and the preview's own framebuffer. Same lever, same reason, as
-             * FramebufferFormRenderer. */
-            boolean worldFormsWere = BBSRendering.suspendWorldForms();
-
-            ModelPreviewRenderer.ACTIVE = true;
-            this.preview.begin(vw, vh, this.camera.projection);
-
-            /* Restore the editor-preview diffuse lighting that the 1.21.11 port dropped (faithful to commit
-             * 0affc6c4). ModelPreviewRenderer.begin() just bound the vanilla ENTITY_IN_UI inventory preset
-             * (lights from below/front), so without this the in-panel model renders dark until some other
-             * path re-sets the GUI diffuse lighting (e.g. on window-focus loss). Bind the BBS editor-preview
-             * directions explicitly, AFTER begin() so it overrides that preset, BEFORE the grid/model draw. */
-            RenderSystem.setShaderLights(this.editorLights());
-
-            try
+            /* Grid first, model second: the grid is depth-tested, so the model occludes the lines behind
+             * it — the 1.21.1 ordering. Both reach the collector through QueueDispatch, which is why it is
+             * pushed before either of them runs. */
+            if (this.grid)
             {
-                /* Ground grid first (depth-tested, so the model occludes the lines behind it), then the model
-                 * — matches the original 1.21.1 renderModel ordering (grid drawn before renderUserModel). */
-                if (this.grid)
-                {
-                    this.renderGrid(context);
-                }
-
-                this.renderUserModel(context);
-                this.renderUserModelOverlay(context);
-            }
-            catch (Exception e)
-            {
-                /* The MODEL geometry already drew into the FBO before any failure, so the preview still
-                 * blits — but everything queued AFTER the model in renderUserModel (the gizmo visual and
-                 * its pick stencil) is lost with it. Swallowing this blind made that indistinguishable
-                 * from "the gizmo does not render": the editor just silently loses its overlays every
-                 * frame. Report it once per distinct failure so the cause is visible without drowning
-                 * the log at 60 fps. */
-                reportPreviewFailure(e);
-            }
-            finally
-            {
-                this.preview.end();
-                ModelPreviewRenderer.ACTIVE = false;
-                ModelPreviewRenderer.TEXTURE = null;
-
-                /* After end(): the overrides are gone, so the main target really is the bound one again. */
-                BBSRendering.restoreWorldForms(worldFormsWere);
+                this.renderGrid(context);
             }
 
-            this.previewGlId = this.preview.getColorGlId();
-
-            if ((previewLogCounter++ % 120) == 0)
-            {
-                System.out.println("[BBS-PREVIEW] toTex vw=" + vw + " vh=" + vh + " glId=" + this.previewGlId
-                    + " mode=" + (this.previewGlId >= 0 ? "ok" : "no-texture"));
-            }
-            this.previewVw = vw;
-            this.previewVh = vh;
+            this.renderUserModel(context);
+        }
+        catch (Exception e)
+        {
+            /* The model may already be queued; what a throw really costs is everything after it (the
+             * editor's gizmo and its pick stencil). Swallowing it blind is what made "the gizmo does not
+             * render" impossible to diagnose, so report each distinct failure once. */
+            reportPreviewFailure(e);
+        }
+        finally
+        {
+            BBSRendering.restoreWorldForms(worldFormsWere);
+            QueueDispatch.popQueue(previousQueue);
+            FormRenderingContext.collectorFallback = previousFallback;
+            ModelPreviewRenderer.PROJECTION = previousProjection;
+            ModelPreviewRenderer.COLLECTOR = previousCollector;
+            ModelPreviewRenderer.TEXTURE = previousTexture;
+            ModelPreviewRenderer.ACTIVE = previousActive;
         }
     }
 
@@ -462,28 +440,38 @@ public abstract class UIModelRenderer extends UIElement
     }
 
     /**
-     * GUI phase: blit the texture rendered earlier this frame by {@link #renderModelToTexture} (world
-     * phase) and process viewport input. The blit is a normal recorded {@code drawTexture}, so it
-     * composites like any icon (V-flipped: FBO origin is bottom-up).
+     * GUI phase: describe this panel's 3D preview to the renderer, then process viewport input.
+     *
+     * <p>Nothing is drawn here — that is the whole difference from the old path. The camera is set up now
+     * (the projection must describe the panel's aspect, and the orbit input has already been applied this
+     * frame), and the rect plus the current scissor go into {@code GuiRenderState}. The engine's
+     * picture-in-picture phase picks the state up later in the same frame, hands it to
+     * {@link ModelPreviewPipRenderer#prepare}, and composites the result where this rect was recorded.</p>
      */
     private void renderModel(UIContext context)
     {
-        if (this.previewGlId >= 0 && this.previewVw > 0 && this.previewVh > 0)
+        if (this.area.w > 0 && this.area.h > 0)
         {
-            /* Isolate the FBO blit on its own root layer: prior panel chrome (recorded into earlier root
-             * layers) then composites strictly BEHIND it, and later UI strictly in front, instead of the
-             * blit landing on a bounds-intersection sub-layer that sibling chrome overpaints. This is the
-             * deterministic version of what previously only happened by luck when a hovered tooltip
-             * appended a late root layer (GuiRenderState painter-order; see Batcher2D.newRootLayer). */
-            context.batcher.newRootLayer();
-            /* The preview FBO is cleared to transparent black, so everything drawn into it — the model, and
-             * the gizmo's translucent parts (the sweep pie's fill, the IK/physics overlay colours) — is
-             * premultiplied. Blitting it with ordinary alpha blending applied alpha twice and darkened all
-             * of them. */
-            context.batcher.texturedBoxPremultiplied(this.previewGlId, Colors.WHITE,
-                this.area.x, this.area.y, this.area.w, this.area.h,
-                0, this.previewVh, this.previewVw, 0, this.previewVw, this.previewVh);
-            context.batcher.newRootLayer();
+            this.setupPosition();
+            this.setupViewport(context);
+
+            /* The lighting UBO is rebuilt here, per frame, because its directions are re-bound from the
+             * editor profile: prepare() runs after the whole screen was recorded, so the slice has to be
+             * the one this frame's camera wants, not a snapshot from tick time. */
+            GpuBufferSlice lights = this.editorLights();
+
+            /* Flush the element's own quad batch first, so the preview composites at the point in the
+             * layer order where it was recorded instead of after whatever chrome is still pending in the
+             * batcher — the same order the form-list thumbnails use. */
+            context.batcher.flush();
+
+            GuiGraphicsExtractor dc = context.batcher.getContext();
+
+            dc.guiRenderState.addPicturesInPictureState(new ModelPreviewRenderState(
+                this, context, lights,
+                context.globalX(this.area.x), context.globalY(this.area.y),
+                context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
+                dc.scissorStack.peek()));
         }
 
         this.processInputs(context);
@@ -674,8 +662,10 @@ public abstract class UIModelRenderer extends UIElement
      * into the model vertices — instead of {@code DrawContext.getMatrices()} (now 2D); (2) the flush goes
      * through the BBS POSITION_COLOR DEBUG_LINES pipeline ({@link Draw#flushLines}) since
      * {@code RenderSystem.setShader} + {@code BufferRenderer.drawWithGlobalProgram} were removed in 1.21.5.
-     * Called inside {@link #renderModelToTexture}'s {@link ModelPreviewRenderer} pass, so it draws into the
-     * off-screen preview FBO with the perspective projection already set and global model-view identity.</p>
+     * Called from {@link #renderModelToPip}, i.e. while the picture-in-picture pass is being collected: the
+     * perspective projection is the preview's and the global model-view is identity, and the lines leave
+     * through {@link Draw#flushLines} → {@code QueueDispatch}, which that method has pointed at the
+     * engine's collector.</p>
      */
     protected void renderGrid(UIContext context)
     {

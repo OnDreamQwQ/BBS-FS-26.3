@@ -973,7 +973,6 @@ public class BBSModClient implements ClientModInitializer
              * the client down. A tick runs with no pass open. */
             mchorse.bbs_mod.client.FontPrewarm.prewarmIfNeeded();
 
-            mchorse.bbs_mod.ui.framework.UIScreen.renderPreviewsOnTick();
             Minecraft mc = Minecraft.getInstance();
 
             /* First tick after the client is up: the device and the shader sources exist now, so this is the

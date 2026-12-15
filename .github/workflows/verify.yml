@@ -2,7 +2,9 @@ name: verify
 
 on:
   push:
-    branches: [ fs-line, cml-base ]
+    # wip/* compiles work in progress against the real 26.3 API. There is no offline gradle cache on the
+    # development machines, so a branch that does not run here cannot be compiled anywhere.
+    branches: [ fs-line, cml-base, 'wip/**' ]
   pull_request:
   workflow_dispatch:
 
@@ -95,7 +97,9 @@ jobs:
 
       # artifact 下载必须登录，而开发机上没有可用的 gradle 缓存、编不出 jar。
       # 因此每次成功构建都刷新 ci-latest 这个预发布版，jar 就能匿名下载。
+      # 只在 fs-line 上刷新：wip 分支的包是实验品，不能顶掉 ci-latest 给玩家的那份。
       - name: Publish jar to ci-latest release
+        if: github.ref == 'refs/heads/fs-line'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ci-latest
