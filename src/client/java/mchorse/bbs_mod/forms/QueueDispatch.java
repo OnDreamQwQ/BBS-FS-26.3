@@ -375,7 +375,26 @@ public class QueueDispatch
 
         if (nodes != null)
         {
-            flushNow(nodes, null, null);
+            /* World-phase submits are camera-relative: vanilla's entity pass only translates by
+             * (entity - camera), and the camera rotation is part of the global model view. This
+             * runs after LevelRenderer.render popped its view rotation from the model-view stack,
+             * so replaying here would snapshot an identity DynamicTransforms (RenderType.prepare
+             * reads RenderSystem.getModelViewStack()) and draw every deferred form / submitted
+             * entity unrotated - the model follows the camera instead of staying in the world.
+             * Re-apply the view rotation the world was rendered with for this replay only. */
+            org.joml.Matrix4fStack modelView = RenderSystem.getModelViewStack();
+
+            modelView.pushMatrix();
+            modelView.mul(mchorse.bbs_mod.client.BBSRendering.camera);
+
+            try
+            {
+                flushNow(nodes, null, null);
+            }
+            finally
+            {
+                modelView.popMatrix();
+            }
         }
 
         storage = new SubmitNodeStorage();
