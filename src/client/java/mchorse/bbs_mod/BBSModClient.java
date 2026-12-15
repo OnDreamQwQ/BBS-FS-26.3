@@ -1065,6 +1065,12 @@ public class BBSModClient implements ClientModInitializer
                 textures.update();
             }
 
+            /* Texture requests made inside a render pass are deferred to here: the pass cannot
+             * ask a backend for a resource mid-encoding, and the first frame (entering a world,
+             * a freshly placed model block) must not keep the error checker until some screen
+             * happens to ask outside a pass. */
+            textures.ladeAufgeschobene();
+
             worldExportSession.update();
 
             /* Build the dashboard while nothing is asking for it, so that the key below
