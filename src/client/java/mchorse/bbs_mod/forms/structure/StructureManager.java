@@ -109,6 +109,17 @@ public class StructureManager
     }
 
     /** Drop caches when the integrated server changes (entering/leaving a world). */
+    private static final org.apache.logging.log4j.Logger PROBE = org.apache.logging.log4j.LogManager.getLogger("bbs2-render-port");
+    private static final java.util.Set<String> PROBED = new java.util.HashSet<>();
+
+    private static void probeOnce(String key, java.util.function.Supplier<String> message)
+    {
+        if (PROBED.size() < 8 && PROBED.add(key))
+        {
+            PROBE.info("[BBS struct] " + message.get());
+        }
+    }
+
     private static void checkServer()
     {
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
@@ -238,6 +249,11 @@ public class StructureManager
 
         if (id == null || id.isEmpty() || FAILED.contains(id))
         {
+            if (id != null && FAILED.contains(id))
+            {
+                probeOnce("failed-hit:" + id, () -> "get id=" + id + " is in FAILED and is not retried this session");
+            }
+
             return null;
         }
 
@@ -255,6 +271,15 @@ public class StructureManager
 
             if (root == null)
             {
+                /* A world structure can only be read while a singleplayer server exists. Asking
+                 * from the form editor before a world is open therefore says nothing about the id,
+                 * and remembering it as failed used to poison it for the rest of the session: the
+                 * structure never appeared even after the player entered the world it lives in. */
+                if (!id.startsWith(ASSETS_PREFIX) && getGeneratedPath() == null)
+                {
+                    return null;
+                }
+
                 FAILED.add(id);
 
                 return null;

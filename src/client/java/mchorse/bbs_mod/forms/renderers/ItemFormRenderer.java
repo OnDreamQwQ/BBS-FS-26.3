@@ -13,6 +13,7 @@ import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.forms.ItemForm;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.utils.UISymbol;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.joml.Vectors;
@@ -51,52 +52,37 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         super(form);
     }
 
+    /** The icon goes through the batcher's surface stack, not through a pass — do not queue it. */
     @Override
-    public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
+    protected boolean flacheVorschau()
     {
-        /* List/icon preview: submit a special GUI element so the item draws off-screen during the GUI prepare
-         * phase. A direct immediate item draw is dropped by the two-phase GUI here (so the item was invisible in
-         * form/morph/replay lists), and it also inherited whatever Lighting state happened to be set (dark
-         * in the form-properties editor until the window lost focus). The FBO render pass composites correctly AND
-         * binds the form-preview diffuse lighting in BbsFormGuiElementRenderer.lights() — fixing both symptoms.
-         * Same path as BlockForm / ModelForm. */
-        this.submitUIPreview(context, x1, y1, x2, y2);
+        return true;
     }
 
     @Override
-    public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
+    public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-
-        /* The base renderer pre-translated the stack to the cell (centre, 0.85*height down) + scale(f,f,-f); apply
-         * the rest of the original getUIMatrix framing here (cell scale + 22.5 tilt + cursor yaw), then the same
-         * recolor + command-queue item draw renderInUI/render3D use. No -0.5 block centering — items render
-         * centred at the origin. */
-        Matrix4f uiMatrix = getUIPreviewMatrix(angle, y1, y2);
-
-        stack.pushPose();
-        MatrixStackUtils.scale(stack, uiMatrix);
-        stack.scale(this.form.uiScale.get(), this.form.uiScale.get(), this.form.uiScale.get());
-
-        stack.last().normal().getScale(Vectors.EMPTY_3F);
-        stack.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
-
-        Color set = Color.white();
-        FormColorBlend.blend(set, this.form.color.get());
-
-        consumers.setSubstitute(BBSRendering.getColorConsumer(set));
-        consumers.setUI(true);
-        renderItem(this.form.stack.get(), this.form.modelTransform.get(), stack, consumers, Minecraft.getInstance().level, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY);
-        consumers.draw();
-        consumers.setUI(false);
-        consumers.setSubstitute(null);
-
-        stack.popPose();
+        /* Vanilla's inventory icon, not a free 3D preview: ref ItemFormRenderer:43 hands the icon to
+         * UISymbol instead of opening a pass of its own. See UISymbol for what that costs (the form's
+         * rotation no longer applies) and why 26.3 leaves no cheaper way. */
+        UISymbol.mittig(context, this.form.stack.get(), x1, y1, x2, y2, this.form.uiScale.get());
     }
 
     @Override
     protected void render3D(FormRenderingContext context)
     {
+
+        /* Same-frame duplicate guard (see FormSammler.darfZeichnen). The generic item-form path
+         * and the item's special renderer (GunItemRenderer) can reach this form twice inside one
+         * collector; before f9b2173 one of them drew nothing, now both do and the doubled submit
+         * made the texture flicker. Only an exact (form, transform) repeat is dropped. */
+        if (!mchorse.bbs_mod.forms.FormSammler.darfZeichnen(
+            mchorse.bbs_mod.forms.FormSammler.aktiv(), this.form,
+            context.stack.last().pose()))
+        {
+            return;
+        }
+
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
         int light = context.light;
 
@@ -220,14 +206,32 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
         }
         else
         {
-            resolver.updateForNonLiving(renderState, stack, displayContext, null);
+            /* ⚠️ Vanillas updateForNonLiving ruft entity.level() OHNE Nullpruefung (javap 26.3:
+             * invokevirtual Entity.level direkt vor updateForTopItem) und wirft bei null ein NPE.
+             * ref umgeht das, indem es gar nicht erst dorthin geht: es loest ausschliesslich ueber
+             * updateForTopItem(..., mc.level, null, 0) auf (ref ItemFormRenderer.java:66). Genau
+             * so hier -- der Level darf null sein, der ItemOwner ist bei einem freistehenden
+             * Gegenstand keiner. */
+            resolver.updateForTopItem(renderState, stack, displayContext, Minecraft.getInstance().level, null, 0);
         }
 
         /* 26.3 has no immediate ordered command queue: the resolved state submits itself into a
          * SubmitNodeCollector. The BBS recolor hook (which substituted the old MultiBufferSource) cannot
          * intercept that path, so items render with their own colours -- tinting an item form is a no-op
-         * rather than a missing item. */
-        SubmitNodeCollector collector = QueueDispatch.queue();
+         * rather than a missing item.
+         *
+         * ⚠️ The collector has to be the one the current phase executes (ref: consumers.sammler(),
+         * ItemFormRenderer.java:61-68), not the global world storage: in the GUI, PiP and item-icon
+         * phases nothing drains QueueDispatch.queue(), so the submission was lost there while the same
+         * code looked correct in the world. */
+        SubmitNodeCollector collector = mchorse.bbs_mod.forms.FormSammler.aktiv();
+
+        /* TEMP(debug) [BBS-ITEM]: collector present or not decides whether the item is
+         * submitted at all in this phase (world / GUI / item-icon). */
+        if (mchorse.bbs_mod.forms.ItemProbe.einmal("item-collector-" + displayContext + "-" + (collector != null)))
+        {
+            mchorse.bbs_mod.forms.ItemProbe.zeile("submit src=item-form ctx=" + displayContext + " collector=" + (collector != null ? "non-null" : "null"));
+        }
 
         if (collector != null)
         {

@@ -448,7 +448,12 @@ public class ParticleEmitter
 
         if (!list.isEmpty())
         {
-            this.bindTexture();
+            net.minecraft.resources.Identifier kennung = this.texturKennung();
+
+            if (kennung == null)
+            {
+                return;
+            }
 
             if (this.uiParticle == null || this.uiParticle.isDead())
             {
@@ -478,7 +483,7 @@ public class ParticleEmitter
 
             if (built != null)
             {
-                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, BBSShaders.getParticlesLayer(), built);
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, BBSShaders.getParticlesLayer(kennung, true), built);
             }
         }
     }
@@ -504,7 +509,21 @@ public class ParticleEmitter
         {
             Matrix4f matrix = stack.last().pose();
 
-            this.bindTexture();
+            net.minecraft.resources.Identifier kennung = this.texturKennung();
+
+            if (kennung == null)
+            {
+                return;
+            }
+
+            /* The caller owns the layer when it is picking: that pass encodes a Target index in the
+             * colour output and must keep its own pipeline. Only the ordinary particle layer is
+             * re-keyed onto this emitter's texture. */
+            if (BBSShaders.istPartikelSchicht(layer))
+            {
+                layer = BBSShaders.getParticlesLayer(kennung, false);
+            }
+
             BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format);
 
             for (Particle particle : this.particles)
@@ -518,11 +537,9 @@ public class ParticleEmitter
                 }
             }
 
-            /* TODO(1.21.11 render): verify at runtime. Blend/cull/depth and the active shader are
-             * now encoded in the supplied RenderLayer's RenderPipeline instead of the removed
-             * RenderSystem.setShader/disableBlend/disableCull state calls. The per-emitter texture
-             * binding (bindTexture above, old GL-style) still needs to be wired to the layer's
-             * Sampler0; until then the geometry is built faithfully but may sample the wrong texture. */
+            /* Blend/cull/depth live in the layer's RenderPipeline (the removed RenderSystem calls are
+             * gone), and Sampler0 now comes from the layer itself: the emitter's texture is resolved
+             * before the layer is built (see texturKennung), never bound as GL state. */
             MeshData built = builder.buildOrThrow();
 
             if (built != null)
@@ -537,11 +554,26 @@ public class ParticleEmitter
         }
     }
 
-    private void bindTexture()
+    /** The emitter's own texture as a layer identifier.
+     *
+     *  The old path called BBSModClient.getTextures().bindTexture(...), i.e. it set GL state and then
+     *  submitted into a layer that carried NO texture at all -- the pipeline's Sampler0 stayed on
+     *  whatever was bound last. A RenderType is immutable once built, so the texture has to be chosen
+     *  before the layer exists; that is what this resolves. */
+    private net.minecraft.resources.Identifier texturKennung()
     {
         Texture texture = BBSModClient.getTextures().getTexture(this.texture == null ? this.scheme.texture : this.texture);
 
-        BBSModClient.getTextures().bindTexture(texture);
+        if (texture == null)
+        {
+            com.mojang.logging.LogUtils.getLogger().warn("[BBS particle] no texture, emitter={} link={}",
+                this.getClass().getSimpleName(),
+                this.texture == null ? this.scheme.texture : this.texture);
+
+            return null;
+        }
+
+        return mchorse.bbs_mod.graphics.texture.AdoptedTexture.identifier(texture);
     }
 
     public void setupCameraProperties(Camera camera)

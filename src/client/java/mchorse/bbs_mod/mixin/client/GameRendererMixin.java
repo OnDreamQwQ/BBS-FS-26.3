@@ -30,10 +30,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.VertexSorting;
 @Mixin(GameRenderer.class)
 public class GameRendererMixin
@@ -77,7 +79,38 @@ public class GameRendererMixin
     /* CARRY-26.3.md resolved: renderHand is gone; the equivalent cancel lives in
      * FirstPersonHandsRendererMixin (FirstPersonHandsAndItemsRenderer#submitHandsWithItems). */
 
-private void onWorldRenderBegin(CallbackInfo callbackInfo)
+    /**
+     * ⭐ THE film-preview seam (U2). 26.3's {@code LevelRenderer} takes its target from
+     * {@code GameRenderer#mainRenderTarget()} and imports it into the FrameGraph; the
+     * output-colour/depth override is only a short-lived switch set INSIDE that pass, so writing
+     * it before the pass has no effect (ref GameRendererMixin:58-67 measured exactly this: BBS'
+     * buffer stayed black while Mojang's main target was filled). Redirecting this getter while
+     * BBS captures is what puts the world into BBS' framebuffer and makes the film preview show a
+     * real image (ref {@code SpielRendererLogik#filmpuffer}).
+     *
+     * <p>The condition must be the SAME as {@code WindowMixin}'s: {@code GameRenderer.render}
+     * compares the target's size against the window state and resizes on mismatch, and both must
+     * report the video size at the same time.
+     */
+    @Inject(method = "mainRenderTarget", at = @At("HEAD"), cancellable = true)
+    private void bbs$umlenkenAufFilmpuffer(CallbackInfoReturnable<RenderTarget> info)
+    {
+        RenderTarget film = BBSRendering.getFilmTarget();
+
+        if (film != null)
+        {
+            info.setReturnValue(film);
+        }
+    }
+
+    /* 26.3: the world pass lives in GameRenderer#renderLevel; this injection was lost in the port
+     * (the method body survived without its annotation), so BBSRendering.renderingWorld stayed false
+     * for every world frame. Consequence: ModelDrawBatch.begin() took the "GUI" branch and uploaded
+     * the lighting UBO INSIDE the borrowed level pass -> "Close the existing render pass before
+     * performing additional commands" -> every world form failed to render (U1). Same shape as the
+     * reference (bbs2 reference-bbs2 .../GameRendererMixin.java:130). */
+    @Inject(at = @At("HEAD"), method = "renderLevel")
+    private void onWorldRenderBegin(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderBegin();
     }
@@ -105,6 +138,7 @@ private void onWorldRenderBegin(CallbackInfo callbackInfo)
 private Matrix4f onRenderView(Matrix4f view)
     {
         BBSRendering.camera.set(view);
+        mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().set(view);
 
         return view;
     }
@@ -179,44 +213,10 @@ private Vector4f onRenderSkyColor(Vector4f skyColor)
         return skyColor;
     }
 
-private void onWorldRenderEnd(CallbackInfo callbackInfo)
+    @Inject(at = @At("RETURN"), method = "renderLevel")
+    private void onWorldRenderEnd(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderEnd();
-    }
-
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/Gui;render(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/DeltaTracker;)V", ordinal = 0), require = 0)
-    private void onBeforeHudRendering(CallbackInfo info)
-    {
-        ICameraController current = BBSModClient.getCameraController().getCurrent();
-
-        if (Minecraft.getInstance().gui.hud.isHidden() && current == null)
-        {
-            BBSRendering.onRenderBeforeScreen();
-        }
-    }
-
-    /**
-     * The interface has just been composited into {@code mc.getFramebuffer()}. A world recording holds its
-     * snapshot back until here so the hotbar and the rest of the HUD end up in the file, the way they did on
-     * 1.21.1 when Gui.render still drew instead of recording into a GuiRenderState.
-     */
-    /**
-     * The only moment in a 26.3 frame that is "world finished, interface not composited yet". 26.3 records the
-     * GUI during {@code Gui.extractRenderState} and composites it later in {@code GuiRenderer.render()}, into the
-     * same target - so capturing at the extractor's RETURN sampled a target that still carried the PREVIOUS
-     * frame's interface. That is what turned the film preview into a feedback mirror (snapshot contains the panel,
-     * panel draws the snapshot). Capture right before the composite instead.
-     */
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.BEFORE), require = 0)
-    private void bbs$beforeInterfaceComposite(CallbackInfo info)
-    {
-        BBSRendering.onRenderBeforeScreen();
-    }
-
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.AFTER))
-    private void onAfterInterfaceRendering(CallbackInfo info)
-    {
-        BBSRendering.onRenderAfterInterface();
     }
 
     @Inject(method = "processBlurEffect", at = @At("HEAD"), cancellable = true)

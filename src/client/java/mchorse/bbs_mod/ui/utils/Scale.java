@@ -260,6 +260,14 @@ public class Scale
 
     public boolean isInView(double value)
     {
+        /* Panels call this from their render path, which runs before a layout pass has given
+         * the scale an area. There is no view yet, so nothing is in it; the assertion below
+         * stays for the methods that actually need the area to compute. */
+        if (this.area == null)
+        {
+            return false;
+        }
+
         return value >= this.getMinValue() && value <= this.getMaxValue();
     }
 

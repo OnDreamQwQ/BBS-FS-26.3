@@ -27,6 +27,15 @@ import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.joml.Matrix3x2f;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import mchorse.bbs_mod.mixin.client.GuiGraphicsExtractorAccessor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -34,6 +43,7 @@ import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2fc;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -83,6 +93,9 @@ public class Batcher2D
 
     private GuiGraphicsExtractor context;
 
+    /** Spatial stack for everything that draws three-dimensionally inside the interface; see {@link #pose()}. */
+    private final PoseStack stapel = new PoseStack();
+
 /* TEMP(debug): 一次性打印前 8 次贴图提交，用来分辨"没提交"和"提交了但画不出来"。
      * 默认关闭，排查时加 JVM 参数 -Dbbs.debug=true。 */
 private static final boolean DEBUG = Boolean.getBoolean("bbs.debug");
@@ -90,7 +103,7 @@ private static int DEBUG_BLIT;
 
 /* TEMP(debug): 前 6 次纯色网格提交（底栏/面板底），用来分辨"元素没建"和"建了但画在屏幕外"。 */
 private static int DEBUG_QUAD;
-    private FontRenderer font;
+    public FontRenderer font;
 
     public static FontRenderer getDefaultTextRenderer()
     {
@@ -157,6 +170,53 @@ private static int DEBUG_QUAD;
     }
 
     /**
+     * BBS' spatial stack in the interface. 26.3 turned {@code GuiGraphics.pose()} into a
+     * {@link org.joml.Matrix3x2fStack} (flat, no depth/normals), so model/form/item previews that
+     * need to follow the element offset (+scroll/scale) keep their own {@link PoseStack} carrying
+     * the 2D transform as a 4x4 basis.
+     *
+     * <p>While nothing is pushed, the bottom level is refilled from the interface's 2D transform on
+     * every call — it changes throughout a frame as elements push their offsets. Once a caller has
+     * pushed a pose the stack is left alone, so a nested call cannot wipe the outer offset.
+     */
+    public PoseStack pose()
+    {
+        if (this.stapel.isEmpty())
+        {
+            this.stapel.setIdentity();
+
+            /* No extractor, no interface transform: it only lives for one extraction pass. The
+             * identity matrix is the honest answer there; callers outside a pass have no element
+             * offset to inherit. */
+            if (this.context != null)
+            {
+                this.stapel.last().pose().mul(this.context.pose());
+            }
+        }
+
+        return this.stapel;
+    }
+
+    /**
+     * The live GUI scissor rectangle, or {@code null} when no clip is active. The thumbnail collector
+     * hands it to each queued preview as its {@code scissorArea}; the reference reads the same stack.
+     */
+    public net.minecraft.client.gui.navigation.ScreenRectangle aktuellerSchnitt()
+    {
+        return this.context.scissorStack.peek();
+    }
+
+    /**
+     * Queue a picture-in-picture state for the engine's GUI pass. Form previews are submitted here
+     * and blitted inside the GUI stream (after the panel background) instead of being drawn
+     * immediately, which the two-phase GUI would overpaint.
+     */
+    public void bildImBild(net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState zustand)
+    {
+        this.context.guiRenderState.addPicturesInPictureState(zustand);
+    }
+
+    /**
      * Swap in the live per-frame vanilla {@link DrawContext}. The 1.21.6+ GUI is two-phase: vanilla
      * only composites the {@link net.minecraft.client.gui.render.state.GuiRenderState} that belongs
      * to the {@code DrawContext} it passes into {@code Screen.render}. The batcher must therefore draw
@@ -174,6 +234,35 @@ private static int DEBUG_QUAD;
      * order — unlike an immediate {@code RenderLayer.draw}, which is overpainted by the two-phase GUI. No-op
      * for an empty / fully-clipped mesh.
      */
+    /**
+     * Record an arbitrary coloured mesh under one explicit pipeline and submit it as a single GUI
+     * element clipped to {@code bounds}.
+     *
+     * <p>This is the 26.3 form of BBS2's {@code Batcher2D#netz(RenderPipeline, Consumer, ScreenRectangle)}:
+     * the vector primitives ({@code VektorFlaeche}) fill a {@link VertexConsumer}, and the caller
+     * names both the pipeline that draws it and the control rectangle the renderer culls against.
+     * Unlike {@link #drawQuadMesh(GuiQuadMesh)} the bounds are supplied, not computed from the
+     * vertices, because anti-aliased seams deliberately spill a pixel past the shape and the
+     * recorded vertices would then clip the fringe away.</p>
+     */
+    public void netz(RenderPipeline pipeline, Consumer<VertexConsumer> consumer, ScreenRectangle bounds)
+    {
+        GuiQuadMesh mesh = new GuiQuadMesh();
+
+        consumer.accept(mesh);
+
+        if (mesh.isEmpty())
+        {
+            return;
+        }
+
+        ScreenRectangle scissor = this.context.scissorStack.peek();
+
+        this.context.guiRenderState.addGuiElement(new GuiQuadMesh.State(
+            pipeline, TextureSetup.noTexture(), mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
+            scissor, bounds));
+    }
+
     public void drawQuadMesh(GuiQuadMesh mesh)
     {
         if (mesh == null || mesh.isEmpty())
@@ -1038,4 +1127,53 @@ private static int DEBUG_QUAD;
         /* TODO(1.21.11 render): GuiGraphicsExtractor.draw() was removed in the 1.21.6 two-phase GUI; the
          * engine flushes deferred GUI draws itself. Kept as a no-op for source compatibility. */
     }
+
+    /* ------------------------------------------------------------------------------------
+     * Ref port: textured blit through a TextureSetup (26.2 enqueues a GuiElementRenderState).
+     * Copied from ref Batcher2D's blit(...)/texturedBox(Supplier<RenderPipeline>, TextureSetup, ...);
+     * only the measurement counters (Messpunkt) were dropped. The scissor and the GUI render
+     * state come from this fork's existing extractor fields (scissorStack / guiRenderState),
+     * which is what netz(...) above already uses.
+     * ---------------------------------------------------------------------------------- */
+
+    /** Enqueue one textured quad. Vanilla's own {@link BlitRenderState} already carries a tint. */
+    private void blit(RenderPipeline pipeline, TextureSetup setup, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        net.minecraft.client.gui.navigation.ScreenRectangle scissor = this.context.scissorStack.peek();
+
+        if (scissor != null && (scissor.width() <= 0 || scissor.height() <= 0))
+        {
+            return;
+        }
+
+        org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(this.context.pose());
+        int x0 = (int) x;
+        int y0 = (int) y;
+        int x1 = (int) (x + w);
+        int y1 = (int) (y + h);
+
+        this.context.guiRenderState.addGuiElement(new BlitRenderState(pipeline, setup, pose,
+            x0, y0, x1, y1,
+            u1 / (float) textureW, u2 / (float) textureW,
+            v1 / (float) textureH, v2 / (float) textureH,
+            color, scissor,
+            bounds(pose, x0, y0, x0, y1, x1, y1, x1, y0)));
+    }
+
+    /** Textured quad from a texture that is not ours (Mojang RenderTarget: camera picture, previews). */
+    public void texturedBox(Supplier<RenderPipeline> pipeline, TextureSetup setup, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        this.blit(pipeline.get(), setup, color, x, y, w, h, u1, v1, u2, v2, textureW, textureH);
+    }
+
+    private static net.minecraft.client.gui.navigation.ScreenRectangle bounds(org.joml.Matrix3x2fc pose, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4)
+    {
+        int minX = (int) Math.floor(Math.min(Math.min(x1, x2), Math.min(x3, x4)));
+        int minY = (int) Math.floor(Math.min(Math.min(y1, y2), Math.min(y3, y4)));
+        int maxX = (int) Math.ceil(Math.max(Math.max(x1, x2), Math.max(x3, x4)));
+        int maxY = (int) Math.ceil(Math.max(Math.max(y1, y2), Math.max(y3, y4)));
+
+        return new net.minecraft.client.gui.navigation.ScreenRectangle(minX, minY, maxX - minX, maxY - minY).transformMaxBounds(pose);
+    }
+
 }

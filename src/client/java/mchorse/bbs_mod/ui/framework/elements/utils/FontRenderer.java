@@ -24,6 +24,13 @@ public class FontRenderer
     private Font renderer;
 
     /**
+     * The font's id inside vanilla's font sets, which world text names through
+     * {@code Style#withFont}. {@code null} means the default font — 26.3 passes a
+     * {@link net.minecraft.network.chat.FontDescription} here, not a resource id.
+     */
+    public net.minecraft.network.chat.FontDescription description;
+
+    /**
      * {@link Font#fontHeight} is a constant 9 whichever font is drawing, so
      * a custom font has to bring its own metrics along - see
      * {@link mchorse.bbs_mod.fonts.FontManager}.

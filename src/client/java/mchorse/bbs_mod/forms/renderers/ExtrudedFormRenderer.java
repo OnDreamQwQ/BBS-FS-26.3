@@ -12,9 +12,19 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAO;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.forms.forms.ExtrudedForm;
+import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.graphics.texture.Texture;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOData;
+import mchorse.bbs_mod.client.render.MeshReplay;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import mchorse.bbs_mod.client.renderer.Tesselator;
 import mchorse.bbs_mod.forms.renderers.utils.FormColorBlend;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
@@ -39,7 +49,7 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
     public void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* List/icon preview: submit a special GUI element so the extruded model draws off-screen during the GUI
-         * prepare phase (two-phase GUI drops a direct immediate draw here). BbsFormGuiElementRenderer calls back
+         * prepare phase (two-phase GUI drops a direct immediate draw here). the picture-in-picture pass calls back
          * into renderUIPreview inside the FBO render pass — same path as ModelForm. */
         this.submitUIPreview(context, x1, y1, x2, y2);
     }
@@ -129,9 +139,53 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
                 /* The picker shader still samples Sampler0 for its alpha cutout, so the extruded
                  * silhouette stays pickable exactly where it is visible. */
                 BBSPickerRenderer.setSampler0(textureObject);
-                ModelVAORenderer.renderPicking(data, matrices, color.r, color.g, color.b, color.a, light, overlay, picker);
+                ModelVAORenderer.render(picker, data, matrices, color.r, color.g, color.b, color.a, light, overlay, textureObject);
 
                 return;
+            }
+
+            /* Collected path: when the engine hands us its SubmitNodeCollector (item render state,
+             * world-form submission), submit a MeshData instead of opening an immediate pass. Drawing
+             * immediately here made every hand gun draw its own private "bbs-modell" pass (F4:
+             * [BBS-PASS] new ≈ 2 per frame ≈ 120/s in world while holding the gun). The same mesh in the
+             * ENTITY format the cubic path submits feeds the model layer the collector executes in its
+             * own pass — new passes drop to zero. Picking and UI previews keep the immediate draw. */
+            SubmitNodeCollector sammler = FormSammler.aktiv();
+
+            if (sammler != null && BBSRendering.isRenderingWorld())
+            {
+                ModelVAOData roh = BBSModClient.getTextures().getExtruder().getData(texture);
+
+                if (roh != null)
+                {
+                    float[] v = roh.vertices();
+                    float[] n = roh.normals();
+                    float[] uv = roh.texCoords();
+                    int ecken = v.length / 3;
+                    BufferBuilder bauer = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
+
+                    for (int i = 0; i < ecken; i++)
+                    {
+                        bauer.addVertex(v[i * 3], v[i * 3 + 1], v[i * 3 + 2])
+                            .setColor(color.r, color.g, color.b, color.a)
+                            .setUv(uv[i * 2], uv[i * 2 + 1])
+                            .setOverlay(overlay)
+                            .setLight(light)
+                            .setNormal(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
+                    }
+
+                    MeshData gebaut = bauer.build();
+
+                    if (gebaut != null)
+                    {
+                        RenderType lage = BBSShaders.getBoundModelLayer(
+                            new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, true));
+
+                        MeshReplay.submit(sammler, matrices, lage, gebaut);
+                    }
+
+                    return;
+                }
             }
 
             /* Blend/depth and the lightmap/overlay samplers are encoded by the model RenderType; the
@@ -140,7 +194,8 @@ public class ExtrudedFormRenderer extends FormRenderer<ExtrudedForm>
              * seen from the inside, and its back faces are pure overdraw (doubled alpha where the
              * texture is translucent). ExtrudedFormRenderer never touched the global GL cull, so on
              * 1.21.1 it drew with vanilla's culling on. */
-            ModelVAORenderer.render(data, matrices, color.r, color.g, color.b, color.a, light, overlay, true);
+            ModelVAORenderer.render(ModelVAOPipeline.waehlen(true, true), data, matrices,
+                color.r, color.g, color.b, color.a, light, overlay, textureObject);
         }
     }
 }

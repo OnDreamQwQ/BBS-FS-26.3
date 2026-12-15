@@ -117,7 +117,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         /* A list or icon cell: the picture is submitted as a special GUI element and drawn off-screen in
          * the GUI prepare phase, because the two-phase GUI (1.21.6+) drops an immediate 3D draw recorded
-         * here. BbsFormGuiElementRenderer calls back into renderUIPreview — the same path the model and
+         * here. the picture-in-picture pass calls back into renderUIPreview — the same path the model and
          * billboard forms take. 1.21.1 drew straight onto the batcher's 3D matrix stack, which is a 2D
          * one now, and bracketed it with RenderSystem.depthFunc, which is gone. */
         this.submitUIPreview(context, x1, y1, x2, y2);
@@ -222,8 +222,21 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         FramebufferDebug.readViewport("part end " + name);
     }
 
+    private static final java.util.Set<String> PASS_LOGGED = new java.util.HashSet<>();
+
     private void renderFramebuffer(FormRenderingContext context, FormFramebuffer framebuffer)
     {
+        /* Ref {bbs244} renders offscreen form contents in FramebufferFormPreparation.beginFrame(),
+         * i.e. only outside the native world pass (FramebufferUtils.outsidePass would throw
+         * otherwise). This tree still draws them inline, so the question "does that happen inside
+         * an open pass?" decides whether the preparation contract has to be ported. One line, no
+         * behaviour change - a throw here would turn a possibly working path into a crash. */
+        if (mchorse.bbs_mod.graphics.FramebufferUtils.inPass()
+            && PASS_LOGGED.size() < 8 && PASS_LOGGED.add("inline:" + (context.ui ? "ui" : "world")))
+        {
+            mchorse.bbs_mod.forms.WorldProbe.zeile("framebuffer-form drawn INSIDE an open pass (ui=" + context.ui + ")");
+        }
+
         FramebufferDebug.state("entry", context);
 
         /* Snapshotted by hand, not through RenderSystem.backupProjectionMatrix(): that backup is a single
@@ -249,7 +262,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         /* Cleared to fully transparent, so only what the parts draw carries alpha, and to depth 1 so they
          * sort among themselves. Was a glClear against the bound FBO, which no longer means anything. */
-        RenderSystem.getDevice().createCommandEncoder()
+        mchorse.bbs_mod.graphics.PassGuard.encoder()
             .clearColorAndDepthTextures(framebuffer.getColor(),
                 /* 26.3: the clear colour is a Vector4fc (linear RGBA), not an ARGB int; 0,0,0,0 is the
                  * fully transparent clear this line always meant. */
@@ -311,7 +324,9 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         try
         {
-            BBSRendering.renderOffscreen(() -> super.renderBodyParts(context));
+            /* ref draws the framebuffer form directly; the offscreen queue wrapper was an FS-only
+             * indirection that has no counterpart in the ref tree. */
+            super.renderBodyParts(context);
 
             /* The parts were *submitted*, not drawn: replay them now, while the ortho projection,
              * the identity model-view and the framebuffer target above are all still in effect. */
@@ -410,7 +425,7 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
      *
      * <p>1.21.1 said this in one setShaderLights(Vector3f, Vector3f); the 1.21.5 rewrite left only the
      * GpuBufferSlice overload, and the Lighting UBO behind it is exactly two std140 vec3s — so the two
-     * directions are built here, the way the list previews build theirs (BbsFormGuiElementRenderer).</p>
+     * directions are built here, the way the list previews build theirs (the picture-in-picture pass).</p>
      */
     private static GpuBufferSlice lights()
     {

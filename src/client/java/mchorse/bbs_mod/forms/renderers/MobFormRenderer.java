@@ -1,6 +1,7 @@
 package mchorse.bbs_mod.forms.renderers;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -9,6 +10,7 @@ import mchorse.bbs_mod.client.render.picker.PickingReplay;
 import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
 import mchorse.bbs_mod.forms.FormRenderCapture;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.ITickable;
@@ -35,6 +37,8 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
+import mchorse.bbs_mod.utils.pose.Transform;
+import mchorse.bbs_mod.settings.values.core.ValuePose;
 
 import net.minecraft.client.model.geom.ModelPart;
 import mchorse.bbs_mod.client.renderer.LightTexture;
@@ -55,6 +59,7 @@ import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -63,6 +68,23 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 {
     private final MatrixCache bones = new MatrixCache();
+
+    /**
+     * The parts a pose has pulled away from their rest values, with the values they had before —
+     * written by {@code MobFormPose.auflegen} and unwound by {@code MobFormPose.zuruecksetzen} in
+     * the same call that laid them down.
+     *
+     * <p>Keyed by part identity: the parts belong to the renderer's shared model, so two entities
+     * of one kind hand out the same instances, and a name-interned map would collide.</p>
+     */
+    private static final Map<ModelPart, Transform> CACHE = new IdentityHashMap<>();
+
+    /**
+     * Whoever is drawing a mob form right now, for {@link #getCurrentPose()} and its two
+     * companions. Set at the top of {@link #render3D} and cleared at its end, which is the window
+     * the state snapshot is taken in — see {@code MobFormPose.stempeln}.
+     */
+    private static MobFormRenderer aktuell;
 
     /** The vanilla entity this form renders through, kept in step with the form's actor — see {@link MobStandIn}. */
     private final MobStandIn standIn = new MobStandIn();
@@ -77,6 +99,33 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     public MobFormRenderer(MobForm form)
     {
         super(form);
+    }
+
+    /**
+     * The table {@code MobFormPose} saves vanished part values in before laying a pose on, and
+     * reads back when it unwinds one.
+     */
+    public static Map<ModelPart, Transform> getCache()
+    {
+        return CACHE;
+    }
+
+    /** The pose of the form being drawn right now, or null when no mob form is drawing. */
+    public static Pose getCurrentPose()
+    {
+        return aktuell == null ? null : aktuell.form.pose.get();
+    }
+
+    /** Its pose overlay, the track that blends over the pose. */
+    public static Pose getCurrentPoseOverlay()
+    {
+        return aktuell == null ? null : aktuell.form.poseOverlay.get();
+    }
+
+    /** The extra pose tracks stamped over both, in their own order. */
+    public static List<ValuePose> getCurrentOverlays()
+    {
+        return aktuell == null ? List.of() : aktuell.form.additionalOverlays;
     }
 
     private Pose getCombinedPose()
@@ -107,9 +156,24 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     {
         this.ensureEntity();
 
-        if (this.entity != null && Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(this.entity) instanceof LivingEntityRenderer renderer)
+        if (this.entity != null)
         {
-            return MobRigs.of(renderer.getModel());
+            net.minecraft.client.renderer.entity.EntityRenderer<?, ?> gerendert =
+                Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(this.entity);
+
+            /* TEMP(debug) [BBS-MOB]: which vanilla renderer the form stands in for. A mob form that
+             * falls back to a generic living renderer shows that renderer's texture, not the mob's. */
+            if (mchorse.bbs_mod.forms.ItemProbe.einmal("mob-rig-" + this.form.mobID.get()))
+            {
+                mchorse.bbs_mod.forms.ItemProbe.zeile("rig src=mob mob=" + this.form.mobID.get()
+                    + " entity=" + this.entity.getType()
+                    + " renderer=" + (gerendert == null ? "null" : gerendert.getClass().getSimpleName()));
+            }
+
+            if (gerendert instanceof LivingEntityRenderer renderer)
+            {
+                return MobRigs.of(renderer.getModel());
+            }
         }
 
         return null;
@@ -289,6 +353,19 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         this.entity = this.standIn.ensure(this.form.mobID.get(), this.form.mobNBT.get(), this.form.slim.get(), this.form.isPlayer());
     }
 
+    /** ref MobFormRenderer.java:180-185: the stand-in also learns which actor it is standing in for, so
+     * {@code PlayerBodyState.extract} can put the recorded pose onto the extracted state. */
+    private void ensureEntity(IEntity source, float delta)
+    {
+        this.entity = this.standIn.ensure(this.form.mobID.get(), this.form.mobNBT.get(),
+            mchorse.bbs_mod.film.capture.PlayerAppearance.slim(this.form, source, delta), this.form.isPlayer());
+
+        if (source != null && this.entity != null)
+        {
+            mchorse.bbs_mod.film.capture.PlayerBodyState.prepare(source, this.entity);
+        }
+    }
+
     @Override
     protected void renderInUI(UIContext context, int x1, int y1, int x2, int y2)
     {
@@ -346,12 +423,32 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
             return;
         }
 
+        /* The window MobFormPose.stempeln reads the pose in: open for the whole draw, so the
+         * snapshot taken while the entity is submitted sees this form and nobody else's. */
+        MobFormRenderer previous = aktuell;
+        aktuell = this;
+
+        try
+        {
+            this.render3DWindow(context, cached0());
+        }
+        finally
+        {
+            aktuell = previous;
+        }
+    }
+
+    private Matrix4f cached0()
+    {
+        return new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
+    }
+
+    private void render3DWindow(FormRenderingContext context, Matrix4f cached)
+    {
         if (context.isPicking())
         {
             this.setupTarget(context);
         }
-
-        Matrix4f cached = new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
 
         context.stack.pushPose();
 
@@ -434,26 +531,22 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
      */
     private void renderEntity(PoseStack stack, float transition, int light, int overlay, StencilMap stencilMap)
     {
-        CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
+        /* A GUI/item phase carries a collector (FormSammler); the entity renderer then submits into
+         * it instead of the private BBS queue. The world path has no active FormSammler. */
+        SubmitNodeCollector sammler = FormSammler.aktiv();
+        CustomVertexConsumerProvider consumers = sammler != null ? FormUtilsClient.getProvider(sammler) : FormUtilsClient.getProvider();
         EntityRenderDispatcher manager = Minecraft.getInstance().getEntityRenderDispatcher();
 
         /* Resolves (and caches) the part map as a side effect, for the pose below. */
         this.getBones();
 
-        EntityRenderState state = manager.extractEntity(this.entity, transition);
+        /* ref MobFormRenderer.java:214: the state comes through PlayerBodyState, which also applies the
+         * recorded pose when a source was prepared (ref:184). The former field-reset block is gone: ref
+         * sets nothing but lightCoords, and its `leashStates.clear()` was the NullPointerException in the
+         * 17:06 log — the list is null unless the entity is leashed (javap: no initialiser). */
+        EntityRenderState state = mchorse.bbs_mod.film.capture.PlayerBodyState.extract(this.entity, transition);
 
-        /* The film/preview owns placement and lighting: the entity nominally stands wherever the
-         * real world put it, but it draws at the stack's origin with the form's light. Labels,
-         * vanilla blob shadows and leashes are world-decorations that never made sense on a form. */
-        state.x = state.y = state.z = 0;
-        state.distanceToCameraSq = 0;
         state.lightCoords = light;
-        state.nameTag = null;
-        state.nameTagAttachment = null;
-        state.shadowRadius = 0F;
-        state.shadowPieces.clear();
-        state.leashStates.clear();
-        state.outlineColor = 0;
 
         /* Publish the rig and the pose for the length of this flush: the parts take their final
          * vanilla angles inside ModelCommandRenderer, at flush time, so the pose can only be added
@@ -486,8 +579,14 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         try
         {
-            manager.submit(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, QueueDispatch.queue());
-            QueueDispatch.flush();
+            boolean sofort = consumers.sammler() == null;
+
+            manager.submit(state, QueueDispatch.cameraState(), 0D, 0D, 0D, stack, sofort ? QueueDispatch.queue() : consumers.sammler());
+
+            if (sofort)
+            {
+                QueueDispatch.flush();
+            }
             consumers.draw();
         }
         finally
@@ -500,7 +599,8 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     @Override
     public void tick(IEntity entity)
     {
-        this.ensureEntity();
+        /* ref MobFormRenderer.java:382 */
+        this.ensureEntity(entity, 0F);
         this.standIn.tick(entity);
     }
 

@@ -1,17 +1,22 @@
 package mchorse.bbs_mod.graphics.line;
-import com.mojang.blaze3d.vertex.BufferBuilder;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import org.joml.Matrix3x2fc;
+import org.joml.Matrix4f;
 
 /**
- * 2D line vertex emitter.
+ * Schreibt die Ecken EINES Linienpunktes.
  *
- * Ported to 1.21.11: the two-phase GUI emits geometry through a {@link VertexConsumer} transformed by
- * the 2D GUI pose ({@link Matrix3x2fc}) rather than an immediate {@code BufferBuilder} with a 4x4
- * matrix (see {@link LineBuilder}).
+ * <p>⚠️ Der Parameter ist {@link VertexConsumer}, nicht {@code BufferBuilder}, und das ist
+ * kein kosmetischer Unterschied: in der Oberflaeche werden die Ecken NICHT sofort
+ * geschrieben, sondern spaeter aus einem Lambda heraus, wenn der Bildgraph an der Reihe ist
+ * ({@code Batcher2D.netz}). Dort gibt es keinen BufferBuilder, nur den allgemeineren
+ * VertexConsumer.
+ *
+ * <p>Wer hier wieder einen BufferBuilder verlangt, zwingt den Aufrufer zurueck auf den
+ * Sofortmodus — und der zeichnet in der Oberflaeche UNTER das gesamte GUI. Siehe
+ * {@link LineBuilder#render}, wo genau das die Kurven unsichtbar gemacht hat.
  */
 public interface ILineRenderer <T>
 {
-    public void render(VertexConsumer builder, Matrix3x2fc matrix, LinePoint<T> point);
+    public void render(VertexConsumer builder, Matrix4f matrix, LinePoint<T> point);
 }

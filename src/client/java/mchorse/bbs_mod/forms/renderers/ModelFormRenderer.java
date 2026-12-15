@@ -24,7 +24,6 @@ import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
 import mchorse.bbs_mod.client.renderer.entity.ActorEntityRenderer;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.cubic.animation.ActionsConfig;
@@ -168,9 +167,21 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         return uiMatrix;
     }
 
+    private static final java.util.Set<String> SKIN_PROBED = new java.util.HashSet<>();
+
     public static ModelInstance getModel(ModelForm form)
     {
-        return BBSModClient.getModels().getModel(form.model.get());
+        String id = form.model.get();
+        ModelInstance instance = BBSModClient.getModels().getModel(id);
+
+        if (SKIN_PROBED.size() < 8 && SKIN_PROBED.add(String.valueOf(id)))
+        {
+            System.out.println("[BBS skin] preview form.model=\"" + id + "\" instance="
+                + (instance == null ? "null" : String.valueOf(instance.getModelFile()))
+                + " tex=" + (instance == null ? "null" : String.valueOf(instance.baseTexture)));
+        }
+
+        return instance;
     }
 
     public ModelFormRenderer(ModelForm form)
@@ -385,13 +396,13 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
     }
 
     /**
-     * Render this model form into the special-element off-screen FBO bound by {@code BbsFormGuiElementRenderer}
+     * Render this model form into the picture-in-picture target the engine binds
      * (vanilla's 3D-in-GUI mechanism), for a form-list thumbnail. The base renderer has set an ORTHOGRAPHIC
      * projection and pre-translated {@code stack} to the cell (origin at the horizontal centre, getYOffset =
      * 0.85*height down). Here we apply the rest of the original {@link #getUIMatrix} framing (cell scale, 22.5°
      * forward tilt, cursor-driven yaw), the form transform + uiScale, set the adopted model texture so
      * {@link ModelInstance#render} takes the entityCutoutNoCull immediate branch, then draw. The caller manages
-     * {@code ModelPreviewRenderer.ACTIVE} + diffuse lighting + restore.
+     * diffuse lighting + restore.
      */
     public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
     {
@@ -409,13 +420,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         Color contextColor = Color.white();
         Color formColor = this.form.color.get();
         float scale = this.form.uiScale.get() * model.getUiScale();
-
-        /* Route cubic geometry through the BBS model layer keyed on the bound texture, exactly like
-         * render3D — the flag is what makes ModelInstance.render take the preview branch, and the bind
-         * is what that branch resolves its layer from (per material, once the model has several). */
-        BBSModClient.getTextures().bindTexture(this.albedo("", texture));
-
-        ModelPreviewRenderer.TEXTURE = AdoptedTexture.identifier(BBSModClient.getTextures().getTexture(texture));
 
         model.model.resetPose();
         this.animator.applyActions(null, model, transition);
@@ -509,17 +513,15 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         final Link resolvedDefault = defaultTexture;
 
-        /* A model with at most one material ignores the material system entirely: a single texture
-         * (form.texture, else the model's base texture) covers the whole model, regardless of any
-         * per-material folder/Kd default, editor pick, or animation track. Only with multiple materials
-         * is the Default ambiguous - it's hidden in the editor then and must not affect them here either,
-         * so they fall back to the model base texture. */
-        final boolean ignoreMaterials = model.materials.size() <= 1;
-        final Link materialFallback = ignoreMaterials ? resolvedDefault : model.getTexture();
+        /* Materials are always resolved, single-material models included - ref does the same and
+         * never short-circuits: a part whose material owns a texture folder (the player models'
+         * eyes are such a material) got the body's default under the old
+         * "materials.size() <= 1 means one texture" shortcut, which painted eyes with the skin. */
+        final Link materialFallback = model.getTexture();
 
         model.render(newStack, finalColor, light, overlay, stencilMap, this.form.shapeKeys.get(), (material) ->
         {
-            return this.albedo(material, this.materialLink(model, material, ignoreMaterials, resolvedDefault, materialFallback));
+            return this.albedo(material, this.materialLink(model, material, false, resolvedDefault, materialFallback));
         });
 
         if (stencilMap == null && !this.renderingArm && this.form != null)
@@ -699,9 +701,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
             stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(180F));
 
-            /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
-            CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
-
             /* Translucent armor layers ride the deferred sorted pass (see
              * CustomVertexConsumerProvider#draw(RenderLayer)); only reached outside picking. */
             Vector3f armorOrigin = stack.last().pose().getTranslation(new Vector3f());
@@ -748,9 +747,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(180F));
                 stack.translate(0F, 0.125F, 0F);
                 MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-
-                /* TODO(1.21.11 render): blend state now pipeline-encoded; hijack hook left as a no-op. */
-                CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
 
                 /* Translucent item layers (potions, glass blocks in hand) ride the deferred
                  * sorted pass; only reached outside picking. */
@@ -939,13 +935,6 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
-            if (ModelPreviewRenderer.ACTIVE)
-            {
-                /* In-panel 3D preview: route cubic geometry through a vanilla entity layer keyed on this
-                 * model's texture (adopted zero-copy into the vanilla TextureManager). */
-                ModelPreviewRenderer.TEXTURE = AdoptedTexture.identifier(BBSModClient.getTextures().getTexture(texture));
-            }
-
             if (context.isPicking())
             {
                 /* Record the Target picking index into the BBSPicker UBO; ModelInstance.render then issues
@@ -1035,8 +1024,32 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
      */
     private Texture albedo(String material, Link link)
     {
-        return FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
+        Texture resolution = FormPbr.resolveAlbedo(this.form, material, link, BBSModClient.getTextures().getTexture(link));
+
+        /* B3: a model form whose texture link resolves to nothing binds no albedo and draws black,
+         * which is the "gun is black in the world" report. Name the form, the link and the material
+         * once per distinct pair, and bind the pack error texture instead of null so a missing asset
+         * is visible rather than unlit. */
+        boolean fehlend = link != null && BBSModClient.getTextures().getTexture(link) == null;
+
+        if (resolution == null && fehlend)
+        {
+            resolution = BBSModClient.getTextures().getTexture(Link.bbs("textures/error.png"));
+        }
+
+        if (ALBEDO_PROBED.size() < 8 && ALBEDO_PROBED.add(material + "|" + link))
+        {
+            System.out.println("[BBS tex] gun form=" + (this.form == null ? "-" : this.form.getClass().getSimpleName())
+                + " tex=" + (link == null ? "null" : String.valueOf(link))
+                + " path=" + (link == null ? "-" : String.valueOf(link))
+                + (fehlend ? " fallback" : ""));
+        }
+
+        return resolution;
     }
+
+    /** Probe: per-material texture link of the model being drawn. Bounded, on by default. */
+    private static final java.util.Set<String> ALBEDO_PROBED = new java.util.HashSet<>();
 
     @Override
     protected void updateStencilMap(FormRenderingContext context)

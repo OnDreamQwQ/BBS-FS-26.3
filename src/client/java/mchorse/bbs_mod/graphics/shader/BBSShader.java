@@ -97,6 +97,45 @@ public final class BBSShader
         }
 
         this.layout = layout.build();
+
+        this.pruefeInclude();
+    }
+
+    /**
+     * The GLSL side of the uniform block lives in {@code assets/bbs/shaders/include/<source>_uniforms.glsl}
+     * and the offsets are computed here, in Java. That split is a contract the compiler never checks:
+     * reorder or retype a member on one side and the other keeps compiling while colours and
+     * projection silently come out wrong.
+     *
+     * <p>So the include is read once, at shader-construction time, and its members are compared
+     * name-by-name and type-by-type against {@link #uniforms}. Any difference throws with both
+     * sequences printed - never a silent mismatch.</p>
+     */
+    private void pruefeInclude()
+    {
+        String datei = "assets/bbs/shaders/include/" + this.source.getPath().substring(this.source.getPath().lastIndexOf('/') + 1) + "_uniforms.glsl";
+        String text = BBSShaderQuellen.leseInclude(datei);
+
+        if (text == null)
+        {
+            throw new IllegalStateException("BBS shader " + this.id + " declares a uniform block but " + datei
+                + " does not exist; add it or drop the uniforms (BBSShader.uniforms is not empty)");
+        }
+
+        List<String> erwartet = new ArrayList<>();
+        List<String> gefunden = BBSShaderQuellen.blockMitglieder(text);
+
+        for (BBSUniform uniform : this.uniforms.values())
+        {
+            erwartet.add(BBSShaderQuellen.glslTyp(uniform.type()) + " " + uniform.name());
+        }
+
+        if (!erwartet.equals(gefunden))
+        {
+            throw new IllegalStateException("BBS shader " + this.id + " uniform block mismatch in " + datei
+                + "\n  Java (BBSUniform[]): " + erwartet
+                + "\n  GLSL (std140):       " + gefunden);
+        }
     }
 
     public Identifier getId()

@@ -58,6 +58,13 @@ public abstract class Form extends ValueGroup
     /** Color overlay (RGB = color, A = strength): mixes the rendered pixels toward the color, surviving shader packs. */
     public final ValueColor overlayColor = new ValueColor("color_overlay", new Color(1F, 1F, 1F, 0F));
 
+    /**
+     * Dieselbe Farbe unter dem BBS2-Namen ({@code form.overlay}). Die portierten Renderer
+     * schreiben die Ueberlagerungsfarbe so; der Name zeigt auf {@link #overlayColor}, damit es
+     * im Datensatz weiterhin nur ein Feld gibt.
+     */
+    public final ValueColor overlay = this.overlayColor;
+
     /** Explicit render layer ({@link #LAYER_AUTO} keeps the old heuristics — see the model renderer). */
     public final ValueInt renderLayer = new ValueInt("render_layer", 0);
 

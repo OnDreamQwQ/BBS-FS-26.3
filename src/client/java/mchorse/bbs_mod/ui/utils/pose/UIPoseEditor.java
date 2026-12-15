@@ -425,6 +425,16 @@ public class UIPoseEditor extends UIElement
         this.pickBones(this.groups.list.getCurrent());
     }
 
+    /**
+     * Set the bone selection verbatim, an empty list included: the viewport's bone picker hands
+     * over exactly what stayed selected after the last click, so clearing has to travel too.
+     */
+    public void selectBones(List<String> bones)
+    {
+        this.groups.list.setCurrent(bones == null ? new ArrayList<>() : new ArrayList<>(bones));
+        this.pickBones(this.groups.list.getCurrent());
+    }
+
     /* Subclass overridable methods */
 
     protected UIPropTransform createTransformEditor()

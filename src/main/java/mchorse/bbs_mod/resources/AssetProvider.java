@@ -34,7 +34,8 @@ public class AssetProvider
         return this.sourcePacks.keySet();
     }
 
-    private List<ISourcePack> getPacks(String source)
+    /** Public like BBS2's: the addon registrar enumerates the assets packs directly. */
+    public List<ISourcePack> getPacks(String source)
     {
         List<ISourcePack> sourcePacks = this.sourcePacks.get(source);
 

@@ -160,6 +160,7 @@ public class PickingReplay
          * keeps one element table in the project instead of two that can drift apart. */
         float[] position = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "Position");
         float[] lightmap = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "UV2");
+        float[] texCoord = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "UV0");
 
         if (position != null && position.length >= 3)
         {
@@ -171,6 +172,12 @@ public class PickingReplay
         if (lightmap != null && lightmap.length >= 2)
         {
             light = mchorse.bbs_mod.client.render.MeshReplay.pack(lightmap[0], lightmap[1]);
+        }
+
+        if (texCoord != null && texCoord.length >= 2)
+        {
+            u = texCoord[0];
+            v = texCoord[1];
         }
 
         /* Colour is replaced by the picker's Target index in the shader; light.x carries the

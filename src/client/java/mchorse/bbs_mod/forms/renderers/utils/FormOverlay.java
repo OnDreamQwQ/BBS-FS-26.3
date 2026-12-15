@@ -1,11 +1,10 @@
 package mchorse.bbs_mod.forms.renderers.utils;
-
-import net.minecraft.world.InteractionHand;import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import net.minecraft.world.InteractionHand;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import java.util.HashMap;
 import com.mojang.blaze3d.systems.RenderSystem;
-
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
 import mchorse.bbs_mod.forms.forms.ModelForm;
@@ -20,7 +19,6 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.opengl.GL11;
-
 import java.util.Arrays;
 import java.util.WeakHashMap;
 import java.util.Map;

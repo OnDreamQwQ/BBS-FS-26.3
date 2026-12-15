@@ -616,7 +616,7 @@ public abstract class EditorLayoutNode
         return node;
     }
 
-    private static boolean containsPanel(EditorLayoutNode node, String panelId)
+    public static boolean containsPanel(EditorLayoutNode node, String panelId)
     {
         if (node == null)
         {

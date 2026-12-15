@@ -4,36 +4,23 @@ import mchorse.bbs_mod.camera.clips.misc.ImageClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.ui.framework.elements.utils.Batcher2D;
 import mchorse.bbs_mod.utils.clips.ClipContext;
-import com.mojang.blaze3d.vertex.PoseStack;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * What gets drawn over the finished frame: the images, the subtitles, and whatever an addon adds.
- *
- * <p>Every overlay family used to be a named call, written twice — once for the game and once for
- * the preview inside the editor — so adding a third meant finding both copies, and an addon could
- * add none. Now both callers ask this, and the list is the only thing that knows what families
- * there are.</p>
- *
- * <p>Note that an addon usually does not need one of these: a clip can push its overlay into an
- * existing family from {@code applyClip} — {@link ImageClip#getImages} and
- * {@link SubtitleClip#getSubtitles} hand out the lists — and be drawn by the family's renderer.
- * A renderer of its own is for something neither of them can draw.</p>
+ * Both the game and the editor's preview ask this, so a new family is one entry, not two copies.
+ * From BBS FS 33de579fa (Wemppy4/bbs-fs, MIT).
  */
 public class FrameOverlays
 {
     private static final List<IFrameOverlayRenderer> RENDERERS = new ArrayList<>();
 
-    /**
-     * Fills the registry. Called by BBS while it initialises, and followed by the event that lets
-     * addons add to it.
-     */
-    public static void setup()
+    static
     {
-        register((stack, batcher, context) -> UIImageRenderer.renderImages(stack, batcher, ImageClip.getImages(context)));
-        register((stack, batcher, context) -> UISubtitleRenderer.renderSubtitles(stack, batcher, SubtitleClip.getSubtitles(context)));
+        register((batcher, context, frame) -> UIImageRenderer.renderImages(batcher, ImageClip.getImages(context), frame.x, frame.y, frame.w, frame.h));
+        register((batcher, context, frame) -> UISubtitleRenderer.renderSubtitles(batcher, SubtitleClip.getSubtitles(context), frame));
     }
 
     public static void register(IFrameOverlayRenderer renderer)
@@ -41,16 +28,17 @@ public class FrameOverlays
         RENDERERS.add(renderer);
     }
 
-    public static void render(PoseStack stack, Batcher2D batcher, ClipContext context)
+    /** {@code frame}: where the frame sits in the GUI, the preview in the editor or the whole screen in the game */
+    public static void render(Batcher2D batcher, ClipContext context, mchorse.bbs_mod.ui.utils.Area frame)
     {
         for (IFrameOverlayRenderer renderer : RENDERERS)
         {
-            renderer.render(stack, batcher, context);
+            renderer.render(batcher, context, frame);
         }
     }
 
     public static interface IFrameOverlayRenderer
     {
-        public void render(PoseStack stack, Batcher2D batcher, ClipContext context);
+        public void render(Batcher2D batcher, ClipContext context, mchorse.bbs_mod.ui.utils.Area frame);
     }
 }

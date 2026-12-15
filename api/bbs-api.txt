@@ -284,10 +284,6 @@ public final class mchorse.bbs_mod.api.client.events.FormPoseEvents$Pass extends
     public static mchorse.bbs_mod.api.client.events.FormPoseEvents$Pass[] values();
 }
 
-public final class mchorse.bbs_mod.api.client.events.FormPreviewEvents {
-    public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.FormPreviewEvents$Overlay> OVERLAY;
-}
-
 public final class mchorse.bbs_mod.api.client.events.StructureRenderEvents {
     public static final net.fabricmc.fabric.api.event.Event<mchorse.bbs_mod.api.client.events.StructureRenderEvents$Render> RENDER;
 }
@@ -383,10 +379,6 @@ public interface mchorse.bbs_mod.api.client.events.FormPoseEvents$ResolveAnchor 
 
 public interface mchorse.bbs_mod.api.client.events.FormPoseEvents$TransformPose {
     public abstract void apply(mchorse.bbs_mod.forms.forms.Form, mchorse.bbs_mod.utils.pose.Transform, float);
-}
-
-public interface mchorse.bbs_mod.api.client.events.FormPreviewEvents$Overlay {
-    public abstract void render(mchorse.bbs_mod.ui.forms.editors.utils.UIFormRenderer, mchorse.bbs_mod.ui.framework.UIContext);
 }
 
 public interface mchorse.bbs_mod.api.client.events.FormRenderEvents$Render {

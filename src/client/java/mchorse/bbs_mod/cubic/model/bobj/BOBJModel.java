@@ -84,6 +84,12 @@ public class BOBJModel implements IModel
         return this.vaos;
     }
 
+    /** The compiled meshes the CPU readback pass skins; the draw itself goes through the VAOs. */
+    public List<BOBJLoader.CompiledData> getMeshes()
+    {
+        return this.meshes;
+    }
+
     public void delete()
     {
         for (BOBJModelVAO vao : this.vaos)

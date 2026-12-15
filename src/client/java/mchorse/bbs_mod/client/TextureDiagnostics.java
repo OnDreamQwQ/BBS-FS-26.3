@@ -85,6 +85,13 @@ public final class TextureDiagnostics
 
         ByteBuffer pixels = OpenGLTextures.readRGBA(texture.getTexture());
 
+        if (pixels == null)
+        {
+            System.out.println("[BBS readback] " + label + " is not an OpenGL texture, readback skipped");
+
+            return;
+        }
+
         long sum = 0L;
         int nonZero = 0;
         int limit = pixels.limit();

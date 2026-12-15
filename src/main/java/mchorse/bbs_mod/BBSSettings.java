@@ -59,6 +59,11 @@ public class BBSSettings {
 	public static ValueBoolean listModelPreview;
 	public static ValueBoolean morphingFocusSearch;
 	public static ValueInt formCellSize;
+	/* BBS2-Einstellungen, die beim Uebernehmen des Referenzstandes fehlten (die Aufrufer aus dem
+	 * Referenzbaum lesen sie schon). */
+	public static ValueBoolean vectorUi;
+	public static ValueInt videoSupersampling;
+	public static ValueBoolean solidPreview;
 	public static ValueInt textureCellSize;
 	public static ValueString textureSort;
 	public static ValueLinkList texturePins;
@@ -154,6 +159,9 @@ public class BBSSettings {
 	public static ValueBoolean editorCrosshair;
 	public static ValueBoolean editorSeconds;
 	public static ValueBoolean editorTimelineGrid;
+	/* Persistent undo: the film editor's journal survives a restart (read by UndoPersistence). */
+	public static ValueBoolean editorPersistentUndo;
+	public static ValueInt editorPersistentUndoLimit;
 	public static ValueInt editorPeriodicSave;
 	public static ValueBoolean editorHorizontalFlight;
 	public static ValueBoolean editorFlightFreeLook;
@@ -657,6 +665,9 @@ public class BBSSettings {
 		colorPickerHsvTab = builder.getBoolean("hsv_color_picker", true);
 		forceQwerty = builder.getBoolean("force_qwerty", false);
 		morphingFocusSearch = builder.getBoolean("morphing_focus_search", false);
+		vectorUi = builder.getBoolean("vector_ui", true);
+		videoSupersampling = builder.getInt("supersampling", 1, 1, 4).slider();
+		solidPreview = builder.getBoolean("solid_preview", false);
 		formCellSize = builder.getInt("form_cell_size", 60, 40, 140).slider();
 		textureCellSize = builder.getInt("texture_cell_size", 80, 40, 200).slider();
 		textureSort = builder.getString("texture_sort", "name");
@@ -683,6 +694,7 @@ public class BBSSettings {
 		builder.register(recentColors);
 		builder.register(disabledSheets);
 		builder.getBoolean("replay_sections_filter_migrated", true).invisible();
+		/* Editor switches that must survive a restart (auto key, magnet, ...) */
 		trackStyles = new ValueTrackStyles("track_styles");
 		builder.register(trackStyles);
 		disabledMorphFormCategories = new ValueStringKeys("disabled_morph_form_categories");
@@ -820,6 +832,9 @@ public class BBSSettings {
 		duration = builder.getInt("duration", 100, 1, 1000);
 		editorJump = builder.getInt("jump", 5, 1, 1000);
 		editorLoop = builder.getBoolean("loop", false);
+
+		editorPersistentUndo = builder.getBoolean("persistent_undo", true);
+		editorPersistentUndoLimit = builder.getInt("persistent_undo_limit", 100, 1, 100).slider();
 		autoKeyframe = builder.getBoolean("auto_keyframe", false);
 		anchorKeepTransform = builder.getBoolean("anchor_keep_transform", false);
 		editorSeconds = builder.getBoolean("seconds", false);

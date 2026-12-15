@@ -28,7 +28,7 @@ public class FormRenderingContext
      * null means "no node pipeline here" (UI preview, picking pass), and anything that can only
      * be submitted (armor) then has nowhere to go. */
     /**
-     * Collector used by contexts that do not carry one explicitly. {@code ModelPreviewRenderer.begin()}
+     * Collector used by contexts that do not carry one explicitly. The (removed) preview capture bracket
      * installs the queue it is about to flush into its own framebuffer, so an in-panel preview submits
      * through the same path as the world instead of falling into every "no collector -> skip" branch.
      * Those branches are why editor previews stayed blank while the code read as correct.
@@ -136,6 +136,19 @@ public class FormRenderingContext
      * preview regardless &mdash; particles, say &mdash; cannot wait to be
      * ticked and has to run off this instead.
      */
+    /**
+     * The reference's form: no editor clock, so forms keep their own tick source.
+     *
+     * 26.3 port note: this tree grew {@link #modelRenderer(long)} because the form editor ticks
+     * forms itself; the reference file ({@code VorschauModellRenderer}) still calls the no-arg
+     * form, so both exist here rather than bending the reference caller.
+     */
+    public FormRenderingContext modelRenderer()
+    {
+        this.modelRenderer = true;
+
+        return this;
+    }
     public FormRenderingContext modelRenderer(long tick)
     {
         this.modelRenderer = true;

@@ -2,6 +2,7 @@ package mchorse.bbs_mod.cubic;
 
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import net.minecraft.client.Minecraft;
 
@@ -12,9 +13,6 @@ import net.minecraft.world.level.pathfinder.Target;
 import mchorse.bbs_mod.bobj.BOBJBone;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.client.BBSShaders;
-import mchorse.bbs_mod.graphics.BBSRenderContext;
-import mchorse.bbs_mod.graphics.shader.BBSModelCapture;
-import mchorse.bbs_mod.forms.WorldMeshLane;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.animation.Animations;
 import mchorse.bbs_mod.cubic.data.model.Model;
@@ -29,18 +27,18 @@ import mchorse.bbs_mod.cubic.render.CubicCubeRenderer;
 import mchorse.bbs_mod.cubic.render.CubicMatrixRenderer;
 import mchorse.bbs_mod.cubic.render.CubicRenderer;
 import mchorse.bbs_mod.cubic.render.vao.BOBJModelVAO;
+import mchorse.bbs_mod.cubic.render.vao.ModelDrawBatch;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
 import mchorse.bbs_mod.cubic.weld.ModelWeld;
 import mchorse.bbs_mod.cubic.weld.WeldBinding;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.forms.renderers.utils.FormMaterialLevels;
-import mchorse.bbs_mod.forms.renderers.utils.FormOverlay;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.forms.renderers.utils.RenderFrame;
 import mchorse.bbs_mod.obj.shapes.ShapeKeys;
@@ -60,7 +58,6 @@ import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -72,45 +69,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import mchorse.bbs_mod.client.render.MeshReplay;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 public class ModelInstance implements IModelInstance
 {
-    /** Identity capture pose for the preview exit: the camera is baked into the vertices. */
-    private static final Matrix4f MESH_IDENTITY = new Matrix4f();
-    private static final Matrix3f MESH_IDENTITY_NORMAL = new Matrix3f();
-
-    /** Budget for the per-draw "[BBS mesh] captured ..." trace, shared by every instance. */
-    private static int MESH_LOG = 4;
-
-    /**
-     * Distinct fallback reasons already reported. Kept separate from {@link #MESH_LOG} so a world
-     * frame (which falls back on every model) cannot eat the capture budget the preview needs.
-     */
-    private static final java.util.Set<String> MESH_SAID = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-    private static void meshLog(String message)
-    {
-        if (MESH_LOG <= 0)
-        {
-            return;
-        }
-
-        MESH_LOG--;
-
-        System.out.println("[BBS mesh] " + message);
-    }
-
-    /** Report one fallback reason exactly once, capped so a bad frame cannot flood the log. */
-    private static void meshOnce(String key, String message)
-    {
-        if (MESH_SAID.size() >= 8 || !MESH_SAID.add(key))
-        {
-            return;
-        }
-
-        System.out.println("[BBS mesh] " + message);
-    }
-
     public final String id;
     public IModel model;
     public Animations animations;
@@ -573,6 +536,28 @@ public class ModelInstance implements IModelInstance
     /** Sampler0 diagnostic: which texture each material pass feeds the capture, versus what was bound
      *  before and what the material itself names. One line per model+material, capped — the 18:53 report
      *  ("one frame of the whole atlas") can only be judged from these three ids. */
+    private static final java.util.Set<String> FALLBACK_LOGGED = new java.util.HashSet<>();
+
+    /**
+     * The other half of the texture diagnostic: a material the resolver could not resolve falls
+     * through to whatever was bound before, and the model then samples the wrong sheet with no
+     * message at all. One line per model+material, capped at eight.
+     */
+    private static void logFallbackOnce(String key, String material, Link materialLink, Texture lastBound)
+    {
+        if (FALLBACK_LOGGED.size() >= 8 || !FALLBACK_LOGGED.add(key))
+        {
+            return;
+        }
+
+        Texture linkTex = materialLink == null ? null : BBSModClient.getTextures().getTexture(materialLink);
+
+        LOGGER.info("[BBS tex] material={} link={} resolved=#{} lastBound=#{}", material,
+            materialLink == null ? "null" : materialLink.path,
+            linkTex == null ? -1 : linkTex.id,
+            lastBound == null ? -1 : lastBound.id);
+    }
+
     private static void logTextureOnce(String key, Texture pass, Texture lastBound, Link materialLink, String material)
     {
         if (TEXTURE_LOGGED.size() >= 24 || !TEXTURE_LOGGED.add(key))
@@ -620,11 +605,6 @@ public class ModelInstance implements IModelInstance
 
     public void render(PoseStack stack, Color color, int light, int overlay, StencilMap stencilMap, ShapeKeys keys, Function<String, Texture> textureResolver)
     {
-        /* The colour overlay is off while the pick buffer is being filled (it draws ids, not colours)
-         * and while the entity is flashing red — the hurt flash owns the channel then, and it wins. */
-        /* Restored: the tint switch never changed in 26.3, only the enclosing draw call did. */
-        boolean tintable = stencilMap == null && overlay == net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY && this.form instanceof ModelForm;
-
         if (this.model instanceof Model model)
         {
             List<WeldBinding> bindings = this.getWeldBindings();
@@ -661,6 +641,13 @@ public class ModelInstance implements IModelInstance
                 {
                     Texture materialTexture = textureResolver.apply(material);
 
+                    if (materialTexture == null)
+                    {
+                        logFallbackOnce(this.id + "|" + material, material,
+                            this.getMaterialTexture(material, this.getTexture()),
+                            BBSModClient.getTextures().getLastBound());
+                    }
+
                     if (materialTexture != null)
                     {
                         logTextureOnce(this.id + "|" + material, materialTexture,
@@ -679,23 +666,10 @@ public class ModelInstance implements IModelInstance
 
                 renderProcessor.setMaterialFilter(material);
 
-                /* The overlay is authored on three levels — the form, the material, the bone — and
-                 * they collapse into one colour per bone. A palette in the swatch carries them all
-                 * through a single draw: each bone's colour claims a texel and its vertices address
-                 * it. */
-                ModelForm modelForm = tintable ? (ModelForm) this.form : null;
-                String tintMaterial = material == null ? "" : material;
-
-                FormOverlay.beginPalette();
-                renderProcessor.setOverlayPalette(modelForm == null ? null
-                    : (group) -> FormOverlay.slot(FormOverlay.combine(modelForm, tintMaterial, group)));
-
-                /* TODO(1.21.11 render): RenderSystem.setShader(...) + BufferRenderer.drawWithGlobalProgram(...)
-                 * were removed in 1.21.5+. The immediate (non-VAO) cube geometry is built into a BufferBuilder
-                 * in QUADS mode (CubicCubeRenderer now emits 4 verts/face) so it can be drawn through a vanilla
-                 * entity RenderLayer (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL + QUADS). During an in-panel
-                 * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
-                 * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
+                /* The immediate (non-VAO) cube geometry is built into a QUADS BufferBuilder in ENTITY format,
+                 * so the SAME bytes can feed either destination below: the picker (picker_models) or the
+                 * translucent queue. RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram no longer
+                 * exist in 26.3, which is why both paths consume a recorded mesh instead of an immediate draw. */
                 BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
                 CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
 
@@ -705,14 +679,6 @@ public class ModelInstance implements IModelInstance
                 renderProcessor.finish(builder);
 
                 MeshData built = builder.buildOrThrow();
-
-                /* Claimed while the geometry was written, so the upload comes after it. */
-                boolean tinted = FormOverlay.hasPalette();
-
-                if (tinted)
-                {
-                    FormOverlay.commitPalette();
-                }
 
                 if (built != null)
                 {
@@ -725,98 +691,69 @@ public class ModelInstance implements IModelInstance
                          * vertices, same as the visible draw above). Target/Sampler0 were set by the renderer. */
                         BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
                     }
-                    else if (ModelPreviewRenderer.ACTIVE)
-                    {
-                        /* In-panel preview (form editor viewport, list thumbnails). 26.3 keeps no CPU index
-                         * table for a QUADS mesh (MeshData#indexBuffer() is null, proven by the
-                         * "[BBS geo] path=indexed idx=[]" dump), so replaying through the engine collector
-                         * cannot rebuild the quad corners and silently drops the last triangle. The BBS
-                         * geometry does build that table itself (BBSGeometry#indices synthesises
-                         * {0,1,2, 2,3,0} per quad), so the mesh is recorded into the active render context
-                         * instead and replayed by BBSGuiRenderer's own pass. */
-                        /* The gate is ACTIVE alone on purpose: the legacy bracket only sets ACTIVE, so requiring
-                         * TEXTURE as well made this branch unreachable and the preview silently empty. The
-                         * texture comes from whatever the renderer bound for this draw. */
-                        BBSRenderContext context = BBSRenderContext.isActive() ? BBSRenderContext.current() : null;
-                        Texture previewTexture = passTexture != null ? passTexture : BBSModClient.getTextures().getLastBound();
-
-                        ModelPreviewRenderer.enter("ModelInstance", previewTexture != null, context != null);
-
-                        if (context == null)
-                        {
-                            /* No capture context: drop the mesh rather than pushing it into the engine queue.
-                             * FormTranslucentQueue hands the pass an engine RenderType, and inside a
-                             * picture-in-picture pass that path cannot run a BBS pipeline at all (crash
-                             * 2026-12-10 21:03:56), so a fallback here would cost the frame, not the model.
-                             * Close it so the dropped draw does not leak, and say so once. */
-                            meshOnce("preview:inactive", "preview-fallback (context inactive; mesh dropped)");
-
-                            built.close();
-                        }
-                        else
-                        {
-                            /* The camera is already baked into the vertices by CubicCubeRenderer, so the
-                             * capture pose is identity — same convention as the picker branch above.
-                             *
-                             * BBSModelCapture re-emits the ENTITY layout into
-                             * BBSShaders#MODEL_TEXTURE_FORMAT (Position, Color, UV0 — the exact attribute
-                             * list bbs:core/texture.vsh reads) and records it with Sampler0 bound. When that
-                             * rewrite is impossible it records the mesh in vertex colours and logs
-                             * "[BBS mesh] capture-fallback (<reason>)", so a conversion gap costs the
-                             * texture, never the mesh. */
-                            BBSModelCapture.capture(context, built, previewTexture);
-
-                            /* BBSGeometry copies the vertex bytes and the synthesised indices into its own
-                             * arrays and does NOT close the source, so the mesh is ours to release —
-                             * without this the preview leaks one MeshData per frame. */
-                            built.close();
-                        }
-                    }
                     else
                     {
                         /* World (or any non-preview) draw.
                          *
-                         * WorldMeshLane owns a BBSRenderContext for the duration of the level pass
-                         * (LevelRenderer.render HEAD -> RETURN) and replays every recorded command into
-                         * the client's main render target. When the lane is armed this mesh is recorded
-                         * with its own vertex and index arrays - 26.3 keeps no CPU index table for an
-                         * engine mesh (MeshData#indexBuffer() is null), which is exactly the missing
-                         * second triangle these QUADS used to lose through FormTranslucentQueue.
-                         *
-                         * The lane disables itself on the first failure and then returns null here, so
-                         * every later draw takes the untouched queue below. Cases the capture path does
-                         * not model yet keep the queue unchanged, on purpose: translucent/tinted draws
-                         * rely on FormTranslucentQueue's texture-alpha split and the far-to-near sort, and
-                         * the stencil pass is the picker's. */
-                        BBSRenderContext context = WorldMeshLane.active();
-
-                        if (context == null)
-                        {
-                            meshOnce("world:inactive", "world-fallback (context inactive)");
-                        }
-                        else if (color.a < 1F || tinted)
-                        {
-                            meshOnce("world:blend", "world-fallback (translucent/tinted: engine queue keeps the sort)");
-                        }
-                        else if (WorldMeshLane.capture(built, BBSModClient.getTextures().getLastBound()))
-                        {
-                            meshLog("world-captured verts=" + built.drawState().vertexCount()
-                                + " idx=" + built.drawState().indexCount());
-
-                            built.close();
-
-                            continue;
-                        }
+                         * ref draws this cubic mesh in place: CubicRenderer.processRenderModel feeds a
+                         * buffer and this.drawImmediate(...) submits it right there (ref
+                         * ModelInstance.java:704-705). 26.3 forbids that immediate submission, so the same
+                         * mesh goes through FormTranslucentQueue, which owns the timing for this port. The
+                         * removed WorldMeshLane (an off-screen context replayed at level-pass end) had no ref
+                         * counterpart; see docs/BBS2-PORT-NOTES.md. */
 
                         /* model.culling picks the layer variant. On 1.21.1 it was a global GL toggle
                          * (ModelFormRenderer disabled culling around the whole render when the model
                          * asked for it and restored it afterwards); the pipeline encodes it now.
                          * Depth write stays on: model geometry is solid, so its own semi-transparent
                          * texels must keep occluding the ones behind them even in the deferred pass. */
-                        FormTranslucentQueue.submit(built,
-                            new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()),
-                            BBSModClient.getTextures().getLastBound(), color.a, stencilMap,
-                            ModelVAORenderer.captureModelView(stack).getTranslation(new Vector3f()), tinted);
+                        /* ref ModelInstance.java:688 wraps the cubic walk in ModelDrawBatch.begin() and
+                         * renders in place. The in-place half is still blocked on a MeshData entry into
+                         * ModelVAORenderer (its overloads take a ModelVAO, not a captured mesh), but the
+                         * batch half is what removes the per-mesh pass: with a batch open, collect()
+                         * answers true and every mesh joins one pass instead of opening its own. */
+                        try (ModelDrawBatch batch = ModelDrawBatch.begin())
+                        {
+                            /* ref renders the cubic mesh right here, inside the batch. FormTranslucentQueue.submit
+                             * only ENQUEUES -- its buffer is consumed by flush(), and the world path never reaches
+                             * that flush, so every world model was submitted and then dropped. This submits the same
+                             * captured mesh through the queue that the engine drains for this pass instead. */
+                            RenderType layer = BBSShaders.getBoundModelLayer(
+                                new BBSShaders.ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, this.isCulling()));
+
+                            /* Who executes this mesh depends on the phase. In the world the
+                             * engine drains BBS' queue inside the borrowed pass; in a UI preview
+                             * (picture-in-picture model preview, form/model editor, list thumbnails)
+                             * the phase never runs that drain at all -- the mesh was submitted and
+                             * silently dropped, which is why every cubic model in an editor preview
+                             * stayed invisible while BOBJ/VAO forms in the same viewport drew.
+                             * There the engine hands BBS its own collector (FormSammler.aktiv, see
+                             * VorschauModellRenderer / MiniaturRenderer), and that is where a mesh
+                             * belongs: the owner of the collector draws it. */
+                            net.minecraft.client.renderer.SubmitNodeCollector aktivSammler =
+                                mchorse.bbs_mod.forms.FormSammler.aktiv();
+
+                            /* The pose handed to the collector must be IDENTITY in a UI preview: the
+                             * camera is already baked into these vertices (the context stack of a
+                             * picture-in-picture render is the preview camera, see UIModelRenderer),
+                             * while the world path builds view-independent geometry and is replayed
+                             * by the level's own camera. Passing the baked stack along transformed
+                             * every vertex a second time - the preview drew one huge, wrong slab
+                             * instead of the model. FormTranslucentQueue does the same (IDENTITY). */
+                            boolean vorschau = !mchorse.bbs_mod.client.BBSRendering.isRenderingWorld();
+                            PoseStack sammelStapel = stack;
+
+                            if (vorschau)
+                            {
+                                sammelStapel = new PoseStack();
+                            }
+
+                            MeshReplay.submit(
+                                vorschau && aktivSammler != null
+                                    ? aktivSammler
+                                    : mchorse.bbs_mod.forms.QueueDispatch.queue(),
+                                sammelStapel, layer, built);
+                        }
                     }
                 }
             }
@@ -832,6 +769,12 @@ public class ModelInstance implements IModelInstance
 
                 model.getArmature().setupMatrices();
 
+                /* ref ModelInstance.java:721-722 wraps this loop in ModelDrawBatch.begin(): without an
+                 * open batch ModelVAORenderer's collect() answers false and every mesh opens its own
+                 * render pass — one pass per mesh per cell, which both stutters and trips
+                 * DrawPassLease's "draws to another framebuffer" refusal inside the PiP pass. */
+                try (ModelDrawBatch batch = ModelDrawBatch.begin())
+                {
                 /* One draw per mesh; bind that mesh's resolved texture (mesh name = material) —
                  * the draw takes its texture from getLastBound(), so the bind slots per-mesh
                  * material textures back in exactly the way 1.21.1 did. */
@@ -854,17 +797,24 @@ public class ModelInstance implements IModelInstance
                         }
                     }
 
-                    /* Per mesh, because a BOBJ mesh IS its material — same level the cubic path
-                     * tints at, and the form's own overlay is folded in by combine(). */
-                    Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null;
+                    /* 26.3: das Netz zeichnet nicht mehr selbst -- ModelVAORenderer oeffnet den
+                     * Zug. Picking laeuft weiter ueber die Picker-Pipeline (dort gibt es eine
+                     * GPU-Variante), sonst die Model-Pipeline mit dem alten culling/depth. */
+                    RenderPipeline pipeline = stencilMap != null
+                        ? BBSShaders.getPickerModelsProgram()
+                        : ModelVAOPipeline.waehlen(this.isCulling(), true);
 
-                    if (tint != null)
-                    {
-                        FormOverlay.swatch(tint);
-                    }
+                    /* ref ModelInstance.java:756: a shared, mutable VAO must be drawn before the next
+                     * upload changes its buffers. */
+                    ModelDrawBatch.beforeMeshUpdate(vao);
 
-                    vao.updateMesh(stencilMap);
-                    vao.render(stack, color.r, color.g, color.b, color.a, stencilMap, light, overlay, this.isCulling(), tint);
+                    /* gpuAllowed bleibt false: dieser Batch repariert nur die Signatur. GPU-Skinning
+                     * haengt an der Iris-Durchsetzung und gehoert in die spaetere Layer-Uebernahme;
+                     * so zeichnet weiterhin die CPU-gebackene Geometrie wie am 1.21.1-Pfad. */
+                    vao.updateMesh(stencilMap, keys, false);
+                    ModelVAORenderer.render(pipeline, vao, stack, color.r, color.g, color.b, color.a, light, overlay,
+                        BBSModClient.getTextures().getLastBound(), 0, 0F);
+                }
                 }
 
                 stack.popPose();

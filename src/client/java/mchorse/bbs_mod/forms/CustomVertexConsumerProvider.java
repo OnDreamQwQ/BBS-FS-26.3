@@ -41,11 +41,117 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
         runnables = null;
     }
 
+    /* [BBS-TEX] once-per-(form, origin, layer) sampling. The port keeps this while the form
+     * renderers move from the immediate carrier to the collector: "implicit" means the request
+     * names no texture and the layer alone decides it (what the retired hijack hook used to
+     * override), "explicit" means the caller passed one (SofortZeichner). The list of implicit
+     * forms is the work left; the list of explicit ones is what already carries its texture. */
+    private static final java.util.Set<String> BBS_TEX_REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final org.slf4j.Logger BBS_TEX_LOG = com.mojang.logging.LogUtils.getLogger();
+
+    public static void texturExplizit(String quelle)
+    {
+        texturProbe(quelle, true);
+    }
+
+    private static void texturImplizit(RenderType layer)
+    {
+        texturProbe(String.valueOf(layer), false);
+    }
+
+    private static void texturProbe(String detail, boolean explizit)
+    {
+        mchorse.bbs_mod.forms.forms.Form form = mchorse.bbs_mod.forms.FormUtilsClient.getCurrentForm();
+        String art = form == null ? "-" : form.getClass().getSimpleName();
+        String schluessel = art + "|" + explizit + "|" + detail;
+
+        if (BBS_TEX_REPORTED.add(schluessel))
+        {
+            BBS_TEX_LOG.info("[BBS-TEX] form={} herkunft={} textur={} detail={}", art,
+                explizit ? "explicit" : "implicit", explizit ? "yes" : "no", detail);
+        }
+    }
+
     private final MultiBufferSource.BufferSource buffers;
+
+    /**
+     * 26.3 has two ways a form's geometry reaches the frame: the immediate path this class was
+     * originally built around, and the render-graph path, where the caller hands the collector
+     * down and the vertices are written inside {@code submitCustomGeometry}'s body (see
+     * {@code graphics.Blockmodell}). The collector rides along here so a caller that only has the
+     * provider still has both. Exactly one of the two is set.
+     */
+    private final net.minecraft.client.renderer.SubmitNodeCollector sammler;
 
     public CustomVertexConsumerProvider(ByteBufferBuilder allocator, SequencedMap<RenderType, ByteBufferBuilder> layers)
     {
         this.buffers = new ImmediateBufferSource(layers, allocator);
+        this.sammler = null;
+    }
+
+    /**
+     * Provider for the submit path: it carries no immediate buffers, so {@link #getBuffer} and
+     * the batch calls are not usable on it -- geometry goes through the collector.
+     */
+    public CustomVertexConsumerProvider(net.minecraft.client.renderer.SubmitNodeCollector sammler)
+    {
+        this.buffers = null;
+        this.sammler = sammler;
+    }
+
+    public net.minecraft.client.renderer.SubmitNodeCollector sammler()
+    {
+        return this.sammler;
+    }
+
+    /**
+     * True when this provider carries a collector instead of immediate buffers. The two carriers
+     * differ in more than storage: an immediate provider is flushed by {@link #draw()}, a collector
+     * provider has nothing to flush (the frame graph drains the collector), so every flush call
+     * below has to stay a no-op in that mode.
+     */
+    public boolean sammlerModus()
+    {
+        return this.buffers == null;
+    }
+
+    /**
+     * The tint in force right now, applied to one consumer; the raw consumer comes back when no
+     * tint is set. Only meaningful while the provider still holds it -- inside a
+     * {@code submitCustomGeometry} body use {@link #umfaerbungEinfrieren()} instead, because by
+     * then the caller has already cleared it.
+     */
+    public VertexConsumer umfaerben(VertexConsumer verbraucher)
+    {
+        return this.substitute == null ? verbraucher : this.substitute.apply(verbraucher);
+    }
+
+    /**
+     * Freezes the tint currently set, so it can be carried into a deferred body.
+     *
+     * <p>The body of a {@code submitCustomGeometry} runs later, when the frame graph builds the
+     * frame; by then the caller has cleared the tint and {@link #umfaerben} would hand back the
+     * raw consumer, silently dropping the form's colour. Freezing before submitting keeps the
+     * colour in the closure instead of in this provider's state.</p>
+     *
+     * @return a function that tints a consumer, or passes it through untouched when no tint was
+     *         set at submit time.
+     */
+    public Function<VertexConsumer, VertexConsumer> umfaerbungEinfrieren()
+    {
+        Function<VertexConsumer, VertexConsumer> eingefroren = this.substitute;
+
+        if (eingefroren == null)
+        {
+            return (verbraucher) -> verbraucher;
+        }
+
+        return (verbraucher) ->
+        {
+            VertexConsumer umgefaerbt = eingefroren.apply(verbraucher);
+
+            return umgefaerbt == null ? verbraucher : umgefaerbt;
+        };
     }
 
     public void setSubstitute(Function<VertexConsumer, VertexConsumer> substitute)
@@ -71,6 +177,17 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
     
     public VertexConsumer getBuffer(RenderType renderType)
     {
+        if (this.buffers == null)
+        {
+            /* Submit-path provider: geometry goes through the collector, not through buffers.
+             * Sample it, because this request names no texture of its own — whether it ends up
+             * textured is decided by the layer alone, which is exactly the question the port has
+             * to keep answering while the form renderers move to the collector. */
+            texturImplizit(renderType);
+
+            return null;
+        }
+
         if (this.layerMapper != null)
         {
             RenderType mapped = this.layerMapper.apply(renderType);
@@ -99,18 +216,33 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
     @Override
     public void endBatch()
     {
+        if (this.buffers == null)
+        {
+            return;
+        }
+
         this.buffers.endBatch();
     }
 
     @Override
     public void endBatch(RenderType renderType)
     {
+        if (this.buffers == null)
+        {
+            return;
+        }
+
         this.buffers.endBatch(renderType);
     }
 
     @Override
     public void endLastBatch()
     {
+        if (this.buffers == null)
+        {
+            return;
+        }
+
         this.buffers.endLastBatch();
     }
 
@@ -129,12 +261,22 @@ public class CustomVertexConsumerProvider implements MultiBufferSource.BufferSou
          * on this branch (see FormTranslucentQueue) and every layer draws immediately. The colour
          * overlay needs nothing here either way: the layer a tinted form draws through IS the tinted
          * one (see FormOverlay#withOverlay), so the tint travels with the layer, not with a flag. */
+        if (this.buffers == null)
+        {
+            return;
+        }
+
         this.buffers.endBatch(layer);
     }
 
     
     public void draw()
     {
+        if (this.buffers == null)
+        {
+            return;
+        }
+
         this.buffers.endBatch();
 
         if (this.ui)

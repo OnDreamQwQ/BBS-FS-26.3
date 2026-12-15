@@ -74,6 +74,7 @@ import mchorse.bbs_mod.ui.framework.elements.UIScrollView;
 import mchorse.bbs_mod.ui.framework.elements.UISection;
 import mchorse.bbs_mod.ui.framework.elements.buttons.UIToggle;
 import mchorse.bbs_mod.ui.framework.elements.utils.ScrollMemory;
+import mchorse.bbs_mod.ui.framework.elements.utils.UILabel;
 import mchorse.bbs_mod.ui.framework.elements.input.UIColor;
 import mchorse.bbs_mod.ui.framework.elements.input.UIPropTransform;
 import mchorse.bbs_mod.ui.framework.elements.input.UITrackpad;
@@ -147,6 +148,13 @@ public abstract class UIClip <T extends Clip> extends UIElement
         register(DamageActionClip.class, UIDamageActionClip::new);
         register(ItemDropActionClip.class, UIItemDropActionClip::new);
         register(SwipeActionClip.class, UISwipeActionClip::new);
+    }
+
+    /* BBS2 render port: section label helper the ported clip panels build their
+       sections with, so they look like the built-in ones. */
+    public static UILabel label(IKey key)
+    {
+        return UI.label(key).background(() -> BBSSettings.primaryColor());
     }
 
     public static <T extends Clip> void register(Class<T> clazz, IUIClipFactory<T> factory)

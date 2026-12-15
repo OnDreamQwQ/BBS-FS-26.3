@@ -43,6 +43,19 @@ public class OpenALRecorder implements Runnable
         this.consumer = consumer;
     }
 
+    private static boolean verweigertGewarnt;
+
+    private static void verweigert(String grund)
+    {
+        if (verweigertGewarnt)
+        {
+            return;
+        }
+
+        verweigertGewarnt = true;
+        System.err.println("[BBS] " + grund + "; recording stops without a take");
+    }
+
     public void stop()
     {
         this.running = false;
@@ -122,26 +135,39 @@ public class OpenALRecorder implements Runnable
         }
     }
 
-    public void init()
+    /** @return false when the host has no capture device; recording then ends without a take. */
+    public boolean init()
     {
         String defaultDeviceName = ALC11.alcGetString(0, ALC11.ALC_CAPTURE_DEFAULT_DEVICE_SPECIFIER);
 
         if (defaultDeviceName == null)
         {
-            throw new IllegalStateException("No capture devices available.");
+            /* A machine without a microphone is a normal machine: end the take instead of
+             * letting the recorder thread die with an uncaught exception. */
+            verweigert("No capture devices available.");
+
+            this.running = false;
+
+            return false;
         }
 
         this.captureDevice = ALC11.alcCaptureOpenDevice(defaultDeviceName, SAMPLE_RATE, FORMAT, BUFFER_SAMPLES);
 
         if (this.captureDevice == 0)
         {
-            throw new RuntimeException("Failed to open capture device.");
+            verweigert("Failed to open capture device.");
+
+            this.running = false;
+
+            return false;
         }
 
         ALC11.alcCaptureStart(this.captureDevice);
 
         this.buffer = MemoryUtil.memAlloc(SAMPLE_RATE * 2);
         this.startTime = System.currentTimeMillis();
+
+        return true;
     }
 
     public void pollAndProcess()
@@ -199,7 +225,10 @@ public class OpenALRecorder implements Runnable
     @Override
     public void run()
     {
-        this.init();
+        if (!this.init())
+        {
+            return;
+        }
 
         while (this.running)
         {

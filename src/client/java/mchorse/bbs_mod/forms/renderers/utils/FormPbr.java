@@ -1,7 +1,5 @@
 package mchorse.bbs_mod.forms.renderers.utils;
-import java.util.HashMap;
 
-import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.forms.ModelForm;
 import mchorse.bbs_mod.film.replays.tracks.TrackId;
@@ -9,8 +7,6 @@ import mchorse.bbs_mod.forms.forms.utils.FormMaterial;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.resources.Link;
 
-import java.util.WeakHashMap;
-import java.util.Map;
 
 /**
  * The PBR sliders' albedo redirection: a material with slider values set gets its own GL copy
@@ -22,13 +18,6 @@ import java.util.Map;
  */
 public class FormPbr
 {
-    /**
-     * Variant key strings, built once per (form, material) instead of concatenated on every draw
-     * call. Weak on the form (identity equals), so closed films drop their entries; the key
-     * itself embeds the identityHashCode, which is stable for the object's lifetime.
-     */
-    private static final Map<ModelForm, Map<String, String>> VARIANT_KEYS = new WeakHashMap<>();
-
     /**
      * The texture to actually bind as this material's albedo: the PBR variant when the material
      * has sliders set (statically or by an animation track) and Iris is active, the original
@@ -68,37 +57,14 @@ public class FormPbr
         float emission = sliders[3];
         float relief = sliders[4];
 
-        /* One albedo copy per material INSTANCE (identity): two forms sharing a texture with
-         * different sliders need different GL ids, because Iris caches PBR holders by that id. */
-        Map<String, String> byMaterial = VARIANT_KEYS.get(form);
+        /* The variant copy is the one piece of this design the port cannot carry: the texture manager
+         * in this tree has no per-key variant cache (it was FS-side state, and the ref class that ships
+         * here never had it), so there is no second GL id to name. Iris keys its PBR holders by the
+         * albedo id, which means this material draws with the shared original and no directional bands.
+         * Revisit as part of the Iris milestone (docs/BBS2-RENDER-PORT.md). */
+        einmalHinweis();
 
-        if (byMaterial == null)
-        {
-            byMaterial = new HashMap<>();
-            VARIANT_KEYS.put(form, byMaterial);
-        }
-
-        String variantKey = byMaterial.get(materialKey);
-
-        if (variantKey == null)
-        {
-            variantKey = "pbr:" + materialKey + ":" + System.identityHashCode(form);
-            byMaterial.put(materialKey, variantKey);
-        }
-
-        Texture variant = BBSModClient.getTextures().getVariant(link, variantKey);
-
-        if (variant == null || variant == BBSModClient.getTextures().getError())
-        {
-            return texture;
-        }
-
-        /* Tell Iris what this copy's maps are: it keys PBR holders by GL name, so the copy is what
-         * carries this material's sliders. That is also why the copy exists at all — two forms
-         * sharing one texture with different sliders need different names. */
-        BBSRendering.trackPbrVariant(variant, link, smoothness, metallic, sss, emission, relief);
-
-        return variant;
+        return texture;
     }
 
     /** The level's five effective sliders, or null when every one of them is neutral. */
@@ -142,5 +108,16 @@ public class FormPbr
         }
 
         return FormMaterialLevels.pbrSlider(form, material, property, staticValue);
+    }
+
+    private static boolean gemeldet;
+
+    private static void einmalHinweis()
+    {
+        if (!gemeldet)
+        {
+            gemeldet = true;
+            System.out.println("[bbs2-render-port] PBR albedo variants are unavailable: this tree has no per-key texture cache, so materials draw with the shared original and no directional bands.");
+        }
     }
 }

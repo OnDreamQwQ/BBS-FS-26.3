@@ -29,6 +29,7 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -150,6 +151,14 @@ public class BBSShaders
             return new ModelVariant(this.pass, depthWrite, this.cull);
         }
 
+        /** The deferred command carries only the variant; the pipeline is resolved when the
+         * queue is replayed, so a variant change cannot strand a stale RenderPipeline. */
+        public static RenderPipeline pipelineFor(ModelVariant variant)
+        {
+            return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline
+                    .waehlenVerschraenkt(variant.cull(), variant.depthWrite());
+        }
+
         public ModelVariant withCull(boolean cull)
         {
             return new ModelVariant(this.pass, this.depthWrite, cull);
@@ -174,13 +183,6 @@ public class BBSShaders
      * Custom std140 UBO MultilinkInfo: Filters(vec4), Size(vec2) — the BBS-specific pixelate/erase params
      * the 1.21.1 shader set imperatively as loose `uniform`s. No fog/lighting (2D UI shader).
      */
-    /* NOT REGISTERED ON PURPOSE. The multilink shader samples Sampler3, and 26.3 has no bind-group
-     * constant carrying binding 3, so the program cannot compile against the layout we can express.
-     * 26.3 compiles every registered pipeline during the shader reload and a failure aborts the whole
-     * reload - no fonts, no atlases, black screen. Nothing dispatches this pipeline since the editor
-     * moved its preview onto ScreenQuadPass, so it stays unregistered until the shader is rewritten
-     * to sample through a binding the layout can declare. */
-    private static final RenderPipeline MULTILINK = null;
 
     /* ---- subtitles ----
      * VertexFormat: POSITION_TEXTURE_COLOR
@@ -200,63 +202,12 @@ public class BBSShaders
      */
     private static final RenderPipeline SELECTION = registerSelection();
 
-    /**
-     * The std140 UBO block name shared by every migrated picker shader. The block packs the two
-     * BBS-custom uniforms the old loose {@code uniform int Target} / {@code uniform vec4 HighlightColor}
-     * became (vec4 first for std140 16-byte alignment):
-     * <pre>layout(std140) uniform BBSPicker { vec4 HighlightColor; int Target; };</pre>
-     * It is uploaded per draw by {@link mchorse.bbs_mod.client.render.picker.BBSPickerRenderer}; the
-     * RenderType immediate path cannot carry it (it binds only the engine builtins), so picker draws
-     * go through that renderer's manual render pass instead of {@link RenderType#draw}.
-     */
-    public static final String PICKER_UNIFORM = "BBSPicker";
-
-    /* ---- picker_preview ----
-     * VertexFormat: POSITION_TEX_COLOR
-     * Samplers: Sampler0
-     * Builtin std140 UBOs: DynamicTransforms (ModelViewMat/ColorModulator), Projection (ProjMat).
-     * Custom std140 UBO: BBSPicker (HighlightColor vec4, Target int).
-     */
-    private static final RenderPipeline PICKER_PREVIEW = registerPicker(
-        "picker_preview", DefaultVertexFormat.POSITION_TEX_COLOR
-    );
-
-    /* ---- picker_billboard ----
-     * VertexFormat: ENTITY
-     * Samplers: Sampler0
-     * Custom std140 UBO: BBSPicker (Target int).
-     */
-    private static final RenderPipeline PICKER_BILLBOARD = registerPicker(
-        "picker_billboard", DefaultVertexFormat.ENTITY
-    );
-
-    /* ---- picker_billboard_no_shading ----
-     * VertexFormat: POSITION_TEX_LIGHTMAP_COLOR
-     * Samplers: Sampler0
-     * Custom std140 UBO: BBSPicker (Target int).
-     */
-    private static final RenderPipeline PICKER_BILLBOARD_NO_SHADING = registerPicker(
-        "picker_billboard_no_shading", DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR
-    );
-
-    /* ---- picker_particles ----
-     * VertexFormat: POSITION_COLOR_TEX_LIGHTMAP
-     * Samplers: Sampler0
-     * Builtin std140 UBO: DynamicTransforms (ColorModulator), Projection.
-     * Custom std140 UBO: BBSPicker (Target int).
-     */
-    private static final RenderPipeline PICKER_PARTICLES = registerPicker(
-        "picker_particles", DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP
-    );
-
-    /* ---- picker_models ----
-     * VertexFormat: ENTITY
-     * Samplers: Sampler0
-     * Custom std140 UBO: BBSPicker (Target int); per-vertex sub-index added from UV2.x in the shader.
-     */
-    private static final RenderPipeline PICKER_MODELS = registerPicker(
-        "picker_models", DefaultVertexFormat.ENTITY
-    );
+    /* Picker pipelines: ModelVAOPipeline.PICKER_MODELLE / PICKER_BILLBOARD / PICKER_BILLBOARD_OHNE_SCHATTIERUNG /
+     * PICKER_PARTIKEL. Their shaders take the same four vertex bindings and the same ModelInfo block as
+     * the model pipelines (Modus.y = base pick id, UV2.x = per-vertex bone sub-index). The hand-rolled
+     * registerPicker copies that used to live here declared a single ENTITY binding and a BBSPicker UBO
+     * that no shader reads, so they could never draw; picker meshes are repacked into the four picker
+     * bindings and drawn by mchorse.bbs_mod.client.render.picker.BBSPickerRenderer. */
 
     /* ---- particles ----
      * The NORMAL (non-picking) particle pipeline, the faithful equivalent of the 1.21.1
@@ -368,13 +319,10 @@ public class BBSShaders
          * Keep the matrix below in sync with BBSShaders.ModelVariant usage: pass 0..4 (the
          * translucent queue's five passes) x cull on/off, depth write always on, plus the two
          * world copies the Iris path can select. */
-        safe("getSubtitlesProgram", BBSShaders::getSubtitlesProgram);
         safe("getSelectionProgram", BBSShaders::getSelectionProgram);
         safe("getParticlesPipeline", BBSShaders::getParticlesPipeline);
-        safe("getPickerPreviewProgram", BBSShaders::getPickerPreviewProgram);
         safe("getPickerBillboardProgram", BBSShaders::getPickerBillboardProgram);
         safe("getPickerBillboardNoShadingProgram", BBSShaders::getPickerBillboardNoShadingProgram);
-        safe("getPickerParticlesProgram", BBSShaders::getPickerParticlesProgram);
         safe("getPickerModelsProgram", BBSShaders::getPickerModelsProgram);
         /* getPixelArtProgram() is deliberately NOT warmed up here - see its field comment. */
         getBillboardLayer(null);
@@ -396,14 +344,31 @@ public class BBSShaders
      * return type changed GlProgram -> RenderPipeline (the faithful 1.21.5 equivalent).
      * ---------------------------------------------------------------------------------------- */
 
-    public static RenderPipeline getMultilinkProgram()
+    /** Die Pipeline fuer das Modell selbst -- die EINE Antwort (ref BBSShaders:51-67).
+     *
+     *  Es reicht NICHT, das nur in ModelVAOPipeline.waehlen zu tun: gezeichnet wird mit GENAU der
+     *  Pipeline, die diese Methode liefert, und FormTranslucentQueue.needsSplit befragt dieselbe.
+     *  Saehen die beiden verschiedene Objekte, entschiede die Warteschlange fuer den einen Shader
+     *  und gezeichnet wuerde der andere. */
+    public static RenderPipeline getModel()
     {
-        return MULTILINK;
+        if (com.afrobama.bbstools.client.solid.SolidVorschau.aktiv())
+        {
+            return com.afrobama.bbstools.client.solid.SolidVorschauPipeline.holen(false, true, true);
+        }
+
+        return ModelVAOPipeline.DURCHSICHTIG;
     }
 
-    public static RenderPipeline getSubtitlesProgram()
+    /** Umriss um das bearbeitete Replay -- liest die Kante aus demselben Stencil-Bild (ref :89-93). */
+    public static RenderPipeline getReplayOutlineProgram()
     {
-        return SUBTITLES;
+        return BBSPipelines.getReplayOutline();
+    }
+
+    public static RenderPipeline getMultilinkProgram()
+    {
+        return BBSPipelines.getMultilink();
     }
 
     public static RenderPipeline getSelectionProgram()
@@ -423,29 +388,19 @@ public class BBSShaders
         return PARTICLES;
     }
 
-    public static RenderPipeline getPickerPreviewProgram()
-    {
-        return PICKER_PREVIEW;
-    }
-
     public static RenderPipeline getPickerBillboardProgram()
     {
-        return PICKER_BILLBOARD;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD;
     }
 
     public static RenderPipeline getPickerBillboardNoShadingProgram()
     {
-        return PICKER_BILLBOARD_NO_SHADING;
-    }
-
-    public static RenderPipeline getPickerParticlesProgram()
-    {
-        return PICKER_PARTICLES;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD_OHNE_SCHATTIERUNG;
     }
 
     public static RenderPipeline getPickerModelsProgram()
     {
-        return PICKER_MODELS;
+        return mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_MODELLE;
     }
 
     /**
@@ -556,7 +511,7 @@ public class BBSShaders
 
         return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, resolved, false), (key) ->
         {
-            if (DEBUG_TEXTURE_LAYERS < 8)
+            if (DEBUG_TEXTURE_LAYERS < 40)
             {
                 DEBUG_TEXTURE_LAYERS++;
                 System.out.println("[BBS-TEX] model layer cull=" + key.variant().cull()
@@ -651,7 +606,7 @@ public class BBSShaders
     {
         if (pickerBillboardLayer == null)
         {
-            pickerBillboardLayer = layer("picker_billboard", PICKER_BILLBOARD, true);
+            pickerBillboardLayer = layer("picker_billboard", mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_BILLBOARD, true);
         }
 
         return pickerBillboardLayer;
@@ -661,7 +616,7 @@ public class BBSShaders
     {
         if (pickerParticlesLayer == null)
         {
-            pickerParticlesLayer = layer("picker_particles", PICKER_PARTICLES, false);
+            pickerParticlesLayer = layer("picker_particles", mchorse.bbs_mod.cubic.render.vao.ModelVAOPipeline.PICKER_PARTIKEL, false);
         }
 
         return pickerParticlesLayer;
@@ -673,6 +628,69 @@ public class BBSShaders
      * call useOverlay(). Sampler0 (the per-emitter texture) is fed via the global texture binding
      * ParticleEmitter.render performs before the draw, same as BillboardFormRenderer.
      */
+    /** One particle layer per (texture, blend). A shared layer can carry only one texture, and every
+     *  emitter owns its own -- so keying by texture is not an optimisation, it is the only shape that
+     *  can be correct. Not evicted: emitters and their textures come from packs, a few hundred at
+     *  most, and a RenderType is a handful of references. The cap below is a guard against a caller
+     *  that mints identifiers per frame, not against normal use. */
+    private static final java.util.Map<String, RenderType> partikelSchichten = new java.util.HashMap<>();
+
+    private static final int PARTIKEL_SCHICHTEN_MAX = 512;
+
+    /** True for the shared particle layers this class owns -- i.e. NOT a picker layer. The picking
+     *  pass builds its own layers (render index in the colour output), and re-keying those onto an
+     *  emitter texture would break picking. */
+    public static boolean istPartikelSchicht(RenderType layer)
+    {
+        if (layer == null)
+        {
+            return false;
+        }
+
+        if (layer == particlesLayer || layer == particlesOpaqueLayer || layer == particlesWorldLayer)
+        {
+            return true;
+        }
+
+        for (RenderType bekannt : partikelSchichten.values())
+        {
+            if (bekannt == layer)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static RenderType getParticlesLayer(net.minecraft.resources.Identifier textur, boolean blend)
+    {
+        String schluessel = (blend ? "b|" : "o|") + textur;
+
+        RenderType fertig = partikelSchichten.get(schluessel);
+
+        if (fertig != null)
+        {
+            return fertig;
+        }
+
+        if (partikelSchichten.size() >= PARTIKEL_SCHICHTEN_MAX)
+        {
+            partikelSchichten.clear();
+        }
+
+        RenderType neu = RenderType.create(
+            BBSMod.MOD_ID + "_particles_" + (blend ? "blend" : "opaque") + "_" + textur,
+            RenderSetup.builder(blend ? PARTICLES : PARTICLES_OPAQUE)
+                .useLightmap()
+                .withTexture("Sampler0", textur)
+                .createRenderSetup());
+
+        partikelSchichten.put(schluessel, neu);
+
+        return neu;
+    }
+
     public static RenderType getParticlesLayer()
     {
         if (BBSRendering.isIrisWorldForms())
@@ -788,6 +806,16 @@ public class BBSShaders
          * defined uniform (Sampler1)" when the layout has no such uniform. Without this line the
          * pipeline comes back null and the whole model/lit/textured family silently stops drawing. */
         builder.withBindGroupLayout(BindGroupLayouts.SAMPLER1);
+        /* model.vsh:17 / model.fsh:8 declare `layout(std140) uniform ModelInfo { … }` (NormalMat0..2,
+         * LichtOverlay, Modus, Material) — the block ModelVAOPipeline.GRUPPE_MODELL carries for the
+         * ModelVAO lane. ENTITY_SNIPPET cannot supply it: it is vanilla's entity contract, so the first
+         * compile of model_tex_opaque died with "Unable to find shader defined uniform (ModelInfo)" and
+         * 26.3 aborts the entire shader reload on the first failed pipeline. Only the block goes in here;
+         * Sampler0/Sampler1/Sampler2 already arrive through the snippet and SAMPLER1 above, and naming a
+         * sampler twice would be the next compile failure. */
+        builder.withBindGroupLayout(BindGroupLayout.builder()
+            .withUniform(ModelVAOPipeline.MODELL_BLOCK, UniformType.UNIFORM_BUFFER)
+            .build());
         /* 26.3: RenderPipeline.Builder 不再有 withSampler（**旧 per-pipeline sampler 已不存在**）——
          * 采样器改由 RenderType/RenderSetup 的 withTexture("SamplerN", ...) 声明，别再按旧写法加回来。 */
 
@@ -1056,47 +1084,6 @@ public class BBSShaders
     }
 
     /**
-     * Build and register a picker RenderPipeline. The migrated {@code bbs:core/picker_*} GLSL imports
-     * the builtin DynamicTransforms (ModelViewMat/ColorModulator) and Projection (ProjMat) std140 UBOs
-     * and declares one custom std140 block, {@link #PICKER_UNIFORM} (HighlightColor vec4, Target int),
-     * uploaded per draw. Only Sampler0 is used (picking never samples the lightmap). The original
-     * 1.21.1 picker programs declared a Sampler2 they never read; it is dropped here.
-     */
-    private static RenderPipeline registerPicker(String name, VertexFormat format)
-    {
-        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/" + name);
-
-        RenderPipeline.Builder builder = RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
-            .withVertexShader(shader)
-            .withFragmentShader(shader)
-            .withVertexBinding(0, format).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            /* Blend MUST be off for every picker pipeline. The geometry pickers encode an object index in
-             * the exact vertex colour, and a blended pixel is a corrupt id. picker_preview writes the
-             * highlight colour into an off-screen target that is later composited by the caller's blit:
-             * blending it against the transparent-black clear premultiplied it, so the blit multiplied by
-             * alpha a SECOND time and any highlight below full opacity came out dark (it looked right only
-             * at alpha 1, where the square is a no-op). */
-            /* One colour target with blending off: the picker writes an exact object id into the
-             * colour attachment, so it must not blend, but it must still write (a zero-target
-             * pipeline is only legal in a depth-only pass and throws when a colour pass binds it). */
-            .withColorTargetState(ColorTargetState.DEFAULT)
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
-             * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build())
-            /* Sampler0: every picker fragment shader samples the form texture, so the sampler binding has to be
-             * part of the pipeline contract - a shader that reads a sampler the pipeline never declares is a
-             * compile error, and the pipeline then comes back null from the cache. */
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0);
-
-        return RenderPipelinesAccess.register(builder.build());
-    }
-
-    /**
      * Wrap a pipeline in a RenderType. The expected buffer size mirrors the vanilla entity-layer
      * default; affectsOutline/translucent are passed through to RenderSetup.
      */
@@ -1115,11 +1102,10 @@ public class BBSShaders
     /* ------------------------------------------------------------------ *
      * BBS2 shader descriptors
      *
-     * BBSRenderContext.State defaults its shader to BBSShaders.getColor(), so
-     * the descriptor below is copied from BBS2 (name/format/samplers/uniforms)
-     * while the pipeline itself still comes from the RenderType path above.
-     * The wholesale switch to BBS2's BBSShaders happens once the three draw
-     * paths have been moved onto BBSRenderContext.
+     * These descriptors are what the 26.3 submission paths (FormTranslucentQueue,
+     * ModelVAORenderer) build their RenderPipeline from: name/format/samplers/
+     * uniforms are copied from BBS2, the pipeline object comes from the engine.
+     * BBSRenderContext and its replay cluster are gone (see docs/BBS2-PORT-NOTES.md).
      * ------------------------------------------------------------------ */
 
     private static final float[] IDENTITY_MAT4 = {
@@ -1147,11 +1133,6 @@ public class BBSShaders
         return COLOR;
     }
 
-    public static BBSShader getUnpremultiply()
-    {
-        return UNPREMULTIPLY;
-    }
-
     /**
      * Model-capture vertex layout: exactly the attribute list {@code bbs:core/texture.vsh} declares
      * (Position, Color, UV0). It is built here instead of reusing an engine format so the shader
@@ -1174,8 +1155,4 @@ public class BBSShaders
         BBSUniform.floats("ColorModulator", 1F, 1F, 1F, 1F)
     });
 
-    public static BBSShader getModelTexture()
-    {
-        return MODEL_TEXTURE;
-    }
 }

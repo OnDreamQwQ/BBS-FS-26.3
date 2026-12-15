@@ -208,6 +208,27 @@ public class ModelProperties implements IMapSerializable
         this.shadow = data.getBool("shadow");
         this.global = data.getBool("global");
         this.lookAt = data.getBool("look_at");
+
+        /* One line, once per load, naming all four slots. Background: a model block that is empty in
+         * the world but correct in hand/GUI is a SLOT question, not a load question -- the world
+         * renderer reads getForm() (base) while the item renderer reads getForm(mode) (first/third/
+         * inventory). Without this line there is no way to tell "saved but in another slot" from
+         * "really lost", and the two get opposite repairs. */
+        if (ERSTE_SLOTMELDUNG.compareAndSet(false, true))
+        {
+            com.mojang.logging.LogUtils.getLogger().info(
+                "[BBS form] base={} third={} inv={} first={}",
+                slotName(this.form), slotName(this.formThirdPerson),
+                slotName(this.formInventory), slotName(this.formFirstPerson));
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean ERSTE_SLOTMELDUNG
+        = new java.util.concurrent.atomic.AtomicBoolean();
+
+    private static String slotName(Form form)
+    {
+        return form == null ? "EMPTY" : form.getClass().getSimpleName();
     }
 
     @Override

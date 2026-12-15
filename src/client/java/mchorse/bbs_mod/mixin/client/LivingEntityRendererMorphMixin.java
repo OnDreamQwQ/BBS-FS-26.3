@@ -55,24 +55,26 @@ public abstract class LivingEntityRendererMorphMixin
 
         float tickDelta = holder.bbs$getRenderedTickDelta();
 
-        if (entity instanceof AbstractClientPlayer player)
+        /* ref's dispatch order, verbatim (EntitaetVersandLogik#gezeichnet): players first, because
+         * renderLivingEntity would accept a player too but without its player-only parts (arms,
+         * skin layers). hurtTime/deathTime feed the red hit overlay; dropping them hides damage. */
+        if (!(entity instanceof LivingEntity lebendig))
         {
-            int overlay = 0;
-
-            if (MorphRenderer.collectPlayer(player, matrices, state.lightCoords, overlay, tickDelta, state))
-            {
-                info.cancel();
-            }
+            return;
         }
-        else if (entity instanceof LivingEntity living)
+
+        if (lebendig instanceof AbstractClientPlayer spieler
+            && MorphRenderer.renderPlayer(spieler, 0F, tickDelta, matrices, queue, state.lightCoords))
         {
-            float counter = state.ageInTicks;
-            int overlay = 0;
+            info.cancel();
 
-            if (MorphRenderer.collectLivingEntity(living, matrices, state.lightCoords, overlay, tickDelta, state))
-            {
-                info.cancel();
-            }
+            return;
         }
-    }
+
+        int ueberlagerung = net.minecraft.client.renderer.texture.OverlayTexture.pack(0F, lebendig.hurtTime > 0 || lebendig.deathTime > 0);
+
+        if (MorphRenderer.renderLivingEntity(lebendig, 0F, tickDelta, matrices, queue, state.lightCoords, ueberlagerung))
+        {
+            info.cancel();
+        }    }
 }

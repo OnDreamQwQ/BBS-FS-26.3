@@ -7,6 +7,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import com.mojang.authlib.GameProfile;
 import mchorse.bbs_mod.forms.entities.EntityState;
 import mchorse.bbs_mod.forms.entities.IEntity;
+import mchorse.bbs_mod.forms.renderers.AnzeigeEntity;
 import mchorse.bbs_mod.mixin.EntityInvoker;
 import mchorse.bbs_mod.mixin.LimbAnimatorAccessor;
 import net.minecraft.client.Minecraft;
@@ -82,6 +83,15 @@ public class MobStandIn
 
         ClientLevel world = Minecraft.getInstance().level;
 
+        /* One made in a world the game has since left is dropped: ticking it would reach for that
+         * world's connection (ref MobStandIn:69). Ours only re-made the stand-in when the id/NBT/
+         * arm width changed, so after a world switch or a dimension change every form kept a body
+         * bound to the dead level. */
+        if (this.entity != null && this.entity.level() != world)
+        {
+            this.entity = null;
+        }
+
         if (this.entity != null || world == null)
         {
             return this.entity;
@@ -119,6 +129,10 @@ public class MobStandIn
              * not apply); RemotePlayer's own default already enables every skin layer, so nothing is lost. */
             this.entity = new RemotePlayer(world, slim ? SLIM : WIDE);
         }
+
+        /* 26.2: ohne Kennung stirbt der Zeichenweg mit "Tried to access entity ID before
+         * ID assignment" -- siehe AnzeigeEntity (ref MobStandIn.java:114-116). */
+        AnzeigeEntity.kennungGeben(this.entity);
 
         if (this.entity != null)
         {

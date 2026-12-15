@@ -29,6 +29,10 @@ public class FormCategories implements IWatchDogListener
 
     public final CategoryPreferences preferences = new CategoryPreferences();
 
+    /** Per-category visibility flags, one {@link mchorse.bbs_mod.settings.values.numeric.ValueBoolean}
+     *  per user category id (ref: {@code bbs244_sources/.../forms/FormCategories.java}). */
+    public final VisibilityManager visibility = new VisibilityManager();
+
     private List<FormSection> sections = new ArrayList<>();
     private RecentFormSection recentForms = new RecentFormSection(this);
     private UserFormSection userForms = new UserFormSection(this);

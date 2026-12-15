@@ -18,6 +18,14 @@ public class FilmControllerContext
 {
     public final static FilmControllerContext instance = new FilmControllerContext();
 
+    /**
+     * Laeuft gerade ein Sammel-Durchgang? BBS2 zahlt in einem Durchgang alle Spuren eines
+     * Replays ein und fragt an den Kamera-Clips, ob sie in diesem Modus anders zeichnen
+     * (Frustum-Mesh sammelt statt direkt). Der Schalter gehoert deshalb hierher, weil er den
+     * ganzen Durchgang gilt und nicht einer einzelnen Ansicht.
+     */
+    public static boolean sammelDurchgang;
+
     /** The film's entities keyed by their replay's stable id, in replay-list order. */
     public Map<String, IEntity> entities;
     public IEntity entity;

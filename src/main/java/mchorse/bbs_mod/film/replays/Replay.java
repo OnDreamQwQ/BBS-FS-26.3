@@ -40,7 +40,13 @@ public class Replay extends ValueGroup
      */
     public final ValueString category = new ValueString("category", "");
     public final ValueString label = new ValueString("label", "");
+    /* Parity with the reference: the outliner's colour-label palette writes this. */
+    public final ValueInt labelColor = new ValueInt("label_color", 0);
     public final ValueString nameTag = new ValueString("name_tag", "");
+
+    /** Client-only source replacement for captured world blocks; server terrain stays intact. */
+    public final ValueString sourceBlocks = new ValueString("source_blocks", "");
+    public final ValueString uuid = new ValueString("uuid", "");
     public final ValueBoolean shadow = new ValueBoolean("shadow", true);
     public final ValueFloat shadowSize = new ValueFloat("shadow_size", 0.5F);
     /** When enabled, the shadow follows the form's perceived position (anchor/transform motion). */
@@ -71,7 +77,10 @@ public class Replay extends ValueGroup
         this.add(this.enabled);
         this.add(this.category);
         this.add(this.label);
+        this.add(this.labelColor);
         this.add(this.nameTag);
+        this.add(this.sourceBlocks);
+        this.add(this.uuid);
         this.add(this.shadow);
         this.add(this.shadowSize);
         this.add(this.shadowFollow);

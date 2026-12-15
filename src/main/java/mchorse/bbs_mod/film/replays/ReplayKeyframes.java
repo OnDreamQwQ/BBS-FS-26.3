@@ -97,6 +97,13 @@ public class ReplayKeyframes extends ValueGroup
     public final KeyframeChannel<Double> yBodyRot = new KeyframeChannel<>("yBodyRot", KeyframeFactories.DOUBLE);
 
     /**
+     * Derselbe Kanal unter dem BBS2-Namen. Die portierten Film-Klassen schreiben die
+     * Koerperdrehung als {@code bodyYaw}; hier zeigt der Name auf den bestehenden Kanal, damit
+     * beide Schreibweisen dieselbe Kurve treffen (ein zweiter Kanal wuerde die Kurve verdoppeln).
+     */
+    public final KeyframeChannel<Double> bodyYaw = this.yBodyRot;
+
+    /**
      * One channel per {@link EntityState}, keyed by the state and named after it. The fields
      * below are the same channels under the names the rest of the mod already asks for.
      */

@@ -46,6 +46,7 @@ import mchorse.bbs_mod.ui.film.audio.UIAudioRecorder;
 import mchorse.bbs_mod.ui.film.controller.UIFilmController;
 import mchorse.bbs_mod.ui.film.replays.UIReplaysEditor;
 import mchorse.bbs_mod.ui.film.utils.UIFilmUndoHandler;
+import mchorse.bbs_mod.ui.film.utils.undo.UndoPersistence;
 import mchorse.bbs_mod.ui.film.utils.undo.UIUndoHistoryOverlay;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.onboarding.TourAnchors;
@@ -161,6 +162,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private static final String PANEL_EDIT_AREA_ID = "editArea";
     private static final String PANEL_REPLAYS_LIST_ID = "replaysList";
     private static final String PANEL_REPLAY_PROPS_ID = "replayProps";
+    private static boolean viewportGemeldet;
     private UIElement selectedMainEditorPanel;
 
     /**
@@ -322,6 +324,15 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.dock.addPanel(PANEL_PREVIEW_ID, this.preview, Icons.VIDEO_CAMERA, UIKeys.FILM_PANELS_PREVIEW);
         this.dock.addPanel(PANEL_REPLAYS_LIST_ID, this.replayEditor.replaysList, Icons.LIST, UIKeys.FILM_PANELS_REPLAYS_LIST);
         this.dock.addPanel(PANEL_REPLAY_PROPS_ID, this.replayEditor.replayProperties, Icons.PROPERTIES, UIKeys.FILM_PANELS_REPLAY_PROPS);
+        /* One-time probe for the "centre viewport shows no world" report: name the component that
+         * actually occupies the preview panel, instead of guessing which element draws the world. */
+        if (!viewportGemeldet)
+        {
+            viewportGemeldet = true;
+
+            System.out.println("[BBS film] viewport=" + this.preview.getClass().getName()
+                + " super=" + this.preview.getClass().getSuperclass().getName());
+        }
         this.dock.mount();
         this.editor.add(this.dock);
 
@@ -503,6 +514,18 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private void setCurrentFilmLayoutRoot(EditorLayoutNode root)
     {
         this.getFilmLayoutSettings().setLayout(this.currentLayoutId(), root);
+    }
+
+    /** Refreshes the dock after the layout root was rewritten. */
+    /** The film this panel edits (the dashboard keeps the field protected). */
+    public Film getFilm()
+    {
+        return this.data;
+    }
+
+    private void refreshCurrentFilmLayout()
+    {
+        this.dock.refresh();
     }
 
     private boolean isCurrentFilmLayoutBound()
@@ -1438,6 +1461,27 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         super.fill(data);
         this.restoreTimelineScroll();
         this.notifyServer(ActionState.RESTART);
+
+        /* After super.fill: that is where fillData builds a fresh undo manager, so the
+         * persisted journal has to be replayed onto the new one, not the previous film's. */
+        if (data != null && this.undoHandler != null)
+        {
+            UndoPersistence.laden(data.getId(), this.undoHandler.getUndoManager());
+        }
+    }
+
+    @Override
+    public void forceSave()
+    {
+        super.forceSave();
+
+        /* The journal belongs to the film file that was just written. The reference also
+         * stores a thumbnail here through BBSRendering; that path belongs to the render port
+         * and is deliberately left out of this commit. */
+        if (this.data != null && this.undoHandler != null)
+        {
+            UndoPersistence.speichern(this.data.getId(), this.undoHandler.getUndoManager());
+        }
     }
 
     @Override

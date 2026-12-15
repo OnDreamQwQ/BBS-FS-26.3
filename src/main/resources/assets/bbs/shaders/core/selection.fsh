@@ -3,17 +3,33 @@
 
 uniform sampler2D Sampler0;
 
-/* The BBS-specific per-draw values the 1.21.1 shader took as loose uniforms: the marching-ants
- * animation phase (0/1) and the screen pixels per document texel (constant on-screen thickness
- * and dash size at any zoom). Uploaded per draw by the ScreenQuadPass dispatch. */
-layout(std140) uniform SelectionInfo {
-    float Phase;
-    float Scale;
-};
-
 layout(location = 0) in vec2 texCoord0;
+layout(location = 1) in vec4 vertexColor;
 
 layout(location = 0) out vec4 fragColor;
+
+/* ⛔ 26.2: die frueheren Uniforms "Phase" und "Scale" gibt es nicht mehr.
+ *
+ * Ein GuiElementRenderState kann keinen eigenen Uniform-Puffer binden — die
+ * Schnittstelle hat dafuer keinen Haken, und der GuiRenderer bindet nur seine
+ * eigene Projektion. Beide Werte reisen darum in der Vertexfarbe mit, genau wie
+ * Vanilla es bei der Uebelkeits-Ueberlagerung macht:
+ *
+ *   R, G  Scale als 16-Bit-Festkomma (Bildschirmpixel je Dokumenttexel, ×256)
+ *   B     Phase, 0 oder 255
+ *   A     ungenutzt, immer 255
+ *
+ * Gepackt wird das in UIPixelsEditor.auswahlFarbe. Wer eines von beiden aendert,
+ * muss das andere mitaendern — der Compiler sieht diesen Zusammenhang nicht. */
+float scaleAusFarbe()
+{
+    return vertexColor.r * 255.0 + vertexColor.g * (255.0 / 256.0);
+}
+
+float phaseAusFarbe()
+{
+    return vertexColor.b > 0.5 ? 1.0 : 0.0;
+}
 
 /* The selection mask, sampled as 1.0 inside the selection and 0.0 outside. Anything sampled outside
  * the texture counts as unselected, so a selection touching the document border still gets an edge. */
@@ -29,6 +45,9 @@ float maskAt(vec2 uv)
 
 void main()
 {
+    float Scale = scaleAusFarbe();
+    float Phase = phaseAusFarbe();
+
     ivec2 size = textureSize(Sampler0, 0);
     vec2 texel = 1.0 / vec2(size);
 

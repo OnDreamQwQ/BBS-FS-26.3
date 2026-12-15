@@ -8,7 +8,6 @@ import net.minecraft.world.phys.Vec3;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
-import mchorse.bbs_mod.client.renderer.MorphRenderer;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
 import net.minecraft.client.Minecraft;
@@ -45,14 +44,55 @@ public class WorldRendererMixin
         FormTranslucentQueue.begin();
         FramebufferDebug.newFrame();
 
+        /* A panel rect left in Zeichenbereich by the last frame's GUI phase would be applied as a
+         * scissor to the borrowed level pass (DrawPassLease.open -> PassScissorState), cropping
+         * every world form to that little box: right target, right pose, right vertex count,
+         * nothing on screen. Nothing sets it during the world phase, so clear it at the start. */
+        mchorse.bbs_mod.graphics.Zeichenbereich.freigeben();
+
         /* Nothing may create a render pass while this one is open (26.3's level renders inside a
          * single FrameGraph pass), so QueueDispatch parks its nodes until the RETURN below. */
         QueueDispatch.beginLevelPass();
 
-        /* The GUI entity span is closed on RETURN of that draw, which a throw inside it would skip —
-         * and a stuck flag would make every world morph draw in the build phase, i.e. vanish. The world
-         * is the one place that can state the truth unconditionally: we are not in the GUI here. */
-        MorphRenderer.setGuiPass(false);
+        /* No GUI-pass flag to reset any more: the port's MorphRenderer (ref) draws a morph where the
+         * submit happens instead of queueing it for a later world pass, which is what the FS flag
+         * existed to work around (see docs/BBS2-RENDER-PORT.md). */
+
+    }
+
+    /* Camera/projection stamp, ref-verbatim (bbs2 reference-bbs2 .../mixin/client/WorldRendererMixin.java:103
+     * + com/afrobama/blendertransform/WeltRendererLogik#projektionStempeln): 26.3 keeps the view and the
+     * projection in the extracted CameraRenderState, not in any matrix argument. Without this stamp
+     * BBSRendering.camera stays IDENTITY, so every picker/gizmo built for the world uses a view-less
+     * matrix (U3: handles missing/offset, dragging changes nothing). Copy, never hold the reference -
+     * vanilla reuses these state objects. */
+    @Inject(method = "render", at = @At("HEAD"))
+    private void bbs$stampCamera(com.mojang.blaze3d.resource.GraphicsResourceAllocator allocator,
+        boolean bloecke, net.minecraft.client.renderer.state.level.CameraRenderState kamera,
+        GpuBufferSlice nebel, org.joml.Vector4f nebelFarbe, boolean himmel, boolean drahtgitter,
+        CallbackInfo info)
+    {
+        if (kamera == null)
+        {
+            return;
+        }
+
+        if (kamera.projectionMatrix != null)
+        {
+            mchorse.bbs_mod.client.BBSRendering.setWorldProjection(new Matrix4f(kamera.projectionMatrix));
+        }
+
+        if (kamera.viewRotationMatrix != null)
+        {
+            mchorse.bbs_mod.client.BBSRendering.camera.set(kamera.viewRotationMatrix);
+
+            /* The shim that replaced RenderSystem.getModelViewMatrix() was never written, so every
+             * world-phase reader saw identity: Gizmo.modelView()/reorientForSpace() and
+             * MatrixStackUtils.billboard() (gizmo placement is recorded into lastRenderMatrix here
+             * and drawn in the UI pass; the film and model-block gizmos came out without the camera
+             * rotation). Hold the live world view for the span of the level render. */
+            mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().set(kamera.viewRotationMatrix);
+        }
     }
 
     @Inject(method = "render", at = @At("RETURN"))
@@ -63,12 +103,19 @@ public class WorldRendererMixin
         /* The level's pass is closed by now, so this is the first moment a BBS pass may be created. */
         QueueDispatch.endLevelPass();
 
-        /* Close and replay the world capture lane first: its meshes are solid world geometry, so they
-         * have to land before the deferred form nodes of the same frame. */
-        mchorse.bbs_mod.forms.WorldMeshLane.end();
+        /* Nur beim aeusseren render(): ein verschachtelter Level-Durchgang (Zweitkamera, Export,
+         * Replay-Ansicht) darf die Aufzeichnung des aeusseren Passes nicht schliessen. */
+        if (!QueueDispatch.levelPassOpen())
+        {
+            /* Replay the parked off-screen flushes, then the frame's main-target nodes. Form meshes
+             * submit through FormTranslucentQueue, so nothing has to be closed before this point
+             * (WorldMeshLane used to sit here; it had no ref counterpart). */
+            QueueDispatch.drainPending();
 
-        /* Replay the parked off-screen flushes, then the frame's main-target nodes. */
-        QueueDispatch.drainPending();
+            /* Back to identity for the UI phase: the form editor and the film picker carry their
+             * camera in the pose stack and must not fold a stale world view in. */
+            mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix().identity();
+        }
     }
 
     /**

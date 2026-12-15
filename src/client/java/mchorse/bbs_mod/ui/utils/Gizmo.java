@@ -40,7 +40,6 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.render.OffscreenTarget;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.graphics.Draw;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.ui.framework.UIBaseMenu;
@@ -148,7 +147,7 @@ public class Gizmo
      * / BufferRenderer.drawWithGlobalProgram / VertexBuffer, so geometry is now built into a BufferBuilder
      * and submitted through this RenderType (same approach as mchorse.bbs_mod.graphics.Draw, whose public
      * fillBox/arc3D/sphere builders this class reuses). Self-contained here to keep the fix isolated. */
-    private static final RenderPipeline GIZMO_PIPELINE = RenderPipelinesAccess.register(
+    public static final RenderPipeline GIZMO_PIPELINE = RenderPipelinesAccess.register(
         RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/gizmo_position_color_no_depth"))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
@@ -162,7 +161,6 @@ public class Gizmo
     private static RenderType gizmoLayer;
 
     /** One-shot log guard for the context capture route (see flush). */
-    private static boolean gizmoViaContext;
     /** Identity pose for collector submissions: the gizmo bakes the model-view into its vertices. */
     private static final PoseStack IDENTITY = new PoseStack();
 
@@ -175,6 +173,16 @@ public class Gizmo
     private static GpuTextureView interfaceTarget;
     private static Matrix4f interfaceProjection;
     private static boolean interfaceDrew;
+
+    /**
+     * Extra world-space overlay geometry drawn into the same off-screen interface pass as the gizmo
+     * handles and composited with the same premultiplied blit. The callback receives a pose stack
+     * already seeded with the world view (the pass draws in view space: world projection, identity
+     * model-view). The model block editor puts its selection boxes and block axes here: as their own
+     * world-phase draws they never showed (an immediate pass inside the level recording is deferred,
+     * and a queued POSITION_COLOR batch draws nothing — see MEMORY "模型方块编辑器世界相位").
+     */
+    public static java.util.function.Consumer<PoseStack> interfaceExtra;
 
     /** Ring the Projection UBO is written through, used by the interface pass. */
     private static MappableRingBuffer projectionRing;
@@ -284,10 +292,26 @@ public class Gizmo
         return Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
     }
 
+    /** Start a batch for {@link #interfaceExtra}; hand it back with {@link #flushOverlay}. */
+    public static BufferBuilder beginOverlay()
+    {
+        return begin();
+    }
+
+    /** Submit an {@link #interfaceExtra} batch into the interface pass. */
+    public static void flushOverlay(BufferBuilder builder)
+    {
+        flush(builder);
+    }
+
     /** Submit visual geometry to the deferred interface target or the current scene layer. */
     static void flush(BufferBuilder builder)
     {
-        MeshData built = builder.buildOrThrow();
+        /* ⛔ build() STATT buildOrThrow() (2026-12-12): der null-Test darunter war toter Code,
+         * weil buildOrThrow() bei leerem Puffer wirft ("BufferBuilder was empty") - und ein
+         * Frame ohne Auswahl-/Griffgeometrie ist normal (kein Objekt unter dem Zeiger, leerer
+         * Kuchen). Gemessen als Absturz in crash-2026-12-12_01.12.29. */
+        MeshData built = builder.build();
 
         if (built == null)
         {
@@ -301,20 +325,13 @@ public class Gizmo
                 interfaceProjection,
                 interfaceDrew ? OptionalInt.empty() : OptionalInt.of(0x00000000));
 
-            interfaceDrew = true;
-        }
-        else if (mchorse.bbs_mod.graphics.BBSRenderContext.isActive())
-        {
-            /* 2026-12-11: the frame collector only replays engine pipelines, so this batch was
-             * dropped on our own passes and the handles never appeared. Record it into the active
-             * BBSRenderContext instead; the vertices already carry the model-view, hence identity. */
-            if (!gizmoViaContext)
-            {
-                gizmoViaContext = true;
-                org.slf4j.LoggerFactory.getLogger("BBS/gizmo").info("[BBS mesh] gizmo -> BBSRenderContext capture (identity model-view)");
-            }
+            /* Release the mesh: BBS' Tesselator is one shared ByteBufferBuilder, and a MeshData
+             * that is never closed keeps its slice alive (resultCount stays > 0), so the buffer
+             * grows with every batch until the 2 GB ceiling throws (crash-2026-12-14_20.53.59:
+             * "Maximum capacity of ByteBufferBuilder exceeded"). */
+            built.close();
 
-            mchorse.bbs_mod.graphics.BBSRenderContext.current().capture(built, mchorse.bbs_mod.client.BBSShaders.getColor());
+            interfaceDrew = true;
         }
         else
         {
@@ -327,7 +344,8 @@ public class Gizmo
     /** Submit handle IDs through the same scene projection as the visible geometry. */
     private static void flushPick(BufferBuilder builder)
     {
-        MeshData built = builder.buildOrThrow();
+        /* Same reason as flush(): an empty picking batch is a valid frame, not an error. */
+        MeshData built = builder.build();
 
         if (built != null)
         {
@@ -336,10 +354,6 @@ public class Gizmo
             BBSPickerRenderer.drawColorId(GIZMO_PIPELINE, built, interfacePass ? new Matrix4f() : mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix());
         }
     }
-
-    /** Interface-pass projection ring: the gizmo binds its own orthographic projection instead of
-     *  the world one. One ring is enough because the interface pass is single-threaded. */
-    private static MappableRingBuffer gizmoProjectionRing;
 
     /** Vertex buffers of recent interface-pass batches; kept alive until the GPU is done with them. */
     private static final java.util.ArrayDeque<GpuBuffer> gizmoInterfaceScratch = new java.util.ArrayDeque<>();
@@ -365,19 +379,18 @@ public class Gizmo
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
 
-        if (gizmoProjectionRing == null)
-        {
-            gizmoProjectionRing = new MappableRingBuffer(() -> "bbs:gizmo_interface_projection",
-                GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
-        }
+        /* One fresh Projection UBO per batch, like the vertex buffer below. A MappableRingBuffer
+         * cannot be used here: rotate()/currentBuffer() wait on the previous submit's fence, and
+         * the gizmo issues SEVERAL batches in one submit (handles + sweep pie), so the second
+         * currentBuffer() awaited a fence of the submit still being recorded and threw
+         * "Cannot wait on a fence for the current submit" (crash 2026-12-14_20.49.14). A 64-byte
+         * buffer per batch is cheap and carries no fence at all. */
+        GpuBuffer projectionBuffer = device.createBuffer(() -> "bbs:gizmo_interface_projection",
+            GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
 
-        gizmoProjectionRing.rotate();
-
-        GpuBuffer ringBuffer = gizmoProjectionRing.currentBuffer();
-
-        /* Writing the Projection UBO rotates a MappableRingBuffer, which issues a GPU fence. Do it
-         * before the pass is opened: the encoder rejects commands while a pass is active. */
-        try (GpuBufferSlice.MappedView view = ringBuffer.slice().map(false, true))
+        /* Write the Projection UBO before the pass is opened: the encoder rejects buffer writes
+         * while a pass is active. */
+        try (GpuBufferSlice.MappedView view = projectionBuffer.slice().map(false, true))
         {
             Std140Builder.intoBuffer(view.data()).putMat4f(projection);
         }
@@ -408,6 +421,7 @@ public class Gizmo
             new Matrix4f(), new org.joml.Vector4f(1F, 1F, 1F, 1F));
 
         gizmoInterfaceScratch.addLast(vertices);
+        gizmoInterfaceScratch.addLast(projectionBuffer);
 
         while (gizmoInterfaceScratch.size() > 32)
         {
@@ -426,7 +440,7 @@ public class Gizmo
             pass.setPipeline(RenderSystem.getCompiledPipeline(GIZMO_PIPELINE));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DynamicTransforms", transforms);
-            pass.setUniform("Projection", ringBuffer.slice(0L, 64L));
+            pass.setUniform("Projection", projectionBuffer.slice(0L, 64L));
 
             pass.setVertexBuffer(0, vertices.slice());
             pass.setIndexBuffer(indices, indexType);
@@ -696,13 +710,34 @@ public class Gizmo
          * sharing one texture would leave both showing the last write. */
         GpuTextureView target = this.sphereHighlight.ensureHighlightTarget(w, h);
 
-        if (BBSPickerRenderer.drawGeometryHighlight(builder.buildOrThrow(), target, this.lastSphereMatrix, projection))
-        {
-            int vw = this.sphereHighlight.getHighlightWidth();
-            int vh = this.sphereHighlight.getHighlightHeight();
+        /* ⛔ EIN LEERER PUFFER IST HIER KEIN FEHLER (2026-12-12).
+         *
+         * {@code buildOrThrow()} warf "BufferBuilder was empty", als writeSphere in einem Bild
+         * keinen einzigen Scheitel schrieb (abgeschnittene Kugel, entartete Matrix). Dann gibt
+         * es nichts zu zeichnen - der Umriss fehlt in genau diesem Bild, der Editor laeuft
+         * weiter. {@code build()} liefert fuer denselben Puffer {@code null}. */
+        MeshData sphere = builder.build();
 
-            context.batcher.texturedBox(this.sphereHighlight.getHighlightGlId(), Colors.WHITE,
-                area.x, area.y, area.w, area.h, 0, vh, vw, 0, vw, vh);
+        if (sphere == null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (BBSPickerRenderer.drawGeometryHighlight(sphere, target, this.lastSphereMatrix, projection))
+            {
+                int vw = this.sphereHighlight.getHighlightWidth();
+                int vh = this.sphereHighlight.getHighlightHeight();
+
+                context.batcher.texturedBox(this.sphereHighlight.getHighlightGlId(), Colors.WHITE,
+                    area.x, area.y, area.w, area.h, 0, vh, vw, 0, vw, vh);
+            }
+        }
+        finally
+        {
+            /* The shape comes from the shared Tesselator allocator; release it after the draw. */
+            sphere.close();
         }
     }
 
@@ -865,7 +900,7 @@ public class Gizmo
      */
     public void renderInterface(UIContext context, Matrix4f projection, Area area)
     {
-        if (BBSRendering.isIrisShadowPass() || !this.hasLastRenderMatrix
+        if (BBSRendering.isIrisShadowPass()
             || context == null || projection == null || area == null || area.w <= 0 || area.h <= 0)
         {
             return;
@@ -896,10 +931,22 @@ public class Gizmo
 
         try
         {
-            PoseStack stack = new PoseStack();
+            if (this.hasLastRenderMatrix)
+            {
+                PoseStack stack = new PoseStack();
 
-            MatrixStackUtils.scale(stack, this.lastRenderMatrix);
-            this.drawGizmo(stack);
+                MatrixStackUtils.scale(stack, this.lastRenderMatrix);
+                this.drawGizmo(stack);
+            }
+
+            if (interfaceExtra != null)
+            {
+                /* Same pass, same projection, same blit: the world-space markers of the caller. */
+                PoseStack overlay = new PoseStack();
+
+                MatrixStackUtils.scale(overlay, BBSRendering.camera);
+                interfaceExtra.accept(overlay);
+            }
         }
         finally
         {
@@ -949,21 +996,15 @@ public class Gizmo
      * {@code GameRendererMixin#onSetWorldProjection} — and it is the right one here because the
      * gizmo's world pass draws inside the same frame that upload describes.</p>
      *
-     * <p>Inside a model preview the bound projection is the preview camera's, not the world's:
-     * {@link ModelPreviewRenderer#begin} pushes its own, and the world's UBO matrix describes a
-     * frame the preview never draws in. Reading the wrong one would frame the handles
-     * against the world's FOV and aspect, so the form editor's gizmo landed off its bone.</p>
+     * <p>Inside a model preview the projection used to be the preview camera's, published through
+     * the old capture bracket; that bracket is gone (thumbnails now draw in a picture-in-picture
+     * pass with its own projection), so the world's matrix is the only one left.</p>
      */
     private static Matrix4f currentProjection()
     {
         if (interfacePass && interfaceProjection != null)
         {
             return interfaceProjection;
-        }
-
-        if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.PROJECTION != null)
-        {
-            return ModelPreviewRenderer.PROJECTION;
         }
 
         return BBSRendering.getWorldProjection();

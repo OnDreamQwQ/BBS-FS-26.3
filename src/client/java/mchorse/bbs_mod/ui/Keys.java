@@ -17,6 +17,9 @@ public class Keys
     public static final KeyCombo DESELECT = new KeyCombo("deselect", UIKeys.CAMERA_EDITOR_KEYS_CLIPS_DESELECT, BBSKeys.GLFW_KEY_D, BBSKeys.GLFW_KEY_LEFT_CONTROL);
     public static final KeyCombo KEYBINDS = new KeyCombo("keybinds", UIKeys.KEYS_LIST, BBSKeys.GLFW_KEY_F9);
     public static final KeyCombo NEXT = new KeyCombo("next", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_NEXT, BBSKeys.GLFW_KEY_RIGHT).repeatable();
+    /* Reference Keys.java:207 — the replay enable toggle; label key and keycode translated to this
+     * fork's key binding style (BBSKeys instead of InputConstants). */
+    public static final KeyCombo REPLAYS_ENABLE = new KeyCombo("replays_enable", mchorse.bbs_mod.l10n.L10n.lang("replays_enable"), BBSKeys.GLFW_KEY_J).categoryKey("replays_editor");
     public static final KeyCombo PLAUSE = new KeyCombo("plause", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PLAUSE, BBSKeys.GLFW_KEY_SPACE);
     public static final KeyCombo PREV = new KeyCombo("prev", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PREV, BBSKeys.GLFW_KEY_LEFT).repeatable();
     public static final KeyCombo REDO = new KeyCombo("redo", UIKeys.CAMERA_EDITOR_KEYS_EDITOR_REDO, BBSKeys.GLFW_KEY_Y, BBSKeys.GLFW_KEY_LEFT_CONTROL);
@@ -28,6 +31,9 @@ public class Keys
     public static final KeyCombo SAVE = new KeyCombo("save", UIKeys.GENERAL_SAVE, BBSKeys.GLFW_KEY_S, BBSKeys.GLFW_KEY_LEFT_CONTROL);
     public static final KeyCombo DELETE = new KeyCombo("delete", UIKeys.GENERAL_REMOVE, BBSKeys.GLFW_KEY_DELETE);
     public static final KeyCombo CONFIRM = new KeyCombo("confirm", UIKeys.GENERAL_CONFIRM, BBSKeys.GLFW_KEY_ENTER, BBSKeys.GLFW_KEY_LEFT_CONTROL);
+    /** Block selection (film/blocks): ref keys it as ctrl+shift+B under the film category. */
+    public static final KeyCombo WORLD_BLOCK_SELECTION = new KeyCombo("block_selection", IKey.raw("World block selection"), BBSKeys.GLFW_KEY_B, BBSKeys.GLFW_KEY_LEFT_CONTROL, BBSKeys.GLFW_KEY_LEFT_SHIFT).categoryKey("film");
+
     public static final KeyCombo CLOSE = new KeyCombo("close", UIKeys.GENERAL_CLOSE, BBSKeys.GLFW_KEY_ESCAPE);
     public static final KeyCombo UI_SCALE_INC = new KeyCombo("ui_scale_inc", UIKeys.KEYS_UI_SCALE_INC, BBSKeys.GLFW_KEY_EQUAL, BBSKeys.GLFW_KEY_LEFT_CONTROL).repeatable();
     public static final KeyCombo UI_SCALE_DEC = new KeyCombo("ui_scale_dec", UIKeys.KEYS_UI_SCALE_DEC, BBSKeys.GLFW_KEY_MINUS, BBSKeys.GLFW_KEY_LEFT_CONTROL).repeatable();

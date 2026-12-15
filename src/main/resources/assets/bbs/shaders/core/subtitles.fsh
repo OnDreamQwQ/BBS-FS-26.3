@@ -3,10 +3,15 @@
 
 uniform sampler2D Sampler0;
 
-layout(std140) uniform SubtitlesInfo {
-    vec2 Blur;
-    vec2 TextureSize;
-};
+/* ⛔ 26.2: TextureSize war ein Uniform -- GLSL kann die Groesse selbst erfragen, also
+ * braucht es dafuer keinen Kanal. Das ist der Grund, warum dieser Shader ohne eigenen
+ * Uniform-Block auskommt, waehrend die drei Geschwister (multilink, picker_preview,
+ * replay_outline) es nicht tun: ihre Werte lassen sich nicht aus dem Bild ableiten.
+ *
+ * Blur reist in der Vertexfarbe mit: R = Staerke x, G = Staerke y, jeweils Zehntel
+ * (Wert/10 ergibt Pixel). Gepackt wird das an der Aufrufstelle in UISubtitleRenderer. */
+#define TextureSize vec2(textureSize(Sampler0, 0))
+#define Blur (vertexColor.rg * 25.5)
 
 layout(location = 0) in vec2 texCoord0;
 layout(location = 1) in vec4 vertexColor;
@@ -85,5 +90,13 @@ void main()
         }
     }
 
-    fragColor = color * vertexColor;
+    /* ⛔ NUR die Deckkraft, NICHT vertexColor als Ganzes. Bis 1.21.1 stand hier
+     * color * vertexColor -- damals trug die Vertexfarbe Weiss mit Deckkraft, also war das
+     * dasselbe. Seit die Weichzeichnung in R/G mitreist (siehe #define Blur oben), sind R
+     * und G im Normalfall NULL: color * vertexColor faerbte die Untertitel dann schwarz.
+     * Der Fehler meldet sich nicht, er sieht nur falsch aus.
+     *
+     * Die Farbe des Textes steckt in Sampler0 -- die Aufrufstelle zeichnet ihn vorher in
+     * eine eigene Textur. Von hier kommt keine Faerbung mehr, nur die Ueberblendung. */
+    fragColor = color * vec4(1.0, 1.0, 1.0, vertexColor.a);
 }

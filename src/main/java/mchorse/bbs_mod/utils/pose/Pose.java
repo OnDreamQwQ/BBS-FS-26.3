@@ -275,4 +275,36 @@ public class Pose implements IMapSerializable
     {
         return this.transforms.isEmpty();
     }
+
+    /**
+     * Legt eine Overlay-Pose ueber diese, an Ort und Stelle: addiert, oder mischt ueber den
+     * fix-Wert des Overlays, und ein Knochen, den das Overlay versteckt, bleibt versteckt.
+     * Modell- und Mob-Formen stapeln ihre Overlays so. Aus BBS2 uebernommen (dort
+     * {@code Pose#ueberlagern}); einzig {@code getOrCreate} statt {@code get}, weil diese Fassung
+     * fehlende Knoechen nicht beim Lesen anlegt.
+     */
+    public Pose ueberlagern(Pose overlay)
+    {
+        for (Map.Entry<String, PoseTransform> entry : overlay.transforms.entrySet())
+        {
+            PoseTransform poseTransform = this.getOrCreate(entry.getKey()), value = entry.getValue();
+
+            poseTransform.visible &= value.visible;
+
+            if (!mchorse.bbs_mod.math.Operation.equals(value.fix, 0))
+            {
+                poseTransform.translate.lerp(value.translate, value.fix);
+                poseTransform.scale.lerp(value.scale, value.fix);
+                poseTransform.lerpRotation(value, value.fix);
+            }
+            else
+            {
+                poseTransform.translate.add(value.translate);
+                poseTransform.scale.add(value.scale).sub(1, 1, 1);
+                poseTransform.addRotation(value);
+            }
+        }
+
+        return this;
+    }
 }

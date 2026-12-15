@@ -1,11 +1,14 @@
 package mchorse.bbs_mod.forms.renderers.mob;
-import net.minecraft.client.model.player.PlayerModel;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.world.entity.Entity;
 
 /**
  * The rig cache, keyed by the {@link EntityModel} INSTANCE.
@@ -28,6 +31,25 @@ public class MobRigs
         }
 
         return CACHE.computeIfAbsent(model, MobRig::new);
+    }
+
+    /**
+     * The rig of whichever renderer the dispatcher hands this entity to, or null when the entity
+     * is not drawn as a living thing at all (a boat, an item frame).
+     */
+    public static MobRig ofRenderer(Entity entity)
+    {
+        if (entity == null)
+        {
+            return null;
+        }
+
+        if (Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity) instanceof LivingEntityRenderer renderer)
+        {
+            return of(renderer.getModel());
+        }
+
+        return null;
     }
 
     public static void clear()

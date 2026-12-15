@@ -1,8 +1,6 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 
 import net.minecraft.client.gui.screens.Screen;
@@ -17,11 +15,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockent
 
 import com.mojang.renderpearl.api.GpuFormat;
 
-import mchorse.bbs_mod.graphics.BBSRenderContext;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.graphics.InverseView;
-import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
-import mchorse.bbs_mod.graphics.gui.BBSGuiRenderState;
 import mchorse.bbs_mod.client.BBSRendering;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
@@ -39,12 +34,12 @@ import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.ui.framework.UIContext;
+import mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauGitterZustand;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
-import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
@@ -60,7 +55,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
 
@@ -102,6 +96,17 @@ public abstract class UIModelRenderer extends UIElement
     public Camera camera = new Camera();
 
     public Vector3f pos = new Vector3f();
+    /**
+     * Whether the ground grid goes over the picture-in-picture path.
+     *
+     * The reference keeps this switch and leaves it ON: the immediate draw it replaced was
+     * invisible for the same reason as the model (an immediately opened pass is painted before
+     * the whole GUI). The switch stays because the blit rect was once measured to exceed the
+     * renderer's texture after a window resize, and a crash on the user's machine weighs more
+     * than a missing grid.
+     */
+    private static final boolean GITTER_UEBER_BILD_IM_BILD = true;
+
     public boolean grid = true;
 
     /* What the input drives, and - in pos, camera.rotation and distance - what is drawn chasing it */
@@ -125,22 +130,6 @@ public abstract class UIModelRenderer extends UIElement
 
     protected int viewportW;
     protected int viewportH;
-
-    /* Editor-preview diffuse lighting (faithful to 1.21.1 commit 0affc6c4): the original called
-     * RenderSystem.setupLevelDiffuseLighting(new Vector3f(0, 0.85, -1).normalize(),
-     * new Vector3f(0, 0.85, 1).normalize(), this.camera.view) right before renderUserModel. That 3-arg
-     * overload was removed in 1.21.5+ (only setShaderLights(GpuBufferSlice) remains; DiffuseLighting's
-     * Lighting UBO is two std140 vec3s). So we reproduce it the same way BbsFormGuiElementRenderer.lights()
-     * does for the LIST previews: a persistent two-vec3 Lighting UBO bound via RenderSystem.setShaderLights.
-     * The buffer is allocated lazily once, but RE-WRITTEN every frame because the original transformed the
-     * two directions by the LIVE camera.view (so the light stays world-fixed as the model is orbited). */
-    private static final Vector3f LIGHT_A = new Vector3f(0F, 0.85F, -1F).normalize();
-    private static final Vector3f LIGHT_B = new Vector3f(0F, 0.85F, 1F).normalize();
-
-    private GpuBuffer lightsBuffer;
-    private GpuBufferSlice lights;
-    private final Vector3f lightDirA = new Vector3f();
-    private final Vector3f lightDirB = new Vector3f();
 
     public UIModelRenderer()
     {
@@ -367,88 +356,85 @@ public abstract class UIModelRenderer extends UIElement
     /**
      * GUI phase: record this panel's 3D preview, then process viewport input.
      *
-     * <p>The camera is set up now (the projection must describe the panel's aspect, and the orbit input
-     * has already been applied this frame) and the model is replayed into a {@link BBSRenderContext};
-     * the snapshot travels to {@code BBSGuiRenderer} inside a {@code BBSGuiRenderState}, which is
-     * composited where this rect was recorded. The engine's own picture-in-picture collector is no
-     * longer used here: it could not execute a BBS pipeline (see {@code ModelPreviewRenderer#isEngineLayer}),
-     * and it could not rebuild the quad indices 26.3 drops either.</p>
+     * <p>The camera is set up first (the projection must describe the panel's aspect, and the orbit
+     * input has already been applied this frame); grid and model are then queued as
+     * picture-in-picture states, which the picture graph draws with their own texture and their own
+     * camera projection. An immediately opened pass would land before the whole GUI in 26.3 and be
+     * painted over by the panel.</p>
      */
     private void renderModel(UIContext context)
     {
-        if (this.area.w > 0 && this.area.h > 0)
+        /* 26.3: the depth test is not a switch any more, it lives in the pipeline of every draw. The
+         * model's own draw carries it (GREATER_THAN_OR_EQUAL, because 26.3 computes depth reversed);
+         * the grid brings its own. A switch here could not reach either. */
+
+        if (this.area.w <= 0 || this.area.h <= 0)
         {
-            this.setupPosition();
-            this.setupViewport(context);
+            this.processInputs(context);
 
-            /* Flush the element's own quad batch first, so the preview composites at the point in the
-             * layer order where it was recorded instead of after whatever chrome is still pending in the
-             * batcher — the same order the form-list thumbnails use. */
-            context.batcher.flush();
-
-            GuiGraphicsExtractor dc = context.batcher.getContext();
-
-            /* 26.3 cannot execute a BBS pipeline from the engine's collector (see
-             * ModelPreviewRenderer#isEngineLayer), so the panel stops submitting geometry to the engine
-             * and BBS replays it itself: the geometry is recorded into BBSRenderContext here, carried in
-             * BBSGuiRenderState, and drawn by BBSGuiRenderer's own pass. Same split as BBS2 2.3.1. */
-            Matrix4f projection = new Matrix4f().m22(-0.5F).m32(0.5F).mul(this.camera.projection);
-
-            try (BBSRenderContext render = new BBSRenderContext(projection, new Matrix4f(), BBS_GUI_COLOR_FORMAT, true))
-            {
-                render.setInverseViewRotation(new Matrix3f(this.camera.view).invert());
-
-                /* The legacy bracket is kept as the "this is an in-panel preview" marker: the cubic
-                 * builders read ModelPreviewRenderer.ACTIVE to pick their preview exit, and TEXTURE is
-                 * filled in by the model form renderer while it walks the bones. Only the collector is
-                 * gone — geometry now lands in this context. Restored in a finally so an exception in the
-                 * walk can never leak ACTIVE into the world phase. */
-                var previousActive = ModelPreviewRenderer.ACTIVE;
-                var previousTexture = ModelPreviewRenderer.TEXTURE;
-
-                ModelPreviewRenderer.ACTIVE = true;
-                ModelPreviewRenderer.TEXTURE = null;
-
-                try
-                {
-                    /* Grid first, model second: the grid is depth-tested, so the model occludes the
-                     * lines behind it — the 1.21.1 ordering. */
-                    if (this.grid)
-                    {
-                        this.renderGrid(context);
-                    }
-
-                    this.renderUserModel(context);
-                }
-                finally
-                {
-                    ModelPreviewRenderer.TEXTURE = previousTexture;
-                    ModelPreviewRenderer.ACTIVE = previousActive;
-                }
-
-                dc.guiRenderState.addPicturesInPictureState(new BBSGuiRenderState(
-                    render.snapshot(),
-                    context.globalX(this.area.x), context.globalY(this.area.y),
-                    context.globalX(this.area.x + this.area.w), context.globalY(this.area.y + this.area.h),
-                    dc.scissorStack.peek()));
-            }
+            return;
         }
+
+        this.setupPosition();
+        this.setupViewport(context);
+
+        PoseStack stack = context.render.batcher.pose();
+
+        /* Cache the global stuff */
+        MatrixStackUtils.cacheMatrices();
+
+        /* Reversed, because the pipeline above tests GREATER_THAN_OR_EQUAL while camera.projection
+         * still carries the old OpenGL form — see Projektion#setzenUndUmkehren. Without it the farther
+         * face wins. */
+        mchorse.bbs_mod.graphics.Projektion.setzenUndUmkehren(this.camera.projection, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+        InverseView.set(new Matrix3f(this.camera.view).invert());
+
+        /* The light turns with the orbit camera — as in 1.21.1; the evidence lives at UiLicht#ansicht. */
+        mchorse.bbs_mod.graphics.UiLicht.ansicht(new Matrix3f(this.camera.view));
+
+        /* Rendering begins... */
+        stack.pushPose();
+        MatrixStackUtils.multiply(stack, this.camera.view);
+        stack.translate(-this.camera.position.x, -this.camera.position.y, -this.camera.position.z);
+        MatrixStackUtils.multiply(stack, this.transform);
+
+        /* 26.3: the two light directions are fixed presets now (Lighting.Entry); there is no public
+         * way left to set a custom pair. LEVEL is vanilla's own choice for exactly this case, so the
+         * light stands still instead of turning with the camera. */
+        Minecraft mc = Minecraft.getInstance();
+
+        mc.gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
+
+        /* The collector has to wrap the whole scene: the form walk submits orders into it, and without
+         * this bracket nobody executes them (a silent black rectangle, no error, no log). The grid
+         * draws into the same scene and needs the same collector. */
+        mchorse.bbs_mod.forms.FormSammler.mitEigenemSammler(() ->
+        {
+            if (this.grid)
+            {
+                this.renderGrid(context);
+            }
+
+            this.renderUserModel(context);
+        });
+
+        mc.gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
+
+        stack.popPose();
+
+        /* Release the rectangle announced by setupViewport: it is per-pass state, and a stale one
+         * would be inherited by every later mesh drawn this frame. */
+        mchorse.bbs_mod.graphics.Zeichenbereich.freigeben();
+
+        MatrixStackUtils.restoreMatrices();
 
         this.processInputs(context);
     }
-
-    /**
-     * Colour format of the target {@link mchorse.bbs_mod.graphics.gui.BBSGuiRenderer} replays into: it
-     * creates its picture-in-picture colour attachment as {@code RGBA8_UNORM}, so every mesh recorded
-     * here has to be compiled for that format or its pipeline does not match the pass.
-     */
-    private static final GpuFormat BBS_GUI_COLOR_FORMAT = GpuFormat.RGBA8_UNORM;
-
     /**
      * Build the per-vertex {@link PoseStack} pre-loaded with the camera model-view
      * ({@code camera.view (rotation) * translate(-position) * transform}). The cubic geometry
      * (CubicCubeRenderer) transforms its model-space vertices by this stack, so positions end up in
-     * VIEW space; {@link ModelPreviewRenderer#begin} keeps the global model-view identity and supplies
+     * VIEW space; the preview capture bracket kept the global model-view identity and supplies
      * only the perspective projection. This matches vanilla world entity rendering (camera baked into the
      * per-vertex position matrix, ModelViewMat ~identity) and the old 1.21.1 BBS recipe. Subclasses must
      * use this for the {@code FormRenderingContext} stack instead of a fresh identity {@code PoseStack}.
@@ -462,47 +448,6 @@ public abstract class UIModelRenderer extends UIElement
         MatrixStackUtils.scale(stack, this.transform);
 
         return stack;
-    }
-
-    /**
-     * The editor-preview Lighting UBO, re-uploaded each frame with the two {@link #LIGHT_A}/{@link #LIGHT_B}
-     * directions transformed by the LIVE {@code camera.view} (direction-only). This reproduces the original
-     * {@code RenderSystem.setupLevelDiffuseLighting(LIGHT_A, LIGHT_B, camera.view)} of commit 0affc6c4 with the
-     * 1.21.11 API: vanilla's Lighting UBO is exactly two std140 vec3s ({@link DiffuseLighting#UBO_SIZE}) and the
-     * only public binder left is {@link RenderSystem#setShaderLights(GpuBufferSlice)} — see the in-tree LIST-preview
-     * twin {@code BbsFormGuiElementRenderer.lights()}. The {@link GpuBuffer} is allocated lazily once (no per-frame
-     * allocation); only its contents are rewritten, because the directions depend on the per-frame camera view.
-     */
-    private GpuBufferSlice editorLights()
-    {
-        /* Bind the light directions RAW (fixed/world space), NOT transformed by camera.view: at runtime the
-         * camera.view-transformed variant lit the model from the wrong angle. The in-tree LIST-preview twin
-         * (BbsFormGuiElementRenderer.lights()) likewise binds its directions untransformed, so lit normals here
-         * are evaluated against the same fixed light the thumbnails use, independent of orbit. */
-        this.lightDirA.set(LIGHT_A);
-        this.lightDirB.set(LIGHT_B);
-
-        try (MemoryStack stack = MemoryStack.stackPush())
-        {
-            ByteBuffer data = Std140Builder.onStack(stack, Lighting.UBO_SIZE)
-                .putVec3(this.lightDirA)
-                .putVec3(this.lightDirB)
-                .get();
-
-            if (this.lightsBuffer == null)
-            {
-                /* usage 136 = UNIFORM | COPY_DST, mirroring DiffuseLighting's own Lighting UBO and the
-                 * in-tree BbsFormGuiElementRenderer.lights() buffer. */
-                this.lightsBuffer = RenderSystem.getDevice().createBuffer(() -> "BBS editor preview lights UBO", 136, data);
-                this.lights = this.lightsBuffer.slice(0, Lighting.UBO_SIZE);
-            }
-            else
-            {
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.lights, data);
-            }
-        }
-
-        return this.lights;
     }
 
     protected void processInputs(UIContext context)
@@ -598,6 +543,10 @@ public abstract class UIModelRenderer extends UIElement
 
             vw = (int) (this.area.w * rx);
             vh = (int) (this.area.h * ry);
+
+            /* The rect is per-pass state now (no global viewport any more): announce it here and
+             * release it at the end of renderModel. */
+            mchorse.bbs_mod.graphics.Zeichenbereich.setzen(vx, vy, vw, vh);
         }
         finally
         {
@@ -616,67 +565,33 @@ public abstract class UIModelRenderer extends UIElement
      */
     protected abstract void renderUserModel(UIContext context);
 
-    protected void renderUserModelOverlay(UIContext context)
-    {}
-
     /**
      * Render block of grass under the model (which signify where
      * located the ground below the model)
-     *
-     * <p>1.21.11 port: faithful to the original 11x11 ground grid (coloured Z/X centre axes blue/red, the rest
-     * grey). Two forced deviations from the 1.21.1 code: (1) the 3D position matrix is taken from
-     * {@link #createCameraStack()} — the same {@code camera.view * translate(-pos) * transform} stack baked
-     * into the model vertices — instead of {@code DrawContext.getMatrices()} (now 2D); (2) the flush goes
-     * through the BBS POSITION_COLOR DEBUG_LINES pipeline ({@link Draw#flushLines}) since
-     * {@code RenderSystem.setShader} + {@code BufferRenderer.drawWithGlobalProgram} were removed in 1.21.5.
-     * Called from {@link #renderModel}, i.e. while the preview's {@code BBSRenderContext} is recording: the
-     * perspective projection is the preview's and the global model-view is identity, and the lines leave
-     * through {@link Draw#flushLines} → {@code QueueDispatch.pushQueue}, which that method points at the
-     * context's own collector.</p>
      */
     protected void renderGrid(UIContext context)
     {
-        Matrix4f matrix4f = this.createCameraStack().last().pose();
+        Matrix4f matrix4f = new Matrix4f(context.batcher.pose().last().pose());
 
-        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
+        /* A picture-in-picture state gets its own texture WITH its own projection from the
+         * picture graph; queueing it through the batcher was not enough (the geometry arrived
+         * but was drawn with the GUI projection instead of this preview's camera projection,
+         * both attempts measured in the reference, task 96). */
+        if (GITTER_UEBER_BILD_IM_BILD)
+        {
+            net.minecraft.client.gui.navigation.ScreenRectangle gitterFlaeche =
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
 
-        for (int x = 0; x <= 10; x ++)
-        {
-            if (x == 0)
-            {
-                builder.addVertex(matrix4f, x - 5, 0, -5).setColor(0F, 0F, 1F, 1F);
-                builder.addVertex(matrix4f, x - 5, 0, 5).setColor(0F, 0F, 1F, 1F);
-            }
-            else
-            {
-                builder.addVertex(matrix4f, x - 5, 0, -5).setColor(0.25F, 0.25F, 0.25F, 1F);
-                builder.addVertex(matrix4f, x - 5, 0, 5).setColor(0.25F, 0.25F, 0.25F, 1F);
-            }
-        }
-
-        for (int x = 0; x <= 10; x ++)
-        {
-            if (x == 0)
-            {
-                builder.addVertex(matrix4f, -5, 0, x - 5).setColor(1F, 0F, 0F, 1F);
-                builder.addVertex(matrix4f, 5, 0, x - 5).setColor(1F, 0F, 0F, 1F);
-            }
-            else
-            {
-                builder.addVertex(matrix4f, -5, 0, x - 5).setColor(0.25F, 0.25F, 0.25F, 1F);
-                builder.addVertex(matrix4f, 5, 0, x - 5).setColor(0.25F, 0.25F, 0.25F, 1F);
-            }
-        }
-
-        /* Inside the picture-in-picture pass the engine executes our collector, and it can only run its own
-         * pipelines (crash 2026-12-10 21:03:56) — so the grid goes out on the engine's line layer there. */
-        if (ModelPreviewRenderer.ACTIVE)
-        {
-            Draw.flushLines(builder, net.minecraft.client.renderer.rendertype.RenderTypes.lines());
-        }
-        else
-        {
-            Draw.flushLines(builder);
+            context.batcher.bildImBild(new VorschauGitterZustand(
+                /* Projection and view travel SEPARATELY: the drawer needs both, depending on
+                 * whether it pushes the projection into the pass or divides by w itself. The
+                 * pose already carries the camera view and the camera-position translation
+                 * (see renderModel). */
+                new Matrix4f(this.camera.projection),
+                new Matrix4f(matrix4f),
+                gitterFlaeche.left(), gitterFlaeche.top(), gitterFlaeche.right(), gitterFlaeche.bottom(),
+                gitterFlaeche,
+                gitterFlaeche));
         }
     }
 }

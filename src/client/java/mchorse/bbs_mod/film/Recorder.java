@@ -18,6 +18,7 @@ import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.film.replays.Inventory;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
 import mchorse.bbs_mod.forms.FormUtils;
 import mchorse.bbs_mod.forms.entities.MCEntity;
@@ -72,6 +73,9 @@ public class Recorder extends WorldFilmController
     public int xpLevel;
     public float xpProgress;
 
+    /** Stacks carried when the take started; the take hands them to the film on stop. */
+    public Inventory inventory = new Inventory("inventory");
+
     private static Matrix4f perspective = new Matrix4f();
 
     /* BBS-owned 3D POSITION_COLOR triangles pipeline/layer for the camera-frustum preview.
@@ -108,6 +112,14 @@ public class Recorder extends WorldFilmController
 
     public int countdown;
     public final int initialTick;
+
+    /**
+     * Der Tick, in dem die Aufnahme wirklich beginnt — nach Countdown und Mark-Wartezeit.
+     * Die Capture- und HUD-Clips der Übernahme vergleichen {@code getTick() >= aufnahmeAb}
+     * statt gegen {@link #initialTick}, weil vor dem Take sonst Standbilder mitgeschnitten
+     * würden.
+     */
+    public int aufnahmeAb;
 
     /**
      * Where the take is meant to begin, when starting the recording put the player on
@@ -205,6 +217,7 @@ public class Recorder extends WorldFilmController
         this.tick = tick;
         this.countdown = TimeUtils.toTick(BBSSettings.recordingCountdown.get());
         this.initialTick = tick;
+        this.aufnahmeAb = tick;
     }
 
     /**
@@ -252,8 +265,12 @@ public class Recorder extends WorldFilmController
 
         if (this.lastPosition == null)
         {
+            this.aufnahmeAb = this.tick;
             this.lastPosition = new Vector3d(player.getX(), player.getY(), player.getZ());
             this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getYHeadRot(), player.yBodyRot);
+
+            /* Stacks first: the take hands them to the film on stop (ref: Recorder#update). */
+            this.inventory.fromPlayer(player);
 
             this.hp = player.getHealth();
             this.hunger = player.getFoodData().getFoodLevel();

@@ -1,18 +1,13 @@
 package mchorse.bbs_mod.ui.forms.editors.utils;
 
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.level.pathfinder.Target;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
-import mchorse.bbs_mod.forms.FormTranslucentQueue;
-import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.UIKeys;
@@ -32,7 +27,13 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
+
+import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.renderers.FormRenderType;
+import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
+import mchorse.bbs_mod.graphics.Standbild;
 
 import java.util.function.Supplier;
 
@@ -131,7 +132,11 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
     @Override
     public Matrix4f getGizmoProjection()
     {
-        return this.camera.projection;
+        /* BBS axes are handed to Gizmo and not set as the render projection: the gizmo's vertices
+         * are built in BBS depth convention, so the matrix goes through Projektion.umgekehrt exactly
+         * as in ref (UIPickableFormRenderer:142). Without it the handles land at the wrong depth
+         * and get clipped or scaled by the vanilla range. */
+        return mchorse.bbs_mod.graphics.Projektion.umgekehrt(this.camera.projection);
     }
 
     @Override
@@ -162,28 +167,36 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
         this.formEditor.preFormRender(context, this.form);
 
-        /* 1.21.11 render: seed the per-vertex PoseStack with the camera model-view (createCameraStack)
-         * so the cubic geometry lands in view space; the global model-view stays identity + perspective
-         * projection is set in ModelPreviewRenderer.begin. */
-        FormRenderingContext formContext = new FormRenderingContext()
-            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
-            .camera(this.camera)
-            .modelRenderer(context.getTick());
-
         if (this.renderForm == null || this.renderForm.get())
         {
-            /* The form editor viewport gets the same deferred translucency as the world: the
-             * form's semi-transparent pixels draw after all its opaque ones, sorted, without
-             * hiding bones behind them. */
-            FormTranslucentQueue.begin();
-            FormUtilsClient.render(this.form, formContext);
-            FormTranslucentQueue.flush();
+            /* The model is QUEUED, not drawn: an immediately opened pass lands before the whole
+             * GUI in 26.3 and the panel background paints over it (same cause as the panel
+             * preview, see UIFormRenderer). The gizmo and the picking pass below stay immediate
+             * on purpose -- the reference keeps them on their own paths, they are UI state and
+             * not part of the picture. */
+            Matrix4f pose = new Matrix4f(context.batcher.pose().last().pose());
+            net.minecraft.client.gui.navigation.ScreenRectangle flaeche =
+                mchorse.bbs_mod.ui.framework.UISkala.nachMinecraft(this.area);
+
+            context.batcher.bildImBild(new mchorse.bbs_mod.ui.framework.elements.utils.vorschau.VorschauModellZustand(
+                this.form, this.target == null ? this.entity : this.target, this.camera,
+                new Matrix4f(this.camera.projection), pose,
+                Standbild.uebergang(context.getTransition()),
+                flaeche.left(), flaeche.top(), flaeche.right(), flaeche.bottom(),
+                flaeche, flaeche));
 
             if (this.form.hitbox.get())
             {
                 this.renderFormHitbox(context);
             }
         }
+
+        /* Context for the PICKING pass only (further down): that pass is immediate on purpose, as
+         * in the reference. The visible model travels through the picture-in-picture state above. */
+        FormRenderingContext formContext = new FormRenderingContext()
+            .set(FormRenderType.PREVIEW, this.target == null ? this.entity : this.target, this.createCameraStack(), LightTexture.pack(15, 15), OverlayTexture.NO_OVERLAY, context.getTransition())
+            .camera(this.camera)
+            .modelRenderer(context.getTick());
 
         /* Keep the gizmo the same on-screen size as in the film preview (see
          * Gizmo#setViewportHeight); set before both the visual (renderAxes) and the
@@ -217,13 +230,17 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
              * the picker draws through a 1.21.11 render pass onto BBSPickerRenderer's target, which
              * owns its own viewport and leaves the UI's alone. */
             this.stencilMap.setup();
+            /* The pick pass draws immediately in the UI phase, where the engine's projection is the
+             * GUI ortho, while the picker vertices carry the preview camera's view. Give the picker
+             * draws the preview projection explicitly (same matrix as the visible gizmo). */
+            mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.setProjectionOverride(this.getGizmoProjection());
             this.stencil.apply();
 
             FormUtilsClient.render(this.form, formContext.stencilMap(this.stencilMap));
 
             /* Gizmo handle picking: re-draw the gizmo into the stencil AFTER the form so the handle ids overwrite
              * the form/bone ids where they overlap (the handles must win the pick — faithful to the original
-             * depth-test-disabled gizmo stencil). This whole block runs inside ModelPreviewRenderer.begin/end, so
+             * depth-test-disabled gizmo stencil). This whole block runs inside the preview capture bracket (removed in 2c-4), so
              * the perspective preview projection and identity global model-view are still active here — the same
              * frame the visible gizmo (renderAxes, below) draws in, so the pick aligns 1:1 with it. Matrix stack is
              * built exactly as renderAxes does (stripScale of the editor origin).
@@ -264,10 +281,18 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
 
             this.stencil.pick((int) px, (int) py, radius, Gizmo.STENCIL_MAX);
             this.stencil.unbind(this.stencilMap);
+            mchorse.bbs_mod.client.render.picker.BBSPickerRenderer.setProjectionOverride(null);
         }
         else
         {
             this.stencil.clearPicking();
+        }
+
+        /* The visible gizmo: queued into the UI pass, after the picking pass and before update
+         * (ref UIPickableFormRenderer:275-280). */
+        if (UIBaseMenu.shouldRenderAxes())
+        {
+            this.gizmo.renderGizmo(context);
         }
 
         this.gizmo.update(context);
@@ -299,12 +324,12 @@ public class UIPickableFormRenderer extends UIFormRenderer implements GizmoViewp
          * form is drawn inside, or it points off the scene the user sees. */
         Gizmo.INSTANCE.reorientForSpace(stack, this.formEditor.getGizmoSpace(), this.camera.view, this.getSceneAxes());
 
-        /* Draw axes */
+        /* Capture the placement only — the visible handles are drawn in the UI pass through
+         * GizmoInteraction#renderGizmo below. An immediate draw lands under the whole GUI and is
+         * painted over (ref UIPickableFormRenderer renderAxes: same regression, same fix). */
         if (UIBaseMenu.shouldRenderAxes())
         {
-            /* TODO(1.21.11 render): RenderSystem.disable/enableDepthTest removed; depth state
-             * is now part of the RenderPipeline used by the gizmo render layer. */
-            Gizmo.INSTANCE.render(stack);
+            Gizmo.INSTANCE.captureVisual(stack);
         }
 
         stack.popPose();

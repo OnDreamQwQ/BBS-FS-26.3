@@ -39,7 +39,7 @@ import java.util.Map;
  * target (a {@link GpuTextureView}), not whatever FBO is bound by hand, so the picker draws are now driven by
  * {@link BBSPickerRenderer} through an explicit {@code CommandEncoder.createRenderPass} whose colour/depth come
  * from a device-owned colour ({@link #colorTexture}) + depth ({@link #depthTexture}) pair built here — the same
- * mechanism {@code ModelPreviewRenderer} uses for the in-panel model preview. For read-back the colour texture's
+ * mechanism the removed preview capture used for the in-panel model preview. For read-back the colour texture's
  * GL id is attached to a private raw-GL framebuffer and {@code glReadPixels} samples the pixel under the cursor
  * (faithful to the original). The legacy raw-GL {@link Framebuffer} is retained only so {@code getMainTexture}
  * keeps working for callers (e.g. the picker-preview highlight overlay).</p>
@@ -50,6 +50,17 @@ public class StencilFormFramebuffer
 
     private int index;
     private Map<Integer, Pair<Form, String>> indexMap = new HashMap<>();
+
+    /* Asynchronous read-back, ref {bbs244} StencilFormFramebuffer.java:49/52/570-578. The
+     * gizmo's trackball hover asks for a pick every frame; a synchronous glReadPixels there
+     * stalls the pipeline on the very pass that just wrote the indices. Ref requests the
+     * read instead and resolves it a frame later, keeping the map of the frame that issued
+     * it (ausstehendeKarte) so a late result cannot be matched against a newer index map. */
+    private StencilLeser leser;
+    private Map<Integer, Pair<Form, String>> ausstehendeKarte;
+
+    /** Whether {@link #pickAsync} delivered a result that {@link #aufloesen} then applied. */
+    private boolean asyncErgebnis;
 
     /* GPU render-pass attachments (1.21.11): device-owned colour + depth the picker draws render into. */
     private GpuTexture colorTexture;
@@ -192,14 +203,19 @@ public class StencilFormFramebuffer
             texture.setFilter(GL11.GL_NEAREST);
             texture.setWrap(GL13.GL_CLAMP_TO_EDGE);
 
-            /* 26.3 has no renderbuffer face: the stencil/depth attachment is a device texture. */
+            /*
+             * 26.3 has no renderbuffer face: the depth attachment is a device texture, and this
+             * fork's only depth format is DEPTH_F24 -- no combined depth/stencil. The stencil side
+             * is therefore not attached to this framebuffer; callers that need a stencil read it
+             * from the GUI pass they are already inside.
+             */
             Texture depth = new Texture();
 
-            depth.setFormat(TextureFormat.DEPTH_STENCIL);
+            depth.setFormat(TextureFormat.DEPTH_F24);
             depth.setSize(2, 2);
 
             framebuffer.deleteTextures().attach(texture, GL30.GL_COLOR_ATTACHMENT0);
-            framebuffer.attach(depth);
+            framebuffer.attach(depth, TextureFormat.DEPTH_F24.attachment);
             framebuffer.unbind();        });
     }
 
@@ -259,10 +275,11 @@ public class StencilFormFramebuffer
     {
         this.ensureGpuTargets();
 
-        RenderSystem.getDevice().createCommandEncoder()
+        mchorse.bbs_mod.graphics.PassGuard.encoder()
             .clearColorAndDepthTextures(this.colorTexture, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depthTexture, 0.0D);
 
         BBSPickerRenderer.setRenderTarget(this.colorView, this.depthView);
+        mchorse.bbs_mod.graphics.PickZiel.anmelden(this.colorView, this.depthView);
     }
 
     public void pickGUI(UIContext context, Area area)
@@ -347,12 +364,112 @@ public class StencilFormFramebuffer
      * the handles get the tolerance. {@code radius} is in framebuffer pixels;
      * {@code radius <= 0} falls back to the plain single-pixel {@link #pick}.
      */
+    /**
+     * Request the index read without waiting for it (ref StencilFormFramebuffer.java:516-538).
+     * The result lands in {@link #getIndex()} / {@link #getIndexMap()} once
+     * {@link #hasPickedOhneWarten()} or the synchronous {@code pick} resolves it.
+     */
+    public void pickAsync(int x, int y, int radius, int handleMax)
+    {
+        this.asyncErgebnis = false;
+
+        if (radius <= 0 || this.colorTexture == null || this.gpuWidth <= 0 || this.gpuHeight <= 0)
+        {
+            return;
+        }
+
+        /* The previous request must leave the buffer before it is reused. */
+        this.aufloesen(true);
+
+        int[] lage = StencilAuswertung.region(this.gpuWidth, this.gpuHeight, x, y, radius, handleMax);
+
+        if (lage == null)
+        {
+            this.index = 0;
+
+            return;
+        }
+
+        if (PICK_LOGGED.add(System.identityHashCode(this)))
+        {
+            System.out.println("[BBS pick] async w=" + Math.max(1, lage[2]) + " h=" + Math.max(1, lage[3])
+                + " x=" + x + " y=" + y);
+        }
+
+        /* The DEVICE colour texture, not the legacy BBS framebuffer's main texture: the picker pass
+         * renders into this one (see apply/ensureGpuTargets). Reading the other returned zeros. */
+        this.leser().anfordern(this.colorTexture, lage);
+    }
+
+    private static final java.util.Set<Integer> PICK_LOGGED = new java.util.HashSet<>();
+
+    /** Resolve a pending asynchronous read (ref StencilFormFramebuffer.java:540-560). */
+    private void aufloesen(boolean warten)
+    {
+        if (this.leser == null || !this.leser.ausstehend())
+        {
+            return;
+        }
+
+        Map<Integer, Pair<Form, String>> karte = this.ausstehendeKarte == null ? new HashMap<>() : this.ausstehendeKarte;
+        int ergebnis = this.leser.aufloesen(warten,
+            (daten, lage) -> StencilAuswertung.auswerten(this.gpuWidth, this.gpuHeight, daten, lage, karte));
+
+        if (ergebnis == StencilLeser.KEIN_ERGEBNIS)
+        {
+            return;
+        }
+
+        /* The index belongs to the frame that issued the read, and so does its map. */
+        this.ausstehendeKarte = this.indexMap;
+        this.indexMap = karte;
+        this.index = ergebnis;
+        this.asyncErgebnis = true;
+    }
+
+    private StencilLeser leser()
+    {
+        if (this.leser == null)
+        {
+            this.leser = new StencilLeser();
+        }
+
+        return this.leser;
+    }
+
+    /** The index map of the frame that produced the current index (ref :196). */
+    public Map<Integer, Pair<Form, String>> getIndexMap()
+    {
+        return this.indexMap;
+    }
+
+    /** Whether a pick landed, resolving a pending asynchronous read without blocking (ref :215-220). */
+    public boolean hasPickedOhneWarten()
+    {
+        this.aufloesen(false);
+
+        return this.index > 0;
+    }
+
     public void pick(int x, int y, int radius, int handleMax)
     {
-        if (radius <= 0 || this.framebuffer == null)
+        if (radius <= 0 || this.colorTexture == null)
         {
             this.pick(x, y);
 
+            return;
+        }
+
+        /* Same request/await split ref uses (pickAsync :516, aufloesen(true) :526): the read
+         * is issued through the async reader and waited for here, so the callers keep their
+         * synchronous contract. Falls through to the glReadPixels body below only when the
+         * reader produced nothing, which keeps a broken read-back from silently disabling
+         * picking entirely. */
+        this.pickAsync(x, y, radius, handleMax);
+        this.aufloesen(true);
+
+        if (this.asyncErgebnis)
+        {
             return;
         }
 
@@ -474,6 +591,7 @@ public class StencilFormFramebuffer
     public void unbind()
     {
         BBSPickerRenderer.clearRenderTarget();
+        mchorse.bbs_mod.graphics.PickZiel.abmelden();
     }
 
     public void clearPicking()
@@ -520,5 +638,21 @@ public class StencilFormFramebuffer
             this.depthTexture.close();
             this.depthTexture = null;
         }
+    }
+
+    /**
+     * Arbeitsplatz geschlossen: die eigenen Bildpaare loeschen — der Puffer selbst gehoert dem
+     * FramebufferManager und bleibt stehen (ref: {@code StencilFormFramebuffer#freigeben}).
+     *
+     * <p>Die Groessenmerker fallen mit, sonst haelt ein spaeteres {@code resize(w, h)} die
+     * Zielgroesse fuer vorhanden und legt keine Texturen neu an — der Picker zeichnete dann in
+     * geschlossene Views.</p>
+     */
+    public void freigeben()
+    {
+        this.releaseGpuTargets();
+
+        this.gpuWidth = -1;
+        this.gpuHeight = -1;
     }
 }

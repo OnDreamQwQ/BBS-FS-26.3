@@ -176,6 +176,37 @@ public interface IEntity
         return FULL_HEALTH;
     }
 
+    /**
+     * Hunger of this entity, in half-shanks. BBS2 gave every entity the full bar by default and let
+     * the player-backed entity override it, which is exactly what the tracker's HUD capture wants:
+     * an actor that is not a player shows a full bar, not an empty one.
+     */
+    public default int getHunger()
+    {
+        return 20;
+    }
+
+    /** Whether the first-person hand is drawn for this entity. BBS2 default: yes. */
+    public default boolean getShowHand()
+    {
+        return true;
+    }
+
+    public default void setShowHand(boolean show)
+    {}
+
+    /** Whether the HUD is drawn for this entity. BBS2 default: yes. */
+    public default boolean getShowHud()
+    {
+        return true;
+    }
+
+    public default void setShowHud(boolean show)
+    {}
+
+    public default void setHunger(int hunger)
+    {}
+
     /** On fire, as CEM's {@code is_burning}. */
     public default boolean isBurning()
     {
@@ -241,6 +272,16 @@ public interface IEntity
     public default boolean isUsingItem()
     {
         return false;
+    }
+
+    /**
+     * Ticks left on the item in use, in the two different currencies BBS2 has always mixed: a native
+     * entity reports what vanilla's {@code getUseItemRemainingTicks()} says (counts down), a replay stub
+     * stores elapsed ticks. The camera clip converts the stub side back before comparing.
+     */
+    public default int getItemUseTimeLeft()
+    {
+        return 0;
     }
 
     /** Holding a shield up, as CEM's {@code is_blocking}. */
@@ -342,6 +383,17 @@ public interface IEntity
     public AABB getPickingHitbox();
 
     public void update();
+
+    /** Gegenstand im hotbar-slot, leer wenn die entity keine hotbar hat. */
+    public default ItemStack getHotbarItem(int slot)
+    {
+        return ItemStack.EMPTY;
+    }
+
+    public default net.minecraft.world.InteractionHand getActiveHand()
+    {
+        return net.minecraft.world.InteractionHand.MAIN_HAND;
+    }
 
     public default void copy(IEntity entity)
     {

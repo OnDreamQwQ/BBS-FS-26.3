@@ -9,7 +9,6 @@ import java.util.Map;
 
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
-import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState;
 import mchorse.bbs_mod.cubic.IBoneHierarchy;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.entities.IEntity;
@@ -136,30 +135,70 @@ public abstract class FormRenderer <T extends Form>
     public final void renderLive(UIContext context, int x1, int y1, int x2, int y2)
     {
         /* The diffuse-light directions the old setupLevelDiffuseLighting bound here (lightA=(0,1,-0.2),
-         * lightB=(-0.85,0.85,1)) are now bound per model-form thumbnail in BbsFormGuiElementRenderer.lights():
-         * the UI form preview renders off-screen during the GUI prepare phase (two-phase GUI), so the lights
-         * must be set there at draw time, not here in the record phase. Other form types render flat 2D and
-         * need no diffuse lighting. */
+         * lightB=(-0.85,0.85,1)) are now bound per model-form thumbnail by the picture-in-picture renderer
+         * that draws this picture: the UI form preview renders during the GUI pass (two-phase GUI), so the
+         * lights must be set there at draw time, not here in the record phase. */
 
+        /* Queued, not drawn: an immediately opened pass lands under the whole GUI in 26.3 and the panel
+         * background paints over it (measured upstream: the thumbnails drew 366 times in four seconds and
+         * were invisible). Submission happens once at the end of the UI pass into one screen-sized texture
+         * -- see MiniaturSammelZustand. */
+        if (this.flacheVorschau())
+        {
+            this.renderInUI(context, x1, y1, x2, y2);
+        }
+        else
+        {
+            mchorse.bbs_mod.ui.framework.elements.utils.vorschau.Miniaturschlange.einreihen(
+                this, context, x1, y1, x2, y2);
+
+            QUEUED++;
+        }
+    }
+
+    /** Thumbnails queued since the last signal line; the counter behind {@code pip.miniatur}. */
+    public static long QUEUED;
+
+    /** Takes and clears the counter, so a signal line reports a rate rather than a total. */
+    public static long takeQueued()
+    {
+        long queued = QUEUED;
+
+        QUEUED = 0;
+
+        return queued;
+    }
+
+    /** Draws this form's picture alone, called by the queued thumbnail renderers. */
+    public final void zeichneMiniatur(UIContext context, int x1, int y1, int x2, int y2)
+    {
         this.renderInUI(context, x1, y1, x2, y2);
+    }
+
+    /** Whether this preview draws flat (texture/box) and therefore belongs on the immediate path. */
+    protected boolean flacheVorschau()
+    {
+        return false;
     }
 
     protected abstract void renderInUI(UIContext context, int x1, int y1, int x2, int y2);
 
     /**
-     * Submit this form as a vanilla special GUI element so it renders off-screen during the GUI prepare phase
-     * and the deferred GUI composites it into the list/icon cell. The list draws each cell in the GUI record
-     * phase, where a direct immediate 3D draw can't composite (two-phase GUI, 1.21.6+), so 3D form types route
-     * their {@code renderInUI} through here — the same mechanism vanilla uses for entity/item thumbnails.
-     * {@link BbsFormGuiElementRenderer} then calls back into {@link #renderUIPreview} inside the FBO render pass.
-     * Form-type-agnostic: every renderer passes {@code this}; the cursor-driven yaw, the live 2D GUI matrix
-     * (carries the list's scroll translate) and the active scissor are captured here, exactly like the original
-     * which rendered onto {@code context.batcher.getContext().pose()} bracketed by the GL scissor.
+     * Draw this form's picture straight into the GUI's picture-in-picture pass, the way ref does it in every
+     * renderer's own {@code renderInUI} ({@code ref ModelFormRenderer.java:262}). Our renderers keep the drawing
+     * in {@link #renderUIPreview}, so the framing the old off-screen base did is rebuilt here instead: ref
+     * composes {@code ModelFormRenderer.getUIMatrix(...)} = {@code translate(x, y, 40) * scale(s, -s, s) *
+     * rotateX(pi/8) * rotateY(angle)}, while the bodies apply {@code scale(s, -s, -s)}; the
+     * {@code scale(1, 1, -1)} between the two turns their -Z back into ref's +Z, so not one body had to change.
+     *
+     * <p>ref also multiplies in {@code KeyVorschauFokus.matrix(...)} ({@code ref ModelFormRenderer.java:262},
+     * the G6 key-preview zoom); not ported, it drags the keyframe editor context in with it.</p>
      */
     protected final void submitUIPreview(UIContext context, int x1, int y1, int x2, int y2)
     {
         context.batcher.flush();
 
+        float transition = context.getTransition();
         float angle = MathUtils.toRad(context.mouseX - (x1 + x2) / 2) + MathUtils.PI;
 
         if (BBSSettings.freezeModels.get())
@@ -167,56 +206,81 @@ public abstract class FormRenderer <T extends Form>
             angle = -MathUtils.PI + MathUtils.PI / 8;
         }
 
-        GuiGraphicsExtractor dc = context.batcher.getContext();
-        /* Snapshot, not a live reference: the deferred GUI composites this quad after the frame's 2D
-         * matrix has moved on, and a live stack would drag every thumbnail to wherever the last
-         * widget left the matrix. */
-        Matrix3x2f pose = new Matrix3x2f(dc.pose());
+        PoseStack stack = context.batcher.pose();
 
-        /* The live GUI scissor (set by the caller's batcher.clip — UIReplayList clips the preview to the
-         * row's square) rides along as the composite quad's scissorArea; without it the model renders
-         * full-size and overflows the cell instead of being cropped. It is correct under scroll because
-         * Batcher2D.clip neutralises the GUI matrix pose around DrawContext.enableScissor (which on
-         * 1.21.11 transforms the rect by that pose, double-shifting it by the scroll), so the stored
-         * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
-        ScreenRectangle scissor = dc.scissorStack.peek();
+        stack.pushPose();
+        stack.translate((x1 + x2) / 2F, y1 + (y2 - y1) * 0.85F, 40F);
+        stack.scale(1F, 1F, -1F);
 
-        /* 26.3 renamed the concept: "special GUI element" -> "picture in picture". The render state
-         * carries everything the off-screen pass needs (renderer, angle, live pose, cell rect, clip),
-         * and BbsFormGuiElementRenderer draws it into a per-cell texture that the deferred GUI
-         * composites here. Without this submit the list cell stays empty - that was the whole of the
-         * old stub. */
-        dc.guiRenderState.addPicturesInPictureState(new mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState(
-            this,
-            angle,
-            /* A list cell previews a single form, not a morph between two: 1F is "fully this
-             * form", which is what the old renderUI drew. */
-            1F,
-            pose,
-            x1, y1, x2, y2,
-            Math.max(1F, (float) Minecraft.getInstance().getWindow().getGuiScale()),
-            scissor
-        ));
+        /* ACTIVE is deliberately NOT set: this draw happens inside the picture-in-picture pass,
+         * which binds its own sampler. ModelInstance would otherwise route the cubic mesh into the
+         * preview bracket and skip the world queue, which is what emptied the cell before.
+         */
+        try
+        {
+            this.renderUIPreview(stack, angle, transition, x1, y1, x2, y2);
+
+            noteMiniatur(this);
+        }
+        catch (Exception e)
+        {
+            /* One bad form must not abort the GUI pass or the forms queued behind it. The stack trace is
+             * printed once per distinct cause: at 459 cells a frame the exceptions themselves were the
+             * frame cost (17:06 log), so the message is deduplicated and only a running count remains. */
+            this.previewErrors++;
+
+            String cause = e.getClass().getName() + ": " + e.getMessage();
+
+            if (PREVIEW_CAUSES.add(cause))
+            {
+                System.out.println("[BBS form preview] renderUIPreview failed (once per cause): " + e);
+                e.printStackTrace(System.out);
+            }
+
+            if (this.previewErrors == 1 || this.previewErrors % 120 == 0)
+            {
+                System.out.println("[BBS-MINI] failed=" + this.previewErrors
+                    + " type=" + this.form.getClass().getSimpleName() + " cause=" + cause);
+            }
+        }
+        finally
+        {
+            stack.popPose();
+        }
+    }
+
+    /** Counter behind the failure log line, so a broken form cannot spam the log every frame. */
+    private int previewErrors;
+
+    /** Distinct preview failures already reported with a stack trace — one print per cause, ever. */
+    private static final java.util.Set<String> PREVIEW_CAUSES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Form types already reported as drawn: proof the picture reached the pass, not merely the queue. */
+    private static final java.util.Set<String> MINIATUR_GESEHEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void noteMiniatur(FormRenderer renderer)
+    {
+        String name = renderer.getClass().getSimpleName();
+
+        if (MINIATUR_GESEHEN.add(name))
+        {
+            System.out.println("[BBS-MINI] " + name + " drawn");
+        }
     }
 
     /**
-     * Render this form into the special-element off-screen FBO bound by {@link BbsFormGuiElementRenderer} for a
-     * form-list thumbnail. The base renderer has set an ORTHOGRAPHIC projection and pre-translated {@code stack}
-     * to the cell (origin at the horizontal centre, {@code 0.85*height} down) then {@code scale(f, f, -f)}; an
-     * override applies the rest of the {@link #getUIPreviewMatrix} framing and draws. Default is
-     * a no-op: form types that still render their UI preview the old (2D/immediate) way don't submit a special
-     * element, so this is never called for them. The caller manages {@code ModelPreviewRenderer.ACTIVE} +
-     * diffuse lighting + restore.
+     * Draw one form-list thumbnail body. Called by {@link #submitUIPreview}, which hands in the pose already
+     * positioned at the cell (centre, {@code 0.85*height} down, z = 40) and pre-flipped in Z so the matrix below
+     * composes to ref's {@code ModelFormRenderer.getUIMatrix}; an override adds its own framing and draws.
+     * Default is a no-op: form types that draw flat in the GUI pass never call it.
      */
     public void renderUIPreview(PoseStack stack, float angle, float transition, int x1, int y1, int x2, int y2)
     {}
 
     /**
-     * The cell-relative framing for the special-element FBO preview path, shared by every 3D form type's
-     * {@link #renderUIPreview}. The base {@code BbsFormGuiElementRenderer} already pre-translated the stack to the
-     * cell (centre, {@code 0.85*height} down) and applied {@code scale(f, f, -f)}, so only the cell scale + 22.5°
-     * forward tilt + cursor-driven yaw remain. The original {@code ModelFormRenderer.getUIMatrix} used
-     * {@code scale(s, -s, s)}; the base's extra {@code -Z} means we flip Z here to net the same handedness.
+     * The cell-relative framing shared by every 3D form type's {@link #renderUIPreview}. {@link #submitUIPreview}
+     * already translated the pose to the cell and applied the {@code -Z} the old off-screen base used to add, so
+     * only cell scale + 22.5° forward tilt + cursor-driven yaw remain here, exactly as in ref.
      */
     public static Matrix4f getUIPreviewMatrix(float angle, int y1, int y2)
     {
@@ -281,6 +345,11 @@ public abstract class FormRenderer <T extends Form>
 
             u = (int) Lerps.lerp(u, LightTexture.FULL_BLOCK, lf);
             context.light = u | v << 16;
+
+            if (mchorse.bbs_mod.graphics.NativeDrawPassScope.active())
+            {
+                mchorse.bbs_mod.forms.WorldProbe.zeile("form=" + this.getClass().getSimpleName());
+            }
 
             this.render3D(context);
 

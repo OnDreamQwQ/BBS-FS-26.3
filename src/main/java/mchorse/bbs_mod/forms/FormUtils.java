@@ -301,6 +301,13 @@ public class FormUtils
         return properties;
     }
 
+/**
+     * Optional funnel every form property passes before it is offered to the user. BBS2's addon
+     * registrar installs a filter that hides the imported {@code cem_*} CEM values, which the model
+     * form would otherwise list next to the pack's own properties.
+     */
+    public static java.util.function.BiPredicate<Form, BaseValue> spurFilter = (form, value) -> true;
+
     public static void collectPropertyPaths(Form form, List<String> properties, String prefix)
     {
         if (form == null)
@@ -310,7 +317,7 @@ public class FormUtils
 
         for (BaseValue property : form.getAll())
         {
-            if (property.isVisible())
+            if (property.isVisible() && spurFilter.test(form, property))
             {
                 properties.add(StringUtils.combinePaths(prefix, property.getId()));
             }

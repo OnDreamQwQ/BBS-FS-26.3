@@ -38,7 +38,7 @@ public final class MeshReplay
     private MeshReplay()
     {}
 
-    /** 提交一个已经 {@code build()} 出来的网格。调用后仍由调用方负责 {@code built.close()}。 */
+    /** 提交一个已经 {@code build()} 出来的网格。顶点/索引在提交时已复制成 byte[]，这里会立刻 {@code built.close()}：网格来自共享的 {@code Tesselator} 缓冲，不关闭的话每次 build 都永久占住缓冲（2026-12-14 崩在 ByteBufferBuilder 2GB）。 */
     public static void submit(SubmitNodeCollector collector, PoseStack stack, RenderType layer, MeshData built)
     {
         if (collector == null || layer == null || built == null || stack == null)
@@ -48,20 +48,10 @@ public final class MeshReplay
 
         noteCaller(layer, built);
 
-        /* Everything the GUI draws goes through here, so this is the one place that can keep a pipeline the
-         * engine cannot execute out of the preview's pass. Inside a preview the collector is the engine's own
-         * SubmitNodeStorage, and FeatureRenderDispatcher executes it: a BBS pipeline there dies on a null
-         * uniform buffer, past every catch we own (crash 2026-12-10 21:03:56). Dropping the draw keeps the
-         * frame alive; the model and grid are on engine layers now, so what is lost is the tail of the
-         * preview's chrome until the BBS2 render stack replaces this path. */
-        if (mchorse.bbs_mod.graphics.ModelPreviewRenderer.ACTIVE
-            && !mchorse.bbs_mod.graphics.ModelPreviewRenderer.isEngineLayer(layer))
-        {
-            mchorse.bbs_mod.graphics.ModelPreviewRenderer.skipLayer(
-                layer.pipeline() == null ? String.valueOf(layer) : String.valueOf(layer.pipeline().getLocation()));
-
-            return;
-        }
+        /* Nothing to filter out any more: the old preview capture bracket that made a
+         * BBS pipeline die inside the engine's own SubmitNodeStorage is gone with the off-screen base. The
+         * picture-in-picture pass runs the pass's own sampler, so a layer submitted here is executed in a
+         * frame that can carry it. */
 
         MeshData.DrawState state = built.drawState();
         VertexFormat format = state.format();
@@ -75,8 +65,15 @@ public final class MeshReplay
         countLayer(layer);
         com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology = layer.primitiveTopology();
 
-        collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
-            replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, pose, consumer));
+        try
+        {
+            collector.submitCustomGeometry(stack, layer, (pose, consumer) ->
+                replay(vertices, indices, vertexCount, indexCount, intIndices, format, topology, pose, consumer));
+        }
+        finally
+        {
+            built.close();
+        }
     }
 
     private static byte[] copy(ByteBuffer buffer)

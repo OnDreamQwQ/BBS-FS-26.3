@@ -23,6 +23,14 @@ public class FormArchitect extends MapFactory<Form, Void>
     }
 
     /**
+     * Points the stable-id migration at this factory once, so it can leave unknown types alone.
+     */
+    public FormArchitect()
+    {
+        FormStableIds.UNKNOWN = (part) -> !this.has(part);
+    }
+
+    /**
      * Every form read anywhere passes through here, so this is where form fragments living outside
      * the versioned documents — model blocks, morphs, items, old clipboards — get their body part
      * ids on first contact. Film documents arrive already converted (see {@code FilmStableIds});
@@ -31,12 +39,29 @@ public class FormArchitect extends MapFactory<Form, Void>
     @Override
     public Form fromData(MapType data)
     {
-        if (data != null)
+        if (data == null)
         {
-            FormStableIds.ensure(data);
+            return null;
         }
 
-        return super.fromData(data);
+        /* Two rules, both about not destroying what we were handed:
+         *
+         * 1. An unknown type is not migrated at all: the stand-in writes its payload back byte for
+         *    byte, so an id stamped in here would survive as a change to data this build cannot
+         *    interpret.
+         * 2. Migration runs on a copy. The caller's map is an item stack's component or a chunk's
+         *    NBT; rewriting it in place would alter data that was merely being read. Only the parsed
+         *    form carries the migrated shape, and the next save writes that back. */
+        if (!this.has(data))
+        {
+            return super.fromData(data);
+        }
+
+        MapType migrated = (MapType) data.copy();
+
+        FormStableIds.ensure(migrated);
+
+        return super.fromData(migrated);
     }
 
     /**

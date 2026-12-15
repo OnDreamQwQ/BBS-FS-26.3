@@ -152,7 +152,10 @@ public class GizmoRings
      */
     private static float[] capture(BufferBuilder builder)
     {
-        MeshData built = builder.buildOrThrow();
+        /* Same trap as Gizmo.flush: buildOrThrow() threw on an empty batch, so the null test
+         * below could never run. An empty sphere (degenerate matrix, clipped ring) is a frame
+         * without a highlight, not a crash. */
+        MeshData built = builder.build();
 
         if (built == null)
         {
@@ -166,7 +169,13 @@ public class GizmoRings
             ByteBuffer bytes = built.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
             int stride = DefaultVertexFormat.POSITION_COLOR.getVertexSize();
             int base = 0;
-            int count = 0;
+            /* ⛔ DIE ECKENZAHL KOMMT AUS DEM NETZ. Hier stand eine 0 -- die war der ganze
+             * Grund, warum im Dreh-Modus ("R") NICHTS zu sehen war: die beiden CPU-Caches
+             * (Ringgeometrie und Kugel) wurden mit "0 Ecken" gefuellt, writeOccluded/
+             * writeBillboard liefen danach ueber leere Arrays, und die Rotationsringe plus
+             * Trackball-Kugel fehlten ohne Fehlermeldung im Bild (U3: "Handgriffe drehen
+             * nicht mit, Kugel fehlt"). */
+            int count = built.drawState().vertexCount();
             float[] out = new float[count * 3];
 
             for (int i = 0; i < count; i++)

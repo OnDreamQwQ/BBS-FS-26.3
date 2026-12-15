@@ -13,9 +13,30 @@ public class StencilMap
     public Map<Integer, Pair<Form, String>> indexMap = new WeakHashMap<>();
     public boolean increment = true;
 
+    /**
+     * Der Grundindex der Form, die gerade eingetragen wird — der erste Summand der Kennung.
+     * {@code picker_models.fsh} rechnet {@code totalIndex = Modus.y + LichtOverlay.x}: der
+     * Formteil reist als Parameter {@code kennung} in den Modell-Block, der Knochenteil wird
+     * ins Licht-Attribut gebacken. Festgehalten wird er beim ERSTEN Eintrag einer Form, denn
+     * danach zeigt {@link #objectIndex} schon auf den zuletzt vergebenen Wert.
+     */
+    public int aktuelleBasis;
+
+    /** Erste Widget-Kennung (Rig-Controls, Marker) — der Umriss endet davor. 0 = keine Widgets. */
+    public int widgetBasis;
+
     public void setIncrement(boolean increment)
     {
         this.increment = increment;
+    }
+
+    /** Beim ERSTEN Widget-Eintrag rufen — merkt sich die Grenze Knochen/Widgets. */
+    public void widgetBeginn()
+    {
+        if (this.widgetBasis == 0)
+        {
+            this.widgetBasis = this.objectIndex;
+        }
     }
 
     public void setup()
@@ -25,6 +46,7 @@ public class StencilMap
          * included), which would otherwise hijack the click. STENCIL_MAX is the
          * highest handle id, so forms begin one past it. */
         this.objectIndex = Gizmo.STENCIL_MAX + 1;
+        this.widgetBasis = 0;
 
         /* Reset map and seed a pair per gizmo handle (move/scale/rotate axes,
          * planes, the trackball sphere and the shared view-plane ring). */

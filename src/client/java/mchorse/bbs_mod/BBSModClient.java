@@ -798,7 +798,6 @@ public class BBSModClient implements ClientModInitializer
         Importers.setup();
         BBSMod.events.post(new RegisterImportersEvent());
 
-        FrameOverlays.setup();
         BBSMod.events.post(new RegisterFrameOverlaysEvent());
 
         BBSMod.events.post(new RegisterPreviewOverlaysEvent());
@@ -815,6 +814,33 @@ public class BBSModClient implements ClientModInitializer
         /* 26.3 has no AFTER_ENTITIES phase. AFTER_SOLID_FEATURES is the terminal "solid geometry is in,
          * the model-view stack is still valid" hook it kept, and it is where the parallel cml26 branch
          * renders this exact form pass; picking it keeps parity instead of inventing new timing. */
+        /* 26.3's only legal way for BBS to put vanilla-rendered content into the world image: sign the
+         * form sampler up to the ENGINE's collector during the collect phase, so the engine prepares and
+         * uploads the frame itself. A private prepareFrame inside the borrowed pass is illegal (command
+         * encoder upload -> "Close the existing render pass before performing additional commands"),
+         * which is what the QueueDispatch workaround hit. Ported from the reference
+         * (bbs2 .../BBSModClient.java:553-580); this hook was missing in the port. */
+        LevelRenderEvents.COLLECT_SUBMITS.register((context) ->
+        {
+            mchorse.bbs_mod.forms.FormSammler.anmelden(context.submitNodeCollector());
+            mchorse.bbs_mod.film.FilmControllerContext.sammelDurchgang = true;
+
+            try
+            {
+                if (UIScreen.getCurrentMenu() != null)
+                {
+                    UIScreen.getCurrentMenu().renderInWorld(context);
+                }
+
+                getFilms().render(context);
+            }
+            finally
+            {
+                mchorse.bbs_mod.film.FilmControllerContext.sammelDurchgang = false;
+                mchorse.bbs_mod.forms.FormSammler.abmelden();
+            }
+        });
+
         LevelRenderEvents.AFTER_SOLID_FEATURES.register((context) ->
         {
             StructureWand.renderWorld(context);
@@ -839,8 +865,6 @@ public class BBSModClient implements ClientModInitializer
             {
                 BBSRendering.endWorldForms(prevWorldForms);
             }
-
-            BBSRendering.endEntityPass();
 
             if (BBSSettings.chromaSkyEnabled.get())
             {
@@ -953,6 +977,12 @@ public class BBSModClient implements ClientModInitializer
 
             BBSRendering.startTick();
 
+            /* The overlay palette is a DynamicTexture: CPU pixels only become the GPU texture on
+             * upload(), and the model shader samples it as Sampler1. Without this the palette is
+             * all-zero and every BBS model form renders as an opaque black silhouette (U4, and the
+             * same root as black world forms). Same call, same place, as the reference. */
+            mchorse.bbs_mod.forms.renderers.utils.FormUeberlagerung.hochladen();
+
             getFormCategories().getUserForms().flush();
         });
 
@@ -983,22 +1013,6 @@ public class BBSModClient implements ClientModInitializer
             /* Between frames nothing but the default framebuffer may be bound; report the first leak. */
             mchorse.bbs_mod.client.FramebufferAudit.check();
 
-            /* First tick after the device exists: ask the backend which texture formats it can allocate,
-             * so a format it refuses is reported at launch instead of crashing whichever screen first
-             * tried to allocate it. One 1x1 texture per format, once. */
-            if (!BBSModClient.textureFormatsProbed)
-            {
-                BBSModClient.textureFormatsProbed = true;
-
-                try
-                {
-                    mchorse.bbs_mod.graphics.texture.TextureFormat.probe();
-                }
-                catch (Error | RuntimeException e)
-                {
-                    System.out.println("[BBS texture] format probe failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-                }
-            }
 
             Minecraft mc = Minecraft.getInstance();
 
@@ -1141,6 +1155,9 @@ public class BBSModClient implements ClientModInitializer
         ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.MAP_CODEC);
         ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.MAP_CODEC);
 
+        /* TEMP(debug) [BBS-ITEM]: proves the special-renderer table was actually filled this run. */
+        mchorse.bbs_mod.forms.ItemProbe.zeile("register src=gun,model_block");
+
         /* Create folders */
         BBSMod.getAudioFolder().mkdirs();
         BBSMod.getAssetsPath("textures").mkdirs();
@@ -1156,6 +1173,9 @@ public class BBSModClient implements ClientModInitializer
         }
 
         BBSMod.events.post(new BBSClientReadyEvent());
+
+        /* NanoVG reachability probe for the film-panel decision (one line, see NanoSmoke). */
+        mchorse.bbs_mod.client.NanoSmoke.pruefe();
     }
 
     private void keyRecordVideo(Minecraft mc)

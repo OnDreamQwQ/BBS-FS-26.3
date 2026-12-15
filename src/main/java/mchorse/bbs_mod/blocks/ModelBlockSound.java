@@ -40,6 +40,33 @@ public enum ModelBlockSound implements StringRepresentable
         return STONE;
     }
 
+    /**
+     * The nearest of these to a vanilla block's own sounds, told by the name of its place sound
+     * ("block.cherry_wood.place" is wood): vanilla has dozens of groups, this has seven.
+     *
+     * <p>Copied from the reference tree ({@code bbs244_sources/.../blocks/ModelBlockSound.java}):
+     * converting a vanilla block into a model block has to carry its material over.</p>
+     */
+    public static ModelBlockSound of(SoundType group)
+    {
+        if (group == SoundType.EMPTY)
+        {
+            return NONE;
+        }
+
+        String path = group.getPlaceSound().location().getPath();
+
+        for (ModelBlockSound sound : values())
+        {
+            if (sound != NONE && path.contains(sound.id))
+            {
+                return sound;
+            }
+        }
+
+        return STONE;
+    }
+
     @Override
     public String getSerializedName()
     {
