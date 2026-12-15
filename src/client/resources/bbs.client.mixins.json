@@ -25,6 +25,7 @@
         "PlayerEntityFilmPoseMixin",
         "LivingEntityUpdateMixin",
         "ModelPartMixin",
+        "ModelFeatureRendererMixin",
         "InGameHudMixin",
         "KeyboardMixin",
         "ResourceReloadLoggerMixin",

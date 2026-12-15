@@ -1,78 +1,108 @@
 package mchorse.bbs_mod.forms.renderers.mob;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.world.level.pathfinder.Target;
 
-import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.pose.Pose;
-import mchorse.bbs_mod.utils.pose.Transform;
+import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 
-import java.util.IdentityHashMap;
-import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /**
- * What the mob form is doing right now, for the mixins that sit inside vanilla's entity render.
+ * Per-submit mob pose payload, carried on the {@link EntityRenderState} of the form's own draw.
  *
- * <p>The form hands its work to {@code EntityRenderDispatcher} and cannot pass anything down that
- * call, so the few things vanilla's insides need — which rig this is, which pose to add, and later
- * on where to write bone ids and matrices — are published here for the duration of the render and
- * taken back down straight after. The previous value is kept and restored rather than nulled, so a
- * mob form nested under another one leaves the outer one intact.</p>
+ * <p>Since 26.3 a renderer only submits its model; the model is animated and drawn later, by
+ * {@code ModelFeatureRenderer}, possibly after several other entities were submitted. A static
+ * "current form" field is therefore wrong — the draw of one mob form would see another form's
+ * pose (or nothing at all). The state object is the only thing that travels from submit to draw,
+ * so the rig and the merged pose ride on it through Fabric's {@code RenderStateDataKey}; nested
+ * mob forms each own their state and cannot overwrite each other.</p>
+ *
+ * <p>The draw hook installs the state's context on the render thread for the duration of one
+ * {@code renderToBuffer} call. The {@code #current()} stack exists for the mixins inside the model
+ * draw ({@code ModelPartMixin}'s pick light, {@code VanillaPose}'s in-flight guard); the state
+ * stays the single source of truth.</p>
  */
-public class MobRenderContext
+public final class MobRenderContext
 {
-    private static MobRenderContext current;
+    public static final RenderStateDataKey<MobRenderContext> KEY =
+        RenderStateDataKey.create(() -> "bbs:mob_render_context");
+
+    private static final ThreadLocal<Deque<MobRenderContext>> ACTIVE = ThreadLocal.withInitial(ArrayDeque::new);
 
     private final MobRig rig;
     private final Pose pose;
-    private final Pose poseOverlay;
-    private final Map<ModelPart, Transform> saved = new IdentityHashMap<>();
+    private final Object model;
+    private final boolean picking;
 
-    private StencilMap stencilMap;
-    private MobRenderContext previous;
-
-    /** The pose stack, merged once — {@link #applyPose} runs per model command, several times a flush. */
-    private Pose merged;
-
-    public static MobRenderContext current()
-    {
-        return current;
-    }
-
-    /** Arms the context. ALWAYS pair with {@link #pop()} in a finally. */
-    public static MobRenderContext push(MobRig rig, Pose pose, Pose poseOverlay)
-    {
-        MobRenderContext context = new MobRenderContext(rig, pose, poseOverlay);
-
-        context.previous = current;
-        current = context;
-
-        return context;
-    }
-
-    private MobRenderContext(MobRig rig, Pose pose, Pose poseOverlay)
+    public MobRenderContext(MobRig rig, Pose pose, Object model, boolean picking)
     {
         this.rig = rig;
         this.pose = pose;
-        this.poseOverlay = poseOverlay;
+        this.model = model;
+        this.picking = picking;
     }
 
-    public MobRig rig()
+    /** Stamps the context onto a freshly extracted render state (null clears any previous stamp). */
+    public static void attach(EntityRenderState state, MobRenderContext context)
+    {
+        if (state != null)
+        {
+            ((FabricRenderState) state).setData(KEY, context);
+        }
+    }
+
+    /** Reads back what {@link #attach} stored when this render state was submitted. */
+    public static MobRenderContext of(EntityRenderState state)
+    {
+        return state == null ? null : ((FabricRenderState) state).getData(KEY);
+    }
+
+    /** Publishes the context for one draw call. ALWAYS pair with {@link #pop()} in a finally. */
+    public static void push(MobRenderContext context)
+    {
+        if (context != null)
+        {
+            ACTIVE.get().push(context);
+        }
+    }
+
+    public static void pop()
+    {
+        Deque<MobRenderContext> stack = ACTIVE.get();
+
+        if (!stack.isEmpty())
+        {
+            stack.pop();
+        }
+    }
+
+    /** The mob context whose model is being drawn on this thread right now, if any. */
+    public static MobRenderContext current()
+    {
+        return ACTIVE.get().peek();
+    }
+
+    public MobRig getRig()
     {
         return this.rig;
     }
 
-    /** Arms the id pass: from here on every model part draws with its own id in the light channel. */
-    public MobRenderContext picking(StencilMap stencilMap)
+    public Pose getPose()
     {
-        this.stencilMap = stencilMap;
+        return this.pose;
+    }
 
-        return this;
+    /** True when the model about to be drawn is the one this context was created for. */
+    public boolean matches(Object model)
+    {
+        return this.model != null && this.model == model;
     }
 
     public boolean isPicking()
     {
-        return this.stencilMap != null;
+        return this.picking;
     }
 
     /**
@@ -81,17 +111,13 @@ public class MobRenderContext
      * the form itself and a bone is its position in {@link MobRig#ordered()} plus one - the same
      * order {@code MobFormRenderer.updateStencilMap} registers names in.
      *
-     * <p>A part that is not in the rig - armor, an elytra, a held item, a model built outside the
-     * named-children path - keeps 0 and therefore picks as the whole form, which is what a click
-     * on a mob's helmet should select anyway.</p>
-     *
-     * <p>Returns 0 wholesale when the pass is not incrementing: that is the Alt sweep across
-     * replays, where every entity is one flat id and a per-bone offset would land on a NEIGHBOUR's
-     * id (see {@code StencilMap.addPicking}, which does not advance objectIndex there).</p>
+     * <p>A part that is not in the rig - armor, an elytra, a held item - keeps 0 and picks as the
+     * whole form. When the pass is not incrementing (the Alt sweep) this stays 0 as well, because
+     * every entity shares one flat id there and a per-bone offset would land on a neighbour.</p>
      */
     public int partLight(ModelPart part)
     {
-        if (this.rig == null || this.stencilMap == null || !this.stencilMap.increment)
+        if (this.rig == null || !this.picking)
         {
             return 0;
         }
@@ -99,42 +125,5 @@ public class MobRenderContext
         int index = this.rig.index(part);
 
         return index < 0 ? 0 : index + 1;
-    }
-
-    /**
-     * Adds the form's pose stack onto the angles vanilla just computed, remembering what it
-     * overwrote. Called from inside the entity render, right after {@code setAngles}.
-     */
-    public void applyPose()
-    {
-        if (this.rig == null || this.pose == null)
-        {
-            return;
-        }
-
-        if (this.merged == null)
-        {
-            this.merged = MobPoseApplier.merge(this.pose, this.poseOverlay);
-        }
-
-        MobPoseApplier.apply(this.rig, this.merged, this.saved);
-    }
-
-    /**
-     * Puts the model's own transforms back. Called at the end of the entity render, and again by
-     * {@link #pop()} — the second call is the net under an exception thrown mid-render, which
-     * would otherwise leave the posed parts in the world's real entities.
-     */
-    public void restorePose()
-    {
-        MobPoseApplier.restore(this.saved);
-    }
-
-    public void pop()
-    {
-        this.restorePose();
-
-        current = this.previous;
-        this.previous = null;
     }
 }

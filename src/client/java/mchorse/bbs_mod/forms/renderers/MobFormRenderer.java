@@ -37,9 +37,8 @@ import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.StringUtils;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import mchorse.bbs_mod.utils.pose.Pose;
-import mchorse.bbs_mod.utils.pose.Transform;
-import mchorse.bbs_mod.settings.values.core.ValuePose;
 
+import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 
@@ -59,7 +58,6 @@ import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -68,23 +66,6 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 {
     private final MatrixCache bones = new MatrixCache();
-
-    /**
-     * The parts a pose has pulled away from their rest values, with the values they had before —
-     * written by {@code MobFormPose.auflegen} and unwound by {@code MobFormPose.zuruecksetzen} in
-     * the same call that laid them down.
-     *
-     * <p>Keyed by part identity: the parts belong to the renderer's shared model, so two entities
-     * of one kind hand out the same instances, and a name-interned map would collide.</p>
-     */
-    private static final Map<ModelPart, Transform> CACHE = new IdentityHashMap<>();
-
-    /**
-     * Whoever is drawing a mob form right now, for {@link #getCurrentPose()} and its two
-     * companions. Set at the top of {@link #render3D} and cleared at its end, which is the window
-     * the state snapshot is taken in — see {@code MobFormPose.stempeln}.
-     */
-    private static MobFormRenderer aktuell;
 
     /** The vanilla entity this form renders through, kept in step with the form's actor — see {@link MobStandIn}. */
     private final MobStandIn standIn = new MobStandIn();
@@ -105,33 +86,6 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
     public boolean usesCollector()
     {
         return true;
-    }
-
-    /**
-     * The table {@code MobFormPose} saves vanished part values in before laying a pose on, and
-     * reads back when it unwinds one.
-     */
-    public static Map<ModelPart, Transform> getCache()
-    {
-        return CACHE;
-    }
-
-    /** The pose of the form being drawn right now, or null when no mob form is drawing. */
-    public static Pose getCurrentPose()
-    {
-        return aktuell == null ? null : aktuell.form.pose.get();
-    }
-
-    /** Its pose overlay, the track that blends over the pose. */
-    public static Pose getCurrentPoseOverlay()
-    {
-        return aktuell == null ? null : aktuell.form.poseOverlay.get();
-    }
-
-    /** The extra pose tracks stamped over both, in their own order. */
-    public static List<ValuePose> getCurrentOverlays()
-    {
-        return aktuell == null ? List.of() : aktuell.form.additionalOverlays;
     }
 
     private Pose getCombinedPose()
@@ -179,6 +133,30 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
             if (gerendert instanceof LivingEntityRenderer renderer)
             {
                 return MobRigs.of(renderer.getModel());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The model instance the submitted state will be drawn with, or null when the stand-in has no
+     * living entity renderer. Used to check at draw time that this state's pose belongs to the
+     * model about to be drawn (a regular entity of the same type shares the model, but not the
+     * state and therefore not the context).
+     */
+    public Model<?> getRigModel()
+    {
+        this.ensureEntity();
+
+        if (this.entity != null)
+        {
+            net.minecraft.client.renderer.entity.EntityRenderer<?, ?> gerendert =
+                Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(this.entity);
+
+            if (gerendert instanceof LivingEntityRenderer renderer)
+            {
+                return renderer.getModel();
             }
         }
 
@@ -429,19 +407,7 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
             return;
         }
 
-        /* The window MobFormPose.stempeln reads the pose in: open for the whole draw, so the
-         * snapshot taken while the entity is submitted sees this form and nobody else's. */
-        MobFormRenderer previous = aktuell;
-        aktuell = this;
-
-        try
-        {
-            this.render3DWindow(context, cached0());
-        }
-        finally
-        {
-            aktuell = previous;
-        }
+        this.render3DWindow(context, cached0());
     }
 
     private Matrix4f cached0()
@@ -554,10 +520,17 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
 
         state.lightCoords = light;
 
-        /* Publish the rig and the pose for the length of this flush: the parts take their final
-         * vanilla angles inside ModelCommandRenderer, at flush time, so the pose can only be added
-         * there (see ModelCommandRendererMixin). */
-        MobRenderContext mob = MobRenderContext.push(this.getRig(), this.getCombinedPose(), null).picking(stencilMap);
+        /* 26.3 animates and draws the model later in ModelFeatureRenderer, not during this submit
+         * and not during manager.submit. The state is what survives until then, so carry the rig,
+         * the merged pose and the picking flag on it; ModelFeatureRendererMixin applies the pose
+         * right after Model.setupAnim and restores it after renderToBuffer. */
+        MobRig rig = this.getRig();
+        Model<?> rigModel = rig == null ? null : this.getRigModel();
+        MobRenderContext mob = rig != null && rigModel != null
+            ? new MobRenderContext(rig, this.getCombinedPose(), rigModel, stencilMap != null && stencilMap.increment)
+            : null;
+
+        MobRenderContext.attach(state, mob);
 
         /* The custom-texture feature: 1.21.1 GL-bound the texture over the first drawn layer
          * (the body). Textures are per-layer now, so the first requested layer of this flush is
@@ -598,7 +571,6 @@ public class MobFormRenderer extends FormRenderer<MobForm> implements ITickable
         finally
         {
             consumers.setLayerMapper(null);
-            mob.pop();
         }
     }
 
