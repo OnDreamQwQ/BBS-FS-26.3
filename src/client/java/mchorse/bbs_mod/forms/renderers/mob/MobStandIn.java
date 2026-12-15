@@ -174,11 +174,21 @@ public class MobStandIn
             livingEntity.yHeadRotO = this.prevYawHead;
             livingEntity.yBodyRotO = 0F;
 
-            /* Limb swing is so ugly - but 26.3 removed LimbAnimator outright: LivingEntity has no
-             * limbAnimator field any more and the class is gone from the jar. The transplant below
-             * cannot run, so the stand-in keeps its own (zero) limb speed and the limbs freeze
-             * instead of mirroring the recorded walk. Kept as a note so nobody re-invents it: when
-             * 26.3 exposes the new animation state, this is the place to re-wire it. */
+            /* The stand-in is not added to a level, so its old position never advances and
+             * LivingEntity.tick keeps feeding a fake movement distance into its walk animation.
+             * Copy the source's walk state (as the reference version does) so idle stays idle and
+             * walking keeps the recorded phase instead of freezing the limbs. */
+            if (livingEntity.walkAnimation instanceof LimbAnimatorAccessor dst
+                && source.getLimbAnimator() instanceof LimbAnimatorAccessor src)
+            {
+                dst.setPrevSpeed(src.getPrevSpeed());
+                dst.setSpeed(src.getSpeed());
+                dst.setPos(src.getPos());
+            }
+            else
+            {
+                livingEntity.walkAnimation.stop();
+            }
 
             /* HumanoidArm swing */
             float handSwingProgress = source.getHandSwingProgress(0F);
