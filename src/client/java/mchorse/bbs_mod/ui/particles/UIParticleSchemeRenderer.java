@@ -6,7 +6,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
 
@@ -27,7 +27,6 @@ import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.platform.NativeImage;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
@@ -41,23 +40,23 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
      * A 16x16 fully white texture bound to the particle shader's light map slot
      * (Sampler2) when previewing particles in the editor. See {@link #renderUserModel}.
      */
-    private static NativeImageBackedTexture whiteLightmapTexture;
+    private static DynamicTexture whiteLightmapTexture;
 
     private Vector3f vector = new Vector3f(0, 0, 0);
 
-    private static NativeImageBackedTexture getWhiteLightmapTexture()
+    private static DynamicTexture getWhiteLightmapTexture()
     {
         if (whiteLightmapTexture == null)
         {
-            whiteLightmapTexture = new NativeImageBackedTexture("bbs_particle_white_lightmap", 16, 16, false);
+            whiteLightmapTexture = new DynamicTexture("bbs_particle_white_lightmap", 16, 16, false);
 
-            NativeImage image = whiteLightmapTexture.getImage();
+            NativeImage image = whiteLightmapTexture.getPixels();
 
             for (int y = 0; y < 16; y++)
             {
                 for (int x = 0; x < 16; x++)
                 {
-                    /* TODO(26.3): image.setColor(x, y, -1); */
+                    image.setPixel(x, y, -1);
                 }
             }
 
@@ -124,8 +123,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
         PoseStack stack = new PoseStack();
 
         stack.pushPose();
-        /* TODO(26.3): stack.loadIdentity(); */
-        /* TODO(26.3): stack.multiplyPositionMatrix(new Matrix4f(InverseView.get()).invert()); */
+        stack.mulPose(new Matrix4f(InverseView.get()).invert());
 
         /* TODO(1.21.11 render): blend/depth state and the active shader are now encoded in the
          * RenderType's RenderPipeline; the removed RenderSystem.enableBlend/enableDepthTest/
@@ -139,9 +137,9 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
          * layer - picker_particles now declares the BBSPicker UBO and cannot be drawn through the
          * immediate RenderType path. Route through the proper non-picker particle layer (same
          * PARTICLE format), blending by the scheme's material as in 1.21.1. */
-        RenderLayer layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
+        RenderType layer = BBSShaders.getParticlesLayer(this.emitter.scheme.material == ParticleMaterial.BLEND);
 
-        /* TODO(26.3): this.emitter.render(DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT, layer, stack, OverlayTexture.DEFAULT_UV, context.getTransition()); */
+        this.emitter.render(DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR, layer, stack, OverlayTexture.NO_OVERLAY, context.getTransition());
 
         stack.popPose();
 
@@ -225,7 +223,7 @@ public class UIParticleSchemeRenderer extends UIModelRenderer
              * exposes the viewport's model-view stack directly. */
             PoseStack stack = new PoseStack();
 
-            /* TODO(26.3): stack.multiplyPositionMatrix(new Matrix4f(InverseView.get()).invert()); */
+            stack.mulPose(new Matrix4f(InverseView.get()).invert());
             Draw.coolerAxes(stack, 1F, 0.005F);
         }
     }

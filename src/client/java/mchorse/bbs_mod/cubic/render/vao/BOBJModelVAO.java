@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.cubic.render.vao;
+import mchorse.bbs_mod.client.render.MeshReplay;
 
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import com.mojang.renderpearl.backend.opengl.GlProgram;
@@ -318,7 +320,7 @@ public class BOBJModelVAO
     /** The same draw with a colour overlay on it (null = none); see {@code FormOverlay}. */
     public void render(PoseStack stack, float r, float g, float b, float a, StencilMap stencilMap, int light, int overlay, boolean cull, Color tint)
     {
-        /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL); */
+        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
 
         Matrix4f position = stack.last().pose();
         Matrix3f normalMatrix = stack.last().normal();
@@ -359,13 +361,14 @@ public class BOBJModelVAO
                 builder.addVertex(vertex.x, vertex.y, vertex.z)
                     .setColor(r, g, b, a)
                     .setUv(texData[i * 2], texData[i * 2 + 1])
-                    .overlay(overlay)
-                    .light(u, v)
+                    .setOverlay(overlay)
+                    /* 26.3: the lightmap pair moved to setUv2(u, v); setLight(int) takes the packed value. */
+                    .setUv2(u, v)
                     .setNormal(normal.x, normal.y, normal.z);
             }
         }
 
-        /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
+        MeshData built = builder.buildOrThrow();
 
         if (built != null)
         {
@@ -384,7 +387,13 @@ public class BOBJModelVAO
                  * textureResolver bind). Draws through the BBS model layer, not vanilla entityCutoutNoCull: CUTOUT
                  * has no blending, so the form's colour alpha read as "lighter" instead of transparent and cliffed
                  * into invisibility at the 0.1 discard — see the matching branch in ModelInstance.render. */
-                FormOverlay.withOverlay(BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(cull)), tint != null).draw(built);
+                if (ModelPreviewRenderer.TEXTURE != null)
+                {
+                    ModelPreviewRenderer.trace("BOBJModelVAO", built.drawState().vertexCount());
+                    MeshReplay.submit(ModelPreviewRenderer.collector(),
+                        ModelPreviewRenderer.IDENTITY,
+                        BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(cull)), built);
+                }
             }
             else
             {

@@ -1,16 +1,13 @@
 package mchorse.bbs_mod.graphics;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 
-import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.graphics.texture.AdoptedTexture;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -32,7 +29,7 @@ import net.minecraft.resources.Identifier;
 public class FormFramebuffer implements AutoCloseable
 {
     /** Drawn into (render attachment) and then sampled by the quad that shows it (texture binding). */
-    private static final int USAGE = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING;
+    private static final int USAGE = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
 
     public final int width;
     public final int height;
@@ -48,8 +45,9 @@ public class FormFramebuffer implements AutoCloseable
 
         this.width = width;
         this.height = height;
-        /* TODO(26.3): this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, TextureFormat.RGBA8, width, height, 1, 1); */
-        /* TODO(26.3): this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.DEPTH32, width, height, 1, 1); */
+        /* 26.3: createTexture(Supplier<String>, usage, GpuFormat, w, h, depth, mipLevels). */
+        this.color = device.createTexture(() -> "BBS form framebuffer", USAGE, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+        this.depth = device.createTexture(() -> "BBS form framebuffer depth", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST, GpuFormat.D32_FLOAT, width, height, 1, 1);
         this.colorView = device.createTextureView(this.color);
         this.depthView = device.createTextureView(this.depth);
     }
@@ -81,7 +79,7 @@ public class FormFramebuffer implements AutoCloseable
      */
     public Identifier getIdentifier()
     {
-        return AdoptedTexture.identifier(((GlTexture) this.color).getGlId(), this.width, this.height, false);
+        return AdoptedTexture.identifier(((GlTexture) this.color).glId(), this.width, this.height, false);
     }
 
     /** Colour + depth, four bytes each, for the pool's idle budget. */

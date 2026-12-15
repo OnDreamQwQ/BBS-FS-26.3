@@ -36,8 +36,6 @@ import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.MatrixStackUtils;
 import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -123,6 +121,7 @@ public abstract class UIModelRenderer extends UIElement
     /* Off-screen preview texture rendered during the world phase (renderModelToTexture), blitted during
      * the GUI phase (renderModel). previewGlId < 0 means "nothing rendered this frame -> skip blit". */
     private int previewGlId = -1;
+    private static long previewLogCounter;
     private int previewVw;
     private int previewVh;
 
@@ -313,7 +312,7 @@ public abstract class UIModelRenderer extends UIElement
             return;
         }
 
-        /* TODO(26.3): float dt = Minecraft.getInstance().getDeltaTracker().getDynamicDeltaTicks(); */
+        float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks();
         float factor = 0F;
 
         this.camera.rotation.x = Lerps.lerp(this.camera.rotation.x, this.targetRotation.x, factor);
@@ -430,6 +429,12 @@ public abstract class UIModelRenderer extends UIElement
             }
 
             this.previewGlId = this.preview.getColorGlId();
+
+            if ((previewLogCounter++ % 120) == 0)
+            {
+                System.out.println("[BBS-PREVIEW] toTex vw=" + vw + " vh=" + vh + " glId=" + this.previewGlId
+                    + " mode=" + (this.previewGlId >= 0 ? "ok" : "no-texture"));
+            }
             this.previewVw = vw;
             this.previewVh = vh;
         }
@@ -524,7 +529,7 @@ public abstract class UIModelRenderer extends UIElement
 
         try (MemoryStack stack = MemoryStack.stackPush())
         {
-            ByteBuffer data = Std140Builder.onStack(stack, DiffuseLighting.UBO_SIZE)
+            ByteBuffer data = Std140Builder.onStack(stack, Lighting.UBO_SIZE)
                 .putVec3(this.lightDirA)
                 .putVec3(this.lightDirB)
                 .get();

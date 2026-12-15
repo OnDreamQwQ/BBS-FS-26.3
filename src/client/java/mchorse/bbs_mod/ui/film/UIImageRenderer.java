@@ -26,9 +26,10 @@ public class UIImageRenderer
      */
     public static float getUnitWidth()
     {
-        /* TODO(26.3): com.mojang.blaze3d.pipeline.RenderTarget fb = Minecraft.getInstance().getFramebuffer(); */
+        /* 26.3: no main framebuffer accessor; the frame is the whole physical window. */
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
 
-        return fb.textureWidth * Placement.HEIGHT / fb.textureHeight;
+        return window.getScreenWidth() * Placement.HEIGHT / window.getScreenHeight();
     }
 
     public static void renderImages(PoseStack stack, Batcher2D batcher, List<ImageOverlay> images)
@@ -46,11 +47,11 @@ public class UIImageRenderer
          * through DrawContext#getMatrices() (a Matrix3x2fStack), so a projection swap would not
          * reach it anyway; scaling unit coordinates onto the GUI's is what the ortho did. The
          * depth/cull/blend bracket goes with it — the GUI pipeline owns that state now. */
-        Matrix3x2fStack matrices = batcher.getContext().getMatrices();
+        Matrix3x2fStack matrices = batcher.getContext().pose();
 
         matrices.pushMatrix();
-        matrices.scale(batcher.getContext().getScaledWindowWidth() / width,
-            batcher.getContext().getScaledWindowHeight() / height);
+        matrices.scale(batcher.getContext().guiWidth() / width,
+            batcher.getContext().guiHeight() / height);
 
         for (ImageOverlay image : images)
         {

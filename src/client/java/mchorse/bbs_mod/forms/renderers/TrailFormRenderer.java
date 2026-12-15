@@ -1,8 +1,11 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
@@ -19,15 +22,16 @@ import mchorse.bbs_mod.camera.Camera;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.ITickable;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.TrailForm;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.framework.UIContext;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderPipelines;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -64,12 +68,14 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     private static final BlendFunction BLEND = BlendFunction.TRANSLUCENT;
 
     /* POSITION_COLOR / TRIANGLES, no depth test (the axes path did RenderSystem.disableDepthTest()). */
-    private static final RenderPipeline AXES_PIPELINE = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+    private static final RenderPipeline AXES_PIPELINE = RenderPipelinesAccess.register(
+        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/trail_axes"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BLEND)
-            .withDepthTestFunction(CompareOp.NO_DEPTH_TEST)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(0, new ColorTargetState(BLEND))
+            .withDepthStencilState(/* 26.3: NO_DEPTH_TEST is gone; ALWAYS_PASS is the enum member that ignores the depth buffer. */
+            new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(false)
             .build()
     );
@@ -91,7 +97,8 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     {
         if (axesLayer == null)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            axesLayer = RenderTypeFactory.create(BBSMod.MOD_ID + "_trail_axes",
+                RenderSetup.builder(AXES_PIPELINE).createRenderSetup());
         }
 
         return axesLayer;
@@ -100,8 +107,26 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
     private static void flush(BufferBuilder builder, RenderType layer)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        MeshData built;
+
+        try
+        {
+            built = builder.buildOrThrow();
+        }
+        catch (IllegalStateException emptyBuffer)
+        {
+            /* 26.3's buildOrThrow() throws on an empty buffer where the old API returned an empty
+             * mesh; the axes path can legitimately flush with nothing. Same guard as Draw.flush. */
+            return;
+        }
+
+        if (built != null)
+        {
+            MeshReplay.submit(QueueDispatch.queue(), IDENTITY, layer, built);
+        }
     }
+
+    private static final PoseStack IDENTITY = new PoseStack();
 
     public TrailFormRenderer(TrailForm form)
     {
@@ -249,7 +274,13 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
          * GPU to drop the side facing away — drawn without culling the back lands on equal depth,
          * LEQUAL lets it through, and the two sides double-blend and shimmer with the viewpoint. */
         boolean packed = BBSRendering.isIrisWorldForms();
-        /* TODO(26.3): VertexFormat format = packed ? DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL : DefaultVertexFormat.POSITION_TEXTURE_COLOR; */
+        /* 26.3: VertexFormat moved to com.mojang.renderpearl.api.vertex, the constants live on
+         * com.mojang.blaze3d.vertex.DefaultVertexFormat, and POSITION_TEXTURE_COLOR is now
+         * POSITION_TEX_COLOR. Same two formats as before: packed = full entity layout for the shader
+         * pack path, vanilla position+uv+colour otherwise. */
+        com.mojang.renderpearl.api.vertex.VertexFormat format = packed
+            ? com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY
+            : com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR;
 
         stack.pushPose();
 
@@ -270,7 +301,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         m.set(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).invert();
         m.mul(new Matrix4f(camInverse).invert());
 
-        /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format); */
+        BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, format);
 
         for (it = trails.iterator(); it.hasNext(); last = trail)
         {
@@ -333,22 +364,22 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
                 }
 
                 /* Front (two triangles of the 1-2-3-4 quad) */
-                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz); */
+                this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz);
+                this.fill(format, builder, m, x2, y2, z2, u1, 1F, nx, ny, nz);
+                this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz);
 
-                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, nx, ny, nz); */
+                this.fill(format, builder, m, x1, y1, z1, u1, 0F, nx, ny, nz);
+                this.fill(format, builder, m, x3, y3, z3, u2, 1F, nx, ny, nz);
+                this.fill(format, builder, m, x4, y4, z4, u2, 0F, nx, ny, nz);
 
                 /* Back (reversed winding, reversed normal; culling keeps the side facing the viewer) */
-                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x3, y3, z3, u2, 1F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz); */
+                this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x3, y3, z3, u2, 1F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz);
 
-                /* TODO(26.3): this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz); */
-                /* TODO(26.3): this.fill(format, builder, m, x1, y1, z1, u1, 0F, -nx, -ny, -nz); */
+                this.fill(format, builder, m, x4, y4, z4, u2, 0F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x2, y2, z2, u1, 1F, -nx, -ny, -nz);
+                this.fill(format, builder, m, x1, y1, z1, u1, 0F, -nx, -ny, -nz);
             }
             else
             {
@@ -372,7 +403,7 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
             }
             else
             {
-                /* TODO(26.3): BBSShaders.getBoundBillboardLayer().draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, BBSShaders.getBoundBillboardLayer(), built);
             }
         }
 
@@ -397,8 +428,8 @@ public class TrailFormRenderer extends FormRenderer<TrailForm> implements ITicka
         builder.addVertex(m, x, y, z)
             .setColor(1F, 1F, 1F, 1F)
             .setUv(u, v)
-            .overlay(OverlayTexture.NO_OVERLAY)
-            .light(LightTexture.FULL_BRIGHT)
+            .setOverlay(OverlayTexture.NO_OVERLAY)
+            .setLight(LightTexture.FULL_BRIGHT)
             .setNormal(nx, ny, nz);
     }
 

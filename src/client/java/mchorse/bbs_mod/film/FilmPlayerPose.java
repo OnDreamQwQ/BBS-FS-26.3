@@ -3,6 +3,7 @@ package mchorse.bbs_mod.film;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.entities.EntityState;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 
 import java.util.List;
@@ -16,6 +17,32 @@ public record FilmPlayerPose(boolean sneaking, Pose pose)
      * behind. Frozen editor frames have no actors and must not hide a playing controller of the
      * same film. The last applicable replay wins, just as in BaseFilmController.updateEndWorld.
      */
+    /**
+     * Resolve the pose for an entity that may still be waiting for its network id.
+     * <p>
+     * 26.3 raises {@link IllegalStateException} from {@code Entity#getId()} until the entity has
+     * been added to a level. The client calls {@code isShiftKeyDown()} from
+     * {@code Minecraft#pick()} while the player is being placed into the world, before that
+     * assignment happens, so the id must be read defensively. An unregistered entity cannot be
+     * an actor of a running film yet, therefore "no pose" is the correct answer rather than a
+     * crash on world join.
+     */
+    public static FilmPlayerPose get(Entity entity)
+    {
+        int entityId;
+
+        try
+        {
+            entityId = entity.getId();
+        }
+        catch (IllegalStateException unassigned)
+        {
+            return null;
+        }
+
+        return get(entityId);
+    }
+
     public static FilmPlayerPose get(int entityId)
     {
         Films films = BBSModClient.getFilms();

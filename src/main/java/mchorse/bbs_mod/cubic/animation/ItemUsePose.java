@@ -7,7 +7,6 @@ import mchorse.bbs_mod.forms.entities.MCEntity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemUseAnimation;
 
 /**

@@ -5,7 +5,6 @@ import mchorse.bbs_mod.utils.OS;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import java.io.File;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -113,7 +112,7 @@ public class UIFileDialogs
      */
     private static void utf8()
     {
-        /* TODO(26.3): TinyFileDialogs.tinyfd_setGlobalInt(TinyFileDialogs.tinyfd_winUtf8, 1); */
+        TinyFileDialogs.tinyfd_setGlobalInt(TinyFileDialogs.tinyfd_winUtf8, 1);
     }
 
     private static String path(File file)

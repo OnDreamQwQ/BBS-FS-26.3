@@ -45,7 +45,8 @@ public class IrisTextureWrapper extends IrisPbrTexture
     {
         GpuTexture resolved = super.getGlTexture();
 
-        return resolved == null && this.fallback != null ? this.fallback.getGlTexture() : resolved;
+        /* 26.3: a vanilla AbstractTexture exposes its GpuTexture through getTexture(). */
+        return resolved == null && this.fallback != null ? this.fallback.getTexture() : resolved;
     }
 
     @Override

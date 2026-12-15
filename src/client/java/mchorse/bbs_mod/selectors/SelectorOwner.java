@@ -96,11 +96,12 @@ public class SelectorOwner
         {
             this.check = selectors.getLastUpdate();
 
-            EntitySelector selectorFor = selectors.getSelectorFor(this.mcEntity);
+            /* Fully qualified: this file also imports the vanilla command-argument EntitySelector. */
+            mchorse.bbs_mod.selectors.EntitySelector selectorFor = selectors.getSelectorFor(this.mcEntity);
 
             if (selectorFor != null)
             {
-                /* TODO(26.3): this.form = FormUtils.copy(selectorFor.form); */
+                this.form = FormUtils.copy(selectorFor.form);
 
                 if (this.form != null)
                 {
@@ -120,11 +121,11 @@ public class SelectorOwner
     {
         try
         {
-            /* TODO(26.3): TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING); */
+            TagValueOutput view = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
 
-            /* TODO(26.3): this.mcEntity.saveData(view); */
+            this.mcEntity.saveWithoutId(view);
 
-            return view.getNbt();
+            return view.buildResult();
         }
         catch (Exception e)
         {

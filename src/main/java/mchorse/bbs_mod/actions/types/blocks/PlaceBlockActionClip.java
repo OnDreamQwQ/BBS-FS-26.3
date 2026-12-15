@@ -16,7 +16,6 @@ import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.LivingEntity;
 
 public class PlaceBlockActionClip extends BlockActionClip
 {

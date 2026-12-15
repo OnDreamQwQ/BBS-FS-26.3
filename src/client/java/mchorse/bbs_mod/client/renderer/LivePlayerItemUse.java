@@ -5,7 +5,6 @@ import mchorse.bbs_mod.cubic.animation.ItemUsePose;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionHand;
 
 /**
  * The take's item use answered to whoever DRAWS the real player, so the first
@@ -47,9 +46,9 @@ public class LivePlayerItemUse
         }
 
         ItemUsePose.Use active = mainUse == null ? offUse : mainUse;
-        /* TODO(26.3): Hand activeHand = mainUse == null ? Hand.OFF_HAND : Hand.MAIN_HAND; */
+        InteractionHand activeHand = mainUse == null ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
 
-        if (active == null || player.getStackInHand(activeHand).isEmpty())
+        if (active == null || player.getItemInHand(activeHand).isEmpty())
         {
             clear();
 
@@ -57,7 +56,7 @@ public class LivePlayerItemUse
         }
 
         use = active;
-        /* TODO(26.3): hand = activeHand; */
+        hand = activeHand;
         drawing = true;
     }
 
@@ -79,7 +78,7 @@ public class LivePlayerItemUse
         return drawing && use != null && entity == Minecraft.getInstance().player;
     }
 
-    public static Hand getHand()
+    public static InteractionHand getHand()
     {
         return hand;
     }
@@ -92,7 +91,7 @@ public class LivePlayerItemUse
     {
         LivingEntity player = Minecraft.getInstance().player;
 
-        return player == null ? ItemStack.EMPTY : player.getStackInHand(hand);
+        return player == null ? ItemStack.EMPTY : player.getItemInHand(hand);
     }
 
     /**
@@ -112,6 +111,7 @@ public class LivePlayerItemUse
     {
         /* The hand being drawn is the client player's own, and 1.21.1 asks the
          * holder for the max use time (the stack's enchantments read its Random). */
-        return Math.max(0, getStack().getMaxUseTime(Minecraft.getInstance().player) - (int) Math.floor(use.elapsed()) - 1);
+        return Math.max(0, /* 26.3: getMaxUseTime(LivingEntity) became getUseDuration(LivingEntity). */
+            getStack().getUseDuration(Minecraft.getInstance().player) - (int) Math.floor(use.elapsed()) - 1);
     }
 }

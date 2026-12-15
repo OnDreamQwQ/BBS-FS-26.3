@@ -35,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LivingEntityRendererMorphMixin
 {
     @Inject(
-        method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/PoseStack;Lnet/minecraft/client/render/command/SubmitNodeCollector;Lnet/minecraft/client/render/state/CameraRenderState;)V",
+        method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
         at = @At("HEAD"),
         cancellable = true
     )
@@ -59,17 +59,17 @@ public abstract class LivingEntityRendererMorphMixin
         {
             int overlay = 0;
 
-            if (MorphRenderer.collectPlayer(player, matrices, state.light, overlay, tickDelta, state))
+            if (MorphRenderer.collectPlayer(player, matrices, state.lightCoords, overlay, tickDelta, state))
             {
                 info.cancel();
             }
         }
         else if (entity instanceof LivingEntity living)
         {
-            float counter = ((LivingEntityRendererInvoker) (Object) this).bbs$getAnimationCounter(state);
+            float counter = state.ageInTicks;
             int overlay = 0;
 
-            if (MorphRenderer.collectLivingEntity(living, matrices, state.light, overlay, tickDelta, state))
+            if (MorphRenderer.collectLivingEntity(living, matrices, state.lightCoords, overlay, tickDelta, state))
             {
                 info.cancel();
             }

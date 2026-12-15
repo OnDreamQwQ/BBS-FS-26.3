@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.chunk.light.ChunkLightProvider;
 
 import java.util.Map;
 
@@ -69,9 +68,9 @@ public class StructureLighting
     }
 
     /** Full sun overhead; block light is whatever the structure's own emitters flooded into this cell. */
-    public int getLightLevel(LightType type, BlockPos pos)
+    public int getLightLevel(LightLayer type, BlockPos pos)
     {
-        return type == LightType.SKY ? MAX_LEVEL : this.blockLight.get(pos.asLong());
+        return type == LightLayer.SKY ? MAX_LEVEL : this.blockLight.get(pos.asLong());
     }
 
     /**
@@ -87,7 +86,7 @@ public class StructureLighting
 
         for (Map.Entry<BlockPos, BlockState> entry : data.getBlocks().entrySet())
         {
-            int luminance = 0;
+            int luminance = entry.getValue().getLightEmission();
 
             if (luminance <= 0)
             {
@@ -96,8 +95,8 @@ public class StructureLighting
 
             long packed = entry.getKey().asLong();
 
-            /* TODO(26.3): levels.put(packed, (byte) luminance); */
-            /* TODO(26.3): queue(pending, luminance).add(packed); */
+            levels.put(packed, (byte) luminance);
+            queue(pending, luminance).add(packed);
         }
 
         /* Structures with nothing that glows are the common case — they cost a scan and no more */
@@ -145,23 +144,25 @@ public class StructureLighting
 
                 for (Direction direction : DIRECTIONS)
                 {
-                    target.set(source, direction);
+                    target.setWithOffset(source, direction);
 
                     long targetPacked = target.asLong();
 
                     if (levels.get(targetPacked) >= level - 1)
                     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                        continue;
                     }
 
                     BlockState targetState = data.getBlockState(target);
 
-                    /* Vanilla's own step cost: the target's opacity, or a full block's worth when
-                     * the two touching faces cover the square between them (a slab floor stops
-                     * light even though the slab itself is see-through) */
-                    /* 1.21.11: both calls lost their view/position arguments — a block state knows
-                     * its own opacity and its own shapes now. */
-                    int next = 0;
+                    /* Step cost. 2.7 asked ChunkLightProvider.getRealisticOpacity(source, target,
+                     * direction, target.getOpacity()) -- that class is gone in 26.3 and BlockState
+                     * no longer exposes an opacity, so the two calls cannot be reproduced exactly.
+                     * Approximation: an occluding block costs its full 15, anything else costs 1
+                     * (the Vanilla minimum step). A slab floor therefore stops light through the
+                     * solid part only via canOcclude(), which is the closest signal left. */
+                    int opacity = targetState.canOcclude() ? 15 : 0;
+                    int next = level - Math.max(1, opacity);
 
                     if (next > levels.get(targetPacked))
                     {

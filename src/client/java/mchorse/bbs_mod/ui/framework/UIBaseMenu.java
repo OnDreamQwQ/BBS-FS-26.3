@@ -346,11 +346,30 @@ public abstract class UIBaseMenu
     }
 
     /**
+     * Same as {@link #handleTextInput(int)} but reports whether an element actually consumed the character, so a
+     * caller that manufactures typing from {@code keyPress} can cancel the event only when it was really typed into
+     * a text box (otherwise letters would stop working as BBS shortcuts).
+     */
+    public boolean bbs$handleTextInputConsumes(int key)
+    {
+        this.context.setKeyTyped((char) key);
+
+        if (this.root.isEnabled())
+        {
+            return this.root.textInput(this.context) != null;
+        }
+
+        return false;
+    }
+
+    /**
      * This method is called when this screen is about to get closed
      */
     protected void closeMenu()
     {
-        /* TODO(26.3): Minecraft.getInstance().setScreen(null); */
+        /* Closing must not go through setScreenAndShow: that path calls into the screen it is
+         * given, and "no screen" is the game itself. The bare Gui setter is the 26.3 equivalent. */
+        Minecraft.getInstance().gui.setScreen(null);
     }
 
     public void closeThisMenu()

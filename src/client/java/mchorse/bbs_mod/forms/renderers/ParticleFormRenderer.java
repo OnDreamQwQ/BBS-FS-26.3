@@ -163,14 +163,16 @@ public class ParticleFormRenderer extends FormRenderer<ParticleForm> implements 
              * layer declares useLightmap()/useOverlay()), so there is nothing to enable/teardown here. */
 
             context.stack.pushPose();
-            /* TODO(26.3): context.stack.loadIdentity(); */
             /* The emitter builds its quads in camera-relative world space, so the effective
              * model-view (mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix() * stack) must be the pure camera
              * view. Since 1.21.1 holds that view in RenderSystem's global model-view (it used
              * to be identity), cancel it here so it isn't applied twice: stack = inv(global) * view.
              * In the form editor the global model-view is identity, so this stays the old `view`. */
             Matrix4f particleView = new Matrix4f(InverseView.get()).invert();
-            /* TODO(26.3): context.stack.multiplyPositionMatrix(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).invert().mul(particleView)); */
+
+            /* 26.3 has no RenderSystem global model-view to cancel out, so the top pose simply *is* the
+             * camera view the emitter expects (the old code computed inv(global) * view with global = I). */
+            context.stack.last().pose().set(particleView);
 
             emitter.lastGlobal.set(translation);
             emitter.rotation.set(matrix);

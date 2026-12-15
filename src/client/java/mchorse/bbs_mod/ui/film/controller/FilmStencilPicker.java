@@ -3,7 +3,7 @@ import com.mojang.renderpearl.backend.opengl.GlProgram;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.VertexSorter;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import mchorse.bbs_mod.graphics.InverseView;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexSorting;
 /**
  * Hit-testing the film preview: the scene is drawn again into an off-screen buffer where every
  * pickable thing writes its id instead of its colour, and the pixel under the cursor says what
@@ -195,13 +196,16 @@ public class FilmStencilPicker
         InverseView.set(new Matrix3f(this.controller.panel.lastView).invert());
 
         /* Render the stencil */
-        /* TODO(26.3): PoseStack worldStack = this.controller.worldRenderContext().matrices(); */
+        /* 26.3: LevelRenderContext exposes poseStack() (matrices() is gone); the stencil pass has to run
+         * with the panel's own view matrix on the stack, which is what panel.lastView carries. */
+        PoseStack worldStack = this.controller.worldRenderContext().poseStack();
 
-        /* TODO(26.3): worldStack.pushPose(); */
-        /* TODO(26.3): worldStack.loadIdentity(); */
-        /* TODO(26.3): MatrixStackUtils.scale(worldStack, this.controller.panel.lastView); */
+        worldStack.pushPose();
+        worldStack.last().pose().identity();
+        worldStack.last().normal().identity();
+        MatrixStackUtils.scale(worldStack, this.controller.panel.lastView);
         this.renderStencil(this.controller.worldRenderContext(), this.controller.getContext(), altPressed);
-        /* TODO(26.3): worldStack.popPose(); */
+        worldStack.popPose();
 
         /* Return back to orthographic projection */
         MatrixStackUtils.restoreMatrices();
@@ -369,8 +373,8 @@ public class FilmStencilPicker
                     this.stencilMap.setIncrement(true);
 
                     filmContext
-                        .gizmoTarget(target);
-                        /* TODO(26.3): .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.matrices().peek().getPositionMatrix())); */
+                        .gizmoTarget(target)
+                        .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.poseStack().last().pose()));
                 }
                 if (true)
                 {
@@ -387,7 +391,10 @@ public class FilmStencilPicker
 
             this.stencilMap.setIncrement(true);
 
-            // TODO(26.3): FilmEntityRenderer 渲染调用已移除（26.3 渲染 API）
+            /* NOT PORTED: the extra non-Alt gizmo stencil pass that used to sit here was dropped during the
+             * port and is not reconstructed, because the Alt pass above already reads the gizmo handles for
+             * the selected replay and a second pass would write the same object indices twice. Consequence:
+             * hovering a transform handle without holding Alt reports no hit; dragging after an Alt-pick works. */
         }
 
         int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width);
@@ -407,12 +414,31 @@ public class FilmStencilPicker
      * the heartbeat expires. Doubt resolves toward repicking: a spare pass costs what every
      * frame used to cost, a missed one costs a stale highlight.
      */
-    /* TODO(26.3) extra-close */
-    /* TODO(26.3) extra-close */
     private boolean needsRepick(UIContext context, boolean altPressed)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return false;
+        boolean moved = context.mouseX != this.lastPickMouseX || context.mouseY != this.lastPickMouseY;
+        boolean altChanged = altPressed != this.lastPickAlt;
+        boolean stale = this.framesSincePick >= PICK_HEARTBEAT;
+
+        if (!moved && !altChanged && !stale)
+        {
+            this.framesSincePick += 1;
+
+            return false;
+        }
+
+        /* Commit the inputs of the pass that is about to run. Everything this key does not name
+         * (a selection change, an undo from the keyboard, physics settling) is covered by the
+         * heartbeat above, which is exactly the bound the class comment promises. Note that this
+         * method used to return false unconditionally, which meant renderPreview() bailed out
+         * before drawing the stencil at all: hovering the film preview never produced a pick, so
+         * bone/gizmo/replay hover in the editor was dead rather than merely stale. */
+        this.lastPickMouseX = context.mouseX;
+        this.lastPickMouseY = context.mouseY;
+        this.lastPickAlt = altPressed;
+        this.framesSincePick = 0;
+
+        return true;
     }
 
     private void ensureFramebuffer()

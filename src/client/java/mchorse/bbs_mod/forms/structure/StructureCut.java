@@ -92,7 +92,10 @@ public class StructureCut
 
         if (mc.player != null)
         {
-            /* TODO(26.3): mc.player.sendMessage(Component.literal((ok ? UIKeys.STRUCTURE_CUT_DONE : UIKeys.STRUCTURE_CUT_FAILED).format(StructureManager.assetId(name)).get()), true); */
+            /* 26.3 renamed displayClientMessage to sendSystemMessage. The text goes through the
+             * vanilla lang file (the BBS L10n bank does not carry these two), so both language files
+             * ship the keys. */
+            mc.player.sendSystemMessage(Component.translatable(ok ? "bbs.ui.structure_cut.done" : "bbs.ui.structure_cut.failed", name));
         }
 
         if (ok)

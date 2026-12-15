@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.forms.renderers;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +26,7 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import mchorse.bbs_mod.forms.structure.BakedStructure;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.Sheets;
@@ -146,7 +146,7 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
 
             FormRenderCapture.begin();
 
-            Map<RenderLayer, List<FormRenderCapture.Captured>> captured;
+            Map<RenderType, List<FormRenderCapture.Captured>> captured;
 
             try
             {
@@ -217,22 +217,18 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
     {
         Minecraft mc = Minecraft.getInstance();
         BlockState state = this.form.blockState.get();
-        /* TODO(26.3): RenderShape type = state.getRenderType(); */
+        /* 26.3: BlockState.getRenderType() is getRenderShape() (it lives on BlockStateBase). */
+        RenderShape type = state.getRenderShape();
         FluidState fluidState = state.getFluidState();
 
-        /* Not only water and lava: this is also where a waterlogged block gets its water,
-         * on top of its own model below. */
-        if (!fluidState.isEmpty())
+        /* 26.3: Minecraft has no BlockRenderManager to ask any more - geometry now leaves
+         * ModelBlockRenderer as quads and fluids as raw vertices. BakedStructure.renderBlock()
+         * runs both halves through the same capture a structure uses, so a waterlogged block
+         * still gets its water on top of its own model, and the block entity renderers below
+         * keep working on top of that. */
+        if (type != RenderShape.INVISIBLE || !fluidState.isEmpty())
         {
-            /* TODO(26.3): RenderType layer = Sheets.getEntityBlockLayer(fluidState.getBlockState()); */
-            /* TODO(26.3): FluidVertexConsumer consumer = new FluidVertexConsumer(consumers.getBuffer(layer), matrices.last(), overlay); */
-
-            /* TODO(26.3): mc.getBlockRenderManager().renderFluid(BlockPos.ZERO, this.fluidView.set(state, light), consumer, state, fluidState); */
-        }
-
-        if (type != RenderShape.INVISIBLE)
-        {
-            /* TODO(26.3): mc.getBlockRenderManager().renderBlockAsEntity(state, matrices, consumers, light, overlay); */
+            BakedStructure.renderBlock(consumers, matrices.last(), this.fluidView.set(state, light), BlockPos.ZERO, state, light);
         }
 
         if (picking)
@@ -277,14 +273,16 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
      */
     private boolean renderBlockEntity(Minecraft mc, BlockState state, PoseStack matrices, CustomVertexConsumerProvider consumers, int light, int overlay)
     {
-        if (mc.level == null || !(state.getBlock() instanceof BlockEntityProvider provider))
+        /* 26.3: BlockEntityProvider was renamed EntityBlock, and createBlockEntity -> newBlockEntity
+         * (it is handed the pos and state instead of being created empty). */
+        if (mc.level == null || !(state.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider))
         {
             return false;
         }
 
         if (this.blockEntity == null || this.blockEntityState != state)
         {
-            /* TODO(26.3): this.blockEntity = provider.createBlockEntity(BlockPos.ORIGIN, state); */
+            this.blockEntity = provider.newBlockEntity(BlockPos.ZERO, state);
             this.blockEntityState = state;
         }
 
@@ -293,15 +291,15 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
             return false;
         }
 
-        if (this.blockEntity.level() != mc.level)
+        if (this.blockEntity.getLevel() != mc.level)
         {
             /* Renderers of blocks that tick or move (the bell, the beacon) read the world off
              * the block entity, and the client's is the only one a form can offer. */
-            /* TODO(26.3): this.blockEntity.setWorld(mc.level); */
+            this.blockEntity.setLevel(mc.level);
         }
 
         BlockEntityRenderDispatcher manager = mc.getBlockEntityRenderDispatcher();
-        /* TODO(26.3): BlockEntityRenderer renderer = manager.get(this.blockEntity); */
+        BlockEntityRenderer renderer = manager.getRenderer(this.blockEntity);
 
         if (renderer == null)
         {
@@ -312,15 +310,17 @@ public class BlockFormRenderer extends FormRenderer<BlockForm>
          * distance from the camera, and a form's block entity always sits at the world origin -
          * a chest form would have stopped opening 64 blocks away from spawn. The state is built
          * by hand instead, and the form's own light replaces the light at that origin. */
-        /* TODO(26.3): BlockEntityRenderState renderState = renderer.createRenderState(); */
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        BlockEntityRenderState renderState = renderer.createRenderState();
 
-        /* TODO(26.3): renderer.updateRenderState(this.blockEntity, renderState, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false), mc.gameRenderer.mainCamera().getCameraPos(), null); */
-
-        /* TODO(26.3): renderState.lightmapCoordinates = light; */
+        /* 26.3: updateRenderState -> extractRenderState(T, S, partialTick, cameraPos, crumblingOverlay),
+         * and the light lives on the state as lightCoords (0-15 per layer, already packed). */
+        renderer.extractRenderState(this.blockEntity, renderState, partialTick, mc.gameRenderer.mainCamera().position(), null);
+        renderState.lightCoords = light;
 
         /* Block entity renderers only submit commands since 1.21.2, so they go through the BBS
          * queue and are flushed right here - the same path the mob form's entity takes. */
-        /* TODO(26.3): manager.render(renderState, matrices, QueueDispatch.queue(), QueueDispatch.cameraState()); */
+        renderer.submit(renderState, matrices, QueueDispatch.queue(), QueueDispatch.cameraState());
         QueueDispatch.flush();
         consumers.draw();
 

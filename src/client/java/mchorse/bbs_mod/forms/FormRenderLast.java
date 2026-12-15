@@ -163,10 +163,11 @@ public class FormRenderLast
             this.form = form;
             this.type = context.type;
             this.entity = context.entity;
-            /* TODO(26.3): this.position = new Matrix4f(entry.getPositionMatrix()); */
-            /* TODO(26.3): this.normal = new Matrix3f(entry.getNormalMatrix()); */
-            /* TODO(26.3): this.worldPosition = world == null ? null : new Matrix4f(world.getPositionMatrix()); */
-            /* TODO(26.3): this.worldNormal = world == null ? null : new Matrix3f(world.getNormalMatrix()); */
+            /* 26.3: getPositionMatrix()/getNormalMatrix() became the pose()/normal() accessors. */
+            this.position = new Matrix4f(entry.pose());
+            this.normal = new Matrix3f(entry.normal());
+            this.worldPosition = world == null ? null : new Matrix4f(world.pose());
+            this.worldNormal = world == null ? null : new Matrix3f(world.normal());
             this.light = context.light;
             this.overlay = context.overlay;
             this.color = context.color;

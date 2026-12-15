@@ -116,13 +116,13 @@ public class UIItemStack extends UIElement
 
         if (!empty)
         {
-            org.joml.Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+            org.joml.Matrix3x2fStack matrices = context.batcher.getContext().pose();
             CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
             matrices.pushMatrix();
             consumers.setUI(true);
-            context.batcher.getContext().drawItem(this.stack, this.area.x + (slot - 16) / 2, this.area.my() - 8);
-            context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), this.stack, this.area.x + (slot - 16) / 2, this.area.my() - 8);
+            context.batcher.getContext().item(this.stack, this.area.x + (slot - 16) / 2, this.area.my() - 8);
+            context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), this.stack, this.area.x + (slot - 16) / 2, this.area.my() - 8);
             consumers.setUI(false);
             matrices.popMatrix();
         }
@@ -178,7 +178,7 @@ public class UIItemStack extends UIElement
 
         Minecraft mc = Minecraft.getInstance();
 
-        if (mc.player == null || mc.player.networkHandler == null)
+        if (mc.player == null || mc.player.connection == null)
         {
             return;
         }
@@ -189,11 +189,11 @@ public class UIItemStack extends UIElement
 
         if (customData != null && !customData.isEmpty())
         {
-            /* TODO(26.3): command.append("[minecraft:custom_data=").append(customData.copyNbt()).append(']'); */
+            command.append("[minecraft:custom_data=").append(customData.copyTag()).append(']');
         }
 
         command.append(' ').append(stack.getCount());
 
-        /* TODO(26.3): mc.player.networkHandler.sendChatCommand(command.toString()); */
+        mc.player.connection.sendCommand(command.toString());
     }
 }

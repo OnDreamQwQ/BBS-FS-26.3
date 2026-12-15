@@ -3,6 +3,7 @@ import net.minecraft.client.gui.render.GuiRenderer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -10,6 +11,13 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import java.util.Optional;
+import java.util.OptionalDouble;
 /**
  * BBS's own command queue + flusher for drawing vanilla-rendered things (entities, their held
  * items, name-tag text, fire) OUTSIDE the world's entity pass — in the film's form pass and in
@@ -34,31 +42,114 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
  */
 public class QueueDispatch
 {
-    private static FeatureRenderDispatcher dispatcher;
 
+    /** Distinct flush failures already logged, so a per-frame error cannot flood the log. */
+    private static final java.util.Set<String> reportedFailures = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static FeatureRenderDispatcher dispatcher;
+    private static SubmitNodeStorage storage;
+    private static boolean flushedWarning;
+    private static boolean pendingOverflow;
+
+    /**
+     * True from LevelRenderer.render() HEAD to RETURN. 26.3 runs the whole world inside one
+     * FrameGraph pass, and a CommandEncoder refuses a second createRenderPass while one is open
+     * ("Close the existing render pass before creating a new one!"). Form renderers call flush()
+     * from inside that pass, so the call only parks the nodes; the pass is opened once on RETURN.
+     */
+    private static boolean inLevelPass;
+
+    /** One deferred flush: nodes plus the off-screen target they were recorded for. */
+    private static final class Pending
+    {
+        private final SubmitNodeStorage nodes;
+        private final GpuTextureView color;
+        private final GpuTextureView depth;
+
+        private Pending(SubmitNodeStorage nodes, GpuTextureView color, GpuTextureView depth)
+        {
+            this.nodes = nodes;
+            this.color = color;
+            this.depth = depth;
+        }
+    }
+
+    private static final java.util.List<Pending> pending = new java.util.ArrayList<>();
+
+    /**
+     * Where {@link #flush()} draws, when a caller wants an off-screen image (a framebuffer form's own
+     * target, an editor preview, a film stencil). 26.3 has no RenderSystem.outputColorTextureOverride;
+     * the pass BBS creates in flush() is the only place that choice still exists. Null = the client's
+     * main render target.
+     */
+    public static GpuTextureView colorOverride;
+    public static GpuTextureView depthOverride;
+
+    /**
+     * 26.3 的 {@code FeatureRenderDispatcher} 不再是一个"队列"：构造参数变成
+     * {@code (RenderBuffers, ModelManager, AtlasManager, Font, GameRenderState)}，渲染走
+     * {@code prepareFrame(storage)} + {@code renderAllFeatures(RenderPass, PreparedFrame)}。
+     * 这里只负责把这两样东西造出来，不改变调用方语义。
+     */
     private static FeatureRenderDispatcher get()
     {
         if (dispatcher == null)
         {
             Minecraft mc = Minecraft.getInstance();
+            RenderBuffers buffers = ((mchorse.bbs_mod.mixin.client.WorldRendererAccessor) mc.levelRenderer).bbs$getRenderBuffers();
 
             dispatcher = new FeatureRenderDispatcher(
-                new net.minecraft.client.renderer.SubmitNodeStorage(),
-                mc.getBlockRenderManager(),
-                FormUtilsClient.getProvider(),
+                buffers,
+                mc.getModelManager(),
                 mc.getAtlasManager(),
-                mc.getBufferBuilders().getOutlineVertexConsumers(),
-                mc.getBufferBuilders().getEffectVertexConsumers(),
-                mc.textRenderer
+                mc.font,
+                mc.gameRenderer.gameRenderState()
             );
         }
 
         return dispatcher;
     }
 
+    /**
+     * The collector itself. 26.3 renamed the concept: {@code SubmitNodeStorage} implements
+     * {@code SubmitNodeCollector}, so it *is* the queue — the dispatcher only renders it.
+     */
+    public static SubmitNodeStorage storage()
+    {
+        if (storage == null)
+        {
+            storage = new SubmitNodeStorage();
+        }
+
+        return storage;
+    }
+
+    /**
+     * When an outer caller already owns a submit pass, geometry has to land in *that* collector instead of
+     * the global storage: an item drawn by vanilla's special-model pipeline runs inside its own collector,
+     * and nodes parked in the global storage are only ever replayed by the level pass, so they either show
+     * up somewhere else or not at all. Set by {@code FormRenderCapture.submitForm} for the duration of a
+     * special-renderer draw and restored afterwards (nested form-in-form keeps the outer one).
+     */
+    private static SubmitNodeCollector override;
+
     public static SubmitNodeCollector queue()
     {
-        return get().getQueue();
+        return override != null ? override : storage();
+    }
+
+    /** Route every {@code queue()} submit to {@code collector} until {@link #popQueue}. Returns the previous. */
+    public static SubmitNodeCollector pushQueue(SubmitNodeCollector collector)
+    {
+        SubmitNodeCollector previous = override;
+
+        override = collector;
+
+        return previous;
+    }
+
+    public static void popQueue(SubmitNodeCollector previous)
+    {
+        override = previous;
     }
 
     /** The dispatcher itself — {@code ImmediateGui} builds its private GuiRenderer over it. */
@@ -72,9 +163,173 @@ public class QueueDispatch
      * owns the provider's {@code draw()} (this only replays commands into it), matching how the
      * other form renderers batch-then-draw.
      */
+    public static void beginLevelPass()
+    {
+        inLevelPass = true;
+    }
+
+    public static void endLevelPass()
+    {
+        inLevelPass = false;
+    }
+
+    /**
+     * Throw away everything queued without drawing it.
+     *
+     * <p>Needed while the off-screen preview's replay is switched off: the preview still collects form
+     * submissions (its context points at this storage), and without a flush they would accumulate one
+     * frame's worth of meshes per frame until the client runs out of memory.</p>
+     */
+    public static void discard()
+    {
+        storage = new SubmitNodeStorage();
+    }
+
     public static void flush()
     {
-        /* TODO(26.3): get().render(); */
+        if (override != null)
+        {
+            /* The outer caller owns the submit pass (item special renderer, PiP preview). Nodes were written
+             * straight into its collector, so replaying them here would draw a second copy - and opening a
+             * pass while vanilla has one open throws ("Close the existing render pass..."). No-op instead. */
+            return;
+        }
+
+        if (inLevelPass)
+        {
+            /* The level owns the only pass this frame until LevelRenderer.render() returns. Park the
+             * nodes; a scoped off-screen target (framebuffer form, editor preview) must be parked with
+             * them, or its draws would land on the screen instead of into its own image. */
+            if (colorOverride != null || depthOverride != null)
+            {
+                /* Bounded on purpose. If LevelRenderer's RETURN never runs (an exception thrown between the HEAD and
+                 * RETURN injections leaves inLevelPass stuck), every preview would park one more Pending per frame
+                 * and drainPending would bail out on the same flag: memory climbs until the client freezes, and the
+                 * log shows nothing. Drop past the cap instead, and say so once. */
+                if (pending.size() >= 64)
+                {
+                    if (!pendingOverflow)
+                    {
+                        pendingOverflow = true;
+                        org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
+                            "[queue-dispatch] 64 deferred flushes parked and LevelRenderer has not returned - "
+                                + "dropping the newest instead of growing without bound (look for a failed level pass)");
+                    }
+                }
+                else
+                {
+                    pending.add(new Pending(storage(), colorOverride, depthOverride));
+                }
+
+                storage = new SubmitNodeStorage();
+            }
+
+            return;
+        }
+
+        flushNow(storage(), colorOverride, depthOverride);
+        storage = new SubmitNodeStorage();
+    }
+
+    /** Replay everything parked while the level's pass was open, then the main-target nodes. */
+    public static void drainPending()
+    {
+        if (inLevelPass)
+        {
+            return;
+        }
+
+        for (Pending entry : pending)
+        {
+            flushNow(entry.nodes, entry.color, entry.depth);
+        }
+
+        pending.clear();
+
+        SubmitNodeStorage nodes = storage();
+
+        if (nodes != null)
+        {
+            flushNow(nodes, null, null);
+        }
+
+        storage = new SubmitNodeStorage();
+    }
+
+    private static void flushNow(SubmitNodeStorage nodes, GpuTextureView colorOverride, GpuTextureView depthOverride)
+    {
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget target = mc.gameRenderer == null ? null : mc.gameRenderer.mainRenderTarget();
+        GpuTextureView color = colorOverride != null ? colorOverride : (target == null ? null : target.getColorTextureView());
+        GpuTextureView depth = depthOverride != null ? depthOverride : (target == null ? null : target.getDepthTextureView());
+
+        if (color == null)
+        {
+            if (!flushedWarning)
+            {
+                flushedWarning = true;
+                org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").warn(
+                    "[queue-dispatch] flush() has no target to draw into: no override and no client main render target");
+            }
+
+            return;
+        }
+
+        /* 26.3 deleted FeatureRenderDispatcher#render(): a frame is prepared from the queue and then
+         * replayed into a RenderPass the caller owns. BBS owns one here, which is also why the
+         * off-screen targets above work at all - the engine never sees this pass. */
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        /* PreparedFrame is a single reusable instance that refuses a second begin() until it is
+         * closed ("PreparedFrame already in use"), and this method runs once per target, so the
+         * frame has to be released with the pass. */
+        /* An off-screen target (editor preview, framebuffer form) must start empty: clearing it with a
+         * separate clearColorAndDepthTextures() call while the level's pass is still open throws
+         * "Close the existing render pass before creating a new one", and the caller swallowed that as
+         * "the panel is empty". Expressing the clear as the pass load-op instead does it inside the pass
+         * we own. The main target must NOT be cleared - that would erase the world. */
+        boolean clear = colorOverride != null;
+        Optional<org.joml.Vector4fc> clearColor = clear ? Optional.of(new org.joml.Vector4f(0F, 0F, 0F, 0F)) : Optional.empty();
+        OptionalDouble clearDepth = clear ? OptionalDouble.of(0D) : OptionalDouble.empty();
+
+        FeatureRenderDispatcher dispatcher = get();
+        FeatureRenderDispatcher.PreparedFrame prepared;
+
+        try
+        {
+            prepared = dispatcher.prepareFrame(nodes);
+        }
+        catch (Throwable t)
+        {
+            /* Preparing builds every feature group, so a bad vertex throws HERE - before the frame is
+             * handed out. The dispatcher owns one reusable PreparedFrame and it stays "in use" after a
+             * failed begin, which turned one rendering bug into "PreparedFrame already in use" for every
+             * later frame. Releasing the dispatcher restores a usable state; the failure itself is
+             * reported once per distinct message so the log stays readable. */
+            try
+            {
+                dispatcher.close();
+            }
+            catch (Throwable ignored)
+            {}
+
+            if (reportedFailures.add(t.getClass().getSimpleName() + ": " + t.getMessage()))
+            {
+                org.slf4j.LoggerFactory.getLogger("BBS/queue-dispatch").error(
+                    "[queue-dispatch] preparing the submit queue failed; releasing the dispatcher", t);
+            }
+
+            return;
+        }
+
+        try (FeatureRenderDispatcher.PreparedFrame frame = prepared;
+             RenderPass pass = depth != null
+            ? encoder.createRenderPass(() -> "bbs_submit", color, clearColor, depth, clearDepth)
+            : encoder.createRenderPass(() -> "bbs_submit", color, clearColor))
+        {
+            FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+
+        }
+
     }
 
     /**
@@ -88,9 +343,10 @@ public class QueueDispatch
 
         state.initialized = true;
         state.pos = pos;
-        /* TODO(26.3): state.entityPos = pos; */
         state.blockPos = camera.blockPosition();
-        /* TODO(26.3): state.orientation = new Quaternionf(camera.getRotation()); */
+        state.orientation = new Quaternionf(camera.rotation());
+        state.xRot = camera.xRot();
+        state.yRot = camera.yRot();
 
         return state;
     }

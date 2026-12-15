@@ -241,9 +241,9 @@ public class UISettingsOverlayPanel extends UIOverlayPanel
             }
 
             UISettingsLayout.IValueRow row = UISettingsLayout.getRow(value);
-            /* TODO(26.3): List<BaseValue> values = row == null ? Collections.singletonList(value) : row.getAllValues(); */
+            List<BaseValue> values = row == null ? Collections.singletonList(value) : row.getValues();
 
-            /* TODO(26.3): drawn.addAll(values); */
+            drawn.addAll(values);
 
             if (!this.isVisible(values) || (filtered && !this.matches(values)))
             {

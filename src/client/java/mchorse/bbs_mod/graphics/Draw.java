@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.graphics;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -7,11 +8,8 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import com.mojang.blaze3d.systems.RenderSystem;
 
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSSettings;
@@ -22,6 +20,7 @@ import mchorse.bbs_mod.utils.MathUtils;
 import net.minecraft.client.renderer.RenderPipelines;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import mchorse.bbs_mod.client.renderer.Tesselator;
@@ -69,7 +68,7 @@ public class Draw
      * original did via RenderSystem.depthFunc(GL_LEQUAL). */
     private static final RenderPipeline POSITION_COLOR_LINES = RenderPipelines.WIREFRAME;
 
-    private static final RenderType OUTLINE_LAYER = RenderType.of(BBSMod.MOD_ID + "_draw_outline",
+    private static final RenderType OUTLINE_LAYER = RenderTypeFactory.create(BBSMod.MOD_ID + "_draw_outline",
         RenderSetup.builder(POSITION_COLOR_OUTLINE).createRenderSetup());
 
     private static RenderType positionColorLayer;
@@ -80,7 +79,7 @@ public class Draw
     {
         if (positionColorLayer == null)
         {
-            positionColorLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color",
+            positionColorLayer = RenderTypeFactory.create(BBSMod.MOD_ID + "_draw_position_color",
                 RenderSetup.builder(POSITION_COLOR_TRIS).createRenderSetup());
         }
 
@@ -91,7 +90,7 @@ public class Draw
     {
         if (positionColorNoDepthLayer == null)
         {
-            positionColorNoDepthLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color_no_depth",
+            positionColorNoDepthLayer = RenderType.create(BBSMod.MOD_ID + "_draw_position_color_no_depth",
                 RenderSetup.builder(POSITION_COLOR_TRIS_NO_DEPTH).createRenderSetup());
         }
 
@@ -102,7 +101,7 @@ public class Draw
     {
         if (positionColorLinesLayer == null)
         {
-            positionColorLinesLayer = RenderType.of(BBSMod.MOD_ID + "_draw_position_color_lines",
+            positionColorLinesLayer = RenderType.create(BBSMod.MOD_ID + "_draw_position_color_lines",
                 RenderSetup.builder(POSITION_COLOR_LINES).createRenderSetup());
         }
 
@@ -114,6 +113,8 @@ public class Draw
      * {@code BufferRenderer.drawWithGlobalProgram} flush used by immediate-mode line geometry (e.g. the
      * model-preview ground grid). No-op on an empty buffer.
      */
+    private static final PoseStack IDENTITY = new PoseStack();
+
     public static void flushLines(BufferBuilder builder)
     {
         flush(builder, getPositionColorLinesLayer());
@@ -140,15 +141,30 @@ public class Draw
     }
 
     /** Finish a buffer and submit it through the given layer (no-op on an empty buffer). */
-    private static void flush(BufferBuilder builder, RenderLayer layer)
+    private static void flush(BufferBuilder builder, RenderType layer)
     {
-        MeshData built = builder.buildOrThrow();
+        MeshData built;
+
+        try
+        {
+            built = builder.buildOrThrow();
+        }
+        catch (IllegalStateException emptyBuffer)
+        {
+            /* 26.3's BufferBuilder.buildOrThrow() throws "BufferBuilder was empty" where the 1.20 API it
+             * replaces simply returned an empty mesh. Callers legitimately flush with nothing to draw --
+             * e.g. StructureWand.renderWorld() runs every frame the wand is held, including when no
+             * selection exists. Swallow exactly that state; any other IllegalStateException still escapes. */
+            return;
+        }
 
         if (built != null)
         {
             /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the
              * layer pipeline; previously this was BufferRenderer.drawWithGlobalProgram. */
-            /* TODO(26.3): layer.draw(built); */
+            /* 26.3 dropped RenderType#draw(MeshData). These builders already bake the pose into the
+             * vertices, so the collector submission only needs an identity pose (docs/SUBMIT-BRIDGE-26.3.md). */
+            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, layer, built);
         }
     }
 
@@ -273,8 +289,8 @@ public class Draw
         stack.pushPose();
 
         stack.translate(x1, y1, z1);
-        /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotationDegrees(angle.yaw)); */
-        /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(angle.pitch)); */
+        stack.rotate(com.mojang.math.Axis.YP.rotationDegrees(angle.yaw));
+        stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(angle.pitch));
 
         fillBox(builder, stack, -thickness / 2, -thickness / 2, 0, thickness / 2, thickness / 2, (float) distance, r, g, b, a);
 

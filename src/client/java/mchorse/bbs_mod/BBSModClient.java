@@ -32,7 +32,11 @@ import mchorse.bbs_mod.camera.clips.misc.VideoClientClip;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.video.VideoManager;
 import mchorse.bbs_mod.camera.controller.CameraController;
+import mchorse.bbs_mod.client.BBSPipelineCache;
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
+import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.client.ItemModelsAccess;
 import mchorse.bbs_mod.client.renderer.LivePlayerItemUse;
 import mchorse.bbs_mod.client.renderer.ModelBlockEntityRenderer;
 import mchorse.bbs_mod.client.renderer.ThirdPersonItemUse;
@@ -77,6 +81,7 @@ import mchorse.bbs_mod.film.WorldVideoExportSession;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.forms.FormCategories;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.categories.UserFormCategory;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.structure.BakedStructure;
@@ -136,10 +141,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import mchorse.bbs_mod.graphics.Draw;
 import mchorse.bbs_mod.data.GameRegistries;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.HolderLookup;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import net.minecraft.client.Camera;
@@ -153,7 +156,6 @@ import net.minecraft.client.KeyMapping;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -195,9 +197,12 @@ public class BBSModClient implements ClientModInitializer
     private static KeyMapping keyTeleport;
     private static KeyMapping keyZoom;
 
-    /* NOTE(1.21.11 port): KeyMapping categories are now registered objects (KeyMapping.Category.create);
-     * create once and reuse, otherwise re-registering the same id throws "already registered". */
-    private static final KeyMapping.Category KEY_CATEGORY = new KeyMapping.Category(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "main"));
+    /* 26.3 makes key categories registered records: the constructor only creates a value, while
+     * Category.register puts it in the vanilla sort order and gives it a label. An unregistered
+     * category is not just unsorted - the controls screen has no entry for it and the binds fall
+     * back to raw ids, which is what "key.keyboard.xxx" rows come from. Register exactly once. */
+    private static final KeyMapping.Category KEY_CATEGORY =
+        KeyMapping.Category.register(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "main"));
 
     private static UIDashboard dashboard;
 
@@ -539,6 +544,11 @@ public class BBSModClient implements ClientModInitializer
     @Override
     public void onInitializeClient()
     {
+        /* Before anything can draw: register our own render pipelines with the vanilla registry so
+         * the shader-manager reload compiles them. See BBSShaders.setup() - a pipeline built lazily
+         * on first draw is never in the cache and blows up in PreparedRenderType.draw. */
+        BBSShaders.setup();
+
         /* The client's own registries, for the vanilla codecs BBS serializes data with (see
          * GameRegistries). Taken from the play connection, and NOT interchangeable with an
          * integrated server's: the client builds its own copy of the dynamic registries, so a
@@ -552,19 +562,19 @@ public class BBSModClient implements ClientModInitializer
             {
                 ClientPacketListener handler = Minecraft.getInstance().getConnection();
 
-                return handler == null ? null : handler.getRegistryManager();
+                return handler == null ? null : handler.registryAccess();
             }
 
             @Override
             public boolean isOwnThread()
             {
-                return Minecraft.getInstance().isOnThread();
+                return Minecraft.getInstance().isSameThread();
             }
         });
 
         /* Every resource reload: the pack list changed, or the user pressed F3+T. It fires before the
          * client has started too, which reloadFromResourcePacks sits out. */
-        ResourceManagerHelper.get(ResourceType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
         {
             @Override
             public Identifier getFabricId()
@@ -572,10 +582,29 @@ public class BBSModClient implements ClientModInitializer
                 return Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "resource_pack_models");
             }
 
-            
-            public void reload(ResourceManager manager)
+            @Override
+            public void onResourceManagerReload(ResourceManager manager)
             {
                 reloadFromResourcePacks();
+
+                /* Layers created before this reload point at the previous pipeline cache; the reload
+                 * rebuilds that cache and drops anything that failed to compile, which turns a stale
+                 * layer into a hard "Failed to find or load pipeline" at draw time. */
+                mchorse.bbs_mod.client.BBSShaders.invalidateAfterResourceReload();
+
+                /* 26.3 dropped LevelRenderer#loadEntityOutlinePostProcessor (the outline target is
+                 * built in the constructor and the post chain is resolved by id at execute time), so
+                 * there is no shader-load callback left to hang the buffer rebuild on. The resource
+                 * reload is the closest thing that still happens right after shaders/textures exist
+                 * and after F3+T, which is what the old hook covered. */
+                try
+                {
+                    BBSRendering.resizeExtraFramebuffers();
+                }
+                catch (Exception e)
+                {
+                    e.printStackTrace(); /* explicit: a silent failure here leaves stale framebuffer sizes */
+                }
             }
         });
 
@@ -635,7 +664,7 @@ public class BBSModClient implements ClientModInitializer
 
             Minecraft mc = Minecraft.getInstance();
 
-            return mc.player != null && mc.player.getMainHandItem().isOf(BBSMod.MODEL_BLOCK_ITEM);
+            return mc.player != null && mc.player.getMainHandItem().getItem() == BBSMod.MODEL_BLOCK_ITEM;
         };
 
         URLRepository repository = new URLRepository(new File(parentFile, "url_cache"));
@@ -665,7 +694,7 @@ public class BBSModClient implements ClientModInitializer
 
             if (mc.gui.screen() instanceof UIScreen)
             {
-                /* TODO(26.3): mc.onResolutionChanged(); */
+                mc.resizeGui();
             }
         });
         BBSSettings.editorSeconds.postCallback((v, f) ->
@@ -773,24 +802,17 @@ public class BBSModClient implements ClientModInitializer
         BBSMod.events.post(new RegisterFilmToolsEvent());
 
         /* Keybinds */
-        keyDashboard = this.createKey("dashboard", BBSKeys.GLFW_KEY_0);
-        keyItemEditor = this.createKey("item_editor", BBSKeys.GLFW_KEY_HOME);
-        keyPlayFilm = this.createKey("play_film", BBSKeys.GLFW_KEY_RIGHT_CONTROL);
-        keyPauseFilm = this.createKey("pause_film", BBSKeys.GLFW_KEY_BACKSLASH);
-        keyRecordReplay = this.createKey("record_replay", BBSKeys.GLFW_KEY_RIGHT_ALT);
-        keyRecordVideo = this.createKey("record_video", BBSKeys.GLFW_KEY_F4);
-        keyPlayFilmAndRecord = this.createKey("play_film_and_record", BBSKeys.GLFW_KEY_F6);
-        keyOpenReplays = this.createKey("open_replays", BBSKeys.GLFW_KEY_RIGHT_SHIFT);
-        keyOpenMorphing = this.createKey("open_morphing", BBSKeys.GLFW_KEY_B);
-        keyDemorph = this.createKey("demorph", BBSKeys.GLFW_KEY_PERIOD);
-        keyTeleport = this.createKey("teleport", BBSKeys.GLFW_KEY_Y);
-        keyZoom = this.createKeyMouse("zoom", 2);
+        this.bbs$createKeybinds();
 
         StructureWand.register();
 
-        /* TODO(26.3): LevelRenderEvents.BEFORE_ENTITIES.register((context) -> BBSRendering.beginEntityPass()); */
+        /* NOT PORTABLE: 26.3 dropped LevelRenderEvents.BEFORE_ENTITIES (no phase runs between opaque and
+         * entities), so beginEntityPass() has no hook of its own - see the AFTER_SOLID_FEATURES block below. */
 
-        LevelRenderEvents.AFTER_ENTITIES.register((context) ->
+        /* 26.3 has no AFTER_ENTITIES phase. AFTER_SOLID_FEATURES is the terminal "solid geometry is in,
+         * the model-view stack is still valid" hook it kept, and it is where the parallel cml26 branch
+         * renders this exact form pass; picking it keeps parity instead of inventing new timing. */
+        LevelRenderEvents.AFTER_SOLID_FEATURES.register((context) ->
         {
             StructureWand.renderWorld(context);
 
@@ -833,20 +855,25 @@ public class BBSModClient implements ClientModInitializer
                      * Matrix note (1.21.11): the context stack is identity and the view rotation lives in the
                      * global RenderSystem modelview, so the camera rotation is composed ONTO the stack to
                      * cancel it (the BaseFilmController "relative" idiom) — the quad stays screen-fixed. */
-                    PoseStack stack = context.matrices();
+                    /* 26.3: LevelRenderContext exposes poseStack() (matrices() is gone).
+                     * NOTE(26.3): this chroma-sky billboard is a no-op today - the camera-rotation
+                     * cancel and the FOV-derived size below are still TODO, so dd stays 0 and the quad
+                     * is degenerate. Kept compiling so the placement (AFTER_SOLID_FEATURES) stays
+                     * wired; finish it when PoseStack's rotation entry point is ported. */
+                    PoseStack stack = context.poseStack();
                     Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
                     Integer fromCurve = BBSRendering.getChromaSkyColorArgb();
                     Color color = Colors.COLOR.set(fromCurve != null ? fromCurve : BBSSettings.chromaSkyColor.get());
 
                     stack.pushPose();
-                    /* TODO(26.3): stack.last().pose().rotate(camera.getRotation()); */
-                    /* TODO(26.3): stack.last().normal().rotate(camera.getRotation()); */
+                    stack.last().pose().rotate(camera.rotation());
+                    stack.last().normal().rotate(camera.rotation());
                     stack.translate(0F, 0F, -d);
 
                     BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 
-                    /* TODO(26.3): float fov = Minecraft.getInstance().options.getFov().getValue(); */
-                    float dd = 0F;
+                    float fov = Minecraft.getInstance().options.fov().get().floatValue();
+                    float dd = d * (float) Math.pow(fov / 40F, 2F);
 
                     Draw.fillQuad(builder, stack,
                         -dd, -dd, 0,
@@ -868,6 +895,11 @@ public class BBSModClient implements ClientModInitializer
              * flushed it. WorldRendererMixin keeps a flush on render RETURN as a safety net for
              * anything that draws a form after this point; the second call is a no-op. */
             FormTranslucentQueue.flush();
+
+            /* Every submit-node draw of this frame is in the private queue by now (world forms,
+             * structure wand lines, particles, trails). The replay cannot happen here: this callback
+             * runs inside the level's own render pass, and a CommandEncoder refuses to open a second
+             * one. WorldRendererMixin flushes on LevelRenderer.render() RETURN instead. */
         });
 
         /* The procedural animator poses actor arms from the film's use state
@@ -921,7 +953,7 @@ public class BBSModClient implements ClientModInitializer
             getFormCategories().getUserForms().flush();
         });
 
-        ClientTickEvents.END_WORLD_TICK.register((client) ->
+        ClientTickEvents.END_LEVEL_TICK.register((client) ->
         {
             Minecraft mc = Minecraft.getInstance();
 
@@ -935,7 +967,22 @@ public class BBSModClient implements ClientModInitializer
 
         ClientTickEvents.END_CLIENT_TICK.register((client) ->
         {
+            /* Before anything draws text: 26.3 uploads a glyph's atlas page when the glyph is first
+             * used, and the command encoder refuses that while a render pass is open - i.e. inside the
+             * GUI pass, which is exactly where the first Chinese label of a fresh screen used to take
+             * the client down. A tick runs with no pass open. */
+            mchorse.bbs_mod.client.FontPrewarm.prewarmIfNeeded();
+
+            mchorse.bbs_mod.ui.framework.UIScreen.renderPreviewsOnTick();
             Minecraft mc = Minecraft.getInstance();
+
+            /* First tick after the client is up: the device and the shader sources exist now, so this is the
+             * earliest moment a BBS pipeline can be compiled for real (see RenderPipelinesAccess). */
+            /* Re-asserted every tick: a shader reload rebuilds the engine's pipeline cache from scratch,
+             * which drops the wrapper that lets BBS pipelines compile from the mod jar. Two field reads. */
+            BBSPipelineCache.install();
+
+            RenderPipelinesAccess.validateOnce();
 
             if (mc.gui.screen() instanceof UIScreen screen)
             {
@@ -1022,6 +1069,31 @@ public class BBSModClient implements ClientModInitializer
             }
         });
 
+        this.bbs$registerRuntime();
+    }
+
+    /** Keybinds, created in one place so the startup method stays readable and small enough
+     * for the JIT to compile as one unit (see the class comment on onInitializeClient). */
+    private void bbs$createKeybinds()
+    {
+        keyDashboard = this.createKey("dashboard", "key.keyboard.0");
+        keyItemEditor = this.createKey("item_editor", "key.keyboard.home");
+        keyPlayFilm = this.createKey("play_film", "key.keyboard.right.control");
+        keyPauseFilm = this.createKey("pause_film", "key.keyboard.backslash");
+        keyRecordReplay = this.createKey("record_replay", "key.keyboard.right.alt");
+        keyRecordVideo = this.createKey("record_video", "key.keyboard.f4");
+        keyPlayFilmAndRecord = this.createKey("play_film_and_record", "key.keyboard.f6");
+        keyOpenReplays = this.createKey("open_replays", "key.keyboard.right.shift");
+        keyOpenMorphing = this.createKey("open_morphing", "key.keyboard.b");
+        keyDemorph = this.createKey("demorph", "key.keyboard.period");
+        keyTeleport = this.createKey("teleport", "key.keyboard.y");
+        keyZoom = this.createKeyMouse("zoom", 2);
+    }
+
+    /** Runtime registries: network, entity/block-entity renderers, the item special renderers,
+     * the asset folders and the "client ready" event. Split out for the same reason as above. */
+    private void bbs$registerRuntime()
+    {
         BBSRendering.setup();
 
         /* Network */
@@ -1040,8 +1112,8 @@ public class BBSModClient implements ClientModInitializer
          * SpecialModelRenderer. The queue defers every draw, so the renderer captures the
          * form's immediate pipeline (FormRenderCapture, hooked into RenderLayer#draw) and
          * replays it into queue commands — one mechanism for hand, ground and GUI. */
-        SpecialModelTypes.ID_MAPPER.put(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.CODEC);
-        SpecialModelTypes.ID_MAPPER.put(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.CODEC);
+        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "gun"), GunSpecialRenderer.Unbaked.MAP_CODEC);
+        ItemModelsAccess.registerSpecial(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "model_block"), ModelBlockSpecialRenderer.Unbaked.MAP_CODEC);
 
         /* Create folders */
         BBSMod.getAudioFolder().mkdirs();
@@ -1072,21 +1144,28 @@ public class BBSModClient implements ClientModInitializer
         worldExportSession.start(null, null);
     }
 
-    private KeyMapping createKey(String id, int key)
+    /**
+     * BBS 2.7 stored raw GLFW key codes (GLFW_KEY_0 == 48 and so on). 26.3's
+     * {@link InputConstants.Type#KEYBOARD} no longer indexes keys by those codes: 48 now maps to
+     * "right bracket" and 345 to an unnamed key, which is exactly why the controls screen showed
+     * "key.keyboard.345" rows and every BBS bind pointed at the wrong physical key. Keys are
+     * resolved by their translation name instead, which is layout-independent and stable.
+     */
+    private KeyMapping createKey(String id, String keyName)
     {
-        return KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputUtil.Type.KEYSYM,
-            key,
+            InputConstants.getKey(keyName).getType(),
+            InputConstants.getKey(keyName).getValue(),
             KEY_CATEGORY
         ));
     }
 
     private KeyMapping createKeyMouse(String id, int button)
     {
-        return KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key." + BBSMod.MOD_ID + "." + id,
-            InputUtil.Type.MOUSE,
+            InputConstants.Type.MOUSE,
             button,
             KEY_CATEGORY
         ));

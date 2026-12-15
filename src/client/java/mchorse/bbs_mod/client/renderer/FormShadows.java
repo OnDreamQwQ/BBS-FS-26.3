@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.client.renderer;
 
+import net.minecraft.util.ARGB;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -24,7 +25,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.ColorHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -47,6 +47,10 @@ import java.util.List;
  */
 public class FormShadows
 {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/form-shadow");
+
+    private static long SHADOW_CALLS;
+
     /**
      * Build the shadow pieces under ({@code x}, {@code y}, {@code z}) — the vanilla
      * {@code updateShadow}/{@code addShadowPiece} logic: scan the column region beneath the
@@ -57,7 +61,7 @@ public class FormShadows
     {
         List<EntityRenderState.ShadowPiece> pieces = new ArrayList<>();
 
-        if (!Minecraft.getInstance().options.getEntityShadows().getValue())
+        if (!Minecraft.getInstance().options.entityShadows().get())
         {
             return pieces;
         }
@@ -99,6 +103,15 @@ public class FormShadows
             }
         }
 
+        long calls = ++SHADOW_CALLS;
+
+        if (calls == 1L || calls % 200L == 0L)
+        {
+            /* Sanity check for the 26.3 port: pieces==0 on every call means the shadow chain is
+             * broken again (light gate, shape, or provider), and that is invisible in-game. */
+            LOGGER.info("[form-shadow] pieces={} radius={} alpha={}", pieces.size(), radius, alpha);
+        }
+
         return pieces;
     }
 
@@ -107,36 +120,38 @@ public class FormShadows
     {
         float pieceAlpha = alpha - (float) (y - pos.getY()) * 0.5F;
 
-        /* TODO(26.3): BlockPos down = pos.down(); */
-        /* TODO(26.3): BlockState state = chunk.getBlockState(down); */
+        BlockPos down = pos.below();
+        BlockState state = chunk.getBlockState(down);
 
-        if (state.getRenderType() == RenderShape.INVISIBLE)
+        if (state.getRenderShape() == RenderShape.INVISIBLE)
         {
             return;
         }
 
-        int light = 0;
+        int light = world.getLightEngine().getRawBrightness(down, 0);
 
         if (light <= 3)
         {
             return;
         }
 
-        if (!state.isFullCube(chunk, down))
+        if (!state.canOcclude() /* 原 isFullCube: 26.3 无该方法; 阴影遮挡语义对应 canOcclude(), 碰撞形状未验 */)
         {
             return;
         }
 
-        /* TODO(26.3): VoxelShape shape = state.getOutlineShape(chunk, down); */
+        VoxelShape shape = state.getShape(world, down);
 
         if (shape.isEmpty())
         {
             return;
         }
 
-        /* TODO(26.3): float brightness = Mth.clamp(pieceAlpha * 0.5F * LightTexture.getBrightness(world.getDimension(), light), 0F, 1F); */
+        /* 26.3 没有 LightTexture.getBrightness(dimension, packedLight) 了; 直接用原版
+         * addShadowPiece 的语义: 亮度因子取该方块位置的原始光照(0..15)归一到 0..1。 */
+        float brightness = Mth.clamp(pieceAlpha * 0.5F * (light / 15F), 0F, 1F);
 
-        /* TODO(26.3): pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness)); */
+        pieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y), (float) (pos.getZ() - z), shape, brightness));
     }
 
     /**
@@ -155,28 +170,31 @@ public class FormShadows
          * the film's AFTER_ENTITIES context takes (name tags etc.) — instead of a bare Tesselator
          * whose MeshData lifecycle we would own. consumers.draw() ends the batch properly. */
         CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
-        VertexConsumer builder = consumers.getBuffer(RenderTypes.entityShadow(net.minecraft.world.Identifier.ofVanilla("textures/misc/shadow.png")));
+        VertexConsumer builder = consumers.getBuffer(RenderTypes.entityShadow(net.minecraft.resources.Identifier.withDefaultNamespace("textures/misc/shadow.png")));
         Matrix4f matrix = matrices.last().pose();
 
         for (EntityRenderState.ShadowPiece piece : pieces)
         {
-            /* TODO(26.3): AABB box = piece.shapeBelow().getBoundingBox(); */
+            /* 26.3: getBoundingBox() -> bounds(), and the piece already carries the offset it
+             * was built with (relativeX/Y/Z, world-minus-entity) instead of being re-centred here. */
+            AABB box = piece.shapeBelow().bounds();
 
-            float x1 = 0F;
-            float x2 = 0F;
-            /* TODO(26.3): float y1 = piece.relativeY() + (float) box.minY; */
-            float z1 = 0F;
-            float z2 = 0F;
+            float x1 = piece.relativeX() + (float) box.minX;
+            float x2 = piece.relativeX() + (float) box.maxX;
+            float y1 = piece.relativeY() + (float) box.minY;
+            float z1 = piece.relativeZ() + (float) box.minZ;
+            float z2 = piece.relativeZ() + (float) box.maxZ;
             float u1 = -x1 / 2F / radius + 0.5F;
             float u2 = -x2 / 2F / radius + 0.5F;
             float v1 = -z1 / 2F / radius + 0.5F;
             float v2 = -z2 / 2F / radius + 0.5F;
-            /* TODO(26.3): int color = ColorHelper.getWhite(piece.alpha()); */
+            /* 26.3: ColorHelper is gone; ARGB.white(alpha) is the same premultiplied white. */
+            int color = ARGB.white(piece.alpha());
 
-            /* TODO(26.3): vertex(builder, matrix, color, x1, y1, z1, u1, v1); */
-            /* TODO(26.3): vertex(builder, matrix, color, x1, y1, z2, u1, v2); */
-            /* TODO(26.3): vertex(builder, matrix, color, x2, y1, z2, u2, v2); */
-            /* TODO(26.3): vertex(builder, matrix, color, x2, y1, z1, u2, v1); */
+            vertex(builder, matrix, color, x1, y1, z1, u1, v1);
+            vertex(builder, matrix, color, x1, y1, z2, u1, v2);
+            vertex(builder, matrix, color, x2, y1, z2, u2, v2);
+            vertex(builder, matrix, color, x2, y1, z1, u2, v1);
         }
 
         consumers.draw();
@@ -184,6 +202,6 @@ public class FormShadows
 
     private static void vertex(VertexConsumer builder, Matrix4f matrix, int color, float x, float y, float z, float u, float v)
     {
-        /* TODO(26.3): builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).overlay(OverlayTexture.NO_OVERLAY).light(15728880).setNormal(0F, 1F, 0F); */
+        builder.addVertex(matrix, x, y, z).setColor(color).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(15728880).setNormal(0F, 1F, 0F);
     }
 }

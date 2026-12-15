@@ -1056,7 +1056,7 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
 
         Area area = this.keyframes.graphArea;
         int rulerBottom = TimelineRulerRenderer.getRulerBottom(area);
-        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = context.batcher.getContext().pose();
         VertexConsumer builder = null;
 
         context.batcher.clipBox(area.x, rulerBottom, area.ex(), area.ey(), context);
@@ -1535,7 +1535,7 @@ public class UIKeyframeDopeSheet implements IUIKeyframeGraph
 
         Area area = this.keyframes.graphArea;
         int rulerBottom = TimelineRulerRenderer.getRulerBottom(area);
-        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = context.batcher.getContext().pose();
 
         context.batcher.clipBox(area.x, rulerBottom, area.ex(), area.ey(), context);
         VertexConsumer builder = beginShapes();

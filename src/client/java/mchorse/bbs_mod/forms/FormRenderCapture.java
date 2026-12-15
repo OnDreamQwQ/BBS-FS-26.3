@@ -3,12 +3,10 @@ package mchorse.bbs_mod.forms;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 
 import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -68,6 +66,9 @@ public class FormRenderCapture
 
     private static Map<RenderType, List<Captured>> active;
     private static int depth;
+
+    /* TEMP(debug): how many [BBS-ITEM] probes have been printed. */
+    private static int ITEM_PROBES;
 
     /** Draw-mode pairs already complained about, so the per-frame path logs each one once. */
     private static final Set<String> reported = new HashSet<>();
@@ -146,7 +147,7 @@ public class FormRenderCapture
      * draw is cancelled the capture must close it instead — otherwise the allocator slice leaks
      * ("Clearing BufferBuilder with unused batches").
      */
-    public static void capture(RenderLayer layer, MeshData buffer)
+    public static void capture(RenderType layer, MeshData buffer)
     {
         if (active == null)
         {
@@ -168,18 +169,18 @@ public class FormRenderCapture
      */
     public static Captured copy(MeshData buffer)
     {
-        /* TODO(26.3): MeshData.DrawParameters params = buffer.getDrawParameters(); */
+        MeshData.DrawState params = buffer.drawState();
         /* ByteBuffer.duplicate() does NOT inherit byte order — the duplicate is always BIG_ENDIAN,
          * while BufferBuilder wrote the vertex data in native (little-endian) order. Reading floats
          * through a big-endian view turns 1.0f into 4.6e-41: every position collapses to ~0 and the
          * whole capture rasterises to nothing. Restore native order explicitly on every view. */
-        /* TODO(26.3): ByteBuffer source = buffer.getBuffer().duplicate().order(ByteOrder.nativeOrder()); */
+        ByteBuffer source = buffer.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
 
-        /* TODO(26.3): source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize())); */
+        source.limit(Math.min(source.limit(), params.vertexCount() * params.format().getVertexSize()));
 
-        /* TODO(26.3): ByteBuffer copy = ByteBuffer.allocate(source.remaining()).order(ByteOrder.nativeOrder()); */
+        ByteBuffer copy = ByteBuffer.allocate(source.remaining()).order(ByteOrder.nativeOrder());
 
-        /* TODO(26.3): copy.put(source); */
+        copy.put(source);
         copy.flip();
 
         return new Captured(params, copy);
@@ -203,7 +204,7 @@ public class FormRenderCapture
 
         begin();
 
-        Map<RenderLayer, List<Captured>> captured;
+        Map<RenderType, List<Captured>> captured;
 
         /* An item form held in the world is a world draw, so it opens the span too — otherwise it takes
          * the shared pipeline, the pack has no program assigned to that, and the item renders ghosted
@@ -218,6 +219,12 @@ public class FormRenderCapture
         boolean worldDraw = displayContext != ItemDisplayContext.GUI;
         boolean prevWorldForms = worldDraw && BBSRendering.beginWorldForms();
 
+        /* Route the renderers' submits into the collector the caller handed us. Without this every form
+         * renderer writes into QueueDispatch's global storage, which only the level pass replays: an item
+         * drawn by vanilla's special-model pipeline would submit its geometry into the world queue (wrong
+         * target, wrong frame) and the inventory would show nothing at all. */
+        SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(queue);
+
         try
         {
             FormUtilsClient.render(form, new FormRenderingContext()
@@ -230,6 +237,8 @@ public class FormRenderCapture
             {
                 BBSRendering.endWorldForms(prevWorldForms);
             }
+
+            QueueDispatch.popQueue(previousQueue);
 
             matrices.popPose();
 
@@ -244,13 +253,52 @@ public class FormRenderCapture
             return;
         }
 
-        for (Map.Entry<RenderLayer, List<Captured>> entry : captured.entrySet())
+        for (Map.Entry<RenderType, List<Captured>> entry : captured.entrySet())
         {
-            RenderLayer layer = entry.getKey();
+            RenderType layer = entry.getKey();
+
+            if (layer == null)
+            {
+                continue;
+            }
+
+            /* TEMP(debug): the item path (gun / model block in a hand, hotbar, GUI) replayed geometry but the
+             * textures were missing. This says whether the captured layer even carries Sampler0: a null here
+             * means the form drew through a layer without a texture binding, and no amount of replay fixes it. */
+            if (ITEM_PROBES < 8)
+            {
+                ITEM_PROBES++;
+
+                String sampler = "none";
+
+                try
+                {
+                    for (Object texture : layer.prepare().textures())
+                    {
+                        sampler = texture.toString();
+
+                        break;
+                    }
+                }
+                catch (Throwable t)
+                {
+                    sampler = "error:" + t.getClass().getSimpleName();
+                }
+
+                System.out.println("[BBS-ITEM] layer=" + layer.pipeline()
+                    + " samplers=" + sampler + " captured=" + captured.size()
+                    + " vertices=" + entry.getValue().size());
+            }
 
             for (Captured single : entry.getValue())
             {
-                /* TODO(26.3): queue.submitCustom(matrices, layer, (matricesEntry, consumer) -> emit(single, layer.getDrawMode(), consumer)); */
+                /* 26.3 replaced the immediate draw with a submit node. The vertices were already fully
+                 * transformed at capture time (item display transform + the form's own bone transforms), so
+                 * the queued geometry needs an identity pose - re-applying `matrices` here would place the
+                 * item twice. Skipping this entirely was why model-block and gun items drew as an untextured
+                 * shape: the capture succeeded, nothing ever replayed it. */
+                queue.submitCustomGeometry(new PoseStack(), layer,
+                    (pose, consumer) -> emit(single, layer.primitiveTopology(), consumer));
             }
         }
     }
@@ -270,8 +318,8 @@ public class FormRenderCapture
      */
     public static void emit(Captured captured, PrimitiveTopology target, VertexConsumer consumer)
     {
-        MeshData.DrawParameters params = captured.params();
-        PrimitiveTopology source = params.mode();
+        MeshData.DrawState params = captured.params();
+        PrimitiveTopology source = params.primitiveTopology();
         int count = params.vertexCount();
 
         if (source == target)
@@ -323,36 +371,89 @@ public class FormRenderCapture
         int base = index * format.getVertexSize();
         /* duplicate() resets byte order to BIG_ENDIAN — see the matching note in capture(). */
         ByteBuffer data = captured.data().duplicate().order(ByteOrder.nativeOrder());
+        java.util.List<VertexFormatElement> elements = format.getElements();
 
-        for (VertexFormatElement element : format.getElements())
+        /* Position opens the vertex: a builder rejects every setter until addVertex() ran, and the
+         * element order is layout specific, so it is located before anything else is written. */
+        for (VertexFormatElement element : elements)
         {
-            int offset = 0;
-
-            switch (element.usage())
+            if ("position".equals(element.name().toLowerCase(java.util.Locale.ROOT)))
             {
-                case POSITION -> consumer.addVertex(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));
-                case COLOR -> consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
-                case UV ->
+                int offset = base + element.offset();
+
+                consumer.addVertex(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));
+
+                break;
+            }
+        }
+
+        boolean color = false, uv0 = false, uv1 = false, uv2 = false, uv3 = false, normal = false;
+
+        for (VertexFormatElement element : elements)
+        {
+            int offset = base + element.offset();
+            String name = element.name().toLowerCase(java.util.Locale.ROOT);
+
+            switch (name)
+            {
+                case "color" ->
                 {
-                    if (element.index() == 0)
-                    {
-                        /* TODO(26.3): consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4)); */
-                    }
-                    else if (element.index() == 1)
-                    {
-                        /* TODO(26.3): consumer.overlay(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
-                    }
-                    else if (element.index() == 2)
-                    {
-                        /* TODO(26.3): consumer.light(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2))); */
-                    }
+                    consumer.setColor(data.get(offset) & 0xFF, data.get(offset + 1) & 0xFF, data.get(offset + 2) & 0xFF, data.get(offset + 3) & 0xFF);
+                    color = true;
                 }
-                case NORMAL -> consumer.normal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);
+                case "uv0" ->
+                {
+                    consumer.setUv(data.getFloat(offset), data.getFloat(offset + 4));
+                    uv0 = true;
+                }
+                case "uv1" ->
+                {
+                    consumer.setUv1(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                    uv1 = true;
+                }
+                case "uv2" ->
+                {
+                    consumer.setUv2(Short.toUnsignedInt(data.getShort(offset)), Short.toUnsignedInt(data.getShort(offset + 2)));
+                    uv2 = true;
+                }
+                case "uv3" ->
+                {
+                    consumer.setUv3(data.getFloat(offset), data.getFloat(offset + 4));
+                    uv3 = true;
+                }
+                case "normal" ->
+                {
+                    consumer.setNormal(data.get(offset) / 127F, data.get(offset + 1) / 127F, data.get(offset + 2) / 127F);
+                    normal = true;
+                }
                 default ->
                 {}
             }
         }
+
+        /* The target layer may use a WIDER format than the captured source (a capture taken with
+         * POSITION_COLOR_UV0 is routinely replayed into an ENTITY layer, which also wants UV1/UV2/
+         * UV3/Normal/LineWidth). An unset element is not "zero", it is a hard error in 26.3:
+         * BufferBuilder.endLastVertex() throws "Missing elements in vertex" and takes the frame down.
+         * So every element the source did not carry gets the value that renders identically to
+         * "no data": white, zero UVs, full-bright lightmap, up normal, unit line width. */
+        if (!color) consumer.setColor(255, 255, 255, 255);
+        if (!uv0) consumer.setUv(0F, 0F);
+        if (!uv1) consumer.setUv1(0, 0);
+        if (!uv2) consumer.setUv2(FULL_BRIGHT_LIGHTMAP, FULL_BRIGHT_LIGHTMAP);
+        if (!uv3) consumer.setUv3(0F, 0F);
+        if (!normal) consumer.setNormal(0F, 1F, 0F);
+
+        consumer.setLineWidth(1.0F);
     }
+
+    /**
+     * Lightmap texel centre of a fully lit block face. {@code LightTexture.pack(15, 15)} is
+     * {@code 0xF000F0}; the lightmap atlas is 16x16 texels sampled as {@code (packed & 0xFFFF) / 256}
+     * horizontally and {@code (packed >> 16) / 256} vertically, which lands on texel 240 for both.
+     * Used when a replayed vertex has no UV2 of its own, so a form drawn into a lit layer is not
+     * pitch black. */
+    private static final int FULL_BRIGHT_LIGHTMAP = 240;
 
     /** Rough item-space bounds for item-frame culling / oversized-GUI detection. */
     public static void collectItemBounds(Consumer<Vector3fc> consumer)

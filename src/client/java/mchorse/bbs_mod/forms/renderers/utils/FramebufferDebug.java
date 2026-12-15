@@ -9,10 +9,7 @@ import net.minecraft.client.multiplayer.chat.report.Report;
 import net.minecraft.client.renderer.Projection;
 import java.util.HashMap;
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.forms.forms.BodyPart;
@@ -21,7 +18,6 @@ import mchorse.bbs_mod.forms.forms.FramebufferForm;
 import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
 import mchorse.bbs_mod.graphics.FormFramebuffer;
 
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -92,7 +88,8 @@ public class FramebufferDebug
             last = now;
             LOGGER.info("[BBS FB] ===== frame {} ===== pack={} graphics={} mainColor={} window={}x{}",
                 frame, staticCall("net.irisshaders.iris.Iris", "getCurrentPackName"),
-                mc.options.getPreset().getValue(), texture(mc.getFramebuffer().getColorAttachment()),
+                /* OptionInstance exposes get() in 26.3 (getValue was the 1.20 name). */
+                mc.options.graphicsPreset().get(), "n/a(26.3)",
                 mc.getWindow().getWidth(), mc.getWindow().getHeight());
         }
     }
@@ -160,12 +157,11 @@ public class FramebufferDebug
             return;
         }
 
-        /* TODO(26.3): GpuTextureView target = RenderSystem.outputColorTextureOverride; */
-
-        if (target != null)
-        {
-            /* TODO(26.3): readTexture(tag, target.texture(), target.baseMipLevel()); */
-        }
+        /* 26.3 removed RenderSystem.outputColorTextureOverride: there is no global "the colour target I am
+         * drawing into" any more, every encoder call names its target explicitly (Minecraft exposes only
+         * windowSurface()). We cannot recover the bound target from here, so this debug-only readback stays
+         * disabled instead of guessing a texture - the draw sites that own a target call readTexture directly. */
+        log(tag, "readback unavailable: 26.3 has no RenderSystem.outputColorTextureOverride");
     }
 
     public static void log(String tag, String line)
@@ -363,7 +359,7 @@ public class FramebufferDebug
         try
         {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readback);
-            /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.getGlId(), mipLevel); */
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.glId(), mipLevel);
             GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
             if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) == GL30.GL_FRAMEBUFFER_COMPLETE)
@@ -384,7 +380,7 @@ public class FramebufferDebug
 
     private static String texture(GpuTexture texture)
     {
-        return texture instanceof GlTexture gl ? texture.getLabel() + "#" + gl.getGlId() : String.valueOf(texture);
+        return texture instanceof GlTexture gl ? texture.getLabel() + "#" + gl.glId() : String.valueOf(texture);
     }
 
     private static void readPixels(String tag, int expected, int width, int height)

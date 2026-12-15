@@ -3,15 +3,17 @@ package mchorse.bbs_mod.film;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.systems.RenderSystem;
 
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.camera.utils.TimeUtils;
@@ -54,6 +56,7 @@ import java.util.List;
 
 public class Recorder extends WorldFilmController
 {
+    private static final com.mojang.blaze3d.vertex.PoseStack CAMERA_PREVIEW_POSE = new com.mojang.blaze3d.vertex.PoseStack();
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
@@ -74,11 +77,12 @@ public class Recorder extends WorldFilmController
     /* BBS-owned 3D POSITION_COLOR triangles pipeline/layer for the camera-frustum preview.
      * 1.21.5 removed RenderSystem.setShader(GameRenderer::getPositionColorProgram) +
      * BufferRenderer.drawWithGlobalProgram(); finished BufferBuilders go through a RenderType. */
-    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
-            .withLocation(net.minecraft.world.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BlendFunction.TRANSLUCENT)
+    private static final RenderPipeline POSITION_COLOR_TRIS = RenderPipelinesAccess.register(
+        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
+            .withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/recorder_camera_preview"))
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
             .build()
     );
 
@@ -88,7 +92,11 @@ public class Recorder extends WorldFilmController
     {
         if (cameraPreviewLayer == null)
         {
-            /* TODO(26.3): cameraPreviewLayer = RenderType.of(BBSMod.MOD_ID + "_recorder_camera_preview", RenderSetup.builder(POSITION_COLOR_TRIS).build()); */
+            /* Same shape the label/trail layers already use: no public RenderType constructor exists in
+             * 26.3, and builder(...).build() became createRenderSetup(). */
+            cameraPreviewLayer = mchorse.bbs_mod.graphics.RenderTypeFactory.create(
+                BBSMod.MOD_ID + "_recorder_camera_preview",
+                net.minecraft.client.renderer.rendertype.RenderSetup.builder(POSITION_COLOR_TRIS).createRenderSetup());
         }
 
         return cameraPreviewLayer;
@@ -161,7 +169,18 @@ public class Recorder extends WorldFilmController
         {
             /* TODO(1.21.11 render): verify at runtime. RenderLayer.draw uploads + draws with the layer
              * pipeline; previously this was RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram. */
-            /* TODO(26.3): getCameraPreviewLayer().draw(built); */
+            net.minecraft.client.renderer.SubmitNodeCollector collector =
+                mchorse.bbs_mod.forms.QueueDispatch.queue();
+
+            if (collector != null)
+            {
+                mchorse.bbs_mod.client.render.MeshReplay.submit(collector, CAMERA_PREVIEW_POSE, getCameraPreviewLayer(), built);
+            }
+            else
+            {
+                /* Off the render phase (recorder thread) there is no collector to submit into. */
+                built.close();
+            }
         }
 
         /* TODO(1.21.11 render): depth-test state now lives in the RenderPipeline/RenderLayer; removed RenderSystem.disableDepthTest() */
@@ -234,10 +253,10 @@ public class Recorder extends WorldFilmController
         if (this.lastPosition == null)
         {
             this.lastPosition = new Vector3d(player.getX(), player.getY(), player.getZ());
-            /* TODO(26.3): this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getHeadYaw(), player.getBodyYaw()); */
+            this.lastRotation = new Vector4f(player.getYRot(), player.getXRot(), player.getYHeadRot(), player.yBodyRot);
 
             this.hp = player.getHealth();
-            /* TODO(26.3): this.hunger = player.getHungerManager().getFoodLevel(); */
+            this.hunger = player.getFoodData().getFoodLevel();
             this.xpLevel = player.experienceLevel;
             this.xpProgress = player.experienceProgress;
 
@@ -311,10 +330,10 @@ public class Recorder extends WorldFilmController
             return;
         }
 
-        /* TODO(26.3): AABB box = player.getBoundingBox().expand(radius); */
+        AABB box = player.getBoundingBox().inflate(radius);
         double radiusSq = radius * radius;
 
-        for (LivingEntity entity : player.level().getEntitiesByClass(LivingEntity.class, box, (e) -> e != player && e.isAlive() && e.squaredDistanceTo(player) <= radiusSq))
+        for (LivingEntity entity : player.level().getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(LivingEntity.class), box, (e) -> e != player && e.isAlive() && e.distanceToSqr(player) <= radiusSq))
         {
             MobForm form = Morph.createMobForm(entity);
 

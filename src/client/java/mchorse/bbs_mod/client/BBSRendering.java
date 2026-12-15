@@ -1,11 +1,13 @@
 package mchorse.bbs_mod.client;
 
+import net.minecraft.world.InteractionHand;
 import mchorse.bbs_mod.graphics.Framebuffer;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.render.GuiRenderer;
@@ -67,7 +69,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.DeltaTracker;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.fog.FogData;
-import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -77,7 +78,6 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 import org.slf4j.Logger;
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 
@@ -166,6 +166,8 @@ public class BBSRendering
     /** Private draw FBO the snapshot {@link #texture} is attached to for that blit. */
     private static int captureDrawFramebuffer = -1;
 
+    /* TEMP(debug): how many [BBS-SNAP] probes have been printed. */
+
     /** Set while a world recording is holding its snapshot back until the interface has been drawn. */
     private static boolean deferredCapture;
 
@@ -234,13 +236,20 @@ public class BBSRendering
 
     public static boolean canReplaceFramebuffer()
     {
-        /* The world always renders at the export size. The interface (HUD) is drawn after the
-         * world but still into our export framebuffer — toggleFramebuffer stays on until the blit —
-         * so it must use the export size too. Otherwise it renders at the real window size and, when
-         * the window can't physically reach the requested resolution, comes out stretched in the
-         * file. Excluded while a BBS editor is open so the film panel's own UI keeps rendering at the
-         * real window size. */
-        return customSize && (renderingWorld || (toggleFramebuffer && UIScreen.getCurrentMenu() == null));
+        /* 26.3: there is no framebuffer substitution. {@link #toggleFramebuffer(boolean)} is a documented
+         * no-op because the client framebuffer is no longer a swappable object in the GpuTexture/RenderPass
+         * model, so "the window answers with the export size" has nothing to switch it back.
+         *
+         * <p>Answering true here was actively harmful: the Window hooks in {@code WindowMixin} then report the
+         * film's export size ({@code videoWidth*scale}) from {@code queryFramebufferSize}, which the window
+         * CACHES as its framebuffer size. From that moment the whole interface is laid out at video resolution
+         * on a normal-sized screen -- observed in the field as {@code [BBS-UI] screen=427x240} while a
+         * 504x248 film was open, i.e. every panel a fraction of its intended size with most of it off screen.
+         *
+         * <p>The film pipeline does not depend on this: the panel preview reads the snapshot texture and the
+         * recorder draws into its own target, both of which work off the main render target instead.
+         * Re-enable only together with a real {@code toggleFramebuffer} implementation. */
+        return false;
     }
 
     public static boolean isCustomSize()
@@ -354,7 +363,7 @@ public class BBSRendering
 
         ModelBlockEntityUpdateCallback.EVENT.register((entity) ->
         {
-            if (entity.level().isClientSide())
+            if (entity.getLevel().isClientSide())
             {
                 capturedModelBlocks.add(entity);
             }
@@ -379,6 +388,13 @@ public class BBSRendering
         /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
     }
 
+    /**
+     * Set while a BBS menu that hides the vanilla HUD is open (see UIScreen). 26.3 has no
+     * Options#hudHidden, so the HUD is suppressed where it is collected instead of by a flag the
+     * engine reads: {@code InGameHudMixin} cancels the extraction while this is set.
+     */
+    public static boolean hudHiddenByMenu;
+
     public static void resizeFramebuffer(Framebuffer framebuffer)
     {
         /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
@@ -389,13 +405,8 @@ public class BBSRendering
         /* 26.3: 帧缓冲替换/录制缓冲已不可用（新的 GpuTexture/RenderPass 体系），此处停用 */
     }
 
-    private static void reassignFramebuffer(Framebuffer framebuffer)
-    {
-        /* TODO(26.3): Minecraft.getInstance().framebuffer = framebuffer; */
-    }
-
     /**
-     * Hand the frame we rendered off-screen back to the client framebuffer, so the game presents it
+     * InteractionHand the frame we rendered off-screen back to the client framebuffer, so the game presents it
      * the way it presents any other frame. Only the no-UI recording path needs this: with the film
      * panel open the preview draws the snapshot texture itself.
      *
@@ -419,7 +430,7 @@ public class BBSRendering
     {
         Framebuffer client = clientFramebuffer;
 
-        if (client == null || client.getColorAttachment() == null || framebuffer.getColorAttachment() == null)
+        if (client == null || client.getMainTexture() == null || framebuffer.getMainTexture() == null)
         {
             return;
         }
@@ -427,15 +438,19 @@ public class BBSRendering
         /* The two normally match (the world export sizes the window to the export resolution, and
          * without that it exports at the window size), but the export size is rounded to even pixels,
          * so a copy of the shared region is what is always defined. */
-        int w = 0;
-        int h = 0;
+        Texture source = framebuffer.getMainTexture();
+        Texture destination = client.getMainTexture();
+        int w = Math.min(source.width, destination.width);
+        int h = Math.min(source.height, destination.height);
 
         if (w <= 0 || h <= 0)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            return;
         }
 
-        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） copyTextureToTexture
+        /* 26.3 dropped the copyTextureToTexture helper; a same-format colour blit through two
+         * throw-away FBOs is the direct equivalent (same technique as blitIntoSnapshot). */
+        blitTextures(source, destination, w, h);
     }
 
 
@@ -497,7 +512,8 @@ public class BBSRendering
         {
             /* Give back the culling disabled for this ortho frame (see setOrthoDistance);
              * the orbit re-arms the flag next frame from Camera#update if ortho is still on. */
-            /* TODO(26.3): Minecraft.getInstance().chunkCullingEnabled = true; */
+            /* 26.3 renamed this field: chunkCullingEnabled -> smartCull. */
+            Minecraft.getInstance().smartCull = true;
 
             if (sodium)
             {
@@ -517,7 +533,7 @@ public class BBSRendering
              * export is the export framebuffer: subtitles belong in the film. */
             Batcher2D batcher = new Batcher2D(ImmediateGui.begin());
 
-            /* 1.21.11: FrameOverlays takes a 3D PoseStack (batcher.getContext().getMatrices() is now
+            /* 1.21.11: FrameOverlays takes a 3D PoseStack (batcher.getContext().pose() is now
              * a 2D Matrix3x2fStack). The overlays manage their own transform stack, so feed a fresh one. */
             FrameOverlays.render(new PoseStack(), batcher, controller.getContext());
             ImmediateGui.end();
@@ -619,8 +635,48 @@ public class BBSRendering
      */
     private static void blitIntoSnapshot(Texture texture, int w, int h)
     {
+        /* The read side of this blit was left unbound by the 26.3 port: both the source attachment and its
+         * size were TODOs, so every call bound an empty FBO, issued glReadBuffer on it and then blitted out
+         * of it. An FBO with no attachment is incomplete, so that was one GL_INVALID_FRAMEBUFFER_OPERATION per
+         * frame (60/s, measured) for as long as customSize stayed on, and nothing was ever copied. Source is
+         * our own render target's colour attachment, and its size is the real source size. */
         int sourceWidth = 0;
         int sourceHeight = 0;
+        int sourceId = 0;
+        String sourceClass = "none";
+
+        /* 26.3: the world never lands in OUR framebuffer. there is no field left to redirect the game with, any
+         * more (Minecraft has no framebuffer field - only framebufferSizeChanged()), so this blit was reading
+         * an empty attachment: the snapshot stayed black, which is why the film preview's viewport and every
+         * recorded/exported frame were black while the rest of the UI worked. Read the game's main render
+         * target instead; fall back to our own colour attachment for the passes that still render there. */
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft != null && minecraft.gameRenderer != null)
+        {
+            com.mojang.blaze3d.pipeline.RenderTarget target = minecraft.gameRenderer.mainRenderTarget();
+
+            /* TEMP(debug): the concrete GpuTexture class says whether the main target is multisampled
+             * (a Wrapped/Gl texture with samples > 1 cannot be attached as GL_TEXTURE_2D). */
+
+            if (target != null && target.getColorTexture() instanceof GlTexture glTexture)
+            {
+                sourceId = glTexture.glId();
+                sourceWidth = glTexture.getWidth(0);
+                sourceHeight = glTexture.getHeight(0);
+                sourceClass = glTexture.getClass().getSimpleName();
+            }
+        }
+
+        if (sourceId == 0)
+        {
+            Texture source = framebuffer != null && !framebuffer.textures.isEmpty() ? framebuffer.getMainTexture() : null;
+
+            sourceWidth = source == null ? 0 : source.width;
+            sourceHeight = source == null ? 0 : source.height;
+            sourceId = source == null ? 0 : source.id;
+            sourceClass = source == null ? "none" : "bbs-framebuffer";
+        }
 
         if (captureReadFramebuffer == -1)
         {
@@ -630,12 +686,25 @@ public class BBSRendering
 
         int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        /* TODO(26.3): int sourceId = ((GpuTexture) framebuffer.getColorAttachment()).getGlId(); */
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, captureReadFramebuffer);
-        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0); */
+
+        if (sourceId != 0)
+        {
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, sourceId, 0);
+        }
+
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
+        
+
+        /* The two [BBS-SNAP] probes that used to live here are gone. One of them called
+         * glGetTexImage(..., GL_RGB, ..., stack.malloc(4)) on the WHOLE texture: glGetTexImage takes no
+         * size argument and writes width*height*3 bytes, so it overran a 4-byte stack buffer and the
+         * AMD driver died with EXCEPTION_ACCESS_VIOLATION (writing address) inside atio6axx.dll, from
+         * BBSRendering.blitIntoSnapshot, whenever a screen opened. Never allocate by hand for a
+         * whole-level download; if a probe is needed again, attach the texture to a read FBO and
+         * glReadPixels 1x1 (see ScreenPixelProbe) - that takes an explicit size. */
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
         GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture.id, 0);
         GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
@@ -648,18 +717,71 @@ public class BBSRendering
             GlStateManager._disableScissorTest();
         }
 
-        GlStateManager._colorMask(true, true, true, true);
+        /* 26.3 keeps only the packed int form; the bytecode packs bit0=red, bit1=green, bit2=blue,
+         * bit3=alpha, so "all channels on" is 15. */
+        GlStateManager._colorMask(15);
 
         /* GL_LINEAR only where it actually resamples: at 1:1 — every display that is not HiDPI — a nearest
          * blit is the same copy the snapshot has always been. */
-        GlStateManager._glBlitFrameBuffer(
-            0, 0, sourceWidth, sourceHeight,
-            0, 0, w, h,
-            GL11.GL_COLOR_BUFFER_BIT,
-            sourceWidth == w && sourceHeight == h ? GL11.GL_NEAREST : GL11.GL_LINEAR
-        );
+        if (sourceWidth > 0 && sourceHeight > 0)
+        {
+            GlStateManager._glBlitFrameBuffer(
+                0, 0, sourceWidth, sourceHeight,
+                0, 0, w, h,
+                GL11.GL_COLOR_BUFFER_BIT,
+                sourceWidth == w && sourceHeight == h ? GL11.GL_NEAREST : GL11.GL_LINEAR
+            );
+        }
 
-        GlStateManager._colorMask(mask[0], mask[1], mask[2], mask[3]);
+        GlStateManager._colorMask((mask[0] ? 1 : 0) | (mask[1] ? 2 : 0)
+            | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0));
+
+        if (scissor)
+        {
+            GlStateManager._enableScissorTest();
+        }
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+
+            }
+
+
+    /* 26.3 has no blit helper; the two capture FBOs this class already owns are reused so the
+     * composition path costs no allocation after the first frame. */
+    private static void blitTextures(Texture source, Texture destination, int w, int h)
+    {
+        if (captureReadFramebuffer == -1)
+        {
+            captureReadFramebuffer = GL30.glGenFramebuffers();
+            captureDrawFramebuffer = GL30.glGenFramebuffers();
+        }
+
+        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, captureReadFramebuffer);
+        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, source.id, 0);
+        GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
+
+
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, captureDrawFramebuffer);
+        GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, destination.id, 0);
+        GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
+
+        boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+        boolean[] mask = readColorMask();
+
+        if (scissor)
+        {
+            GlStateManager._disableScissorTest();
+        }
+
+        GlStateManager._colorMask(15);
+
+        GlStateManager._glBlitFrameBuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+
+        GlStateManager._colorMask((mask[0] ? 1 : 0) | (mask[1] ? 2 : 0) | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0));
 
         if (scissor)
         {
@@ -671,6 +793,7 @@ public class BBSRendering
     }
 
     private static boolean[] readColorMask()
+
     {
         try (MemoryStack stack = MemoryStack.stackPush())
         {
@@ -780,7 +903,7 @@ public class BBSRendering
 
             label = UIKeys.FILM_VIDEO_RECORDING.format(
                 count,
-                BBSModClient.getKeyRecordVideo().getBoundKeyLocalizedText().getString()
+                BBSModClient.getKeyRecordVideo().getTranslatedKeyMessage().getString()
             ).get();
         }
         else
@@ -837,7 +960,7 @@ public class BBSRendering
         /* Feed the world camera orientation into the holder that replaced RenderSystem's inverse view rotation
          * matrix, so billboards and particles keep facing the camera in world space. The context no longer
          * exposes camera()/positionMatrix(); pull the camera from the game renderer directly. */
-        /* TODO(26.3): InverseView.set(new Matrix3f().rotation(Minecraft.getInstance().gameRenderer.mainCamera().getRotation())); */
+        InverseView.set(new Matrix3f().rotation(Minecraft.getInstance().gameRenderer.mainCamera().rotation()));
 
         /* Draw morph forms collected during the (build-phase) entity render. AFTER_ENTITIES is the only
          * world context where the BBS immediate form pipeline lands correctly (entity queue flushed +
@@ -892,7 +1015,8 @@ public class BBSRendering
              * the screen edges. Disable it for the frame (Sodium honours the
              * same flag); the frustum and render distance still cull. Sodium's
              * own point-camera heuristics get the same treatment. */
-            /* TODO(26.3): Minecraft.getInstance().chunkCullingEnabled = false; */
+            /* 26.3 renamed this field: chunkCullingEnabled -> smartCull. */
+        Minecraft.getInstance().smartCull = false;
 
             if (sodium)
             {
@@ -1070,7 +1194,7 @@ public class BBSRendering
     }
 
     /**
-     * Hand a BBS pipeline to Iris so a loaded shaderpack draws it with one of its own programs.
+     * InteractionHand a BBS pipeline to Iris so a loaded shaderpack draws it with one of its own programs.
      * Silently does nothing without Iris.
      *
      * <p>Called by {@link BBSShaders} for the WORLD variants of the form pipelines only, and the two
@@ -1097,7 +1221,7 @@ public class BBSRendering
      * wiped by that composite even when it is not skipped outright. Only draws carrying the pack's
      * programs land in the G-buffers and survive — and come out lit, fogged and shadowed by the pack.
      */
-    public static void assignIrisPipeline(mchorse.bbs_mod.graphics.RenderPipeline pipeline, IrisProgramKind kind)
+    public static void assignIrisPipeline(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline, IrisProgramKind kind)
     {
         if (!iris || pipeline == null)
         {
@@ -1138,7 +1262,7 @@ public class BBSRendering
      *       opaque form under a pack while a 1% fade slipped through. See {@link IrisUtils#copyPipeline}.</li>
      * </ul>
      */
-    public static void mirrorIrisPipeline(com.mojang.blaze3d.pipeline.RenderPipeline pipeline, com.mojang.blaze3d.pipeline.RenderPipeline prototype)
+    public static void mirrorIrisPipeline(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline prototype)
     {
         if (!iris || pipeline == null || prototype == null)
         {
@@ -1371,7 +1495,7 @@ public class BBSRendering
     /** Camera work takes priority; films played without a camera supply missing values. */
     private static <T> T getCurveValue(String key, Function<CameraClipContext, Map<String, T>> values)
     {
-        if (!Minecraft.getInstance().isOnThread())
+        if (!Minecraft.getInstance().isSameThread())
         {
             return null;
         }

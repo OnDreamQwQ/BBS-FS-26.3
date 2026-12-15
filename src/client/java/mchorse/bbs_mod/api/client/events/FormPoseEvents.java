@@ -1,5 +1,4 @@
 package mchorse.bbs_mod.api.client.events;
-import mchorse.bbs_mod.utils.collection.Mutable;
 
 import java.util.Objects;
 

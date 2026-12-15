@@ -44,11 +44,11 @@ public class EntitySelector implements IMapSerializable
 
         if (this.nbt != null)
         {
-            /* TODO(26.3): TagValueOutput view = TagValueOutput.create(ProblemReporter.DISCARDING); */
+            TagValueOutput view = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
 
-            /* TODO(26.3): mcEntity.saveData(view); */
+            mcEntity.saveWithoutId(view);
 
-            /* TODO(26.3): CompoundTag entityCompound = view.getNbt(); */
+            CompoundTag entityCompound = view.buildResult();
 
             if (!this.compare(this.nbt, entityCompound))
             {
@@ -68,7 +68,7 @@ public class EntitySelector implements IMapSerializable
 
     private boolean compare(CompoundTag source, CompoundTag base)
     {
-        for (String key : source.getKeys())
+        for (String key : source.keySet())
         {
             Tag a = source.get(key);
             Tag b = base.get(key);
@@ -99,7 +99,8 @@ public class EntitySelector implements IMapSerializable
         {
             try
             {
-                /* TODO(26.3): this.nbt = TagParser.readCompound(data.getString("nbt")); */
+                /* 26.3: TagParser.readCompound became the static parseCompoundFully. */
+                this.nbt = TagParser.parseCompoundFully(data.getString("nbt"));
             }
             catch (CommandSyntaxException e)
             {

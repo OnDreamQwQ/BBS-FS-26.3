@@ -1122,11 +1122,11 @@ public class UIReplaysEditor extends UIElement implements IBoneSelectionHost
 
             if (blockHitResult.getType() != HitResult.Type.MISS)
             {
-                /* TODO(26.3): Vector3d vec = new Vector3d(blockHitResult.getLocation().x, blockHitResult.getPos().y, blockHitResult.getPos().z); */
+                Vector3d vec = new Vector3d(blockHitResult.getLocation().x, blockHitResult.getLocation().y, blockHitResult.getLocation().z);
 
                 if (Window.isShiftPressed())
                 {
-                    /* TODO(26.3): vec = new Vector3d(Math.floor(vec.x) + 0.5D, Math.round(vec.y), Math.floor(vec.z) + 0.5D); */
+                    vec = new Vector3d(Math.floor(vec.x) + 0.5D, Math.round(vec.y), Math.floor(vec.z) + 0.5D);
                 }
 
                 final Vector3d finalVec = vec;

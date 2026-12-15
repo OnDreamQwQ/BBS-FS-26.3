@@ -91,7 +91,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             BLOCK_IDS.add(key.toString());
         }
 
-        for (ResourceKey<EntityType<?>> key : BuiltInRegistries.ENTITY_TYPE.keySet())
+        /* 26.3: Registry.keySet() now hands out Identifiers; the ResourceKey set is registryKeySet().
+         * The block loop above already iterates Identifiers for the same reason. */
+        for (net.minecraft.resources.Identifier key : BuiltInRegistries.ENTITY_TYPE.keySet())
         {
             MOB_IDS.add(key.toString());
         }
@@ -127,7 +129,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                Item item = BuiltInRegistries.ITEM.get(Identifier.parse(id));
+                Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
 
                 return new ItemStack(item).getHoverName().getString();
             }
@@ -146,7 +148,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return BuiltInRegistries.BLOCK.get(Identifier.parse(id)).getHoverName().getString();
+                return BuiltInRegistries.BLOCK.getValue(Identifier.parse(id)).getName().getString();
             }
             catch (Exception e)
             {
@@ -164,7 +166,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         {
             try
             {
-                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getHoverName().getString();
+                /* 26.3: EntityType.getName() is gone; the human name is getDescription(). */
+                return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id)).getDescription().getString();
             }
             catch (Exception e)
             {
@@ -190,9 +193,11 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 {
                     /* Only the spawnable ones have an egg; arrows, boats and the player fall back
                      * to the morph icon in the list (see RegistryIdList). */
-                    /* TODO(26.3): SpawnEggItem egg = SpawnEggItem.forEntity(BuiltInRegistries.ENTITY_TYPE.getValue(rid)); */
-
-                    return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
+                    /* 26.3: SpawnEggItem.forEntity(type) became byId(type) returning an
+                     * Optional<Holder<Item>> (items are holders now), so absence is empty(). */
+                    return SpawnEggItem.byId(BuiltInRegistries.ENTITY_TYPE.getValue(rid))
+                        .map(ItemStack::new)
+                        .orElse(ItemStack.EMPTY);
                 }
 
                 Block block = BuiltInRegistries.BLOCK.getValue(rid);
@@ -347,8 +352,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             try
             {
-                /* TODO(26.3): CompoundTag nbt = TagParser.readCompound(v.toString()); */
-                /* TODO(26.3): ItemStack parsed = ItemStack.CODEC.parse(GameRegistries.nbtOps(), nbt).result().orElse(ItemStack.EMPTY); */
+                /* 26.3: TagParser is generic and readCompound is parseCompoundFully. */
+                CompoundTag nbt = TagParser.parseCompoundFully(v.toString());
+                ItemStack parsed = ItemStack.CODEC.parse(GameRegistries.nbtOps(), nbt).result().orElse(ItemStack.EMPTY);
 
                 this.acceptItem(parsed);
 
@@ -476,7 +482,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
         if (this.mode == PickerMode.ITEM)
         {
-            Item item = BuiltInRegistries.ITEM.get(Identifier.parse(id));
+            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
             ItemStack selected;
 
             if (this.itemStack != null && !this.itemStack.isEmpty() && this.itemStack.getItem() == item)
@@ -491,7 +497,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 if (this.itemStack.has(DataComponents.CUSTOM_NAME))
                 {
-                    /* TODO(26.3): selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getName()); */
+                    selected.set(DataComponents.CUSTOM_NAME, this.itemStack.getHoverName());
                 }
             }
 
@@ -506,7 +512,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
         }
         else
         {
-            Block block = BuiltInRegistries.BLOCK.get(Identifier.parse(id));
+            Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
             BlockState selectedState = block.defaultBlockState();
 
             if (this.blockState != null && this.blockState.getBlock() == block)
@@ -604,7 +610,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             }
         };
 
-        for (Object value : property.getAllValues())
+        for (Object value : property.getPossibleValues())
         {
             IKey key = IKey.constant(value.toString());
 
@@ -663,7 +669,7 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
                 return false;
             }
 
-            /* TODO(26.3): ItemStack stack = mc.player.getInventory().getStack(index).copy(); */
+            ItemStack stack = mc.player.getInventory().getItem(index).copy();
 
             if (stack.isEmpty())
             {
@@ -672,8 +678,8 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             if (UIUnifiedPickOverlayPanel.this.mode == PickerMode.ITEM)
             {
-                /* TODO(26.3): UIUnifiedPickOverlayPanel.this.acceptItem(stack); */
-                /* TODO(26.3): UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()); */
+                UIUnifiedPickOverlayPanel.this.acceptItem(stack);
+                UIUnifiedPickOverlayPanel.this.selectId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             }
             else if (stack.getItem() instanceof BlockItem blockItem)
             {
@@ -706,7 +712,9 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
             for (int i = 0; i < SLOTS; i++)
             {
                 int x = startX + i * (SLOT_SIZE + SLOT_GAP);
-                /* TODO(26.3): ItemStack stack = inventory.getStack(i); */
+                /* 26.3: Inventory.getStack(i) is getItem(i); the slot contents are needed for the
+                 * isEmpty() test below even while the icon draw itself is still TODO. */
+                ItemStack stack = inventory.getItem(i);
                 int border = i == inventory.getSelectedSlot() ? Colors.A100 | BBSSettings.primaryColor.get() : Colors.LIGHTER_GRAY;
 
                 context.batcher.box(x, y, x + SLOT_SIZE, y + SLOT_SIZE, border);
@@ -714,13 +722,13 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
                 if (!stack.isEmpty())
                 {
-                    org.joml.Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+                    org.joml.Matrix3x2fStack matrices = context.batcher.getContext().pose();
                     CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
                     matrices.pushMatrix();
                     consumers.setUI(true);
-                    /* TODO(26.3): context.batcher.getContext().drawItem(stack, x + 2, y + 2); */
-                    /* TODO(26.3): context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2); */
+                    context.batcher.getContext().item(stack, x + 2, y + 2);
+                    context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), stack, x + 2, y + 2);
                     consumers.setUI(false);
                     matrices.popMatrix();
                 }
@@ -777,13 +785,13 @@ public class UIUnifiedPickOverlayPanel extends UIOverlayPanel
 
             if (!stack.isEmpty())
             {
-                org.joml.Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+                org.joml.Matrix3x2fStack matrices = context.batcher.getContext().pose();
                 CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
                 matrices.pushMatrix();
                 consumers.setUI(true);
-                context.batcher.getContext().drawItem(stack, iconLeft + 1, iconTop + 1);
-                context.batcher.getContext().drawStackOverlay(context.batcher.getFont().getRenderer(), stack, iconLeft + 1, iconTop + 1);
+                context.batcher.getContext().item(stack, iconLeft + 1, iconTop + 1);
+                context.batcher.getContext().itemDecorations(context.batcher.getFont().getRenderer(), stack, iconLeft + 1, iconTop + 1);
                 consumers.setUI(false);
                 matrices.popMatrix();
             }

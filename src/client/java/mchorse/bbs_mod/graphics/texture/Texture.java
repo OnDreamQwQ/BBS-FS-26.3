@@ -1,11 +1,9 @@
 package mchorse.bbs_mod.graphics.texture;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.backend.opengl.GlCommandEncoder;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import mchorse.bbs_mod.utils.resources.Pixels;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -286,6 +284,14 @@ public class Texture
         GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
         GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
 
+        /* 26.3: glTexImage2D writes into whatever is bound to the ACTIVE unit, and the new GL backend
+         * keeps its own bound-texture cache (see the bind() note). Any draw between our ctor and this
+         * upload can leave a foreign texture bound, so the pixels used to land in that texture while
+         * ours stayed uninitialised - i.e. the icon atlas sampled noise. Bind via GlStateManager so the
+         * backend cache stays coherent, and force unit 0 so the active unit is known. */
+        GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+        this.bind();
+
         GL11.glTexImage2D(target, level, this.format.internal, w, h, 0, this.format.format, this.format.type, buffer);
 
         if (level == 0)
@@ -326,5 +332,14 @@ public class Texture
         }
 
         return false;
+    }
+
+    /**
+     * Legacy name kept as a bridge: callers that predate the id field still ask for the GL
+     * name this texture uploads to. Same integer, so this is a rename, not a wrapper.
+     */
+    public int glId()
+    {
+        return this.id;
     }
 }

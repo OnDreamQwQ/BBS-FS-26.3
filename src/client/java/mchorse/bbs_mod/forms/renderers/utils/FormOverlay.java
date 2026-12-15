@@ -1,7 +1,7 @@
 package mchorse.bbs_mod.forms.renderers.utils;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+
+import net.minecraft.world.InteractionHand;import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.gui.screens.Overlay;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import java.util.HashMap;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -77,7 +77,10 @@ public class FormOverlay
     private static final int NEUTRAL_UV = OverlayTexture.NO_OVERLAY;
 
     /** The swatch texel {@link #NEUTRAL_UV} addresses, which the palette must never hand out. */
-    private static final int NEUTRAL_INDEX = SubmitNodeCollector.getV(false) * SIZE + SubmitNodeCollector.getU(0F);
+    /* 26.3: the pack helpers moved onto OverlayTexture itself (u(float) / v(boolean)); they used to hang
+     * off SubmitNodeCollector. NEUTRAL_UV is OverlayTexture.NO_OVERLAY = pack(0, 10), so this still
+     * resolves to texel (0, 10) of the 16x16 overlay sheet. */
+    private static final int NEUTRAL_INDEX = OverlayTexture.v(false) * SIZE + OverlayTexture.u(0F);
 
     private static Texture texture;
 
@@ -215,9 +218,9 @@ public class FormOverlay
 
         pixels[index] = pixel;
 
-        int uv = 0;
+        int uv = OverlayTexture.pack(index % SIZE, index / SIZE);
 
-        /* TODO(26.3): palette.put(pixel, uv); */
+        palette.put(pixel, uv);
 
         return uv;
     }
@@ -245,7 +248,7 @@ public class FormOverlay
         upload();
     }
 
-    /** Hand the claimed palette to the GPU. Cheap when nothing moved since the last upload. */
+    /** InteractionHand the claimed palette to the GPU. Cheap when nothing moved since the last upload. */
     public static void commitPalette()
     {
         upload();
@@ -261,18 +264,64 @@ public class FormOverlay
      * lives in the swatch, so one twin serves every colour.</p>
      */
     /** {@link #withOverlay(RenderLayer)} when {@code tinted}, the layer itself otherwise. */
-    public static RenderLayer withOverlay(RenderLayer layer, boolean tinted)
+    /*
+     * 26.3 说明（勿随手补）：本类只做"选哪个 RenderType"，真正的提交由 RenderType.draw(MeshData)
+     * 承载，而 26.3 已无此路径 —— MeshData 只能经 PreparedRenderType.drawFromBuffer(info, RenderPass)
+     * 出去，且 BBS 的调用点处于 prepare/record 相位，拿不到 RenderPass（26.3 无"取当前 pass"访问器）。
+     * 因此调用方的 .draw(built) 维持 TODO，需外扩 pass 相位或改走 SubmitNodeCollector，属渲染架构改造。
+     */
+    public static RenderType withOverlay(RenderType layer, boolean tinted)
     {
         return tinted ? withOverlay(layer) : layer;
     }
 
-    public static RenderLayer withOverlay(RenderLayer layer)
+    public static RenderType withOverlay(RenderType layer)
     {
         return layer;
     }
 
     private static void upload()
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        if (texture == null)
+        {
+            texture = new Texture();
+
+            /* Only level 0 is ever written here, and GL's default minification is mipmap-based: an
+             * incomplete texture samples as (0, 0, 0, 1), i.e. "no overlay" while the draw it rides
+             * on is still paid for. Nearest keeps the swatch complete at any size. */
+            texture.setFilter(GL11.GL_NEAREST);
+            texture.unbind();
+        }
+
+        if (!uploaded || !Arrays.equals(pixels, uploadedPixels))
+        {
+            /* Fresh Pixels per re-upload: uploadTexture takes ownership of the buffer, so a
+             * persistent instance would die after the first upload. */
+            Pixels data = Pixels.fromSize(SIZE, SIZE);
+            Color color = new Color();
+
+            for (int i = 0, c = SIZE * SIZE; i < c; i++)
+            {
+                data.setColor(i, color.set(pixels[i]));
+            }
+
+            data.rewindBuffer();
+
+            texture.bind();
+            texture.uploadTexture(data);
+            texture.unbind();
+
+            System.arraycopy(pixels, 0, uploadedPixels, 0, pixels.length);
+            uploaded = true;
+        }
+
+        /* A re-made texture has a new GL name, so it has to be adopted again under the same id:
+         * layers resolve SWATCH through the vanilla texture manager at every draw. */
+        if (registered != texture.id)
+        {
+            registered = texture.id;
+
+            AdoptedTexture.register(SWATCH, texture);
+        }
     }
 }

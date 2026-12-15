@@ -530,24 +530,26 @@ public class CubicCubeRenderer implements ICubicRenderer
     /** Write a single finished vertex (position, uv and normal already resolved) into the buffer. */
     private void emit(BufferBuilder builder, ModelGroup group, float x, float y, float z, float u, float v, Vector3f normal)
     {
-        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(builder, x, y, z)
+        /* 26.3: BufferBuilder IS a VertexConsumer, so the helper is unnecessary (and its overload set
+         * now resolves against addVertex(Matrix3x2fc, float, float)). Call the builder directly. */
+        builder.addVertex(x, y, z)
             .setColor(this.r * group.color.r, this.g * group.color.g, this.b * group.color.b, this.a * group.color.a)
             .setUv(u, v)
-            .overlay(this.cpuOverlayActive ? 0 : this.groupOverlay);
+            .setOverlay(this.cpuOverlayActive ? 0 : this.groupOverlay);
 
         if (this.stencilMap != null)
         {
-            /* TODO(26.3): builder.light(stencilMap.increment ? group.index : 0, 0); */
+            builder.setLight(stencilMap.increment ? group.index : 0);
         }
         else
         {
             int lu = (int) Lerps.lerp(this.light & '\uffff', LightTexture.FULL_BLOCK, MathUtils.clamp(group.lighting, 0F, 1F));
             int lv = this.light >> 16 & '\uffff';
 
-            /* TODO(26.3): builder.light(lu, lv); */
+            builder.setLight((lu & 0xFFFF) | (lv << 16));
         }
 
-        /* TODO(26.3): builder.normal(normal.x, normal.y, normal.z); */
+        builder.setNormal(normal.x, normal.y, normal.z);
     }
 
     /**

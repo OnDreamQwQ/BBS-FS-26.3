@@ -1,6 +1,9 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
@@ -11,10 +14,11 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.network.chat.Component;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
+import mchorse.bbs_mod.graphics.Draw;
+import mchorse.bbs_mod.graphics.RenderTypeFactory;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.fonts.FontManager;
 import mchorse.bbs_mod.resources.Link;
@@ -54,12 +58,13 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
      * RenderSystem.setShader + BufferRenderer.drawWithGlobalProgram (both removed). It is now drawn
      * through a BBS-owned POSITION_COLOR pipeline wrapped in a RenderType.
      * ---------------------------------------------------------------------------------------- */
-    private static final RenderPipeline SHADOW_PIPELINE = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+    private static final RenderPipeline SHADOW_PIPELINE = RenderPipelinesAccess.register(
+        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/label_shadow"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BlendFunction.TRANSLUCENT)
-            .withDepthTestFunction(CompareOp.LEQUAL_DEPTH_TEST)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(false)
             .build()
     );
@@ -70,15 +75,22 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
     {
         if (shadowLayer == null)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            /* 26.3: RenderType 没有 public 构造入口，自定义 pipeline 只能经 RenderTypeFactory
+             * （反射走 create(String, RenderSetup)，见 graphics/RenderTypeFactory 的类注释）。 */
+            shadowLayer = RenderTypeFactory.create(BBSMod.MOD_ID + "_label_shadow",
+                RenderSetup.builder(SHADOW_PIPELINE).createRenderSetup());
         }
 
         return shadowLayer;
     }
 
+    private static final PoseStack IDENTITY = new PoseStack();
+
     public static void fillQuad(BufferBuilder builder, PoseStack stack, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, float r, float g, float b, float a)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        /* Same quad as Draw's, same vertex order (1 BR, 2 BL, 3 TL, 4 TR) -- 26.3's BufferBuilder
+         * takes (Matrix4f, x, y, z) + setColor(float×4) instead of the old (matrix, x, y) chain. */
+        Draw.fillQuad(builder, stack, x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4, r, g, b, a);
     }
 
     public LabelFormRenderer(LabelForm form)
@@ -111,12 +123,13 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
         int color = this.form.color.get().getARGBColor();
         String text = StringUtils.processColoredText(this.form.text.get());
         /* The interface draws a unit of the layout over as many pixels as it is scaled by. */
-        /* TODO(26.3): FontRenderer font = this.getFont((float) Minecraft.getInstance().getWindow().getScaleFactor()); */
-        /* TODO(26.3): FontRenderer previous = context.batcher.setFont(font); */
+        /* 26.3: BBS owns the scale (Window.getScaleFactor() is an int again), so ask BBSModClient. */
+        FontRenderer font = this.getFont(BBSModClient.getGUIScale());
+        FontRenderer previous = context.batcher.setFont(font);
 
         try
         {
-            /* TODO(26.3): List<String> wrap = font.wrap(text, x2 - x1 - 4); */
+            List<String> wrap = font.wrap(text, x2 - x1 - 4);
 
             int th = 0;
             int lineHeight = th + 4;
@@ -207,10 +220,10 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
     private void renderString(FormRenderingContext context, CustomVertexConsumerProvider consumers, FontRenderer font, int light)
     {
-        Font renderer = font.getRenderer();
+        FontRenderer renderer = font;
         String content = StringUtils.processColoredText(this.form.text.get());
         float transition = context.getTransition();
-        /* TODO(26.3): int w = renderer.getWidth(content) - 1; */
+        int w = renderer.getWidth(content) - 1;
         int h = font.getHeight();
         int x = 0;
         int y = (int) (-h * this.form.anchorY.get());
@@ -257,18 +270,19 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         consumers.draw();
 
-        /* TODO(26.3): this.renderShadow(context, x, y, w, h); */
+        this.renderShadow(context, x, y, w, h);
     }
 
     private void renderLimitedString(FormRenderingContext context, CustomVertexConsumerProvider consumers, FontRenderer font, int light)
     {
-        Font renderer = font.getRenderer();
+        FontRenderer renderer = font;
         int lineHeight = this.getLineHeight(font);
         float transition = context.getTransition();
         int w = 0;
         int h = font.getHeight();
         String content = StringUtils.processColoredText(this.form.text.get());
-        List<String> lines = FontRenderer.wrap(renderer, content, this.form.max.get());
+        /* The static wrap() still takes the vanilla font; the layout is ours, the measuring is its. */
+        List<String> lines = FontRenderer.wrap(renderer.getRenderer(), content, this.form.max.get());
 
         if (lines.size() <= 1)
         {
@@ -284,7 +298,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         for (String line : lines)
         {
-            /* TODO(26.3): w = Math.max(renderer.getWidth(line) - 1, w); */
+            w = Math.max(renderer.getWidth(line) - 1, w);
             h += lineHeight;
         }
 
@@ -393,7 +407,7 @@ public class LabelFormRenderer extends FormRenderer<LabelForm>
 
         if (built != null)
         {
-            /* TODO(26.3): getShadowLayer().draw(built); */
+            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, getShadowLayer(), built);
         }
 
         context.stack.popPose();

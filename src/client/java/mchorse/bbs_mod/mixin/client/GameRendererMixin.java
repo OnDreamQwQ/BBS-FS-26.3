@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.mixin.client;
 
+import net.minecraft.world.InteractionHand;
 import net.minecraft.client.DeltaTracker;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
@@ -8,7 +9,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.LevelRenderer;
 
-import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
@@ -20,29 +20,30 @@ import mchorse.bbs_mod.items.GunZoom;
 import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
-import com.mojang.blaze3d.vertex.DeltaTracker;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
+import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+import com.mojang.blaze3d.vertex.VertexSorting;
 @Mixin(GameRenderer.class)
 public class GameRendererMixin
 {
     /**
      * This injection cancels bobbing when camera controller takes over
      */
-    @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
-    public void onBob(CallbackInfo ci)
+    /* BBS 26.3 CARRY: bobView 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
+    @Inject(method = "bobView(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true)
+    public void onBob(net.minecraft.client.renderer.state.level.CameraRenderState cameraState, PoseStack pose, CallbackInfo ci)
     {
         if (BBSModClient.getCameraController().getCurrent() != null)
         {
@@ -53,31 +54,15 @@ public class GameRendererMixin
     /**
      * This injection replaces the camera FOV when camera controller takes over
      */
-    @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
-    public void onGetFov(CallbackInfo info)
-    {
-        GunZoom gunZoom = BBSModClient.getGunZoom();
-
-        if (gunZoom != null)
-        {
-            /* TODO(26.3): info.setReturnValue(gunZoom.getFOV(info.getReturnValue())); */
-
-            return;
-        }
-
-        CameraController controller = BBSModClient.getCameraController();
-
-        if (controller.getCurrent() != null && !BBSRendering.isIrisShadowPass())
-        {
-            /* TODO(26.3): info.setReturnValue((float) controller.getFOV()); */
-        }
-    }
+    /* CARRY-26.3.md: getFov is not a GameRenderer method any more. The substitution moved
+     * to CameraMixin#bbs$overrideFov, which writes Camera.fov at the end of tickFov. */
 
     /**
      * This injection replaces the camera roll when camera controller takes over
      */
-    @Inject(method = "tiltViewWhenHurt", at = @At("HEAD"), cancellable = true)
-    public void onTiltViewWhenHurt(PoseStack matrices, float tickDelta, CallbackInfo info)
+    /* BBS 26.3 CARRY: tiltViewWhenHurt 无同名目标；承继者见 CARRY-26.3.md。方法体保留以便重接。 */
+    @Inject(method = "bobHurt(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"), cancellable = true)
+    public void onTiltViewWhenHurt(net.minecraft.client.renderer.state.level.CameraRenderState cameraState, PoseStack matrices, CallbackInfo info)
     {
         CameraController controller = BBSModClient.getCameraController();
 
@@ -89,19 +74,10 @@ public class GameRendererMixin
         }
     }
 
-    @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
-    public void onRenderHand(CallbackInfo info)
-    {
-        ICameraController current = BBSModClient.getCameraController().getCurrent();
+    /* CARRY-26.3.md resolved: renderHand is gone; the equivalent cancel lives in
+     * FirstPersonHandsRendererMixin (FirstPersonHandsAndItemsRenderer#submitHandsWithItems). */
 
-        if (current instanceof PlayCameraController)
-        {
-            info.cancel();
-        }
-    }
-
-    @Inject(at = @At("HEAD"), method = "renderWorld")
-    private void onWorldRenderBegin(CallbackInfo callbackInfo)
+private void onWorldRenderBegin(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderBegin();
     }
@@ -126,12 +102,7 @@ public class GameRendererMixin
      * i.e. the world view — verified against {@code GameRenderer.renderWorld}'s bytecode. Recorded, not
      * modified; the value is returned untouched.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/DeltaTracker;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"),
-        index = 4
-    )
-    private Matrix4f onRenderView(Matrix4f view)
+private Matrix4f onRenderView(Matrix4f view)
     {
         BBSRendering.camera.set(view);
 
@@ -147,14 +118,7 @@ public class GameRendererMixin
      * ortho frame real; the culling matrix gets its own (loose) substitution in
      * {@code WorldRendererMixin#onSetupFrustumProjection}.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/ProjectionMatrixBuffer;set(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"
-        )
-    )
-    private Matrix4f onSetWorldProjection(Matrix4f projection)
+private Matrix4f onSetWorldProjection(Matrix4f projection)
     {
         Matrix4f result = BBSRendering.getOrthoProjection((GameRenderer) (Object) this, projection, 0F);
 
@@ -172,37 +136,23 @@ public class GameRendererMixin
      * chunk shaders draw with (sodium$setMatrices builds ChunkRenderMatrices from arguments 5 and 4;
      * verified against sodium-mc1.21.11-0.8.7 bytecode). Our UBO substitution above returns a NEW
      * matrix and leaves the original object perspective, so with Sodium installed the terrain stayed
-     * perspective while entities and BBS forms went ortho. Hand it a copy of the exact matrix the
+     * perspective while entities and BBS forms went ortho. InteractionHand it a copy of the exact matrix the
      * world upload got — a copy because Sodium keeps the reference for the rest of its frame.
      * Sodium's occlusion culling is unaffected: it derives from the vanilla Frustum, which
      * WorldRendererMixin#onSetupFrustumProjection already feeds the loose ortho.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/DeltaTracker;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"),
-        index = 5
-    )
-    private Matrix4f onRenderProjectionArg(Matrix4f projection)
+private Matrix4f onRenderProjectionArg(Matrix4f projection)
     {
         return BBSRendering.isOrthoActive() ? new Matrix4f(BBSRendering.getWorldProjection()) : projection;
     }
 
     /**
      * Ortho projection, sorter half: the world upload pairs the UBO slice with a ProjectionType whose
-     * VertexSorter orders translucent geometry — keep it consistent with the substituted matrix.
+     * VertexSorting orders translucent geometry — keep it consistent with the substituted matrix.
      * Ordinal 0 is the world upload; the later setProjectionMatrix in renderWorld (hand/HUD, built
      * from ProjectionMatrix3) stays untouched.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/systems/ProjectionType;)V",
-            ordinal = 0
-        ),
-        index = 1
-    )
-    private ProjectionType onSetWorldProjectionType(ProjectionType type)
+private ProjectionType onSetWorldProjectionType(ProjectionType type)
     {
         return BBSRendering.isOrthoActive() ? ProjectionType.ORTHOGRAPHIC : type;
     }
@@ -215,15 +165,7 @@ public class GameRendererMixin
      * sky pass that would paint over it is cancelled in {@code WorldRendererMixin#onRenderSky},
      * and the fog UBO (a separate argument) is left untouched.
      */
-    @ModifyArg(
-        method = "renderWorld",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/WorldRenderer;render(Lnet/minecraft/client/util/memory/ObjectAllocator;Lnet/minecraft/client/render/DeltaTracker;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"
-        ),
-        index = 8
-    )
-    private Vector4f onRenderSkyColor(Vector4f skyColor)
+private Vector4f onRenderSkyColor(Vector4f skyColor)
     {
         if (BBSSettings.chromaSkyEnabled.get())
         {
@@ -237,18 +179,17 @@ public class GameRendererMixin
         return skyColor;
     }
 
-    @Inject(at = @At("RETURN"), method = "renderWorld")
-    private void onWorldRenderEnd(CallbackInfo callbackInfo)
+private void onWorldRenderEnd(CallbackInfo callbackInfo)
     {
         BBSRendering.onWorldRenderEnd();
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/Gui;render(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/DeltaTracker;)V", ordinal = 0), require = 0)
-    private void onBeforeHudRendering(DeltaTracker tickCounter, boolean tick, CallbackInfo info)
+    private void onBeforeHudRendering(CallbackInfo info)
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
-        if (Minecraft.getInstance().options.hudHidden && current == null)
+        if (Minecraft.getInstance().gui.hud.isHidden() && current == null)
         {
             BBSRendering.onRenderBeforeScreen();
         }
@@ -259,9 +200,32 @@ public class GameRendererMixin
      * snapshot back until here so the hotbar and the rest of the HUD end up in the file, the way they did on
      * 1.21.1 when Gui.render still drew instead of recording into a GuiRenderState.
      */
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V", shift = At.Shift.AFTER))
-    private void onAfterInterfaceRendering(DeltaTracker tickCounter, boolean tick, CallbackInfo info)
+    /**
+     * The only moment in a 26.3 frame that is "world finished, interface not composited yet". 26.3 records the
+     * GUI during {@code Gui.extractRenderState} and composites it later in {@code GuiRenderer.render()}, into the
+     * same target - so capturing at the extractor's RETURN sampled a target that still carried the PREVIOUS
+     * frame's interface. That is what turned the film preview into a feedback mirror (snapshot contains the panel,
+     * panel draws the snapshot). Capture right before the composite instead.
+     */
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.BEFORE), require = 0)
+    private void bbs$beforeInterfaceComposite(CallbackInfo info)
+    {
+        BBSRendering.onRenderBeforeScreen();
+    }
+
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V", shift = At.Shift.AFTER))
+    private void onAfterInterfaceRendering(CallbackInfo info)
     {
         BBSRendering.onRenderAfterInterface();
+    }
+
+    @Inject(method = "processBlurEffect", at = @At("HEAD"), cancellable = true)
+    private void bbs$interfaceBlur(CallbackInfo info)
+    {
+        if (InterfaceBlur.render())
+        {
+            /* BBS already blurred the marked layer range; skip vanilla's full-screen blur. */
+            info.cancel();
+        }
     }
 }

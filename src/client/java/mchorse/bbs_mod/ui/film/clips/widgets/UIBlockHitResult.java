@@ -111,15 +111,15 @@ public class UIBlockHitResult
                 if (this.result == null) return;
 
                 Minecraft mc = Minecraft.getInstance();
-                /* TODO(26.3): HitResult result = mc == null ? null : mc.crosshairTarget; */
+                HitResult result = mc == null ? null : mc.hitResult;
 
                 if (result instanceof BlockHitResult bhr && result.getType() == HitResult.Type.BLOCK)
                 {
-                    /* TODO(26.3): BlockPos pos = bhr.blockPosition(); */
+                    BlockPos pos = bhr.getBlockPos();
 
-                    /* TODO(26.3): this.editor.editMultiple(this.result.x, (x) -> x.set(pos.getX())); */
-                    /* TODO(26.3): this.editor.editMultiple(this.result.y, (y) -> y.set(pos.getY())); */
-                    /* TODO(26.3): this.editor.editMultiple(this.result.z, (z) -> z.set(pos.getZ())); */
+                    this.editor.editMultiple(this.result.x, (x) -> x.set(pos.getX()));
+                    this.editor.editMultiple(this.result.y, (y) -> y.set(pos.getY()));
+                    this.editor.editMultiple(this.result.z, (z) -> z.set(pos.getZ()));
                     this.editor.fillData();
                 }
             });

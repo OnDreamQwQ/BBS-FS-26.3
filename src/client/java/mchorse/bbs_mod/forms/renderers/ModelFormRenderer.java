@@ -80,7 +80,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionHand;
 import com.mojang.math.Axis;
 import org.joml.Vector3f;
 import org.joml.Matrix4f;
@@ -479,7 +478,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
         PoseStack newStack = new PoseStack();
 
         MatrixStackUtils.scale(newStack, stack.last().pose());
-        /* TODO(26.3): newStack.last().normal().set(stack.last().getNormalMatrix()); */
+        newStack.last().normal().set(stack.last().normal());
 
         if (ui)
         {
@@ -673,12 +672,32 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
         if (matrix != null)
         {
+            /* 26.3 draws armor as submitted geometry: ArmorRenderer#renderArmorSlot takes the
+             * frame's SubmitNodeCollector, not a MultiBufferSource. Anything reaching here from
+             * an entity renderer has one (ActorEntityRenderer hands it over on the context);
+             * the UI preview and the picking pass do not, and armor has nowhere to go there. */
+            SubmitNodeCollector collector = FormRenderingContext.current == null ? null : FormRenderingContext.current.collector;
+
+            if (collector != null && ActorEntityRenderer.armorRenderer != null)
+            {
+                stack.pushPose();
+                MatrixStackUtils.scale(stack, matrix);
+                MatrixStackUtils.applyTransform(stack, armorSlot.transform);
+                stack.rotateDegrees(Axis.XP, 180F);
+
+                ActorEntityRenderer.armorRenderer.renderArmorSlot(stack, collector, target, type.slot, type, light);
+
+                stack.popPose();
+
+                return;
+            }
+
             CustomVertexConsumerProvider consumers = FormUtilsClient.getProvider();
 
             stack.pushPose();
             MatrixStackUtils.scale(stack, matrix);
             MatrixStackUtils.applyTransform(stack, armorSlot.transform);
-            /* TODO(26.3): stack.rotate(com.mojang.math.Axis.POSITIVE_X.rotationDegrees(180F)); */
+            stack.rotate(com.mojang.math.Axis.XP.rotationDegrees(180F));
 
             /* TODO(1.21.11 render): blend/depth state is now pipeline-encoded; hijack hook left as a no-op. */
             CustomVertexConsumerProvider.hijackVertexFormat((l) -> {});
@@ -741,7 +760,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
                 consumers.setSubstitute(BBSRendering.getColorConsumer(color));
 
-                /* The 1.21.1 entity-flavored ItemRenderer.renderItem overload is gone; the shared replay in
+                /* The 1.21.1 entity-flavored ItemModelResolver.renderItem overload is gone; the shared replay in
                  * ItemFormRenderer resolves the stack through the new item-model system and replays BOTH
                  * vanilla item layers and BBS special-model custom commands into these consumers.
                  * (Left-handedness rides inside the display context now. The 1.21.1-era 0-size OAK_BUTTON
@@ -806,13 +825,13 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
      * {@link #applyFirstPersonArm}). Shared by the in-game arm and the model editor's preview.
      * Returns false when the model has no slot for that hand.
      */
-    public boolean renderFirstPersonHand(PoseStack matrices, int light, Hand hand)
+    public boolean renderFirstPersonHand(PoseStack matrices, int light, InteractionHand hand)
     {
         ModelInstance model = this.getModel();
 
         if (this.animator != null && model != null)
         {
-            /* TODO(26.3): ArmorSlot slot = hand == Hand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand(); */
+            ArmorSlot slot = hand == InteractionHand.MAIN_HAND ? model.getFpMain() : model.getFpOffhand();
 
             if (slot == null)
             {
@@ -852,7 +871,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
             matrices.pushPose();
             matrices.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
-            /* TODO(26.3): MatrixStackUtils.applyTransform(matrices, slot.transform); */
+            MatrixStackUtils.applyTransform(matrices, slot.transform);
 
             BBSModClient.getTextures().bindTexture(this.albedo("", texture));
 
@@ -940,9 +959,10 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
                 if (adopted != null)
                 {
-                    net.minecraft.client.texture.AbstractTexture at = Minecraft.getInstance().getTextureManager().getTexture(adopted);
+                    /* 26.3: AbstractTexture lives under client.renderer.texture now. */
+                    net.minecraft.client.renderer.texture.AbstractTexture at = Minecraft.getInstance().getTextureManager().getTexture(adopted);
 
-                    BBSPickerRenderer.setSampler0(at.getGlTextureView(), at.getSampler());
+                    BBSPickerRenderer.setSampler0(at.getTextureView(), at.getSampler());
                 }
             }
 
@@ -1076,10 +1096,10 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
             }
             else
             {
-                /* TODO(26.3): context.stack.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+                context.stack.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
                 if (context.world != null)
                 {
-                    /* TODO(26.3): context.world.rotate(com.mojang.math.Axis.POSITIVE_Y.rotation(MathUtils.PI)); */
+                    context.world.rotate(com.mojang.math.Axis.YP.rotation(MathUtils.PI));
                 }
             }
 

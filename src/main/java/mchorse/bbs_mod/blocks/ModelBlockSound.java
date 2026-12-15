@@ -2,8 +2,6 @@ package mchorse.bbs_mod.blocks;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.SoundType;
 
-import net.minecraft.world.level.block.SoundType;
-import net.minecraft.util.StringRepresentable;
 
 /**
  * Sound material of a model block. Lives in the block STATE (not the block

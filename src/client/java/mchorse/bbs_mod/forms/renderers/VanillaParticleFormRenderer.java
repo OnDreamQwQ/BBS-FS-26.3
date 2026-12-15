@@ -21,7 +21,7 @@ import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.joml.Vectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Camera;
-import net.minecraft.commands.arguments.coordinates.ParticleEffectArgumentType;
+import net.minecraft.commands.arguments.ParticleArgument;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ItemParticleOption;
@@ -148,10 +148,10 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
              * getTickProgress(false) came out CONSTANT WITHIN A TICK here (probe: the τ-keyed
              * dedupe admitted exactly ~20 renders/sec), which both froze the lerp and starved the
              * redraw — the field is the real per-frame interpolant. */
-            com.mojang.blaze3d.vertex.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
-            float transition = counter instanceof mchorse.bbs_mod.mixin.client.DeltaTrackerAccessor accessor
-                ? accessor.bbs$getTickDelta()
-                : counter.getTickProgress(false);
+            net.minecraft.client.DeltaTracker counter = Minecraft.getInstance().getDeltaTracker();
+            /* The bbs$getTickDelta accessor no longer exists; DeltaTracker.getGameTimeDeltaPartialTick
+             * is the same field read through the public interface. */
+            float transition = counter.getGameTimeDeltaPartialTick(false);
 
             /* Second gate: only under the preview FBO override. A render3D call without it would
              * put the quads into whatever framebuffer is current — black quads in the world. */
@@ -247,17 +247,23 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
         if (this.worldRenderTicks > 0)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            /* A world frame drew the form inside the grace window, so the render path placed the
+             * emitter already (its matrix carries the bone the form hangs on). Only let the grace
+             * expire here; overwriting pos/rot from the entity would snap the burst off the bone. */
+            this.worldRenderTicks -= 1;
         }
         else
         {
-            /* TODO(26.3): this.updateFromEntity(entity); */
+            /* Nothing drew the form (first person hides the player's own model, or the form is
+             * used as an emitter without being rendered): rebuild the placement from the entity. */
+            this.updateFromEntity(entity);
         }
 
-        /* 1.21.x: Level.addParticle(effect, alwaysSpawn, x..., v...) -> addParticleClient
-         * which split the old alwaysSpawn flag into (alwaysSpawn, important/force). Keep
-         * alwaysSpawn=true and force=false to match the prior 8-arg behaviour. */
-        // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） emitTick
+        /* 26.3 split the old addParticle(effect, alwaysSpawn, x, y, z, vx, vy, vz) into
+         * (force, decreased): keep force=true and decreased=false, which is what vanilla's own
+         * 6-argument overload does (false, false) plus the spawn-outside-view behaviour BBS had. */
+        this.emitTick((effect, x, y, z, velocityX, velocityY, velocityZ) ->
+            world.addParticle(effect, true, false, x, y, z, velocityX, velocityY, velocityZ));
     }
 
     /**
@@ -270,8 +276,7 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
      * following you. Rebuilding the placement from the entity keeps them with
      * the player. A form nested on a bone lands on its parent's spot rather
      * than the bone's, which is still far better than standing still.
-    }
-    }
+     */
     private void updateFromEntity(IEntity entity)
     {
         Matrix4f matrix = new Matrix4f().rotateY(MathUtils.toRad(-entity.getBodyYaw()));
@@ -379,17 +384,17 @@ public class VanillaParticleFormRenderer extends FormRenderer<VanillaParticleFor
 
             if (bareId && type == ParticleTypes.BLOCK)
             {
-                return new BlockParticleOption(ParticleTypes.BLOCK, BuiltInRegistries.BLOCK.get(Identifier.parse(args)).defaultBlockState());
+                return new BlockParticleOption(ParticleTypes.BLOCK, BuiltInRegistries.BLOCK.get(Identifier.parse(args)).orElseThrow().value().defaultBlockState());
             }
 
             if (bareId && type == ParticleTypes.ITEM)
             {
-                return new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(BuiltInRegistries.ITEM.get(Identifier.parse(args))));
+                return new ItemParticleOption(ParticleTypes.ITEM, BuiltInRegistries.ITEM.get(Identifier.parse(args)).orElseThrow().value());
             }
 
             StringReader reader = new StringReader(settings.particle.toString() + args);
 
-            return ParticleEffectArgumentType.readParameters(reader, world.getRegistryManager());
+            return ParticleArgument.readParticle(reader, world.registryAccess());
         }
         catch (Exception e)
         {

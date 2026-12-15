@@ -7,8 +7,6 @@ import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 
@@ -26,9 +24,8 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
-import com.mojang.renderpearl.api.pipeline.UniformType;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.resources.Identifier;
@@ -132,6 +129,8 @@ public class BBSShaders
      * @param depthWrite solid geometry keeps writing depth so it self-occludes; flat single-quad forms don't
      * @param cull       the model's own culling flag (see MODEL_CULLED)
      */
+    private static int DEBUG_TEXTURE_LAYERS;
+
     public record ModelVariant(int pass, boolean depthWrite, boolean cull)
     {
         public static final ModelVariant SINGLE = new ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, false);
@@ -170,7 +169,13 @@ public class BBSShaders
      * Custom std140 UBO MultilinkInfo: Filters(vec4), Size(vec2) — the BBS-specific pixelate/erase params
      * the 1.21.1 shader set imperatively as loose `uniform`s. No fog/lighting (2D UI shader).
      */
-    private static final RenderPipeline MULTILINK = registerMultilink();
+    /* NOT REGISTERED ON PURPOSE. The multilink shader samples Sampler3, and 26.3 has no bind-group
+     * constant carrying binding 3, so the program cannot compile against the layout we can express.
+     * 26.3 compiles every registered pipeline during the shader reload and a failure aborts the whole
+     * reload - no fonts, no atlases, black screen. Nothing dispatches this pipeline since the editor
+     * moved its preview onto ScreenQuadPass, so it stays unregistered until the shader is rewritten
+     * to sample through a binding the layout can declare. */
+    private static final RenderPipeline MULTILINK = null;
 
     /* ---- subtitles ----
      * VertexFormat: POSITION_TEXTURE_COLOR
@@ -292,9 +297,10 @@ public class BBSShaders
      * with only its FRAGMENT shader swapped, so blend, depth, vertex format and uniform blocks stay
      * exactly those of the draw it stands in for — the single difference is how the texture is
      * sampled. Component keeps vanilla's vertex shader too (its varyings are what our fragment reads). */
-    private static final RenderPipeline PIXEL_ART = pixelArtPipeline(RenderPipelines.GUI_TEXTURED, "pixelart");
-    private static final RenderPipeline PIXEL_ART_TEXT = pixelArtPipeline(RenderPipelines.GUI_TEXT, "pixelart_text");
-    private static final RenderPipeline PIXEL_ART_TEXT_INTENSITY = pixelArtPipeline(RenderPipelines.GUI_TEXT_GRAYSCALE, "pixelart_text_intensity");
+    /* Built on FIRST USE, not here: 26.3 aborts the whole shader reload on the first pipeline that
+     * fails to compile, so an eager registration is a boot-time risk for a purely cosmetic effect.
+     * Lazily, a failure degrades to vanilla sampling for that draw and nothing else. */
+    private static RenderPipeline pixelArtPipeline;
 
     /* Lazily-built render layers (one per pipeline). RenderType.of caches nothing itself, so we
      * memoize here to keep a single instance the immediate buffer source can key on.
@@ -319,8 +325,65 @@ public class BBSShaders
      * TODO(1.21.11 render): verify at runtime that no explicit re-registration is needed after a
      * resource-pack reload; if it is, move the register(...) calls here behind a guard.
      */
+
+    /**
+     * Register one pipeline set, absorbing a compile failure.
+     *
+     * <p>26.3 compiles every registered pipeline while the shader manager reloads, and a single
+     * failing program aborts that reload - which leaves the client with no fonts, no atlases and a
+     * black screen. While the shaders are being migrated, a broken program must therefore cost its
+     * own feature only: log it once, keep the rest of the set alive, and let the client boot so the
+     * failure is visible in the log instead of on an empty window.</p>
+     */
+    private static void safe(String name, Runnable registration)
+    {
+        try
+        {
+            registration.run();
+        }
+        catch (Throwable e)
+        {
+            org.slf4j.LoggerFactory.getLogger("BBS/pipelines").error(
+                "[bbs:pipelines] " + name + " failed to build - that feature will draw nothing this session", e);
+        }
+    }
     public static void setup()
     {
+        /* BUILD EVERY PIPELINE WE CAN PICK AT DRAW TIME, NOW - NOT ON FIRST USE.
+         *
+         * 26.3 compiles exactly the pipelines the vanilla registry knows about when the shader
+         * manager reloads (ShaderManager -> PipelineCache), and RenderSystem.getCompiledPipeline
+         * looks the result up by pipeline object. A pipeline built later - which is what our
+         * memoised builders did - is never in that cache, so PreparedRenderType.draw dies with
+         * "Failed to find or load pipeline bbs:pipeline/model" the moment a model is submitted.
+         * That is exactly what the film editor hit.
+         *
+         * So this must run from the client initialiser (before the first shader reload), and it
+         * has to touch every variant our renderers can ask for, not just the two static fields.
+         * Keep the matrix below in sync with BBSShaders.ModelVariant usage: pass 0..4 (the
+         * translucent queue's five passes) x cull on/off, depth write always on, plus the two
+         * world copies the Iris path can select. */
+        safe("getSubtitlesProgram", BBSShaders::getSubtitlesProgram);
+        safe("getSelectionProgram", BBSShaders::getSelectionProgram);
+        safe("getParticlesPipeline", BBSShaders::getParticlesPipeline);
+        safe("getPickerPreviewProgram", BBSShaders::getPickerPreviewProgram);
+        safe("getPickerBillboardProgram", BBSShaders::getPickerBillboardProgram);
+        safe("getPickerBillboardNoShadingProgram", BBSShaders::getPickerBillboardNoShadingProgram);
+        safe("getPickerParticlesProgram", BBSShaders::getPickerParticlesProgram);
+        safe("getPickerModelsProgram", BBSShaders::getPickerModelsProgram);
+        /* getPixelArtProgram() is deliberately NOT warmed up here - see its field comment. */
+        getBillboardLayer(null);
+        getParticlesLayer(false);
+        getParticlesLayer(true);
+
+        for (int pass = FormTranslucentQueue.PASS_SINGLE; pass <= FormTranslucentQueue.PASS_TEX_TRANSLUCENT; pass++)
+        {
+            modelPipeline(new ModelVariant(pass, true, false), false);
+            modelPipeline(new ModelVariant(pass, true, true), false);
+        }
+
+        modelPipeline(new ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, false), true);
+        modelPipeline(new ModelVariant(FormTranslucentQueue.PASS_SINGLE, true, true), true);
     }
 
     /* ----------------------------------------------------------------------------------------
@@ -380,25 +443,70 @@ public class BBSShaders
         return PICKER_MODELS;
     }
 
+    /**
+     * Drop the layer/pipeline caches after a resource (or shader) reload.
+     *
+     * <p>26.3 rebuilds the pipeline cache on reload, and a pipeline that fails to compile at that point
+     * is absent from the new cache — but a {@link RenderType} created from it before the reload keeps
+     * pointing at it, so the next draw throws "Failed to find or load pipeline …" inside the engine,
+     * where nothing of ours can catch it. Recreating the layers after the reload makes them look the
+     * pipeline up again. The pixel-art pipeline is also dropped so it re-validates instead of handing
+     * back a handle from the previous cache.</p>
+     */
+    public static void invalidateAfterResourceReload()
+    {
+        pixelArtPipeline = null;
+
+        texturedModelLayers.clear();
+
+        billboardLayer = null;
+        pickerBillboardLayer = null;
+        pickerParticlesLayer = null;
+        particlesLayer = null;
+        particlesOpaqueLayer = null;
+        particlesWorldLayer = null;
+    }
+
     /** Textured UI quads (icons, BBS textures, in-panel previews) with the seam smoothing. */
     public static RenderPipeline getPixelArtProgram()
     {
-        return PIXEL_ART;
+        RenderPipeline pipeline = pixelArtPipeline;
+
+        if (pipeline == null)
+        {
+            pipeline = pixelArtTexturePipeline("pixelart");
+
+            /* Ask the cache once, right here, instead of discovering it at draw time: a pipeline that
+             * fails to compile makes the draw disappear, and a missing pixel-art pipeline must degrade to
+             * vanilla sampling - not to invisible icons. */
+            try
+            {
+                com.mojang.blaze3d.systems.RenderSystem.getCompiledPipeline(pipeline);
+            }
+            catch (RuntimeException e)
+            {
+                org.slf4j.LoggerFactory.getLogger("BBS/pipelines").warn("BBS: the pixel-art pipeline did not compile; falling back to vanilla sampling", e);
+                pipeline = null;
+            }
+
+            pixelArtPipeline = pipeline == null ? RenderPipelines.GUI_TEXTURED : pipeline;
+            pipeline = pixelArtPipeline;
+        }
+
+        return pipeline;
     }
 
-    /** The smoothing counterpart of a vanilla GUI text pipeline, or null if that is not one. */
+    /**
+     * The smoothing counterpart of a vanilla GUI text pipeline, or null if that is not one.
+     *
+     * <p>Returns null on purpose: {@code bbs:core/pixelart_text} declares the WORLD-text varyings
+     * (spherical/cylindrical distances at locations 0/1, vertexColor at 2, texCoord0 at 3), while a GUI
+     * text draw carries vertexColor at 0 and texCoord0 at 1. Swapping that fragment shader into a GUI text
+     * pipeline links two interfaces that do not match - which is why this used to be a stub. Restoring text
+     * smoothing needs a GUI-shaped variant of the shader, not a different snippet.</p>
+     */
     public static RenderPipeline getPixelArtTextProgram(RenderPipeline vanilla)
     {
-        if (vanilla == RenderPipelines.GUI_TEXT)
-        {
-            return PIXEL_ART_TEXT;
-        }
-
-        if (vanilla == RenderPipelines.GUI_TEXT_GRAYSCALE)
-        {
-            return PIXEL_ART_TEXT_INTENSITY;
-        }
-
         return null;
     }
 
@@ -428,19 +536,31 @@ public class BBSShaders
      */
     public static RenderType getModelLayer(ModelVariant variant, net.minecraft.resources.Identifier texture)
     {
-        return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, texture, BBSRendering.isIrisWorldForms()), (key) ->
-        {
-            RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(modelPipeline(key.variant(), key.world()))
-                .useLightmap()
-                .useOverlay();
+        /* Vanilla entity layers instead of a pipeline of our own.
+         *
+         * The custom pipeline was registered by hand and never reached the engine's prepared-frame path, so the
+         * dynamic transforms it needs were never uploaded: the first world form drew with a null buffer view and
+         * took the whole frame with it. The engine's own entity layers are prepared in full (transform, light,
+         * overlay, atlas) whenever they are submitted, so the geometry only has to be correct here.
+         *
+         * A null texture means "the renderer bound nothing", which for block forms is the block atlas. Feeding
+         * LOCATION_BLOCKS there is what turns the white untextured box back into the block's own texture. */
+        net.minecraft.resources.Identifier resolved = texture == null
+            ? net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS
+            : texture;
 
-            if (key.texture() != null)
+        return texturedModelLayers.computeIfAbsent(new ModelLayerKey(variant, resolved, false), (key) ->
+        {
+            if (DEBUG_TEXTURE_LAYERS < 8)
             {
-                setup.withTexture("Sampler0", key.texture());
+                DEBUG_TEXTURE_LAYERS++;
+                System.out.println("[BBS-TEX] model layer cull=" + key.variant().cull()
+                    + " texture=" + key.texture() + (texture == null ? " (block atlas fallback)" : ""));
             }
 
-            return RenderType.create(BBSMod.MOD_ID + "_model" + key.variant().suffix() + (key.world() ? "_world" : "")
-                + (key.texture() == null ? "" : "_" + key.texture().getPath()), setup.createRenderSetup());
+            return key.variant().cull()
+                ? net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(key.texture())
+                : net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(key.texture());
         });
     }
 
@@ -632,28 +752,46 @@ public class BBSShaders
 
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/model");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
+        /* Seeded from the vanilla ENTITY snippet, not hand-built. The shader below imports
+         * minecraft:light/dynamictransforms/projection/fog and reads Sampler0/Sampler1/Sampler2, i.e. it is
+         * an entity-level program; the snippet supplies the vertex format, topology, Sampler0/Sampler2 and
+         * the matrices/fog/lighting bind groups that contract requires. Everything it does not cover
+         * (location, shaders, cull, pass define, the overlay sampler) is still ours. */
+        RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelinesAccess.ENTITY_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/model" + variant.suffix() + (world ? "_world" : "")))
             .withVertexShader(shader)
             .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.ENTITY).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withColorTargetState(new ColorTargetState(BLEND))
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(variant.cull())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Lighting", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0")
-            .withSampler("Sampler1")
-            .withSampler("Sampler2");
+            /* 26.3: a snippet only carries the geometry + bind-group contract - colour targets are
+             * declared per pipeline. Vanilla's ENTITY_CUTOUT appends ColorTargetState.DEFAULT and
+             * ENTITY_TRANSLUCENT appends new ColorTargetState(BlendFunction.TRANSLUCENT), precisely
+             * because ENTITY_SNIPPET declares none. Seeding from the snippet and building straight away
+             * therefore produced a zero-target pipeline, and the engine threw "Render pass color
+             * attachment count must match pipeline color target state count" the first time this layer
+             * was drawn in a single-attachment pass (the first-person hand pass, i.e. simply holding a
+             * BBS item). Blending follows the pass: the translucent passes need it, the rest do not. */
+            .withColorTargetState(variant.pass() == FormTranslucentQueue.PASS_TRANSLUCENT
+                || variant.pass() == FormTranslucentQueue.PASS_TEX_TRANSLUCENT
+                ? new ColorTargetState(BLEND) : ColorTargetState.DEFAULT);
+        /* ENTITY_SNIPPET does NOT contain Sampler1 — 26.3 adds the overlay sampler per pipeline that
+         * samples it (RenderPipelines builds ENTITY_SOLID as builder(ENTITY_SNIPPET) +
+         * BindGroupLayouts.SAMPLER1, and the entity pipelines that never read the overlay pass a
+         * NO_OVERLAY define instead). model.vsh samples Sampler1 for the overlay colour and every model
+         * RenderType here calls RenderSetup#useOverlay, so the binding belongs in this pipeline's
+         * contract: PipelineBuilder#generateBackendCreateInfo resolves each SPIR-V descriptor name
+         * against the flattened bind-group layouts and fails the compile with "Unable to find shader
+         * defined uniform (Sampler1)" when the layout has no such uniform. Without this line the
+         * pipeline comes back null and the whole model/lit/textured family silently stops drawing. */
+        builder.withBindGroupLayout(BindGroupLayouts.SAMPLER1);
+        /* 26.3: RenderPipeline.Builder 不再有 withSampler（**旧 per-pipeline sampler 已不存在**）——
+         * 采样器改由 RenderType/RenderSetup 的 withTexture("SamplerN", ...) 声明，别再按旧写法加回来。 */
 
         if (variant.pass() != FormTranslucentQueue.PASS_SINGLE)
         {
             builder.withShaderDefine("PASS_MODE", variant.pass());
         }
 
-        RenderPipeline pipeline = builder.build();
+        RenderPipeline pipeline = RenderPipelinesAccess.register(builder.build());
 
         if (world)
         {
@@ -703,22 +841,25 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath("minecraft", "core/position_tex_color");
 
-        RenderPipeline.Builder builder = null;
+        /* TODO(26.3 verify): the builder chain below was lost in an earlier bulk edit that left only
+         * "builder = null; ... return pipeline;" behind. Rebuilt from the javadoc above (cull ON,
+         * unlit) and from the shape of modelPipeline(): same std140 blocks minus Lighting, blend on
+         * because billboards are drawn with alpha. If the in-game billboard comes out too bright or
+         * wrongly depth-tested, this is the place to look. */
+        RenderPipeline.Builder builder = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/billboard"))
+            .withVertexShader(shader)
+            .withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withColorTargetState(new ColorTargetState(BLEND))
+            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
+            .withCull(true)
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-        return pipeline;
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**
@@ -736,18 +877,15 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/particles");
 
-        RenderPipeline.Builder builder = RenderPipeline.builder()
+        /* Seeded from ENTITY_NO_LIGHTMAP_SNIPPET: bbs:core/particles imports dynamictransforms/
+         * projection/fog and reads Sampler0 (albedo) + Sampler2 (lightmap), which is precisely that
+         * vanilla contract. The hand-built group list had no sampler groups and collided on binding
+         * indices, so the pipeline could not compile and every particle draw was dropped. */
+        RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelinesAccess.ENTITY_NO_LIGHTMAP_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/particles" + (world ? "_world" : "") + (blend ? "" : "_opaque")))
             .withVertexShader(shader)
             .withFragmentShader(shader)
-            .withVertexBinding(0, DefaultVertexFormat.PARTICLE).withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Fog", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0")
-            .withSampler("Sampler2");
+            .withCull(false);
 
         if (blend)
         {
@@ -755,10 +893,16 @@ public class BBSShaders
         }
         else
         {
-            builder.withUnusedColorTargetState(0);
+            /* 26.3: a pipeline with zero colour targets is only legal inside a depth-only pass. This
+             * layer writes pixels into the colour attachment and merely does not blend, so it has to
+             * declare one target: ColorTargetState.DEFAULT = (no blend, RGBA8_UNORM, WRITE_ALL).
+             * Declaring it as withUnusedColorTargetState(0) made the engine throw
+             * "Render pass color attachment count must match pipeline color target state count"
+             * the moment any single-attachment pass (e.g. the hand pass) drew this layer. */
+            builder.withColorTargetState(ColorTargetState.DEFAULT);
         }
 
-        RenderPipeline pipeline = builder.build();
+        RenderPipeline pipeline = RenderPipelinesAccess.register(builder.build());
 
         if (world)
         {
@@ -792,13 +936,15 @@ public class BBSShaders
             .withColorTargetState(new ColorTargetState(BLEND))
             .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(false)
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build())
-            .withSampler("Sampler0")
-            .withSampler("Sampler3");
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            /* multlink.fsh also samples Sampler3 (the second texture); vanilla has no bind-group
+             * constant carrying binding 3, and this pipeline is not dispatched yet (the editor routes
+             * its preview through ScreenQuadPass + setUniform), so only Sampler0 is declared here. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("MultilinkInfo", UniformType.UNIFORM_BUFFER).build());
 
-        return builder.build();
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**
@@ -821,19 +967,28 @@ public class BBSShaders
     {
         Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/selection");
 
-        RenderPipeline.Builder builder = null;
+        RenderPipeline.Builder builder = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/selection"))
+            .withVertexShader(shader)
+            .withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            /* Blend off: the fragment shader discards or writes an opaque checker texel (see the javadoc). */
+            /* Same reasoning as registerParticles(false): "no blend but still write colour" is one
+             * colour target with the write mask full, not zero targets. */
+            .withColorTargetState(ColorTargetState.DEFAULT)
+            /* No depth: this is a flat overlay into its own target. ALWAYS_PASS + writeDepth=false is the
+             * 26.3 spelling of "disabled" (there is no NO_DEPTH_TEST constant): the test never rejects
+             * the quad and the pass never writes depth, so it neither occludes nor gets occluded. */
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+            .withCull(false)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            /* Sampler0: selection.fsh samples the checker texture. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            /* SelectionInfo (Phase, Scale) is the BBS-specific block the fragment shader imports. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("SelectionInfo", UniformType.UNIFORM_BUFFER).build());
 
-
-
-
-
-
-
-
-
-
-
-
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**
@@ -845,15 +1000,54 @@ public class BBSShaders
      * them by hand means re-deriving that list from vanilla's private snippets and re-deriving it again
      * every time they change; asking the prototype cannot drift.</p>
      */
-    private static RenderPipeline pixelArtPipeline(RenderPipeline prototype, String name)
+    private static RenderPipeline pixelArtTexturePipeline(String name)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
-        return prototype;
+        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/" + name);
+
+        RenderPipeline pipeline = RenderPipeline.builder(RenderPipelinesAccess.GUI_TEXTURED_SNIPPET)
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/" + name))
+            .withFragmentShader(shader)
+            /* Same contract as above: GUI_TEXTURED_SNIPPET carries no colour target of its own, so the
+             * pipeline has to declare one or the first draw into a colour pass throws. Pixel-art
+             * textures are drawn as blended GUI quads, hence TRANSLUCENT rather than DEFAULT. */
+            .withColorTargetState(new ColorTargetState(BLEND))
+            .build();
+
+        return RenderPipelinesAccess.register(pipeline);
     }
+    /**
+     * Subtitles are a blended, unlit overlay drawn into the world pass: {@code bbs:core/subtitles} imports
+     * dynamictransforms/projection in the vertex stage and samples Sampler0 in the fragment stage, so the
+     * pipeline is the same shape as the billboard one with blending on and depth testing off.
+     *
+     * <p>This used to be a stub returning {@code null}, which meant every subtitle draw dereferenced a null
+     * pipeline the moment anyone enabled them.</p>
+     */
     private static RenderPipeline registerSubtitles()
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return null;
+        Identifier shader = Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "core/subtitles");
+
+        RenderPipeline pipeline = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/subtitles"))
+            .withVertexShader(shader)
+            .withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withColorTargetState(new ColorTargetState(BLEND))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+            .withCull(false)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            /* The fragment shader declares the custom std140 block SubtitlesInfo; a shader that
+             * reads a uniform block the pipeline never declares fails to compile, and 26.3 aborts the
+             * whole shader reload on the first failed pipeline - which is exactly how a missing line
+             * here turns into a black screen at boot. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("SubtitlesInfo", UniformType.UNIFORM_BUFFER).build())
+            /* Sampler BEFORE the custom block, matching registerSelection: the vertex stage pulls
+             * DynamicTransforms/Projection first, then the fragment stage's own group. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .build();
+
+        return RenderPipelinesAccess.register(pipeline);
     }
 
     /**
@@ -878,14 +1072,23 @@ public class BBSShaders
              * blending it against the transparent-black clear premultiplied it, so the blit multiplied by
              * alpha a SECOND time and any highlight below full opacity came out dark (it looked right only
              * at alpha 1, where the square is a no-op). */
+            /* One colour target with blending off: the picker writes an exact object id into the
+             * colour attachment, so it must not blend, but it must still write (a zero-target
+             * pipeline is only legal in a depth-only pass and throws when a colour pass binds it). */
+            .withColorTargetState(ColorTargetState.DEFAULT)
             .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withCull(false)
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
-            .withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER)
-            .withSampler("Sampler0");
+            /* PICKER_UNIFORM (BBSPicker: HighlightColor vec4, Target int) is a bind-group uniform -
+             * RenderPipeline.Builder has no withUniform(String, UniformType) of its own. */
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform(PICKER_UNIFORM, UniformType.UNIFORM_BUFFER).build())
+            /* Sampler0: every picker fragment shader samples the form texture, so the sampler binding has to be
+             * part of the pipeline contract - a shader that reads a sampler the pipeline never declares is a
+             * compile error, and the pipeline then comes back null from the cache. */
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0);
 
-        return builder.build();
+        return RenderPipelinesAccess.register(builder.build());
     }
 
     /**

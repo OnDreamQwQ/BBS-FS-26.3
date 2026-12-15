@@ -2,24 +2,20 @@ package mchorse.bbs_mod.graphics.texture;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.renderpearl.backend.opengl.GlTextureView;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.AddressMode;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuTexture;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.BBSMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
-import com.mojang.renderpearl.backend.opengl.GlTextureView;
 import net.minecraft.resources.Identifier;
 
 import java.util.WeakHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 /**
@@ -43,8 +39,15 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  */
 public final class AdoptedTexture extends AbstractTexture
 {
-    /* Sampling-only usage; the GUI textured pipeline binds the texture to a sampler slot. */
-    private static final int USAGE = GpuTexture.USAGE_TEXTURE_BINDING;
+    /* Usage flags: exactly what the reference build uses (it passes the literal 12, i.e. binding |
+     * render attachment). Sampling alone would need only the binding bit, but the reference admits
+     * adopted textures as FBO attachments (colour-overlay swatches), so keep parity. */
+    private static final int USAGE = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT;
+
+    /* 26.3: GlTexture/GlTextureView take the device's FrameBufferCache. Adopted textures are never
+     * used as FBO attachments, so one private cache is enough; it only logs bookkeeping that never
+     * happens. If one ever needs to be a render attachment, take the cache off the GpuDevice instead. */
+    private static final FrameBufferCache FBO_CACHE = new FrameBufferCache();
 
     private static final Map<Texture, Identifier> REGISTRY = new WeakHashMap<>();
 
@@ -61,6 +64,9 @@ public final class AdoptedTexture extends AbstractTexture
     private static final Map<Integer, Long> GLID_STAMP = new WeakHashMap<>();
     private static int counter;
 
+    /** Budget for the "invalid texture" diagnostic - see identifier(Texture). */
+    private static int ADOPT_DEBUG;
+
     /**
      * Return (registering on first use) the vanilla {@link Identifier} that resolves to a wrapper of
      * the given BBS texture. Returns {@code null} if the texture is not valid yet.
@@ -69,6 +75,16 @@ public final class AdoptedTexture extends AbstractTexture
     {
         if (texture == null || !texture.isValid())
         {
+            /* Not a warning on its own: callers legitimately probe textures that are still being
+             * uploaded, and the film preview asks every frame. Print a handful of times, otherwise a
+             * single missing texture would bury the log. */
+            if (ADOPT_DEBUG < 8)
+            {
+                ADOPT_DEBUG++;
+
+                System.out.println("[BBS-ADOPT] invalid texture " + (texture == null ? "null" : ("id=" + texture.id + " " + texture.width + "x" + texture.height)));
+            }
+
             return null;
         }
 
@@ -94,7 +110,7 @@ public final class AdoptedTexture extends AbstractTexture
                 REGISTRY.put(texture, id);
             }
 
-            Minecraft.getInstance().getTextureManager().registerTexture(id,
+            Minecraft.getInstance().getTextureManager().register(id,
                 new AdoptedTexture(texture.id, "bbs_adopted_" + texture.id,
                     texture.width, texture.height, linear));
             LINEAR.put(texture, linear);
@@ -143,7 +159,7 @@ public final class AdoptedTexture extends AbstractTexture
                 GLID_REGISTRY.put(glId, id);
             }
 
-            Minecraft.getInstance().getTextureManager().registerTexture(id,
+            Minecraft.getInstance().getTextureManager().register(id,
                 new AdoptedTexture(glId, "bbs_adopted_glid_" + glId, width, height, linear));
             GLID_STAMP.put(glId, stamp);
         }
@@ -159,7 +175,7 @@ public final class AdoptedTexture extends AbstractTexture
      */
     public static void register(Identifier id, Texture texture)
     {
-        Minecraft.getInstance().getTextureManager().registerTexture(id,
+        Minecraft.getInstance().getTextureManager().register(id,
             new AdoptedTexture(texture.id, "bbs_adopted_" + texture.id, texture.width, texture.height, texture.isLinear()));
     }
 
@@ -181,12 +197,15 @@ public final class AdoptedTexture extends AbstractTexture
     {
         AdoptedGlTexture glTexture = new AdoptedGlTexture(glId, label, width, height);
 
-        /* TODO(26.3): this.glTexture = glTexture; */
-        /* TODO(26.3): this.glTextureView = new AdoptedGlTextureView(glTexture); */
+        /* 26.3: AbstractTexture exposes the pair as `texture` / `textureView` (GpuTexture and
+         * GpuTextureView). Without these two lines the registered wrapper has a null view and every
+         * GUI sample of an adopted BBS texture draws nothing (or NPEs in the sampler). */
+        this.texture = glTexture;
+        this.textureView = new AdoptedGlTextureView(glTexture);
 
         FilterMode filter = linear ? FilterMode.LINEAR : FilterMode.NEAREST;
 
-        this.sampler = RenderSystem.getSamplerCache().get(
+        this.sampler = RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, filter, filter, false);
     }
 
@@ -201,8 +220,18 @@ public final class AdoptedTexture extends AbstractTexture
     {
         private AdoptedGlTexture(int glId, String label, int width, int height)
         {
-            super(USAGE, label, TextureFormat.RGBA8,
-                Math.max(1, width), Math.max(1, height), 1, 1, glId);
+            /* 26.3 ctor (verified against the 3.0-beta-10-26.3 reference build, which is the only
+             * known-good 26.3 BBS: it passes usage first and the adopted GL id 8th):
+             *   (int usage, String label, GpuFormat, int w, int h, int depth, int mips,
+             *    int glId, FrameBufferCache)
+             *
+             * This port had the two ints SWAPPED - the adopted id was handed to `usage` and the
+             * constant 12 to `glId`, so every adopted BBS texture sampled GL texture #12, i.e.
+             * whatever the driver happened to have there. That is the "icons are noise / black"
+             * symptom: the wrapper was valid, the registration was valid, the sampled id was not.
+             */
+            super(USAGE, label, GpuFormat.RGBA8_UNORM,
+                Math.max(1, width), Math.max(1, height), 1, 1, glId, FBO_CACHE);
         }
 
         @Override
@@ -217,7 +246,7 @@ public final class AdoptedTexture extends AbstractTexture
     {
         private AdoptedGlTextureView(AdoptedGlTexture texture)
         {
-            super(texture, 0, 1);
+            super(texture, 0, 1, FBO_CACHE);
         }
 
         @Override

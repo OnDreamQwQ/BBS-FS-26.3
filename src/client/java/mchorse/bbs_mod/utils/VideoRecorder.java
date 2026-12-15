@@ -10,7 +10,6 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.graphics.PixelPackState;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.utils.UIUtils;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;

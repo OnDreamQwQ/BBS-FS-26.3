@@ -1,9 +1,9 @@
 package mchorse.bbs_mod.particles.emitter;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -42,8 +42,11 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.rendertype.RenderType;
 public class ParticleEmitter
 {
+    private static final PoseStack IDENTITY = new PoseStack();
+
     public ParticleScheme scheme;
     public List<Particle> particles = new ArrayList<>();
     public Map<String, IExpression> variables;
@@ -464,18 +467,18 @@ public class ParticleEmitter
              * via GameRenderer::getPositionTexColorProgram with culling disabled; the migrated particles pipeline
              * has cull off too, and the components' renderUI writes a full-bright light so the lightmap sampler
              * (the only difference from the original POSITION_TEXTURE_COLOR format) leaves the colour unchanged. */
-            /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT); */
+            BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR);
 
             for (IComponentParticleRender render : list)
             {
-                /* TODO(26.3): render.renderUI(this.uiParticle, builder, matrix, transition); */
+                render.renderUI(this.uiParticle, builder, matrix, transition);
             }
 
-            /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
+            MeshData built = builder.buildOrThrow();
 
             if (built != null)
             {
-                /* TODO(26.3): BBSShaders.getParticlesLayer().draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, BBSShaders.getParticlesLayer(), built);
             }
         }
     }
@@ -483,7 +486,7 @@ public class ParticleEmitter
     /**
      * Render all the particles in this particle emitter
      */
-    public void render(VertexFormat format, RenderLayer layer, PoseStack stack, int overlay, float transition)
+    public void render(VertexFormat format, RenderType layer, PoseStack stack, int overlay, float transition)
     {
         if (this.scheme == null)
         {
@@ -524,7 +527,7 @@ public class ParticleEmitter
 
             if (built != null)
             {
-                /* TODO(26.3): layer.draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, layer, built);
             }
         }
 

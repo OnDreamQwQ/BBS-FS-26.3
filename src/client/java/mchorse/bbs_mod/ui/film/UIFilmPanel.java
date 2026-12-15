@@ -1418,7 +1418,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         Camera camera = new Camera();
         Minecraft mc = Minecraft.getInstance();
 
-        /* TODO(26.3): camera.set(mc.player, MathUtils.toRad(mc.options.getFov().getValue())); */
+        camera.set(mc.player, MathUtils.toRad(mc.options.fov().get()));
 
         clip.layer.set(8);
         clip.duration.set(BBSSettings.getDefaultDuration());
@@ -1735,7 +1735,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
         if (this.entered)
         {
-            ClientPlayerEntity player = Minecraft.getInstance().player;
+            LocalPlayer player = Minecraft.getInstance().player;
             Vec3 pos = player.position();
             Vector3d cameraPos = this.camera.position;
             double distance = cameraPos.distance(pos.x, pos.y, pos.z);

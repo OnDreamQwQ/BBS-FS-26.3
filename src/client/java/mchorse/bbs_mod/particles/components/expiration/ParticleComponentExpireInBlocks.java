@@ -19,7 +19,7 @@ public class ParticleComponentExpireInBlocks extends ParticleComponentExpireBloc
 
         for (String block : this.blocks)
         {
-            if (current.getBlock().getRegistryEntry().registryKey().getValue().toString().equals(block))
+            if (current.getBlock().builtInRegistryHolder().key().identifier().toString().equals(block))
             {
                 particle.setDead();
 

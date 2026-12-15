@@ -8,7 +8,6 @@ import mchorse.bbs_mod.camera.controller.PlayCameraController;
 import mchorse.bbs_mod.client.BBSRendering;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Gui;
-import com.mojang.blaze3d.vertex.DeltaTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,12 +16,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Gui.class)
 public class InGameHudMixin
 {
-    @Inject(method = "render", at = @At(value = "HEAD"), cancellable = true)
-    public void render(GuiGraphicsExtractor drawContext, DeltaTracker tickCounter, CallbackInfo info)
+    /**
+     * 26.3 deleted {@code Gui#render(GuiGraphicsExtractor, DeltaTracker)} and replaced the immediate
+     * HUD draw with state extraction ({@code extractRenderState}) feeding {@code Hud}, which the GUI
+     * renderer replays later. Cancelling extraction is the equivalent of cancelling the old render:
+     * no HUD elements are collected for this frame.
+     */
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V", at = @At("HEAD"), cancellable = true)
+    public void render(DeltaTracker tickCounter, boolean bl, boolean bl2, CallbackInfo info)
     {
         ICameraController current = BBSModClient.getCameraController().getCurrent();
 
-        if (current instanceof PlayCameraController)
+        /* The cancellation must NEVER run while a Screen is current: in 26.3 Gui#extractRenderState
+         * is the single entry that also extracts the active screen (that is why the dashboard went
+         * completely blank -- not even its background -- once hudHiddenByMenu was set on open, and
+         * why no UIScreen#extractRenderState call appeared in the log at all). Vanilla already
+         * suppresses the HUD while a screen is up, so the menu case needs no cancellation. */
+        if (net.minecraft.client.Minecraft.getInstance().gui.screen() != null)
+        {
+            return;
+        }
+
+        if (current instanceof PlayCameraController || BBSRendering.hudHiddenByMenu)
         {
             BBSRendering.onRenderBeforeScreen();
 
@@ -30,9 +45,8 @@ public class InGameHudMixin
         }
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
-    public void onRenderEnd(CallbackInfo info)
-    {
-        BBSRendering.onRenderBeforeScreen();
-    }
+    /* Capturing here used to run at the extractor's RETURN. On 26.3 that is still inside the recording phase:
+     * the interface is composited later by GuiRenderer.render(), so the target this sampled belonged to the
+     * previous frame - the film preview then showed the panel inside itself. The capture now sits immediately
+     * before the composite (GameRendererMixin#bbs$beforeInterfaceComposite). */
 }

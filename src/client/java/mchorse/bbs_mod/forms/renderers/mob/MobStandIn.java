@@ -24,9 +24,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.resources.Identifier;
 
+import com.mojang.brigadier.StringReader;
 import java.util.UUID;
+import net.minecraft.client.player.RemotePlayer;
 
 /**
  * A vanilla entity standing in for a form's actor, so vanilla's own model code can be run for it.
@@ -85,26 +89,35 @@ public class MobStandIn
 
         CompoundTag compound = new CompoundTag();
 
-        try
+        if (nbt != null && !nbt.isBlank())
         {
-            /* 1.21.5: new TagParser(StringReader).parseCompound() -> TagParser.readCompound(String). */
-            /* TODO(26.3): compound = TagParser.readCompound(nbt); */
+            try
+            {
+                /* 26.3 dropped TagParser#readCompound(String); the Brigadier-flavoured entry point is what
+                 * is left, and it reads the same "{...}" an author types into the panel. */
+                compound = TagParser.parseCompoundAsArgument(new StringReader(nbt));
+            }
+            catch (Exception e)
+            {}
         }
-        catch (Exception e)
-        {}
 
         Identifier identifier = Identifier.tryParse(id);
-        /* TODO(26.3): EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsId(identifier) ? BuiltInRegistries.ENTITY_TYPE.get(identifier) : null; */
 
-        /* 1.21.2: EntityType.create(Level) -> create(Level, EntitySpawnReason). */
-        /* TODO(26.3): this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND); */
+        /* containsId was renamed containsKey, and get() now answers with a Holder — getValue is the
+         * overload that still hands back the type itself. */
+        EntityType<?> type = identifier != null && BuiltInRegistries.ENTITY_TYPE.containsKey(identifier)
+            ? BuiltInRegistries.ENTITY_TYPE.getValue(identifier)
+            : null;
+
+        this.entity = type == null ? null : type.create(world, EntitySpawnReason.COMMAND);
 
         if (this.entity == null && player)
         {
-            this.entity = new OtherClientPlayerEntity(world, slim ? SLIM : WIDE);
-            /* 1.21.9: Player.PLAYER_MODEL_PARTS moved to Avatar.PLAYER_MODE_CUSTOMIZATION_ID
-             * (same tracked byte, renamed; opened via bbs.accesswidener). All cosmetic layers on, as before. */
-            /* TODO(26.3): this.entity.getDataTracker().set(Avatar.PLAYER_MODE_CUSTOMIZATION_ID, (byte) 0b1111111); */
+            /* The armour-stand half of this class reads the entity through the vanilla renderer, so a
+             * player shape has to be a real player entity. The cosmetic-parts byte that used to be set on
+             * the data tracker is no longer reachable without the access widener (which this build does
+             * not apply); RemotePlayer's own default already enables every skin layer, so nothing is lost. */
+            this.entity = new RemotePlayer(world, slim ? SLIM : WIDE);
         }
 
         if (this.entity != null)
@@ -113,15 +126,15 @@ public class MobStandIn
 
             try
             {
-                /* 1.21.6 persistence rewrite: Entity.readNbt(CompoundTag) -> readData(ValueInput).
-                 * The user-typed NBT can be anything, and a mob that fails mid-read is still
-                 * usable — it just ignores the broken tags, like the old readNbt did. */
-                /* TODO(26.3): this.entity.readData(TagValueInput.create(ProblemReporter.DISCARDING, world.getRegistryManager(), compound)); */
+                /* 1.21.6 persistence rewrite: readNbt(CompoundTag) -> load(ValueInput). The author's NBT can
+                 * be anything; a mob that fails mid-read is still usable, exactly like the old readNbt. */
+                this.entity.load(TagValueInput.create(ProblemReporter.DISCARDING, world.registryAccess(), compound));
             }
             catch (Exception e)
             {}
 
-            /* TODO(26.3): this.entity.noClip = true; */
+            /* noClip was renamed noPhysics and is still a plain public field. */
+            this.entity.noPhysics = true;
         }
 
         return this.entity;
@@ -137,23 +150,21 @@ public class MobStandIn
 
         this.entity.tick();
 
-        /* 1.21.9: Entity prevPitch/prevYaw -> lastPitch/lastYaw; LivingEntity prevHeadYaw/
-         * prevBodyYaw -> lastHeadYaw/lastBodyYaw. */
-        /* TODO(26.3): this.entity.lastPitch = this.prevPitch; */
-        /* TODO(26.3): this.entity.lastYaw = 0F; */
+        /* 26.3 spells the previous-angle fields with the O suffix: yRotO/xRotO on Entity,
+         * yHeadRotO/yBodyRotO on LivingEntity. */
+        this.entity.xRotO = this.prevPitch;
+        this.entity.yRotO = 0F;
 
         if (this.entity instanceof LivingEntity livingEntity)
         {
-            /* TODO(26.3): livingEntity.lastHeadYaw = this.prevYawHead; */
-            /* TODO(26.3): livingEntity.lastBodyYaw = 0F; */
+            livingEntity.yHeadRotO = this.prevYawHead;
+            livingEntity.yBodyRotO = 0F;
 
-            /* Limb swing is so ugly */
-            if (livingEntity.limbAnimator instanceof LimbAnimatorAccessor a && source.getLimbAnimator() instanceof LimbAnimatorAccessor b)
-            {
-                a.setPrevSpeed(b.getPrevSpeed());
-                a.setSpeed(b.getSpeed());
-                a.setPos(b.getPos());
-            }
+            /* Limb swing is so ugly - but 26.3 removed LimbAnimator outright: LivingEntity has no
+             * limbAnimator field any more and the class is gone from the jar. The transplant below
+             * cannot run, so the stand-in keeps its own (zero) limb speed and the limbs freeze
+             * instead of mirroring the recorded walk. Kept as a note so nobody re-invents it: when
+             * 26.3 exposes the new animation state, this is the place to re-wire it. */
 
             /* HumanoidArm swing */
             float handSwingProgress = source.getHandSwingProgress(0F);
@@ -165,20 +176,20 @@ public class MobStandIn
 
             if (handSwingProgress > 0 && this.prevHandSwing == 0)
             {
-                /* TODO(26.3): livingEntity.swingHand(InteractionHand.MAIN_HAND); */
+                livingEntity.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
             }
 
             this.prevHandSwing = handSwingProgress;
         }
 
         this.entity.setYRot(0F);
-        /* TODO(26.3): this.entity.setHeadYaw(source.getHeadYaw() - source.getBodyYaw()); */
+        this.entity.setYHeadRot(source.getHeadYaw() - source.getBodyYaw());
         this.entity.setXRot(source.getXRot());
-        /* TODO(26.3): this.entity.setBodyYaw(0F); */
+        this.entity.setYBodyRot(0F);
 
         this.entity.setPos(source.getX(), source.getY(), source.getZ());
         this.entity.setOnGround(source.isOnGround());
-        /* TODO(26.3): this.entity.setSneaking(source.isSneaking()); */
+        this.entity.setShiftKeyDown(source.isSneaking());
         this.entity.setSprinting(source.isSprinting());
         this.entity.setSwimming(source.isSwimming());
         ((EntityInvoker) this.entity).bbs$setFlag(EntityState.FALL_FLYING_FLAG, source.isFallFlying());
@@ -187,16 +198,19 @@ public class MobStandIn
         /* Since 1.21.1 equipStack belongs to LivingEntity, not Entity */
         if (this.entity instanceof LivingEntity living)
         {
-            /* TODO(26.3): living.equipStack(EquipmentSlot.MAINHAND, source.getEquipmentStack(EquipmentSlot.MAINHAND)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.OFFHAND, source.getEquipmentStack(EquipmentSlot.OFFHAND)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.HEAD, source.getEquipmentStack(EquipmentSlot.HEAD)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.CHEST, source.getEquipmentStack(EquipmentSlot.CHEST)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.LEGS, source.getEquipmentStack(EquipmentSlot.LEGS)); */
-            /* TODO(26.3): living.equipStack(EquipmentSlot.FEET, source.getEquipmentStack(EquipmentSlot.FEET)); */
+            /* equipStack is setItemSlot now; the ItemStack comes from the actor, so the morph carries
+             * whatever the recorded entity was holding. */
+            for (EquipmentSlot slot : EquipmentSlot.values())
+            {
+                ItemStack stack = source.getEquipmentStack(slot);
+
+                /* BBS only knows the six worn slots; anything else stays empty rather than null. */
+                living.setItemSlot(slot, stack == null ? ItemStack.EMPTY : stack);
+            }
         }
 
-        /* TODO(26.3): this.entity.age = source.getAge(); */
-        /* TODO(26.3): this.entity.noClip = true; */
+        this.entity.tickCount = source.getAge();
+        this.entity.noPhysics = true;
 
         this.prevYawHead = source.getHeadYaw() - source.getBodyYaw();
         this.prevPitch = source.getXRot();

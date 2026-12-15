@@ -13,7 +13,6 @@ import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -36,24 +35,30 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
     }
 
     
-    public void updateRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
+    /**
+     * 26.3 hook names: {@code extractRenderState} / {@code submit}. The 1.21.x spellings
+     * ({@code updateRenderState} / {@code render}) are not overrides and are never called.
+     */
+    @Override
+    public void extractRenderState(GunProjectileEntity entity, GunProjectileRenderState state, float tickDelta)
     {
-        /* TODO(26.3): super.updateRenderState(entity, state, tickDelta); */
+        super.extractRenderState(entity, state, tickDelta);
 
         GunProperties properties = entity.getProperties();
         int out = properties.lifeSpan - 2;
 
         state.entity = entity;
         state.tickDelta = tickDelta;
-        /* TODO(26.3): state.yBodyRot = Mth.lerpAngleDegrees(tickDelta, entity.lastYaw, entity.getYRot()); */
-        /* TODO(26.3): state.entityPitch = Mth.lerpAngleDegrees(tickDelta, entity.lastPitch, entity.getXRot()); */
-        /* TODO(26.3): state.fadeScale = Lerps.envelope(entity.age + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out); */
+        state.yBodyRot = Mth.rotLerp(tickDelta, entity.yRotO, entity.getYRot());
+        state.entityPitch = Mth.rotLerp(tickDelta, entity.xRotO, entity.getXRot());
+        state.fadeScale = Lerps.envelope(entity.tickCount + tickDelta, 0, properties.fadeIn, out - properties.fadeOut, out);
     }
 
     
-    public void render(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    @Override
+    public void submit(GunProjectileRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
-        /* TODO(26.3): super.render(state, matrices, queue, cameraState); */
+        super.submit(state, matrices, queue, cameraState);
 
         GunProjectileEntity projectile = state.entity;
 
@@ -80,7 +85,7 @@ public class GunProjectileEntityRenderer extends EntityRenderer<GunProjectileEnt
         try
         {
             FormUtilsClient.render(projectile.getForm(), new FormRenderingContext()
-                .set(FormRenderType.ENTITY, projectile.getFormEntity(), matrices, state.light, OverlayTexture.NO_OVERLAY, state.tickDelta)
+                .set(FormRenderType.ENTITY, projectile.getWrappingEntity(), matrices, state.lightCoords, OverlayTexture.NO_OVERLAY, state.tickDelta)
                 .camera(Minecraft.getInstance().gameRenderer.mainCamera()));
         }
         finally

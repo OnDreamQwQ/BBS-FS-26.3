@@ -6,6 +6,7 @@ import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
@@ -22,6 +23,19 @@ public class FormRenderingContext
     public StencilMap stencilMap;
     public boolean ui;
     public int color;
+    /* 26.3 submits model geometry through the frame's node collector, which is not part of the
+     * legacy MultiBufferSource path this context was built around. Entity renderers hand it in;
+     * null means "no node pipeline here" (UI preview, picking pass), and anything that can only
+     * be submitted (armor) then has nowhere to go. */
+    /**
+     * Collector used by contexts that do not carry one explicitly. {@code ModelPreviewRenderer.begin()}
+     * installs the queue it is about to flush into its own framebuffer, so an in-panel preview submits
+     * through the same path as the world instead of falling into every "no collector -> skip" branch.
+     * Those branches are why editor previews stayed blank while the code read as correct.
+     */
+    public static SubmitNodeCollector collectorFallback;
+
+    public SubmitNodeCollector collector = collectorFallback;
     public boolean modelRenderer;
     public long modelRendererTick;
 
@@ -48,7 +62,8 @@ public class FormRenderingContext
                 this.world.popPose();
             }
 
-            /* TODO(26.3): this.world.loadIdentity(); */
+            /* 26.3: PoseStack has no loadIdentity(); the loop above already popped every entry,
+             * and last() hands out a fresh identity pose on an empty stack. */
         }
         this.light = light;
         this.overlay = overlay;
@@ -83,9 +98,9 @@ public class FormRenderingContext
     public FormRenderingContext camera(net.minecraft.client.Camera /* NECESSARY */ camera)
     {
         this.camera.position.set(camera.position().x, camera.position().y, camera.position().z);
-        /* TODO(26.3): this.camera.rotation.set(MathUtils.toRad(-camera.getXRot()), MathUtils.toRad(camera.getYRot()), 0F); */
-        /* TODO(26.3): this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue()); */
-        /* TODO(26.3): this.camera.view.identity().rotate(camera.getRotation()); */
+        this.camera.rotation.set(MathUtils.toRad(-camera.xRot()), MathUtils.toRad(camera.yRot()), 0F);
+        this.camera.fov = MathUtils.toRad(Minecraft.getInstance().options.fov().get().floatValue());
+        this.camera.view.identity().rotate(camera.rotation());
 
         return this;
     }
@@ -125,6 +140,24 @@ public class FormRenderingContext
     {
         this.modelRenderer = true;
         this.modelRendererTick = tick;
+
+        return this;
+    }
+
+    /**
+     * The one render in flight on the render thread, published by
+     * {@link mchorse.bbs_mod.forms.FormUtilsClient#render(Form, FormRenderingContext)}.
+     *
+     * <p>Armor is drawn from inside a model's bone loop, several call levels below the entity
+     * renderer that owns the collector. Threading it down would have changed half a dozen
+     * signatures for one leaf; a frame-scoped static on the render thread is the same trade the
+     * legacy {@code FormUtilsClient#getProvider()} already makes.
+     */
+    public static FormRenderingContext current;
+
+    public FormRenderingContext collector(SubmitNodeCollector collector)
+    {
+        this.collector = collector;
 
         return this;
     }

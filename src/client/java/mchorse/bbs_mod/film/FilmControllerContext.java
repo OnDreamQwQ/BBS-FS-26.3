@@ -9,7 +9,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import net.minecraft.client.Camera;
-import net.minecraft.client.renderer.MultiBufferSource;
+import mchorse.bbs_mod.client.renderer.MultiBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import java.util.Map;
@@ -77,7 +77,8 @@ public class FilmControllerContext
         this.replay = replay;
         this.camera = Minecraft.getInstance().gameRenderer.mainCamera();
         this.stack = context.poseStack();
-        /* TODO(26.3): this.consumers = context.consumers(); */
+        /* 26.3's LevelRenderContext exposes no MultiBufferSource; the submit path uses the overload below. */
+        this.consumers = null;
         this.transition = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         return this;

@@ -3,9 +3,7 @@ import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.util.filefix.operations.Move;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.item.ItemStack;
-import com.mojang.blaze3d.shaders.Program;
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.camera.CameraUtils;
@@ -55,7 +53,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.InteractionHand;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -333,7 +330,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     }
 
     /**
-     * Hand a click on {@code bone} to the panel's tree — with cube picking on, the cube of the bone
+     * InteractionHand a click on {@code bone} to the panel's tree — with cube picking on, the cube of the bone
      * under the cursor, on the geometry itself, and with shift held the group whose geometry it is.
      * Whether the panel took it.
      */
@@ -656,7 +653,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     /** What the target lets the gizmo offer; everything, for a target with nothing to say about it. */
     private static Gizmo.HandleMask maskOf(ModelSlotTarget target)
     {
-        return target.mask() == null ? Gizmo.HandleMask.ALL_PERMISSIONS : target.mask();
+        return target.mask() == null ? Gizmo.HandleMask.ALL : target.mask();
     }
 
     /**
@@ -831,7 +828,7 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
     {
         if (this.firstPerson)
         {
-            /* TODO(26.3): this.camera.setFov(Minecraft.getInstance().options.getFov().getValue()); */
+            this.camera.setFov(Minecraft.getInstance().options.fov().get());
             this.camera.near = FIRST_PERSON_NEAR;
             this.camera.position.set(0, 0, 0);
             this.camera.rotation.set(0, 0, 0);
@@ -867,7 +864,8 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
             float age = this.entity.getAge();
             float speed = this.proceduralPreview == 1 || this.proceduralPreview == 4 ? 1F : 0F;
             this.entity.getLimbAnimator().setSpeed(speed);
-            /* TODO(26.3): this.entity.getLimbAnimator().updateLimbs(speed, 1F, 1F); */
+            /* 26.3: LimbAnimator.updateLimbs(a,b,c) became WalkAnimationState.update(speed, scale, factor). */
+            this.entity.getLimbAnimator().update(speed, 1F, 1F);
             this.entity.setHeadYaw(this.proceduralPreview == 2 ? (float) Math.sin(age * 0.05F) * 60F : 0F);
             this.entity.setXRot(this.proceduralPreview == 2 ? (float) Math.sin(age * 0.08F) * 30F : 0F);
             this.entity.setSwimming(this.proceduralPreview == 4);
@@ -1001,7 +999,9 @@ public class UIModelEditorRenderer extends UIFormRenderer implements GizmoViewpo
 
         stack.pushPose();
         ModelFormRenderer.applyFirstPersonArm(stack, mainHand);
-        /* TODO(26.3): this.firstPersonShown = renderer.renderFirstPersonHand(stack, LightmapTextureManager.pack(15, 15), mainHand ? Hand.MAIN_HAND : Hand.OFF_HAND); */
+        /* 26.3 kept ModelFormRenderer#renderFirstPersonHand; the imports it needs are already on this
+         * file, so the editor preview draws the same hand the game does instead of staying empty. */
+        this.firstPersonShown = renderer.renderFirstPersonHand(stack, LightTexture.FULL_BRIGHT, mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
         stack.popPose();
 
         this.captureFirstPersonBones(renderer);

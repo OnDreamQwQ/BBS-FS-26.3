@@ -248,7 +248,8 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         this.global = new UIToggle(UIKeys.MODEL_BLOCKS_GLOBAL, (b) ->
         {
             this.modelBlock.getProperties().setGlobal(b.getValue());
-            /* TODO(26.3): Minecraft.getInstance().levelRenderer.reload(); */
+            /* 26.3: LevelRenderer#allChanged() became resetLevelRenderData(); the model block re-bakes there. */
+            net.minecraft.client.Minecraft.getInstance().levelRenderer.resetLevelRenderData();
         });
         this.lookAt = new UIToggle(UIKeys.CAMERA_PANELS_LOOK_AT, (b) -> this.modelBlock.getProperties().setLookAt(b.getValue()));
 
@@ -866,7 +867,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
         this.solid.setValue(body.isSolid());
         this.cameraCollision.setValue(body.isCameraCollision());
         this.hardness.setValue(body.getHardness());
-        /* TODO(26.3): this.lightLevel.setValue(body.getLightEmission()); */
+        this.lightLevel.setValue(body.getLightLevel());
         this.sound.setValue(body.getSound().ordinal());
         this.updateHitboxManualVisibility();
 
@@ -1103,15 +1104,15 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
                 /* The frame shows the block's actual hitbox (its body shape),
                  * so shaping the body gives immediate feedback in the world. */
-                /* TODO(26.3): AABB box = entity.getBoundingBox(); */
+                AABB box = entity.getBoundingBox();
 
                 if (this.hovered == entity || entity == this.modelBlock)
                 {
-                    /* TODO(26.3): Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ, 0, 0.5F, 1F); */
+                    Draw.renderBox(matrices, box.x, box.y, box.z, box.w, box.h, box.d, 0, 0.5F, 1F);
                 }
                 else
                 {
-                    /* TODO(26.3): Draw.renderBox(matrices, box.minX, box.minY, box.minZ, box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ); */
+                    Draw.renderBox(matrices, box.x, box.y, box.z, box.w, box.h, box.d);
                 }
 
                 matrices.popPose();
@@ -1152,7 +1153,7 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
     private AABB getHitbox(ModelBlockEntity closest)
     {
         BlockPos pos = closest.getBlockPos();
-        /* TODO(26.3): AABB box = closest.getBoundingBox(); */
+        net.minecraft.world.phys.AABB box = closest.getShape().bounds();
 
         return new AABB(
             pos.getX() + box.minX, pos.getY() + box.minY, pos.getZ() + box.minZ,

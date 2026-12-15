@@ -8,7 +8,6 @@ import mchorse.bbs_mod.items.GunItem;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionHand;
 
 public class UseItemActionClip extends ItemActionClip
 {

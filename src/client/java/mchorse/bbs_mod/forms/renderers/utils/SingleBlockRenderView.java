@@ -12,8 +12,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.ColorResolver;
-import net.minecraft.world.level.chunk.light.LightingProvider;
 
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.world.level.block.RenderShape;
@@ -37,7 +38,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     private static final int DEFAULT_TINT = 0x3F76E4;
 
     private BlockState state = Blocks.AIR.defaultBlockState();
-    private FluidState fluidState = Fluids.DISCARDING.getDefaultState();
+    private FluidState fluidState = Fluids.EMPTY.defaultFluidState();
     private int light;
 
     public SingleBlockRenderView set(BlockState state, int light)
@@ -58,7 +59,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     @Override
     public FluidState getFluidState(BlockPos pos)
     {
-        return pos.equals(BlockPos.ZERO) ? this.fluidState : Fluids.DISCARDING.getDefaultState();
+        return pos.equals(BlockPos.ZERO) ? this.fluidState : Fluids.EMPTY.defaultFluidState();
     }
 
     @Override
@@ -85,11 +86,18 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     }
 
     
-    public LightingProvider getLightingProvider()
+    public LevelLightEngine getLightEngine()
     {
-        /* Never reached: both light lookups below are overridden, and they are the only
-         * things that would go through a lighting provider. */
-        return null;
+        /* Never reached: both light lookups are overridden, and they are the only things that
+         * would consult a light engine. EMPTY rather than null so a stray default-method call
+         * degrades to "no light" instead of throwing. */
+        return LevelLightEngine.EMPTY;
+    }
+
+    @Override
+    public CardinalLighting cardinalLighting()
+    {
+        return CardinalLighting.DEFAULT;
     }
 
     
@@ -105,7 +113,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     }
 
     
-    public int getColor(BlockPos pos, ColorResolver colorResolver)
+    public int getBlockTint(BlockPos pos, ColorResolver colorResolver)
     {
         ClientLevel world = Minecraft.getInstance().level;
 
@@ -113,7 +121,7 @@ public class SingleBlockRenderView implements BlockAndTintGetter
         {
             /* The form has no place in the world of its own — biome tint comes from where
              * the camera is, so a water form matches the water it stands next to. */
-            return world.getColor(BlockPos.ofFloored(Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos()), colorResolver);
+            return world.getBlockTint(BlockPos.containing(Minecraft.getInstance().gameRenderer.mainCamera().position()), colorResolver);
         }
 
         return DEFAULT_TINT;
@@ -123,6 +131,12 @@ public class SingleBlockRenderView implements BlockAndTintGetter
     public int getHeight()
     {
         return 384;
+    }
+
+    @Override
+    public int getMinY()
+    {
+        return 0;
     }
 
     

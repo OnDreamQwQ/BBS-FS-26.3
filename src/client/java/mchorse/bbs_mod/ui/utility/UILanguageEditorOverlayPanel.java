@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.WeakHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 
 public class UILanguageEditorOverlayPanel extends UIOverlayPanel
 {
@@ -284,15 +285,8 @@ public class UILanguageEditorOverlayPanel extends UIOverlayPanel
         String string = DataToString.toString(translated, true);
         byte[] bytes = string.getBytes(StandardCharsets.UTF_8);
 
-        ByteBuffer buffer = MemoryUtil.memAlloc(bytes.length + 1);
-
-        buffer.put(bytes);
-        buffer.put((byte) '\0');
-        buffer.flip();
-
-        /* TODO(26.3): GLFW.glfwSetClipboardString(Window.getWindow(), buffer); */
-
-        MemoryUtil.memFree(buffer);
+        /* 26.3's keyboard handler takes a String, not a NUL-terminated ByteBuffer. */
+        Minecraft.getInstance().keyboardHandler.setClipboard(string);
     }
 
     private void paste()

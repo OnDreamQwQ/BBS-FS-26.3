@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.film.controller;
+import mchorse.bbs_mod.camera.CameraUtils;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.InteractionHand;
@@ -72,6 +73,7 @@ import mchorse.bbs_mod.utils.RayTracing;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.input.KeyEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -174,7 +176,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
             Camera camera = this.panel.getCamera();
 
             Vector3f rayOffset = new Vector3f();
-            /* TODO(26.3): Vector3f rayDirection = camera.getMouseRay(context.mouseX, context.mouseY, area.x, area.y, area.w, area.h, rayOffset); */
+            Vector3f rayDirection = CameraUtils.getMouseRay(camera.projection, camera.view, context.mouseX, context.mouseY, area.x, area.y, area.w, area.h, rayOffset);
 
             HitResult result = RayTracing.rayTrace(
                 world,
@@ -185,7 +187,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             if (result.getType() == HitResult.Type.BLOCK)
             {
-                /* TODO(26.3): this.panel.replayEditor.moveReplay(result.position().x, result.getPos().y, result.getPos().z); */
+                var hitPos = result.getLocation();
+                this.panel.replayEditor.moveReplay(hitPos.x, hitPos.y, hitPos.z);
             }
         }).active(hasActor).category(category);
         this.keys().register(Keys.FILM_CONTROLLER_RESTART_ACTIONS, this.panel::restartActions).category(category);
@@ -713,7 +716,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
             /* fromKeyCode takes the whole KeyEvent in 1.21.11; modifiers play no part in the
              * look-up, so the third field is the neutral 0 the UI's own key events carry. */
-            /* TODO(26.3): InputUtil.Key utilKey = InputUtil.fromKeyCode(new KeyInput(context.getKeyCode(), context.getScanCode(), 0)); */
+            InputConstants.Key utilKey = InputConstants.getKey(new KeyEvent(context.getKeyCode(), context.getScanCode(), 0));
 
             if (this.canControlWithKeyboard(utilKey))
             {
@@ -724,7 +727,7 @@ public class UIFilmController extends UIElement implements GizmoViewport
         return super.subKeyPressed(context);
     }
 
-    private boolean canControlWithKeyboard(InputUtil.Key utilKey)
+    private boolean canControlWithKeyboard(InputConstants.Key utilKey)
     {
         if (!ClientNetwork.isIsBBSModOnServer())
         {
@@ -733,13 +736,13 @@ public class UIFilmController extends UIElement implements GizmoViewport
 
         Options options = Minecraft.getInstance().options;
 
-        return options.forwardKey.getDefaultKey() == utilKey
-            || options.backKey.getDefaultKey() == utilKey
-            || options.leftKey.getDefaultKey() == utilKey
-            || options.rightKey.getDefaultKey() == utilKey
-            || options.sneakKey.getDefaultKey() == utilKey
-            || options.sprintKey.getDefaultKey() == utilKey
-            || options.jumpKey.getDefaultKey() == utilKey;
+        return options.keyUp.getDefaultKey() == utilKey
+            || options.keyDown.getDefaultKey() == utilKey
+            || options.keyLeft.getDefaultKey() == utilKey
+            || options.keyRight.getDefaultKey() == utilKey
+            || options.keyShift.getDefaultKey() == utilKey
+            || options.keySprint.getDefaultKey() == utilKey
+            || options.keyJump.getDefaultKey() == utilKey;
     }
 
     public Icon getOrbitModeIcon()
@@ -995,7 +998,8 @@ public class UIFilmController extends UIElement implements GizmoViewport
             return;
         }
 
-        net.minecraft.client.render.Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        /* 26.3: Camera moved from client.render to client. */
+        net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
         double x = center.x - camera.position().x;
         double y = center.y - camera.position().y;
         double z = center.z - camera.position().z;

@@ -44,7 +44,11 @@ public class UISection extends UIElement
 
     public UISection()
     {
-        /* TODO(26.3): this(IKey.EMPTY); */
+        /* The no-argument constructor is what every subclass calls, and it must build the header
+         * and body like the other overload: without the delegation the fields stay null, and the
+         * first title(...) call from a subclass constructor dies with an NPE while the dashboard is
+         * being warmed up (UIParticleSchemeSection -> UISection.title). */
+        this(IKey.EMPTY);
     }
 
     public UISection(IKey title)
@@ -257,7 +261,7 @@ public class UISection extends UIElement
     {
         /* 1.21.11: the GUI stack is a 2D Matrix3x2fStack, so the rotation is a plain
          * screen-space rotate about the translated origin instead of a Z quaternion. */
-        Matrix3x2fStack matrices = context.batcher.getContext().getMatrices();
+        Matrix3x2fStack matrices = context.batcher.getContext().pose();
 
         matrices.pushMatrix();
         matrices.translate(cx, cy);

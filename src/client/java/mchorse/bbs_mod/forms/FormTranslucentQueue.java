@@ -1,5 +1,8 @@
 package mchorse.bbs_mod.forms;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import mchorse.bbs_mod.client.render.MeshReplay;
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.commands.Commands;
 
 import mchorse.bbs_mod.BBSSettings;
@@ -206,8 +209,14 @@ public class FormTranslucentQueue
              * the replay. */
             RenderType opaque = layer(variant.withPass(PASS_OPAQUE).withDepthWrite(true), tinted);
 
-            /* TODO(26.3): opaque.draw(built); */
-            add(new BufferCommand(deferred, captured, origin).overlay(overlay));
+            /* The opaque half is built here, in a phase that can hand out a collector. */
+            net.minecraft.client.renderer.SubmitNodeCollector opaqueCollector = QueueDispatch.queue();
+
+            if (opaqueCollector != null)
+            {
+                MeshReplay.submit(opaqueCollector, IDENTITY, opaque, built);
+            }
+            add(new BufferCommand(deferred, captured, origin).setOverlay(overlay));
         }
         else if (needsWholeDefer(stencilMap, alpha))
         {
@@ -227,21 +236,31 @@ public class FormTranslucentQueue
             {
                 /* No shading texels to layer — the single blended pass is already exact,
                  * and the translucent half of the pair would rasterise nothing. */
-                add(new BufferCommand(layer(variant, tinted), captured, origin).overlay(overlay));
+                add(new BufferCommand(layer(variant, tinted), captured, origin).setOverlay(overlay));
             }
             else
             {
-                add(new BufferCommand(layer(variant.withPass(PASS_TEX_OPAQUE), tinted), captured, origin).overlay(overlay));
-                add(new BufferCommand(layer(variant.withPass(PASS_TEX_TRANSLUCENT), tinted), captured, new Vector3f(origin)).overlay(overlay));
+                add(new BufferCommand(layer(variant.withPass(PASS_TEX_OPAQUE), tinted), captured, origin).setOverlay(overlay));
+                add(new BufferCommand(layer(variant.withPass(PASS_TEX_TRANSLUCENT), tinted), captured, new Vector3f(origin)).setOverlay(overlay));
             }
 
             built.close();
         }
         else
         {
-            RenderLayer layer = layer(variant, tinted);
+            RenderType layer = layer(variant, tinted);
 
-            /* TODO(26.3): layer.draw(built); */
+            /* The form keeps its own depth split only when it is actually see-through; a fully opaque
+             * form does not need the queue at all. Draw it now, through the collector, which is the only
+             * submit path 26.3 leaves us in this phase (see docs/GUI-SUBMIT-TODO-26.3.md). */
+            net.minecraft.client.renderer.SubmitNodeCollector collector = QueueDispatch.queue();
+
+            if (collector != null)
+            {
+                MeshReplay.submit(collector, IDENTITY, layer, built);
+            }
+
+            built.close();
         }
     }
 
@@ -361,6 +380,8 @@ public class FormTranslucentQueue
      * (n·o)²/|n|². Not ported: submit()/BufferCommand here take an origin only, so a flat form on
      * this branch still sorts by its centre. */
 
+    private static final PoseStack IDENTITY = new PoseStack();
+
     public static abstract class DrawCommand
     {
         public final float distanceSq;
@@ -372,7 +393,9 @@ public class FormTranslucentQueue
         }
 
         /** The colour overlay swatch as it stood at enqueue time; null = the draw is not tinted. */
-        private int[] overlay;
+        /* protected so BufferCommand (the deferred-buffer twin) can stamp the captured overlay;
+         * it was private when only the base drew immediately. */
+        protected int[] overlay;
 
         public <T extends DrawCommand> T overlay(int[] overlay)
         {
@@ -405,6 +428,12 @@ public class FormTranslucentQueue
     public static class BufferCommand extends DrawCommand
     {
         private final RenderType layer;
+
+        public BufferCommand setOverlay(int[] overlay)
+        {
+            this.overlay = overlay;
+            return this;
+        }
         private final FormRenderCapture.Captured captured;
 
         public BufferCommand(RenderType layer, FormRenderCapture.Captured captured, Vector3f cameraSpaceOrigin)
@@ -420,18 +449,27 @@ public class FormTranslucentQueue
         {
             this.applyOverlay();
 
-            /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(this.captured.params().mode(), this.captured.params().format()); */
+            /* 26.3 has no RenderType#draw and no Tesselator buffer to rebuild into: the captured bytes go
+             * straight into the collector through a custom-geometry lambda. FormRenderCapture.emit() already
+             * copies vertices from the capture into any VertexConsumer, which is exactly the shape 26.3 wants. */
+            net.minecraft.client.renderer.SubmitNodeCollector collector = QueueDispatch.queue();
+            FormRenderCapture.Captured captured = this.captured;
+            RenderType target = this.layer;
+
+            if (collector != null)
+            {
+                collector.submitCustomGeometry(IDENTITY, target,
+                    (pose, consumer) -> FormRenderCapture.emit(captured, captured.params().primitiveTopology(), consumer));
+            }
+
 
             /* Same mode in and out, so emit() copies the vertices straight through; it is shared with
              * the item path, which does need the rewrite. */
-            /* TODO(26.3): FormRenderCapture.emit(this.captured, this.captured.params().mode(), builder); */
 
-            /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
 
-            if (built != null)
-            {
-                /* TODO(26.3): this.layer.draw(built); */
-            }
+            /* 26.3: the captured buffer still has to be rebuilt through the new BufferBuilder/MeshData
+             * path (the three TODO lines above). Until that lands this command draws nothing, which is
+             * why the four TODO markers stay here instead of a silent empty if(). */
         }
     }
 

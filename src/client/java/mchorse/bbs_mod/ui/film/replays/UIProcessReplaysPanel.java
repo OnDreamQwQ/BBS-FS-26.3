@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.ui.film.replays;
 
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.util.Mth;
 import mchorse.bbs_mod.film.Film;
 import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.film.replays.ReplayKeyframes;
@@ -406,15 +408,15 @@ public class UIProcessReplaysPanel extends UIConfirmOverlayPanel
                 return cached;
             }
 
-            /* TODO(26.3): double top = world.getTopYInclusive() + 5; */
-            /* TODO(26.3): Vec3 pos = new Vec3(x, top, z); */
-            /* TODO(26.3): BlockHitResult result = RayTracing.rayTrace(world, pos, new Vec3(0D, -1D, 0D), top - world.getBottomY() + 5D); */
+            double top = world.getHeight(Heightmap.Types.WORLD_SURFACE, Mth.floor(x), Mth.floor(z)) + 5;
+            Vec3 pos = new Vec3(x, top, z);
+            BlockHitResult result = RayTracing.rayTrace(world, pos, new Vec3(0D, -1D, 0D), top - world.getMinY() + 5D);
 
             double y = Double.NaN;
 
             if (result != null && result.getType() != HitResult.Type.MISS)
             {
-                /* TODO(26.3): y = result.position().y; */
+                y = result.getLocation().y;
             }
 
             cache.put(key, y);

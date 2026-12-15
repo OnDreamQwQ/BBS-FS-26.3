@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.ui.dashboard;
-import com.mojang.blaze3d.systems.RenderSystem;
+
+import net.minecraft.world.entity.LivingEntity;import com.mojang.blaze3d.systems.RenderSystem;
 
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
@@ -81,7 +82,7 @@ public class UIDashboard extends UIBaseMenu
     public final OrbitCameraController camera = new OrbitCameraController(this.orbit, 5);
 
     private UISettingsOverlayPanel settingsPanel;
-    private Perspective lastPerspective = Perspective.FIRST_PERSON;
+    private CameraType lastPerspective = CameraType.FIRST_PERSON;
 
     private UIChalkboard chalkboard;
 
@@ -200,12 +201,14 @@ public class UIDashboard extends UIBaseMenu
     public void copyCurrentEntityCamera()
     {
         Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
-        /* TODO(26.3): Vec3 eyePos = cameraEntity.getEyePos(); */
+        Vec3 eyePos = cameraEntity.getEyePosition();
         Camera camera = new Camera();
 
-        /* TODO(26.3): camera.position.set(eyePos.getX(), eyePos.getY(), eyePos.getZ()); */
-        /* TODO(26.3): camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(cameraEntity.getHeadYaw() - 180), 0); */
-        /* TODO(26.3): camera.fov = MathUtils.toRad(Minecraft.getInstance().options.getFov().getValue().floatValue()); */
+        float headYaw = cameraEntity instanceof LivingEntity living ? living.getYHeadRot() : cameraEntity.getYRot();
+
+        camera.position.set(eyePos.x, eyePos.y, eyePos.z);
+        camera.rotation.set(MathUtils.toRad(cameraEntity.getXRot()), MathUtils.toRad(headYaw - 180), 0);
+        camera.fov = MathUtils.toRad(Minecraft.getInstance().options.fov().get().floatValue());
 
         this.orbit.setup(camera);
         this.camera.setup(BBSModClient.getCameraController().camera, 0F);
@@ -245,17 +248,48 @@ public class UIDashboard extends UIBaseMenu
     {
         super.onOpen(oldMenu);
 
-        /* TODO(26.3): this.lastPerspective = Minecraft.getInstance().options.getPerspective(); */
+        this.lastPerspective = Minecraft.getInstance().options.getCameraType();
 
-        /* TODO(26.3): Minecraft.getInstance().options.setPerspective(CameraType.FIRST_PERSON); */
+        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
 
         if (oldMenu != this)
         {
+            /* 26.3: the panels are queued by registerPanels() and normally drained by
+             * DashboardWarmup while the player is still in the world. In this build that drain
+             * never happens (no "Dashboard panel ... built" line ever appears), so the dashboard
+             * opened with an empty panel bar - only the pinned icons and the bottom bar showed.
+             * Flush the queue here: the first open pays the build cost, every later one is free. */
+            this.finishBuilding();
+
             this.panels.open();
 
             /* Which panel is up is a question about the screen being opened, not about it being
              * built — the film panel is simply where a dashboard that has never been opened starts */
-            this.setPanel(this.panels.panel == null ? this.getPanel(UIFilmPanel.class) : this.panels.panel);
+            UIDashboardPanel target = this.panels.panel;
+
+            if (target == null)
+            {
+                target = this.getPanel(UIFilmPanel.class);
+
+                /* 26.3: setPanel() prepends the panel as a child of UIDashboardPanels, and the
+                 * rendered body IS that child. If the class lookup misses we used to call
+                 * setPanel(null), which quietly left the body empty (chrome only, "毛胚"). Falls
+                 * back to whatever registerPanels() did register. */
+                if (target == null && !this.panels.panels.isEmpty())
+                {
+                    target = this.panels.panels.get(0);
+                }
+            }
+
+            System.out.println("[BBS-PANEL] registered=" + this.panels.panels.size()
+                + " current=" + (this.panels.panel == null ? "null" : this.panels.panel.getClass().getSimpleName())
+                + " target=" + (target == null ? "null" : target.getClass().getSimpleName())
+                + " childrenBefore=" + this.panels.getChildren().size());
+
+            this.setPanel(target);
+
+            System.out.println("[BBS-PANEL] afterSetPanel children=" + this.panels.getChildren().size()
+                + " current=" + (this.panels.panel == null ? "null" : this.panels.panel.getClass().getSimpleName()));
         }
 
         BBSModClient.getCameraController().add(this.camera);
@@ -287,7 +321,7 @@ public class UIDashboard extends UIBaseMenu
 
         BBSModClient.getCameraController().remove(this.camera);
 
-        Minecraft.getInstance().options.setPerspective(this.lastPerspective);
+        Minecraft.getInstance().options.setCameraType(this.lastPerspective);
     }
 
     @Override

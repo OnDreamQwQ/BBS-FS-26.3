@@ -100,7 +100,7 @@ public class UIFilmPlayerSettingsOverlayPanel extends UIMessageBarOverlayPanel
         {
             for (int i = 0; i < ReplayKeyframes.HOTBAR_SIZE; i++)
             {
-                /* TODO(26.3): keyframes.hotbar.get(i).insert(this.tick, player.getInventory().getStack(i).copy()); */
+                keyframes.hotbar.get(i).insert(this.tick, player.getInventory().getItem(i).copy());
             }
 
             keyframes.selectedSlot.insert(this.tick, player.getInventory().getSelectedSlot());

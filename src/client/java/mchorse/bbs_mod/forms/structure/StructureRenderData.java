@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.LivingEntity;
@@ -50,8 +49,8 @@ public class StructureRenderData
     {
         Map<BlockPos, BlockState> blockCopy = new LinkedHashMap<>();
         Map<BlockPos, CompoundTag> entityCopy = new LinkedHashMap<>();
-        /* TODO(26.3): blocks.forEach((pos, state) -> blockCopy.put(pos.toImmutable(), state)); */
-        /* TODO(26.3): entities.forEach((pos, nbt) -> entityCopy.put(pos.toImmutable(), nbt.copy())); */
+        blocks.forEach((pos, state) -> blockCopy.put(pos.immutable(), state));
+        entities.forEach((pos, nbt) -> entityCopy.put(pos.immutable(), nbt.copy()));
         return new StructureRenderData(id, new Vec3i(size.getX(), size.getY(), size.getZ()), blockCopy, entityCopy);
     }
 
@@ -96,7 +95,7 @@ public class StructureRenderData
          * the empty/default value is that guard now, so the reads below keep their old outcome on a
          * malformed structure file. */
         ListTag sizeList = root.getListOrEmpty("size");
-        Vec3i size = new Vec3i(sizeList.getInt(0, 0), sizeList.getInt(1, 0), sizeList.getInt(2, 0));
+        Vec3i size = new Vec3i(sizeList.getIntOr(0, 0), sizeList.getIntOr(1, 0), sizeList.getIntOr(2, 0));
 
         ListTag paletteNbt;
 
@@ -116,8 +115,8 @@ public class StructureRenderData
 
         for (int i = 0; i < palette.length; i++)
         {
-            /* Registry implements RegistryEntryLookup itself now — getReadOnlyWrapper() is gone. */
-            /* TODO(26.3): palette[i] = NbtHelper.toBlockState(BuiltInRegistries.BLOCK, paletteNbt.getCompoundOrEmpty(i)); */
+            /* Registry is its own HolderGetter now — asLookup() is gone. */
+            palette[i] = NbtUtils.readBlockState(BuiltInRegistries.BLOCK, paletteNbt.getCompoundOrEmpty(i));
         }
 
         Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
@@ -127,7 +126,7 @@ public class StructureRenderData
         for (int i = 0; i < blocksNbt.size(); i++)
         {
             CompoundTag block = blocksNbt.getCompoundOrEmpty(i);
-            int stateIndex = block.getInt("state", 0);
+            int stateIndex = block.getIntOr("state", 0);
 
             if (stateIndex < 0 || stateIndex >= palette.length)
             {
@@ -136,13 +135,13 @@ public class StructureRenderData
 
             BlockState state = palette[stateIndex];
 
-            if (state.isAir() || state.isOf(Blocks.STRUCTURE_VOID))
+            if (state.isAir() || state.getBlock() == Blocks.STRUCTURE_VOID)
             {
                 continue;
             }
 
             ListTag posList = block.getListOrEmpty("pos");
-            BlockPos pos = new BlockPos(posList.getInt(0, 0), posList.getInt(1, 0), posList.getInt(2, 0));
+            BlockPos pos = new BlockPos(posList.getIntOr(0, 0), posList.getIntOr(1, 0), posList.getIntOr(2, 0));
 
             blocks.put(pos, state);
 

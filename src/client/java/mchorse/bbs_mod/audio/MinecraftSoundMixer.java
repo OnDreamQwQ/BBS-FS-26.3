@@ -217,7 +217,7 @@ public class MinecraftSoundMixer
 
             if (resource.isPresent())
             {
-                try (InputStream stream = resource.get().getInputStream())
+                try (InputStream stream = resource.get().open())
                 {
                     wave = VorbisReader.read(new Link(location.getNamespace(), location.getPath()), stream);
                 }

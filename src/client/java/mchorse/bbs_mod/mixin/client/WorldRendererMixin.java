@@ -6,7 +6,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.world.phys.Vec3;
 
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.renderer.MorphRenderer;
@@ -15,23 +14,25 @@ import mchorse.bbs_mod.forms.renderers.utils.FramebufferDebug;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Camera;
-import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import net.minecraft.client.renderer.LevelRenderer;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import mchorse.bbs_mod.graphics.Framebuffer;
+import mchorse.bbs_mod.forms.QueueDispatch;
 
 @Mixin(LevelRenderer.class)
 public class WorldRendererMixin
 {
     /* 1.21.11 renamed and privatized the outlines framebuffer field. */
     @Shadow
-    private Framebuffer entityOutlineFramebuffer;
+    private com.mojang.blaze3d.pipeline.RenderTarget entityOutlineTarget;
 
     /* Deferred form translucency spans the frame: forms enqueue their translucent pass while
      * entities render, and the queue flushes at the end of LevelRenderEvents.AFTER_ENTITIES (see
@@ -44,6 +45,10 @@ public class WorldRendererMixin
         FormTranslucentQueue.begin();
         FramebufferDebug.newFrame();
 
+        /* Nothing may create a render pass while this one is open (26.3's level renders inside a
+         * single FrameGraph pass), so QueueDispatch parks its nodes until the RETURN below. */
+        QueueDispatch.beginLevelPass();
+
         /* The GUI entity span is closed on RETURN of that draw, which a throw inside it would skip —
          * and a stuck flag would make every world morph draw in the build phase, i.e. vanish. The world
          * is the one place that can state the truth unconditionally: we are not in the GUI here. */
@@ -54,6 +59,11 @@ public class WorldRendererMixin
     public void onRenderWorldEnd(CallbackInfo info)
     {
         FormTranslucentQueue.flush();
+
+        /* The level's pass is closed by now, so this is the first moment a BBS pass may be created:
+         * replay the parked off-screen flushes, then the frame's main-target nodes. */
+        QueueDispatch.endLevelPass();
+        QueueDispatch.drainPending();
     }
 
     /**
@@ -68,12 +78,8 @@ public class WorldRendererMixin
      * fog UBO is intentionally left alone — terrain, when shown, still fades toward the real fog
      * colour rather than the chroma colour.
      */
-    @Inject(
-        method = "renderSky(Lnet/minecraft/client/render/FrameGraphBuilder;Lnet/minecraft/client/render/Camera;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V",
-        at = @At("HEAD"),
-        cancellable = true
-    )
-    private void onRenderSky(FrameGraphBuilder frameGraphBuilder, Camera camera, GpuBufferSlice fog, CallbackInfo info)
+    @Inject(method = "addSkyPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;)V", at = @At("HEAD"), cancellable = true)
+    private void onRenderSky(FrameGraphBuilder frameGraphBuilder, net.minecraft.client.renderer.state.level.CameraRenderState cameraState, GpuBufferSlice fog, CallbackInfo info)
     {
         if (BBSSettings.chromaSkyEnabled.get())
         {
@@ -81,16 +87,14 @@ public class WorldRendererMixin
         }
     }
 
-    @Inject(at = @At("RETURN"), method = "loadEntityOutlinePostProcessor")
-    private void onLoadEntityOutlineShader(CallbackInfo info)
+    /**
+     * 26.3 replaced the old no-arg resize hook with {@code LevelRenderer#resize(int, int)}; keeping
+     * the extra framebuffers in step with the window belongs there now.
+     */
+    @Inject(method = "resize(II)V", at = @At("RETURN"))
+    private void onResized(int width, int height, CallbackInfo info)
     {
-        BBSRendering.resizeExtraFramebuffers();
-    }
-
-    @Inject(at = @At("RETURN"), method = "onResized")
-    private void onResized(CallbackInfo info)
-    {
-        if (this.entityOutlineFramebuffer == null)
+        if (this.entityOutlineTarget == null)
         {
             return;
         }
@@ -108,16 +112,15 @@ public class WorldRendererMixin
      * renders with is substituted separately in {@code GameRendererMixin#onSetWorldProjection}
      * (the UBO upload) and {@code GameRendererMixin#onRenderProjectionArg} (Sodium's chunk capture).
      */
-    @ModifyArg(
-        method = "render",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/render/WorldRenderer;setupFrustum(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lnet/minecraft/util/math/Vec3;)Lnet/minecraft/client/render/Frustum;"
-        ),
+    @ModifyVariable(
+        method = {"prepareChunkRenders", "prepareChunkRendersIndirect"},
+        at = @At("HEAD"),
+        argsOnly = true,
         index = 1
     )
-    private Matrix4f onSetupFrustumProjection(Matrix4f projection)
+    private Matrix4fc onSetupFrustumProjection(Matrix4fc projection)
     {
-        return BBSRendering.getOrthoProjection(Minecraft.getInstance().gameRenderer, projection, 20F);
+        return BBSRendering.getOrthoProjection(
+            Minecraft.getInstance().gameRenderer, new Matrix4f(projection), 20F);
     }
 }

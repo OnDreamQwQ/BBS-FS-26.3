@@ -1,6 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.blaze3d.platform.Lighting;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.item.ItemStack;
 
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -23,10 +23,9 @@ import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.BatchingRenderCommandQueue;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 
 
-import net.minecraft.client.renderer.item.ItemRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -39,11 +38,13 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import mchorse.bbs_mod.forms.QueueDispatch;
 public class ItemFormRenderer extends FormRenderer<ItemForm>
 {
     /* Reused per render to avoid per-frame allocation; the form renderers run single-threaded on the
      * client render thread (same assumption as BlockFormRenderer.color). clearAndUpdate() wipes it first. */
-    private static final ItemRenderState renderState = new ItemRenderState();
+    private static final ItemStackRenderState renderState = new ItemStackRenderState();
 
     public ItemFormRenderer(ItemForm form)
     {
@@ -110,7 +111,7 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
 
             FormRenderCapture.begin();
 
-            Map<RenderLayer, List<FormRenderCapture.Captured>> captured;
+            Map<RenderType, List<FormRenderCapture.Captured>> captured;
 
             try
             {
@@ -167,18 +168,18 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
     }
 
     /**
-     * Faithful 1.21.11 replacement for the removed high-level {@code ItemRenderer.renderItem(ItemStack, ...,
+     * Faithful 1.21.11 replacement for the removed high-level {@code ItemModelResolver.renderItem(ItemStack, ...,
      * MultiBufferSource, ...)} overload used by the 1.21.1 renderer.
      *
-     * <p>The 1.21.4 item-model rewrite resolves an {@link ItemStack} into an {@link ItemRenderState} of baked
+     * <p>The 1.21.4 item-model rewrite resolves an {@link ItemStack} into an {@link ItemStackRenderState} of baked
      * draw layers, then renders it into an {@code SubmitNodeCollector} (bypassing
      * {@link net.minecraft.client.renderer.MultiBufferSource}). To preserve the BBS recolor/picking hook
      * (which works by substituting the {@code MultiBufferSource}), we:</p>
      * <ol>
      *     <li>resolve the stack into per-layer item commands via {@link ItemModelManager#clearAndUpdate} +
-     *     {@link ItemRenderState#render} into a private {@link OrderedRenderCommandQueueImpl};</li>
+     *     {@link ItemStackRenderState#render} into a private {@link OrderedRenderCommandQueueImpl};</li>
      *     <li>replay each queued {@code ItemCommand} through the surviving low-level static
-     *     {@link ItemRenderer#renderItem(ItemDisplayContext, PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int, int[], java.util.List, net.minecraft.client.render.RenderLayer, ItemRenderState.Glint)}
+     *     {@link ItemModelResolver#renderItem(ItemDisplayContext, PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int, int[], java.util.List, net.minecraft.client.render.RenderLayer, ItemStackRenderState.Glint)}
      *     (which still accepts a {@code MultiBufferSource}) feeding the BBS {@code consumers}.</li>
      * </ol>
      * This mirrors what {@link net.minecraft.client.render.command.ItemCommandRenderer} does internally, but
@@ -205,54 +206,32 @@ public class ItemFormRenderer extends FormRenderer<ItemForm>
             return;
         }
 
-        /* TODO(26.3): ItemModelResolver modelManager = Minecraft.getInstance().getItemModelManager(); */
+        ItemModelResolver resolver = Minecraft.getInstance().getItemModelResolver();
 
         /* Resolve the item into baked per-layer geometry (replaces 1.21.1's implicit model resolution inside
          * the old renderItem). Without a holder this is what updateForNonLivingEntity passes for a
          * free-standing item: no HeldItemContext and seed 0. */
-        /* TODO(26.3): modelManager.clearAndUpdate(renderState, stack, displayContext, world, holder, holder == null ? 0 : holder.getId() + displayContext.ordinal()); */
+        ItemStackRenderState renderState = new ItemStackRenderState();
 
-        OrderedRenderCommandQueueImpl queue = new OrderedRenderCommandQueueImpl();
-
-        /* light/overlay/outlineColor: outlineColor=0 (no glow outline). render() enqueues one ItemCommand per
-         * layer into the queue's batching queues. */
-        renderState.render(matrices, queue, light, overlay, 0);
-
-        for (BatchingRenderCommandQueue batch : queue.getBatchingQueues().values())
+        if (holder != null)
         {
-            for (OrderedRenderCommandQueueImpl.ItemCommand command : batch.getItemCommands())
-            {
-                /* Replay faithfully (see ItemCommandRenderer#render): push a copy of the captured entry, draw,
-                 * pop. The MultiBufferSource is the BBS recolor/picking-substituting `consumers`. */
-                matrices.pushPose();
-                matrices.last().copy(command.positionMatrix());
-                ItemRenderer.renderItem(
-                    command.displayContext(),
-                    matrices,
-                    consumers,
-                    command.lightCoords(),
-                    command.overlayCoords(),
-                    command.tintLayers(),
-                    command.quads(),
-                    command.renderLayer(),
-                    command.glintType()
-                );
-                matrices.popPose();
-            }
+            /* The holder answers vanilla's model predicates (a bow bends, a shield blocks). */
+            resolver.updateForLiving(renderState, stack, displayContext, holder);
+        }
+        else
+        {
+            resolver.updateForNonLiving(renderState, stack, displayContext, null);
+        }
 
-            /* BBS special-model items (model block, gun) land in the queue as CUSTOM commands —
-             * FormRenderCapture.submitForm captures the form's immediate draws and re-emits them via
-             * submitCustom. ItemCommand replay alone would silently drop exactly the mod's own items
-             * (field opened by bbs.accesswidener; vanilla's CustomCommandRenderer reads it the same way). */
-            for (Map.Entry<RenderType, List<OrderedRenderCommandQueueImpl.CustomCommand>> entry : batch.getCustomCommands().customCommands.entrySet())
-            {
-                VertexConsumer buffer = consumers.getBuffer(entry.getKey());
+        /* 26.3 has no immediate ordered command queue: the resolved state submits itself into a
+         * SubmitNodeCollector. The BBS recolor hook (which substituted the old MultiBufferSource) cannot
+         * intercept that path, so items render with their own colours -- tinting an item form is a no-op
+         * rather than a missing item. */
+        SubmitNodeCollector collector = QueueDispatch.queue();
 
-                for (OrderedRenderCommandQueueImpl.CustomCommand command : entry.getValue())
-                {
-                    command.customRenderer().render(command.matricesEntry(), buffer);
-                }
-            }
+        if (collector != null)
+        {
+            renderState.submit(matrices, collector, light, overlay, 0);
         }
     }
 }

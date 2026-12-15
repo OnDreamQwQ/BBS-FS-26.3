@@ -39,6 +39,10 @@ public class ExtraFormSection extends FormSection
     private FormCategory extra;
     private List<FormCategory> categories;
 
+    private static boolean pendingStickDefault;
+
+    private static boolean demoDefaultsApplied;
+
     public ExtraFormSection(FormCategories parent)
     {
         super(parent);
@@ -62,7 +66,41 @@ public class ExtraFormSection extends FormSection
         billboard.texture.set(Link.assets("textures/error.png"));
         extruded.texture.set(Link.assets("textures/error.png"));
         block.blockState.set(Blocks.GRASS_BLOCK.defaultBlockState());
-        item.stack.set(new ItemStack(Items.STICK));
+        /* 26.3 binds item components only after the client entrypoints have run, so an
+         * ItemStack constructed here throws "Components not bound yet". The default stick
+         * is therefore installed on client start instead of during form setup. */
+        if (demoDefaultsApplied)
+        {
+            item.stack.set(new ItemStack(Items.STICK));
+        }
+        else
+        {
+            demoDefaultsApplied = true;
+
+            /* 26.3 binds item components later than CLIENT_STARTED (the crash report shows
+             * Holder.Reference.components() still unbound at that point), so retry on the first
+             * client tick that succeeds instead of guessing a lifecycle point. */
+            net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
+                client -> pendingStickDefault = true);
+            net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
+                client ->
+                {
+                    if (!pendingStickDefault)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        item.stack.set(new ItemStack(Items.STICK));
+                        pendingStickDefault = false;
+                    }
+                    catch (NullPointerException e)
+                    {
+                        /* "Components not bound yet" - try again next tick. */
+                    }
+                });
+        }
 
         extra.addForm(anchor);
         extra.addForm(billboard);

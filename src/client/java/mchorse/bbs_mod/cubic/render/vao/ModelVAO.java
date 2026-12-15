@@ -64,8 +64,8 @@ public class ModelVAO
             builder.addVertex(vertex.x, vertex.y, vertex.z)
                 .setColor(r, g, b, a)
                 .setUv(texCoords[i * 2], texCoords[i * 2 + 1])
-                .overlay(overlay)
-                .light(lu, lv)
+                .setOverlay(overlay)
+                .setLight(((lu & 0xFFFF) << 16) | (lv & 0xFFFF))
                 .setNormal(normal.x, normal.y, normal.z);
         }
     }

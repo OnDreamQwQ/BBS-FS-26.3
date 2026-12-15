@@ -116,35 +116,35 @@ public class CemVanillaStage implements ICemVanillaStage
             return;
         }
 
-        /* TODO(26.3): float ax = ox + part.originX; */
-        /* TODO(26.3): float ay = oy + part.originY; */
-        /* TODO(26.3): float az = oz + part.originZ; */
+        float ax = ox + part.x;
+        float ay = oy + part.y;
+        float az = oz + part.z;
         String optifine = this.names.optifine(name);
 
-        /* TODO(26.3): this.fill(this.seed.part(optifine), part, ax, ay, az); */
+        this.fill(this.seed.part(optifine), part, ax, ay, az);
 
         if (!optifine.equals(name))
         {
-            /* TODO(26.3): this.fill(this.seed.part(name), part, ax, ay, az); */
+            this.fill(this.seed.part(name), part, ax, ay, az);
         }
 
         for (String child : rig.getDirectChildrenKeys(name))
         {
-            /* TODO(26.3): this.read(rig, child, ax, ay, az); */
+            this.read(rig, child, ax, ay, az);
         }
     }
 
     private void fill(CemVanillaSeed.Part slot, ModelPart part, float ax, float ay, float az)
     {
-        /* TODO(26.3): slot.tx = part.originX; */
-        /* TODO(26.3): slot.ty = part.originY; */
-        /* TODO(26.3): slot.tz = part.originZ; */
+        slot.tx = part.x;
+        slot.ty = part.y;
+        slot.tz = part.z;
         slot.ax = ax;
         slot.ay = ay;
         slot.az = az;
-        /* TODO(26.3): slot.rx = part.pitch; */
-        /* TODO(26.3): slot.ry = part.yaw; */
-        /* TODO(26.3): slot.rz = part.roll; */
+        slot.rx = part.xRot;
+        slot.ry = part.yRot;
+        slot.rz = part.zRot;
         slot.sx = part.xScale;
         slot.sy = part.yScale;
         slot.sz = part.zScale;

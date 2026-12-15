@@ -1,9 +1,10 @@
 package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.client.renderer.MorphRenderer;
-import net.minecraft.client.gui.render.pip.EntityGuiElementRenderer;
-import net.minecraft.client.renderer.state.gui.pip.EntityGuiElementRenderState;
+import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
+import net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,23 +19,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * wrapper because vanilla's own render must keep running between them: this hook decides nothing, it
  * only says where we are.</p>
  */
-@Mixin(EntityGuiElementRenderer.class)
+@Mixin(GuiEntityRenderer.class)
 public class EntityGuiElementRendererMixin
 {
     @Inject(
-        method = "render(Lnet/minecraft/client/gui/render/state/special/EntityGuiElementRenderState;Lnet/minecraft/client/util/math/PoseStack;)V",
+        method = "renderToTexture(Lnet/minecraft/client/renderer/state/gui/pip/GuiEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
         at = @At("HEAD")
     )
-    private void bbs$guiEntityBegin(EntityGuiElementRenderState state, PoseStack matrices, CallbackInfo info)
+    private void bbs$guiEntityBegin(GuiEntityRenderState state, PoseStack matrices, SubmitNodeCollector collector, CallbackInfo info)
     {
         MorphRenderer.setGuiPass(true);
     }
 
     @Inject(
-        method = "render(Lnet/minecraft/client/gui/render/state/special/EntityGuiElementRenderState;Lnet/minecraft/client/util/math/PoseStack;)V",
+        method = "renderToTexture(Lnet/minecraft/client/renderer/state/gui/pip/GuiEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
         at = @At("RETURN")
     )
-    private void bbs$guiEntityEnd(EntityGuiElementRenderState state, PoseStack matrices, CallbackInfo info)
+    private void bbs$guiEntityEnd(GuiEntityRenderState state, PoseStack matrices, SubmitNodeCollector collector, CallbackInfo info)
     {
         MorphRenderer.setGuiPass(false);
     }

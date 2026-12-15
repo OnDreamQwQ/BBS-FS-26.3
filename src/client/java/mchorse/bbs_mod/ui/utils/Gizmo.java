@@ -1,6 +1,8 @@
 package mchorse.bbs_mod.ui.utils;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
@@ -24,21 +26,13 @@ import net.minecraft.util.filefix.operations.Move;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.pathfinder.Target;
 import net.minecraft.server.dedicated.Settings;
-import com.mojang.blaze3d.shaders.Program;
 import net.minecraft.world.level.Level;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSMod;
+import mchorse.bbs_mod.client.RenderPipelinesAccess;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.camera.Camera;
@@ -66,6 +60,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
+import mchorse.bbs_mod.client.render.MeshReplay;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -153,17 +148,20 @@ public class Gizmo
      * / BufferRenderer.drawWithGlobalProgram / VertexBuffer, so geometry is now built into a BufferBuilder
      * and submitted through this RenderType (same approach as mchorse.bbs_mod.graphics.Draw, whose public
      * fillBox/arc3D/sphere builders this class reuses). Self-contained here to keep the fix isolated. */
-    private static final RenderPipeline GIZMO_PIPELINE = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_BOX)
+    private static final RenderPipeline GIZMO_PIPELINE = RenderPipelinesAccess.register(
+        RenderPipeline.builder(RenderPipelinesAccess.DEBUG_FILLED_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "pipeline/gizmo_position_color_no_depth"))
-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, PrimitiveTopology.TRIANGLES)
-            .withBlend(BlendFunction.TRANSLUCENT)
-            .withDepthTestFunction(CompareOp.NO_DEPTH_TEST)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(0, new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(false)
             .build()
     );
 
     private static RenderType gizmoLayer;
+    /** Identity pose for collector submissions: the gizmo bakes the model-view into its vertices. */
+    private static final PoseStack IDENTITY = new PoseStack();
 
     /* ---- Interface (UI) pass state ----
      * While set, the gizmo is being drawn from renderInterface/renderStencilInterface: geometry is
@@ -253,7 +251,7 @@ public class Gizmo
      *  the world pass that placed the gizmo. Reset to {@link HandleMask#ALL} by
      *  the plain capture calls, so a restricted target cannot leak its mask into
      *  the next editor's gizmo. */
-    private HandleMask mask = HandleMask.ALL_PERMISSIONS;
+    private HandleMask mask = HandleMask.ALL;
 
     private Gizmo()
     {}
@@ -265,15 +263,22 @@ public class Gizmo
      */
     private static RenderType getGizmoLayer()
     {
-        return null;
+        if (gizmoLayer == null)
+        {
+            /* Same factory path as Draw's own immediate layers: 26.3 has no public RenderType
+             * constructor, and the pipeline has to be registered before the setup is built. */
+            gizmoLayer = mchorse.bbs_mod.graphics.RenderTypeFactory.create(BBSMod.MOD_ID + "_gizmo_position_color",
+                net.minecraft.client.renderer.rendertype.RenderSetup.builder(GIZMO_PIPELINE).createRenderSetup());
+        }
+
+        return gizmoLayer;
     }
 
     /** Begin a POSITION_COLOR triangle batch — the one geometry format every gizmo pass builds into.
      *  Package-private so {@link GizmoPie} submits through the same pipeline the handles do. */
     static BufferBuilder begin()
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return null;
+        return Tesselator.getInstance().begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
     }
 
     /** Submit visual geometry to the deferred interface target or the current scene layer. */
@@ -297,7 +302,9 @@ public class Gizmo
         }
         else
         {
-            /* TODO(26.3): getGizmoLayer().draw(built); */
+            /* 26.3 dropped RenderType#draw(MeshData); submit through the frame collector instead.
+             * The vertices already carry the model-view, so the submission pose is identity. */
+            MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, getGizmoLayer(), built);
         }
     }
 
@@ -314,6 +321,13 @@ public class Gizmo
         }
     }
 
+    /** Interface-pass projection ring: the gizmo binds its own orthographic projection instead of
+     *  the world one. One ring is enough because the interface pass is single-threaded. */
+    private static MappableRingBuffer gizmoProjectionRing;
+
+    /** Vertex buffers of recent interface-pass batches; kept alive until the GPU is done with them. */
+    private static final java.util.ArrayDeque<GpuBuffer> gizmoInterfaceScratch = new java.util.ArrayDeque<>();
+
     /**
      * Draw one batch through a render pass of the gizmo's own, binding {@code projection} as the pass'
      * {@code Projection} uniform instead of the one the engine has bound.
@@ -327,12 +341,109 @@ public class Gizmo
      */
     private static void drawManual(MeshData buffer, GpuTextureView color, GpuTextureView depth, Matrix4f projection, OptionalInt clear)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 渲染 API）
+        if (buffer == null || color == null || projection == null)
+        {
+            return;
+        }
+
+        GpuDevice device = RenderSystem.getDevice();
+        CommandEncoder encoder = device.createCommandEncoder();
+
+        if (gizmoProjectionRing == null)
+        {
+            gizmoProjectionRing = new MappableRingBuffer(() -> "bbs:gizmo_interface_projection",
+                GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
+        }
+
+        gizmoProjectionRing.rotate();
+
+        GpuBuffer ringBuffer = gizmoProjectionRing.currentBuffer();
+
+        /* Writing the Projection UBO rotates a MappableRingBuffer, which issues a GPU fence. Do it
+         * before the pass is opened: the encoder rejects commands while a pass is active. */
+        try (GpuBufferSlice.MappedView view = ringBuffer.slice().map(false, true))
+        {
+            Std140Builder.intoBuffer(view.data()).putMat4f(projection);
+        }
+
+        MeshData.DrawState state = buffer.drawState();
+
+        /* An empty batch has nothing to bind: drawIndexed(0, ...) still walks setupDraw, and every
+         * buffer it expects is null. One gizmo frame legitimately produces no handles. */
+        if (state.vertexCount() <= 0 || state.indexCount() <= 0)
+        {
+            return;
+        }
+
+        GpuBuffer vertices = device.createBuffer(() -> "bbs:gizmo_interface_vertices", GpuBuffer.USAGE_VERTEX, buffer.vertexBuffer());
+        RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(state.primitiveTopology());
+        /* Fetch first, ask the width after: AutoStorageIndexBuffer picks SHORT up to 65535 indices
+         * and INT above it, so querying the type before growing it binds a 16-bit buffer the pass
+         * then reads as 32-bit (the reference port documents this as bug #17b). */
+        GpuBuffer indices = sequential.getBuffer(state.indexCount());
+        IndexType indexType = sequential.type();
+
+        /* DynamicTransforms is a std140 block the pipeline expects bound. RenderSystem.bindDefaultUniforms
+         * only fills the defaults it owns, and the slice for this block stays unset until someone writes
+         * it - an unset slice is what blew up in GlCommandEncoder.setupDraw ("bufferView is null"), not
+         * the vertex or index buffer. Write it BEFORE the pass is opened: writing rotates a mapped ring
+         * and the encoder rejects commands while a pass is active. */
+        GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(
+            new Matrix4f(), new org.joml.Vector4f(1F, 1F, 1F, 1F));
+
+        gizmoInterfaceScratch.addLast(vertices);
+
+        while (gizmoInterfaceScratch.size() > 32)
+        {
+            gizmoInterfaceScratch.removeFirst().close();
+        }
+
+        java.util.Optional<org.joml.Vector4fc> clearColor = clear.isPresent()
+            ? java.util.Optional.<org.joml.Vector4fc>of(unpackInterfaceColor(clear.getAsInt()))
+            : java.util.Optional.<org.joml.Vector4fc>empty();
+
+        try (RenderPass pass = depth == null
+            ? encoder.createRenderPass(() -> "bbs:gizmo_interface", color, clearColor)
+            : encoder.createRenderPass(() -> "bbs:gizmo_interface", color, clearColor, depth,
+                clear.isPresent() ? OptionalDouble.of(0D) : OptionalDouble.empty()))
+        {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(GIZMO_PIPELINE));
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.setUniform("Projection", ringBuffer.slice(0L, 64L));
+
+            pass.setVertexBuffer(0, vertices.slice());
+            pass.setIndexBuffer(indices, indexType);
+            pass.drawIndexed(state.indexCount(), 1, 0, 0, 0);
+        }
+    }
+
+    /** ARGB (as used by {@link OptionalInt} clear colours here) to the engine's Vector4fc. */
+    private static Vector4f unpackInterfaceColor(int argb)
+    {
+        return new Vector4f(((argb >> 16) & 0xFF) / 255F, ((argb >> 8) & 0xFF) / 255F,
+            (argb & 0xFF) / 255F, ((argb >>> 24) & 0xFF) / 255F);
     }
     public boolean computeWorldOrigin(Camera camera, Vector3d out)
     {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
-        return false;
+        if (!this.hasLastRenderMatrix)
+        {
+            return false;
+        }
+
+        /* Camera.view is the same matrix the stack was drawn through (see modelView()), so undoing
+         * it gives the gizmo origin in camera-relative space; add the camera position to land in
+         * world space. Ported verbatim from 2.7 -- the maths never touched a render API. */
+        Matrix4f undoView = new Matrix4f(camera.view).invert().mul(this.lastRenderMatrix);
+        Vector3f cameraRelative = undoView.getTranslation(new Vector3f());
+
+        out.set(
+            camera.position.x + cameraRelative.x,
+            camera.position.y + cameraRelative.y,
+            camera.position.z + cameraRelative.z
+        );
+
+        return true;
     }
 
     /**
@@ -1050,7 +1161,7 @@ public class Gizmo
 
     public void renderStencil(PoseStack stack)
     {
-        /* TODO(26.3): this.renderStencil(stack, HandleMask.ALL_PERMISSIONS); */
+        this.renderStencil(stack, HandleMask.ALL);
     }
 
     public void renderStencil(PoseStack stack, HandleMask mask)
@@ -1065,7 +1176,7 @@ public class Gizmo
             return;
         }
 
-        /* TODO(26.3): this.mask = mask == null ? HandleMask.ALL_PERMISSIONS : mask; */
+        this.mask = mask == null ? HandleMask.ALL : mask;
 
         stack.pushPose();
         this.removePlacementScale(stack);
@@ -1738,7 +1849,7 @@ public class Gizmo
             {
                 if (handle.index == index)
                 {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                    return handle;
                 }
             }
 

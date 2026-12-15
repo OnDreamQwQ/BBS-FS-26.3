@@ -2,7 +2,6 @@ package mchorse.bbs_mod.utils;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.Screenshot;
 
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import mchorse.bbs_mod.graphics.PixelPackState;
 import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.ui.utils.UIUtils;

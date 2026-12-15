@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.ui.utils;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -7,8 +8,6 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import java.util.HashMap;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import mchorse.bbs_mod.graphics.texture.TextureFormat;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
@@ -22,7 +21,6 @@ import mchorse.bbs_mod.utils.MathUtils;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.Pair;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -89,13 +87,15 @@ public class StencilFormFramebuffer
     {
         if (this.highlightView != null && this.highlightWidth == w && this.highlightHeight == h)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            return this.highlightView;
         }
 
         this.releaseHighlightTarget();
 
-        this.highlightTex = null;
-        this.highlightView = null;
+        this.highlightTex = RenderSystem.getDevice().createTexture("bbs_stencil_highlight",
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST,
+            GpuFormat.RGBA8_UNORM, w, h, 1, 1);
+        this.highlightView = RenderSystem.getDevice().createTextureView(this.highlightTex);
 
         this.highlightWidth = w;
         this.highlightHeight = h;
@@ -106,7 +106,7 @@ public class StencilFormFramebuffer
     /** Raw GL id of this viewport's highlight texture, for the recorded {@code texturedBox(int,...)} blit. */
     public int getHighlightGlId()
     {
-        return this.highlightTex == null ? -1 : ((GlTexture) this.highlightTex).getGlId();
+        return this.highlightTex == null ? -1 : ((GlTexture) this.highlightTex).glId();
     }
 
     public int getHighlightWidth()
@@ -231,15 +231,20 @@ public class StencilFormFramebuffer
 
         if (this.colorView != null && this.gpuWidth == w && this.gpuHeight == h)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            return;
         }
 
         this.releaseGpuTargets();
 
-        this.colorTexture = null;
-        this.colorView = null;
-        this.depthTexture = null;
-        this.depthView = null;
+        this.colorTexture = RenderSystem.getDevice().createTexture("bbs_stencil_color",
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST,
+            GpuFormat.RGBA8_UNORM, w, h, 1, 1);
+        this.colorView = RenderSystem.getDevice().createTextureView(this.colorTexture);
+
+        this.depthTexture = RenderSystem.getDevice().createTexture("bbs_stencil_depth",
+            GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST, GpuFormat.D32_FLOAT, w, h, 1, 1);
+        this.depthView = RenderSystem.getDevice().createTextureView(this.depthTexture);
+
         this.gpuWidth = w;
         this.gpuHeight = h;
     }
@@ -255,7 +260,7 @@ public class StencilFormFramebuffer
         this.ensureGpuTargets();
 
         RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(this.colorTexture, 0x00000000, this.depthTexture, 1.0D);
+            .clearColorAndDepthTextures(this.colorTexture, new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), this.depthTexture, 0.0D);
 
         BBSPickerRenderer.setRenderTarget(this.colorView, this.depthView);
     }
@@ -327,10 +332,10 @@ public class StencilFormFramebuffer
             this.readFbo = GL30.glGenFramebuffers();
         }
 
-        /* TODO(26.3): int glId = ((GlTexture) this.colorTexture).getGlId(); */
+        int glId = ((GlTexture) this.colorTexture).glId();
 
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.readFbo);
-        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, glId, 0); */
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, glId, 0);
     }
 
     /**

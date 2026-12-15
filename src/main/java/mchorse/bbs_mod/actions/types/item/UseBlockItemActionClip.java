@@ -11,7 +11,6 @@ import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.InteractionHand;
 
 public class UseBlockItemActionClip extends ItemActionClip
 {

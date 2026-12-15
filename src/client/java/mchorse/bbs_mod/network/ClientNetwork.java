@@ -44,8 +44,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.LivingEntity;
 
 import java.util.WeakHashMap;
 import java.util.Map;
@@ -156,8 +154,8 @@ public class ClientNetwork
 
             client.execute(() ->
             {
-                /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
-                /* TODO(26.3): Morph morph = Morph.getMorph(entity); */
+                Entity entity = client.level.getEntity(id);
+                Morph morph = Morph.getMorph(entity);
 
                 if (morph != null)
                 {
@@ -256,8 +254,8 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            /* TODO(26.3): Entity entity = client.level.getEntityById(id); */
-            /* TODO(26.3): Morph morph = Morph.getMorph(entity); */
+            Entity entity = client.level.getEntity(id);
+            Morph morph = Morph.getMorph(entity);
 
             if (morph != null && morph.getForm() != null)
             {
@@ -330,7 +328,7 @@ public class ClientNetwork
 
             client.execute(() ->
             {
-                /* TODO(26.3): Entity entity = client.level.getEntityById(entityId); */
+                Entity entity = client.level.getEntity(entityId);
 
                 if (entity instanceof IEntityFormProvider provider)
                 {
@@ -379,7 +377,7 @@ public class ClientNetwork
 
         client.execute(() ->
         {
-            /* TODO(26.3): Entity entity = client.level.getEntityById(entityId); */
+            Entity entity = client.level.getEntity(entityId);
 
             if (entity instanceof GunProjectileEntity projectile)
             {
@@ -578,7 +576,7 @@ public class ClientNetwork
 
     public static void sendTeleport(Player entity, double x, double y, double z)
     {
-        /* TODO(26.3): sendTeleport(x, y, z, entity.getHeadYaw(), entity.getHeadYaw(), entity.getXRot()); */
+        sendTeleport(x, y, z, entity.getYHeadRot(), entity.getYHeadRot(), entity.getXRot());
     }
 
     public static void sendTeleport(double x, double y, double z, float yaw, float yBodyRot, float pitch)

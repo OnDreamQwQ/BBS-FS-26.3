@@ -20,7 +20,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
  *
  * <p>{@code pose} is the live 2D GUI matrix captured at submit time (it carries the list's scroll translate),
  * applied to the composite quad so the thumbnail scrolls with the cell — faithful to the original, which
- * rendered the model directly onto {@code context.batcher.getContext().getMatrices()}. {@code angle}
+ * rendered the model directly onto {@code context.batcher.getContext().pose()}. {@code angle}
  * (cursor-driven yaw) and {@code transition} are likewise captured at submit; the remaining accessors
  * (x1/x2/y1/y2/scale/scissorArea/bounds) are record components.</p>
  */
@@ -33,8 +33,15 @@ public record BbsFormGuiElementRenderState(
     float scale,
     @Nullable ScreenRectangle scissorArea,
     @Nullable ScreenRectangle bounds
-) implements SpecialGuiElementRenderState
+) implements net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState
 {
+    /* 26.3 PiP 坐标语义（x0,y0)-(x1,y1) 与 BBS 记录分量 (x1,y1)-(x2,y2) 错位，必须显式映射，
+     * 不能依赖 record 分量自动匹配 —— 否则会静默画反。 */
+    @Override public int x0() { return this.x1; }
+    @Override public int y0() { return this.y1; }
+    @Override public int x1() { return this.x2; }
+    @Override public int y1() { return this.y2; }
+
     public BbsFormGuiElementRenderState(FormRenderer<?> renderer, float angle, float transition, Matrix3x2f pose, int x1, int y1, int x2, int y2, float scale, @Nullable ScreenRectangle scissorArea)
     {
         /* The cell rect (x1..y2) is unscrolled content space; the composite quad is placed on-screen by `pose`
@@ -44,7 +51,7 @@ public record BbsFormGuiElementRenderState(
          * once the scroll exceeds the cell height, culling the thumbnail entirely (crop-then-vanish on scroll).
          * Shift the cell by the pose translate so bounds, scissor and the drawn geometry share one screen space. */
         this(renderer, angle, transition, pose, x1, y1, x2, y2, scale, scissorArea,
-            PictureInPictureRenderState.createBounds(
+            PictureInPictureRenderState.getBounds(
                 x1 + (int) pose.m20(), y1 + (int) pose.m21(),
                 x2 + (int) pose.m20(), y2 + (int) pose.m21(), scissorArea));
     }

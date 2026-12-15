@@ -22,14 +22,17 @@ public class PlayerUtils
         {
             String command = "tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z + " " + yaw + " " + pitch;
 
-            /* TODO(26.3): player.networkHandler.sendChatCommand(command); */
+            /* 26.3: the client's network handler exposes sendCommand(String); sendChatCommand is gone. */
+            player.connection.sendCommand(command);
         }
         else
         {
             ClientNetwork.sendTeleport(x, y, z, yaw, yBodyRot, pitch);
             player.setYRot(yaw);
-            /* TODO(26.3): player.setHeadYaw(yaw); */
-            /* TODO(26.3): player.setBodyYaw(yBodyRot); */
+            /* 26.3: yHeadRot/yBodyRot are public fields on LivingEntity and have no setters (only
+             * getYHeadRot() survived), so the film teleport writes them directly. */
+            player.yHeadRot = yaw;
+            player.yBodyRot = yBodyRot;
             player.setXRot(pitch);
         }
     }
@@ -51,7 +54,7 @@ public class PlayerUtils
      */
     public static Vector3d teleportToReplay(Replay replay, int tick)
     {
-        ClientPlayerEntity player = Minecraft.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         ReplayKeyframes keyframes = replay == null ? null : replay.keyframes;
 
         if (player == null || keyframes == null || (keyframes.x.isEmpty() && keyframes.y.isEmpty() && keyframes.z.isEmpty()))
@@ -73,8 +76,8 @@ public class PlayerUtils
         teleport(x, y, z, headYaw, pitch);
 
         player.setYRot(yaw);
-        player.setHeadYaw(headYaw);
-        player.setBodyYaw(yBodyRot);
+        player.setYHeadRot(headYaw);
+        player.setYBodyRot(yBodyRot);
         player.setXRot(pitch);
 
         return new Vector3d(x, y, z);
@@ -86,7 +89,7 @@ public class PlayerUtils
 
         if (!ClientNetwork.isIsBBSModOnServer())
         {
-            /* TODO(26.3): player.networkHandler.sendChatCommand("tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z); */
+            player.connection.sendCommand("tp " + player.getGameProfile().name() + " " + x + " " + y + " " + z);
         }
         else
         {

@@ -28,19 +28,28 @@ public class ImmersiveMorphingCameraController implements ICameraController
         UIModelRenderer renderer = this.modelRenderer.get();
         LocalPlayer player = Minecraft.getInstance().player;
 
-        /* TODO(26.3): float yBodyRot = MathUtils.toRad(Lerps.lerp(player.lastBodyYaw, player.yBodyRot, transition)); */
+        if (player == null)
+        {
+            return;
+        }
 
-        /* TODO(26.3): camera.position.set(player.lastX, player.lastY, player.lastZ); */
-        camera.position.lerp(new Vector3d(player.position().x, player.position().y, player.position().z), transition);
-        /* TODO(26.3): camera.rotation.set(0, yBodyRot, 0); */
+        float yBodyRot = MathUtils.toRad(Lerps.lerp(player.yBodyRotO, player.yBodyRot, transition));
+
+        /* Interpolate from the entity's PREVIOUS tick position, exactly like the reference build. Without the
+         * set(xOld..) baseline the lerp starts from whatever the camera held on the previous frame (a world position,
+         * possibly with last frame's orbit offset still folded in), so the preview camera drifted by a varying amount
+         * each time the panel opened - "sometimes fine, sometimes it pulls back a huge distance". */
+        camera.position.set(player.xOld, player.yOld, player.zOld);
+        camera.position.lerp(new Vector3d(player.getX(), player.getY(), player.getZ()), transition);
+        camera.rotation.set(0, yBodyRot, 0);
 
         if (renderer == null)
         {
-            /* TODO(26.3): Vector3f rotation = Matrices.rotation(0F, -yBodyRot); */
+            Vector3f rotation = Matrices.rotation(0F, -yBodyRot);
 
             rotation.mul(2F);
             camera.position.add(rotation.x, rotation.y + 1F, rotation.z);
-            /* TODO(26.3): camera.setFov(Minecraft.getInstance().options.getFov().getValue()); */
+            camera.setFov(Minecraft.getInstance().options.fov().get());
         }
         else
         {
@@ -48,7 +57,7 @@ public class ImmersiveMorphingCameraController implements ICameraController
 
             Camera rendererCamera = renderer.camera;
 
-            /* TODO(26.3): Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot); */
+            Vector3f rotate = Matrices.rotate(new Vector3f().set(rendererCamera.position), 0F, -yBodyRot);
 
             camera.position.add(rotate);
             camera.rotation.add(rendererCamera.rotation);

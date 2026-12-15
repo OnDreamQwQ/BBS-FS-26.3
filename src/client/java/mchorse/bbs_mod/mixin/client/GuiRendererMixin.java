@@ -3,16 +3,16 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.commands.RenderPass;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderer;
 import mchorse.bbs_mod.ui.utils.InterfaceBlur;
 import net.minecraft.client.Minecraft;
 
 import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.Projection;
 import org.joml.Matrix4f;
 
 import com.mojang.blaze3d.platform.Window;
@@ -29,7 +29,7 @@ import java.util.List;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 /**
  * Inject BBS's own {@link SpecialGuiElementRenderer} into the otherwise-CLOSED special-element registry.
- * Vanilla freezes the {@code List<SpecialGuiElementRenderer<?>>} constructor argument into an ImmutableMap
+ * Vanilla freezes the {@code List<PictureInPictureRenderer<?>>} constructor argument into an ImmutableMap
  * keyed by {@code getElementClass()} ({@code GuiRenderer.<init>}), with no Fabric hook. We widen the
  * (immutable) {@code List.of(...)} into a mutable copy at HEAD of the constructor and append our renderer,
  * built from the shared {@code VertexConsumerProvider.Immediate} — the same instance vanilla passes to every
@@ -40,7 +40,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 public class GuiRendererMixin
 {
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
-    private static List<SpecialGuiElementRenderer<?>> bbs$addBbsRenderers(List<SpecialGuiElementRenderer<?>> original)
+    private static List<PictureInPictureRenderer<?>> bbs$addBbsRenderers(List<PictureInPictureRenderer<?>> original)
     {
         return original;
     }
@@ -61,23 +61,43 @@ public class GuiRendererMixin
         return BBSModClient.getCustomGUIScale() > 0F ? BBSModClient.getGUIScale() : 0F;
     }
 
-    @Redirect(
-        method = "renderPreparedDraws",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Matrix4f;set(FF)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;")
-    )
-    private GpuBufferSlice bbs$guiProjection(Matrix4f matrix, float width, float height)
+    /**
+     * The same fractional scale, applied to the GUI projection.
+     *
+     * <p>26.3 builds the GUI ortho from {@code WindowRenderState.width / guiScale}, and guiScale is an
+     * {@code int}: with ui_scale 1.5 the interface is laid out in 1440 units ({@code WindowMixin} writes
+     * guiScaledWidth) but projected as if the screen were 1080 units wide. Everything is then drawn 1.33x
+     * too large, the right and bottom quarters fall off screen, and the scissor -- already scaled by
+     * {@link #bbs$scale()} -- disagrees with it. Rescaling the two extents here is the whole fix: geometry,
+     * text and blits all travel through this one projection.</p>
+     *
+     * <p>Both upstream references solve this differently, and neither covers our case directly. BBS2 shrinks
+     * its own draw matrix by {@code effektiv/guiScale} and converts the mouse back ({@code UISkala.rest} /
+     * {@code UISkala.nachBbs}); CML 3.0 swaps in its own projection around its own draw pass
+     * ({@code BbsGuiScale.withBbsWindowScale}). We submit deferred GUI state to vanilla, so the pass is not
+     * ours to wrap -- but the projection is still ours to correct, and correcting it keeps the mouse
+     * coordinates (already fractional through {@code WindowMixin}) in the same units as the layout.</p>
+     */
+    @Redirect(method = "draw", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/Projection;setupOrtho(FFFFZ)V"))
+    private void bbs$fractionalGuiProjection(Projection projection, float near, float far,
+                                             float guiWidth, float guiHeight, boolean flag)
     {
         float scale = bbs$scale();
+        int vanillaScale = Minecraft.getInstance().getWindow().getGuiScale();
 
-        if (scale <= 0F)
+        if (scale > 0F && vanillaScale > 0 && scale != (float) vanillaScale)
         {
-            return matrix.set(width, height);
+            /* guiWidth/guiHeight arrived divided by vanillaScale; the layout wants `scale` instead. */
+            float ratio = vanillaScale / scale;
+
+            guiWidth *= ratio;
+            guiHeight *= ratio;
         }
 
-        Window window = Minecraft.getInstance().getWindow();
-
-        return matrix.set(window.getWidth() / scale, window.getHeight() / scale);
+        projection.setupOrtho(near, far, guiWidth, guiHeight, flag);
     }
+
 
     /**
      * The blur slot of the deferred GUI: vanilla composites the layers up to the one
@@ -86,15 +106,6 @@ public class GuiRendererMixin
      * so its own box blur with the live radius runs in the slot; frames without a BBS mark
      * (vanilla screens, pause menu) keep vanilla's blur.
      */
-    @Redirect(method = "renderPreparedDraws", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/GameRenderer;renderBlur()V"))
-    private void bbs$interfaceBlur(GameRenderer renderer)
-    {
-        if (!InterfaceBlur.render())
-        {
-            /* TODO(26.3): renderer.renderBlur(); */
-        }
-    }
-
     @Inject(method = "enableScissor", at = @At("HEAD"), cancellable = true)
     private void bbs$fractionalScissor(ScreenRectangle rect, RenderPass pass, CallbackInfo info)
     {
@@ -107,14 +118,27 @@ public class GuiRendererMixin
 
         Window window = Minecraft.getInstance().getWindow();
         int height = window.getHeight();
+        int width = window.getWidth();
 
         /* Vanilla's own arithmetic with a float scale: bottom-left origin, and a rect that rounds down
-         * to nothing still clamps to zero rather than going negative. */
-        pass.enableScissor(
-            (int) (rect.getLeft() * scale),
-            (int) (height - rect.getBottom() * scale),
-            Math.max(0, (int) (rect.width() * scale)),
-            Math.max(0, (int) (rect.height() * scale)));
+         * to nothing still clamps to zero rather than going negative.
+         *
+         * Clamping is not cosmetic: renderpearl rejects a scissor that leaves the render area
+         * ("Scissor at 90, -1 with size 2070x40 is out of bounds"), and an element flush with the
+         * bottom edge rounds to y = -1 whenever the framebuffer height is odd (675 * 2 = 1350
+         * against a 1351 px tall window). Same for the right/bottom edges. So intersect the scaled
+         * rect with the framebuffer before handing it over. */
+        int x = (int) (rect.position().x() * scale);
+        int y = (int) (height - (rect.position().y() + rect.height()) * scale);
+        int w = (int) (rect.width() * scale);
+        int h = (int) (rect.height() * scale);
+
+        x = Math.max(0, Math.min(x, width));
+        y = Math.max(0, Math.min(y, height));
+        w = Math.max(0, Math.min(w, width - x));
+        h = Math.max(0, Math.min(h, height - y));
+
+        pass.enableScissor(x, y, w, h);
 
         info.cancel();
     }

@@ -81,12 +81,25 @@ public class Batcher2D
 
     private static FontRenderer fontRenderer = new FontRenderer();
 
-    private DrawContext context;
+    private GuiGraphicsExtractor context;
+
+/* TEMP(debug): 一次性打印前 8 次贴图提交，用来分辨"没提交"和"提交了但画不出来"。
+     * 默认关闭，排查时加 JVM 参数 -Dbbs.debug=true。 */
+private static final boolean DEBUG = Boolean.getBoolean("bbs.debug");
+private static int DEBUG_BLIT;
+
+/* TEMP(debug): 前 6 次纯色网格提交（底栏/面板底），用来分辨"元素没建"和"建了但画在屏幕外"。 */
+private static int DEBUG_QUAD;
     private FontRenderer font;
 
     public static FontRenderer getDefaultTextRenderer()
     {
-        /* TODO(26.3): fontRenderer.setRenderer(Minecraft.getInstance().textRenderer); */
+        /* 26.3 replaced TextRenderer with Font; the client font is always present once the game is
+         * running, and FontRenderer falls back to it until FontManager installs a real BBS font. */
+        if (fontRenderer.getRenderer() == null)
+        {
+            fontRenderer.setRenderer(Minecraft.getInstance().font);
+        }
 
         return fontRenderer;
     }
@@ -127,7 +140,7 @@ public class Batcher2D
         this.batching = false;
     }
 
-    public Batcher2D(DrawContext context)
+    public Batcher2D(GuiGraphicsExtractor context)
     {
         this.context = context;
         this.font = getDefaultTextRenderer();
@@ -138,7 +151,7 @@ public class Batcher2D
         return this.batching;
     }
 
-    public DrawContext getContext()
+    public GuiGraphicsExtractor getContext()
     {
         return this.context;
     }
@@ -149,7 +162,7 @@ public class Batcher2D
      * to the {@code DrawContext} it passes into {@code Screen.render}. The batcher must therefore draw
      * into that exact context each frame (set by {@code UIScreen.render}) or nothing is composited.
      */
-    public void setContext(DrawContext context)
+    public void setContext(GuiGraphicsExtractor context)
     {
         this.context = context;
     }
@@ -170,7 +183,7 @@ public class Batcher2D
 
         /* Read the live GUI scissor directly (same as LineBuilder) so the mesh clips in lock-step with
          * context.fill, without a separate mirror to keep in sync. */
-        ScreenRectangle scissor = this.context.scissorStack.peekLast();
+        ScreenRectangle scissor = this.context.scissorStack.peek();
         ScreenRectangle bounds = mesh.computeBounds(scissor);
 
         if (bounds == null)
@@ -178,10 +191,25 @@ public class Batcher2D
             return;
         }
 
-        this.context.state.addSimpleElement(new GuiQuadMesh.State(
-            RenderPipelines.GUI, TextureSetup.empty(),
+        this.context.guiRenderState.addGuiElement(new GuiQuadMesh.State(
+            RenderPipelines.GUI, TextureSetup.noTexture(),
             mesh.xs(), mesh.ys(), mesh.colors(), mesh.count(),
             scissor, bounds));
+
+        if (DEBUG && DEBUG_QUAD < 6)
+        {
+            DEBUG_QUAD++;
+
+            /* 26.3: the scissor stack can legitimately be empty (no clip active). `scissor` is then
+             * null and the mesh is simply unbounded — GuiQuadMesh.State accepts null. Only the debug
+             * line used to dereference it, which crashed the whole screen render. */
+            String clip = scissor == null
+                ? "null"
+                : "(" + scissor.left() + "," + scissor.top() + "," + scissor.width() + "x" + scissor.height() + ")";
+
+            System.out.println("[BBS-QUAD] verts=" + mesh.count() + " bounds=(" + bounds.left() + "," + bounds.top()
+                + "," + bounds.width() + "x" + bounds.height() + ") scissor=" + clip);
+        }
     }
 
     /**
@@ -198,7 +226,7 @@ public class Batcher2D
      */
     public void newRootLayer()
     {
-        this.context.createNewRootLayer();
+        this.context.nextStratum(); /* 原 root layer 语义；26.3 用 stratum 近似，若出现 z 序异常先看这里 */
     }
 
     /**
@@ -208,7 +236,7 @@ public class Batcher2D
      */
     public void applyBlur()
     {
-        this.context.applyBlur();
+        this.context.blurBeforeThisStratum(); /* 26.3 stratum 级模糊；InterfaceBlur 已降级，只求编译与调用链成立 */
     }
 
     public FontRenderer getFont()
@@ -218,7 +246,7 @@ public class Batcher2D
 
     private Matrix3x2fc matrix()
     {
-        return this.context.getMatrices();
+        return this.context.pose();
     }
 
     /**
@@ -278,7 +306,7 @@ public class Batcher2D
      */
     public void clip(int x, int y, int w, int h, int sw, int sh)
     {
-        org.joml.Matrix3x2fStack matrices = this.context.getMatrices();
+        org.joml.Matrix3x2fStack matrices = this.context.pose();
 
         matrices.pushMatrix();
         matrices.identity();
@@ -725,6 +753,15 @@ public class Batcher2D
     {
         Identifier id = AdoptedTexture.identifier(texture);
 
+        if (DEBUG && DEBUG_BLIT < 8)
+        {
+            DEBUG_BLIT++;
+            System.out.println("[BBS-BLIT] id=" + id + " tex=" + (texture == null ? "null" : texture.width + "x" + texture.height)
+                + " rect=(" + x + "," + y + "," + w + "," + h + ") uv=(" + u1 + "," + v1 + "," + u2 + "," + v2 + ")"
+                + " texWH=" + textureW + "x" + textureH + " color=" + Integer.toHexString(color)
+                + " pipeline=" + texturedPipeline(texture));
+        }
+
         if (id == null)
         {
             return;
@@ -740,8 +777,33 @@ public class Batcher2D
         /* drawTexture(pipeline, id, x, y, u, v, width, height, regionW, regionH, texW, texH, color):
          * vanilla computes u1=u/texW, u2=(u+regionW)/texW, v1=v/texH, v2=(v+regionH)/texH, so the
          * region sizes are the sampled span in texels (signed - negative flips the axis). */
-        this.context.drawTexture(texturedPipeline(texture), id,
+        /* 旧 drawTexture -> 新 blit：pipeline,id,x,y,u,v,w,h,regionW,regionH,texW,texH,color 逐位对应；错位先查 region/tex 量纲 */
+        this.context.blit(texturedPipeline(texture), id,
             (int) x, (int) y, u1, v1, (int) w, (int) h,
+            (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
+    }
+
+    /**
+     * Identifier-keyed textured box: the caller owns the texture (atlas sprites, where the identifier
+     * is the atlas' own {@code location()}) and passes UVs already scaled into texture texels.
+     *
+     * <p>Same {@code blit} contract as the {@link Texture} overload - {@code (u,v)} are texels and the
+     * sampled span is {@code (u2-u1, v2-v1)} - which is why the sprite path multiplies the normalised
+     * {@code getU0()..getV1()} by the atlas size before calling in.</p>
+     */
+    public void texturedBox(Supplier<RenderPipeline> shader, Identifier identifier, int color, float x, float y, float w, float h, float u1, float v1, float u2, float v2, int textureW, int textureH)
+    {
+        if (identifier == null || textureW <= 0 || textureH <= 0)
+        {
+            return;
+        }
+
+        if (Colors.getA(color) <= 0F)
+        {
+            color = Colors.opaque(color);
+        }
+
+        this.context.blit(shader.get(), identifier, (int) x, (int) y, u1, v1, (int) w, (int) h,
             (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
     }
 
@@ -826,7 +888,8 @@ public class Batcher2D
             color = Colors.opaque(color);
         }
 
-        this.context.drawTexture(pipeline, id,
+        /* 旧 drawTexture -> 新 blit（同上逐位对应） */
+        this.context.blit(pipeline, id,
             (int) x, (int) y, u1, v1, (int) w, (int) h,
             (int) (u2 - u1), (int) (v2 - v1), textureW, textureH, color);
     }
@@ -898,7 +961,7 @@ public class Batcher2D
         }
 
         BBSProfiler.count(BBSProfiler.Section.UI_DRAW_CALLS);
-        this.context.drawText(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
+        this.context.text(this.font.getRenderer(), label, (int) x, (int) y, color, shadow);
     }
 
     /* Component helpers */

@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.cubic;
+import mchorse.bbs_mod.client.render.MeshReplay;
 
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import net.minecraft.client.Minecraft;
@@ -559,7 +561,8 @@ public class ModelInstance implements IModelInstance
     {
         /* The colour overlay is off while the pick buffer is being filled (it draws ids, not colours)
          * and while the entity is flashing red — the hurt flash owns the channel then, and it wins. */
-        /* TODO(26.3): boolean tintable = stencilMap == null && overlay == OverlayTexture.DEFAULT_UV && this.form instanceof ModelForm; */
+        /* Restored: the tint switch never changed in 26.3, only the enclosing draw call did. */
+        boolean tintable = stencilMap == null && overlay == net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY && this.form instanceof ModelForm;
 
         if (this.model instanceof Model model)
         {
@@ -611,7 +614,7 @@ public class ModelInstance implements IModelInstance
                  * they collapse into one colour per bone. A palette in the swatch carries them all
                  * through a single draw: each bone's colour claims a texel and its vertices address
                  * it. */
-                /* TODO(26.3): ModelForm modelForm = tintable ? (ModelForm) this.form : null; */
+                ModelForm modelForm = tintable ? (ModelForm) this.form : null;
                 String tintMaterial = material == null ? "" : material;
 
                 FormOverlay.beginPalette();
@@ -624,15 +627,15 @@ public class ModelInstance implements IModelInstance
                  * entity RenderLayer (POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL + QUADS). During an in-panel
                  * preview (ModelPreviewRenderer.ACTIVE) it goes to entityCutoutNoCull(adopted model texture);
                  * the world path still targets the not-yet-ported BBS model layer (no-op until VARIANT 2). */
-                /* TODO(26.3): BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL); */
-                /* TODO(26.3): CubicRenderer.processRenderModel(renderProcessor, builder, stack, model); */
+                BufferBuilder builder = Tesselator.getInstance().begin(PrimitiveTopology.QUADS, DefaultVertexFormat.ENTITY);
+                CubicRenderer.processRenderModel(renderProcessor, builder, stack, model);
 
                 /* The subdivided welded quads are held back in the renderer's patch buffer during
                  * the walk (so a seam gets both of its sides before it is drawn) and only leave it
                  * here — without this the bent bands are simply not emitted. */
-                /* TODO(26.3): renderProcessor.finish(builder); */
+                renderProcessor.finish(builder);
 
-                /* TODO(26.3): MeshData built = builder.buildOrThrow(); */
+                MeshData built = builder.buildOrThrow();
 
                 /* Claimed while the geometry was written, so the upload comes after it. */
                 boolean tinted = FormOverlay.hasPalette();
@@ -663,7 +666,13 @@ public class ModelInstance implements IModelInstance
                          * the bottom of the alpha slider). The BBS model layer blends, so the form's colour
                          * alpha fades the preview exactly like the world; same entity vertex format, and the
                          * layer keyed on the SAME adopted texture the cutout branch used. */
-                        FormOverlay.withOverlay(BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), tinted).draw(built);
+                        if (ModelPreviewRenderer.TEXTURE != null)
+                        {
+                            ModelPreviewRenderer.trace("ModelInstance", built.drawState().vertexCount());
+                            MeshReplay.submit(ModelPreviewRenderer.collector(),
+                                ModelPreviewRenderer.IDENTITY,
+                                BBSShaders.getBoundModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(this.isCulling())), built);
+                        }
                     }
                     else
                     {
@@ -715,7 +724,7 @@ public class ModelInstance implements IModelInstance
 
                     /* Per mesh, because a BOBJ mesh IS its material — same level the cubic path
                      * tints at, and the form's own overlay is folded in by combine(). */
-                    /* TODO(26.3): Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null; */
+                    Color tint = tintable ? FormOverlay.combine((ModelForm) this.form, vao.data.mesh.name, null) : null;
 
                     if (tint != null)
                     {

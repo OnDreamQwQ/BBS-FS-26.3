@@ -8,7 +8,6 @@ import mchorse.bbs_mod.film.replays.Replay;
 import mchorse.bbs_mod.settings.values.numeric.ValueInt;
 import mchorse.bbs_mod.utils.clips.Clip;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.LivingEntity;
 
 public class BreakBlockActionClip extends BlockActionClip
 {

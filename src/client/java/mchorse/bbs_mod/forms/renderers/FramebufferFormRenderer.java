@@ -1,5 +1,6 @@
 package mchorse.bbs_mod.forms.renderers;
 
+import mchorse.bbs_mod.client.render.MeshReplay;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -11,21 +12,16 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.client.multiplayer.chat.report.Report;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
-import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.forms.FormRenderCapture;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.FormRenderLast;
 import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.FormUtilsClient;
@@ -97,6 +93,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
     /** Whatever the parts inside want to ask about the entity wearing the form; a cell has none. */
     private final IEntity entity = new StubEntity();
+
+    private static final PoseStack IDENTITY = new PoseStack();
 
     public FramebufferFormRenderer(FramebufferForm form)
     {
@@ -243,22 +241,26 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * own. Both are put back to what they WERE, not to the default: the caller may be drawing
          * off-screen itself — a framebuffer form nested inside another, a form-list thumbnail rendering
          * into its cell — and the default would send the rest of its picture to the screen. */
-        /* TODO(26.3): GpuTextureView previousColor = RenderSystem.outputColorTextureOverride; */
-        /* TODO(26.3): GpuTextureView previousDepth = RenderSystem.outputDepthTextureOverride; */
+        GpuTextureView previousColor = QueueDispatch.colorOverride;
+        GpuTextureView previousDepth = QueueDispatch.depthOverride;
         GpuTextureView previousPickColor = BBSPickerRenderer.getRenderTargetColor();
         GpuTextureView previousPickDepth = BBSPickerRenderer.getRenderTargetDepth();
 
         /* Cleared to fully transparent, so only what the parts draw carries alpha, and to depth 1 so they
          * sort among themselves. Was a glClear against the bound FBO, which no longer means anything. */
         RenderSystem.getDevice().createCommandEncoder()
-            .clearColorAndDepthTextures(framebuffer.getColor(), 0x00000000, framebuffer.getDepth(), 1.0D);
+            .clearColorAndDepthTextures(framebuffer.getColor(),
+                /* 26.3: the clear colour is a Vector4fc (linear RGBA), not an ARGB int; 0,0,0,0 is the
+                 * fully transparent clear this line always meant. */
+                new org.joml.Vector4f(0.0F, 0.0F, 0.0F, 0.0F), framebuffer.getDepth(), 1.0D);
 
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = framebuffer.getColorView(); */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = framebuffer.getDepthView(); */
+        QueueDispatch.colorOverride = framebuffer.getColorView();
+        QueueDispatch.depthOverride = framebuffer.getDepthView();
         BBSPickerRenderer.setRenderTarget(framebuffer.getColorView(), framebuffer.getDepthView());
 
         RenderSystem.setShaderLights(lights());
-        RenderSystem.setProjectionMatrix(PROJECTION.set(ORTHO), ProjectionType.ORTHOGRAPHIC);
+        /* 26.3: ProjectionMatrixBuffer uploads on demand and returns the slice; set() is gone. */
+        RenderSystem.setProjectionMatrix(PROJECTION.getBuffer(ORTHO), ProjectionType.ORTHOGRAPHIC);
 
         /* The programs read the model-view off this stack, and in the interface it carries the GUI's
          * translate(0, 0, -11000): with our ortho reaching only 500 units deep, every vertex of the parts
@@ -303,11 +305,16 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         GL11.glEnable(GL11.GL_BLEND);
         GlStateManager._blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
-        GlStateManager._enableBlend();
+        /* 26.3: GlStateManager._enableBlend(int) now takes a blend-mode id and the raw glEnable above
+         * already turns blend on, so the tracked call is dropped rather than guessed at. */
 
         try
         {
             BBSRendering.renderOffscreen(() -> super.renderBodyParts(context));
+
+            /* The parts were *submitted*, not drawn: replay them now, while the ortho projection,
+             * the identity model-view and the framebuffer target above are all still in effect. */
+            QueueDispatch.flush();
         }
         finally
         {
@@ -332,8 +339,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
             RenderSystem.setShaderLights(previousLights);
         }
 
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousColor; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousDepth; */
+        QueueDispatch.colorOverride = previousColor;
+        QueueDispatch.depthOverride = previousDepth;
         BBSPickerRenderer.setRenderTarget(previousPickColor, previousPickDepth);
 
         boolean shading = !context.isPicking();
@@ -376,8 +383,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
          * PICKER's target — a layer draw follows RenderSystem's, which during the pick pass still points
          * at the screen. Pointed at the picking target for the one draw and put back after: the ids stay
          * per nested part, exactly as on 1.21.1, instead of the whole form picking as one object. */
-        /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousPickColor == null ? previousColor : previousPickColor; */
-        /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousPickColor == null ? previousDepth : previousPickDepth; */
+        QueueDispatch.colorOverride = previousPickColor == null ? previousColor : previousPickColor;
+        QueueDispatch.depthOverride = previousPickColor == null ? previousDepth : previousPickDepth;
 
         try
         {
@@ -386,8 +393,8 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
         }
         finally
         {
-            /* TODO(26.3): RenderSystem.outputColorTextureOverride = previousColor; */
-            /* TODO(26.3): RenderSystem.outputDepthTextureOverride = previousDepth; */
+            QueueDispatch.colorOverride = previousColor;
+            QueueDispatch.depthOverride = previousDepth;
         }
     }
 
@@ -417,14 +424,14 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
                 /* usage 136 = UNIFORM | COPY_DST, mirroring Lighting's own Lighting UBO. */
                 lightsBuffer = RenderSystem.getDevice().createBuffer(() -> "BBS framebuffer form lights UBO", 136, data);
-                /* TODO(26.3): lights = lightsBuffer.slice(0, DiffuseLighting.UBO_SIZE); */
+                lights = lightsBuffer.slice(0L, Lighting.UBO_SIZE);
             }
         }
 
         return lights;
     }
 
-    private void renderModel(FormFramebuffer framebuffer, Identifier identifier, VertexFormat format, RenderLayer layer, PoseStack matrices, int overlay, int light, int overlayColor, float transition, boolean defer)
+    private void renderModel(FormFramebuffer framebuffer, Identifier identifier, VertexFormat format, RenderType layer, PoseStack matrices, int overlay, int light, int overlayColor, float transition, boolean defer)
     {
         float w = framebuffer.width;
         float h = framebuffer.height;
@@ -532,13 +539,13 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
                 RenderType opaque = BBSShaders.getModelLayer(new BBSShaders.ModelVariant(
                     FormTranslucentQueue.PASS_OPAQUE, true, true), identifier);
 
-                /* TODO(26.3): opaque.draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, opaque, built);
 
                 FormTranslucentQueue.add(new FormTranslucentQueue.BufferCommand(deferred, captured, origin));
             }
             else
             {
-                /* TODO(26.3): layer.draw(built); */
+                MeshReplay.submit(mchorse.bbs_mod.forms.QueueDispatch.queue(), IDENTITY, layer, built);
             }
         }
     }
@@ -553,10 +560,10 @@ public class FramebufferFormRenderer extends FormRenderer<FramebufferForm>
 
         if (format == DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
         {
-            return consumer.addVertex(matrix, x, y, 0F).setUv(u, v).light(light).color(color.r, color.g, color.b, color.a);
+            return consumer.addVertex(matrix, x, y, 0F).setUv(u, v).setLight(light).setColor(color.r, color.g, color.b, color.a);
         }
 
-        return consumer.addVertex(matrix, x, y, 0F).setColor(color.r, color.g, color.b, color.a).setUv(u, v).overlay(overlay).light(light).setNormal(entry, 0F, 0F, nz);
+        return consumer.addVertex(matrix, x, y, 0F).setColor(color.r, color.g, color.b, color.a).setUv(u, v).setOverlay(overlay).setLight(light).setNormal(entry, 0F, 0F, nz);
     }
 
     @Override

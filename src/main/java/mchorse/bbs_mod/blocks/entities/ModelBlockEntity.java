@@ -34,6 +34,23 @@ public class ModelBlockEntity extends BlockEntity
     private float lastYaw = Float.NaN;
     private float currentYaw = Float.NaN;
 
+    /**
+     * The block's body box, used by the model-block editor to frame the actual hitbox.
+     * 26.3 dropped the entity-less AABB helper this used to call, so the box comes from the
+     * block state shape itself — the same shape the collision test uses.
+     */
+    public mchorse.bbs_mod.utils.AABB getBoundingBox()
+    {
+        if (this.level == null)
+        {
+            return new mchorse.bbs_mod.utils.AABB(0, 0, 0, 1, 1, 1);
+        }
+
+        net.minecraft.world.phys.AABB box = this.getBlockState().getShape(this.level, this.worldPosition).bounds();
+
+        return new mchorse.bbs_mod.utils.AABB(box.minX, box.minY, box.minZ, box.getXsize(), box.getYsize(), box.getZsize());
+    }
+
     public ModelBlockEntity(BlockPos pos, BlockState state)
     {
         super(BBSMod.MODEL_BLOCK_ENTITY, pos, state);

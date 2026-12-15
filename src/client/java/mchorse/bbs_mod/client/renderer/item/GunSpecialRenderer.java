@@ -2,6 +2,7 @@ package mchorse.bbs_mod.client.renderer.item;
 import net.minecraft.world.item.ItemStack;
 
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.forms.FormRenderCapture;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -27,6 +28,21 @@ import net.minecraft.world.item.Item;
  */
 public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRenderer.Key>
 {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("BBS/item");
+
+    /* The view this entry was baked for. 26.3's SpecialModelRenderer.submit is NOT handed an
+     * ItemDisplayContext (pose, collector, light, overlay, glint, colour - that is all), and BBS
+     * picks both the form and the transform per view. Vanilla's way through that is
+     * minecraft:select on minecraft:display_context: assets/bbs/items/gun.json names one
+     * minecraft:special per view, each carrying its own "context", so vanilla bakes one instance
+     * of this class per view. Keep this field, it is the only place the view survives. */
+    private final ItemDisplayContext context;
+
+    public GunSpecialRenderer(ItemDisplayContext context)
+    {
+        this.context = context;
+    }
+
     private static int generation;
 
     /**
@@ -38,7 +54,7 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
     {}
 
     
-    public Key getData(ItemStack stack)
+    public Key extractArgument(ItemStack stack)  /* 26.3 接口名：原 getData */
     {
         GunItemRenderer.Item item = BBSModClient.getGunItemRenderer().get(stack);
 
@@ -61,6 +77,13 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
     
     public void render(Key key, ItemDisplayContext displayContext, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
     {
+        /* The item model bakes this renderer with no "context" field (see assets/bbs/items/*.json,
+         * which follow the reference mod), so the view arrives as NONE. BBS still needs one to pick
+         * the form and its transform; GUI is the view that is always defined. */
+        if (displayContext == ItemDisplayContext.NONE)
+        {
+            displayContext = ItemDisplayContext.GUI;
+        }
         if (key == null)
         {
             return;
@@ -94,25 +117,33 @@ public class GunSpecialRenderer implements SpecialModelRenderer<GunSpecialRender
     }
 
     
-    public void collectVertices(Consumer<Vector3fc> consumer)
+    public void getExtents(Consumer<Vector3fc> consumer)  /* 26.3 接口名：原 collectVertices */
     {
         FormRenderCapture.collectItemBounds(consumer);
     }
 
-    public static class Unbaked implements SpecialModelRenderer.Unbaked
+    @Override
+    public void submit(Key key, PoseStack matrices, SubmitNodeCollector queue, int light, int overlay, boolean glint, int outlineColor)
     {
-        public static final MapCodec<GunSpecialRenderer.Unbaked> CODEC = MapCodec.unit(new GunSpecialRenderer.Unbaked());
+        this.render(key, this.context, matrices, queue, light, overlay, glint, outlineColor);
+    }
+
+    public record Unbaked(ItemDisplayContext context) implements SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>
+    {
+        public static final MapCodec<Unbaked> MAP_CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
+            ItemDisplayContext.CODEC.optionalFieldOf("context", ItemDisplayContext.NONE).forGetter(Unbaked::context)
+        ).apply(instance, Unbaked::new));
 
         @Override
-        public SpecialModelRenderer<?> bake(SpecialModelRenderer.BakingContext context)
+        public SpecialModelRenderer<GunSpecialRenderer.Key> bake(SpecialModelRenderer.BakingContext bakeContext)
         {
-            return new GunSpecialRenderer();
+            return new GunSpecialRenderer(this.context);
         }
 
-        
-        public MapCodec<? extends SpecialModelRenderer.Unbaked> getCodec()
+        @Override
+        public MapCodec<? extends SpecialModelRenderer.Unbaked<GunSpecialRenderer.Key>> type()
         {
-            return CODEC;
+            return MAP_CODEC;
         }
     }
 }

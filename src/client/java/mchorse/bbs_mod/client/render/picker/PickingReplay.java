@@ -5,13 +5,11 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
 
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.level.pathfinder.Target;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.forms.FormRenderCapture;
 
@@ -19,11 +17,13 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import mchorse.bbs_mod.client.renderer.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 
 
 import java.nio.ByteBuffer;
@@ -69,7 +69,7 @@ public class PickingReplay
 
         for (Map.Entry<RenderType, List<FormRenderCapture.Captured>> entry : captured.entrySet())
         {
-            RenderSetup.Texture texture = sampler0(entry.getKey());
+            PreparedRenderType.Texture texture = sampler0(entry.getKey());
 
             BBSPickerRenderer.setSampler0(texture.textureView(), texture.sampler());
 
@@ -94,24 +94,30 @@ public class PickingReplay
      * geometry points there, and a layer that samples nothing of its own (glint) only duplicates
      * geometry the base layer has already written.
      */
-    private static RenderSetup.Texture sampler0(RenderLayer layer)
+    private static PreparedRenderType.Texture sampler0(RenderType layer)
     {
-        /* TODO(26.3): RenderSetup.Texture texture = layer.renderSetup.resolveTextures().get("Sampler0"); */
+        /* 26.3: RenderSetup 不再有 resolveTextures()——绑定在包私有的 RenderSetup$TextureBinding 里。
+         * 公开路径是 RenderType.prepare().textures()；TextureBinding 包私有，不要为它开 accesswidener。 */
+        TextureManager textureManager = Minecraft.getInstance().getTextureManager();
+        List<PreparedRenderType.Texture> prepared = layer.prepare().textures();
 
-        if (texture != null)
+        for (PreparedRenderType.Texture texture : prepared)
         {
-            return texture;
+            if ("Sampler0".equals(texture.name()))
+            {
+                return texture;
+            }
         }
 
-        /* TODO(26.3): AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE); */
+        AbstractTexture atlas = textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS);
 
-        return new RenderSetup.Texture(atlas.getGlTextureView(), atlas.getSampler());
+        return new PreparedRenderType.Texture("Sampler0", atlas.getTextureView(), atlas.getSampler());
     }
 
     /** Re-emit one captured buffer as QUADS, doubling the last vertex of each triangle. */
     private static void emit(FormRenderCapture.Captured captured, VertexConsumer consumer)
     {
-        /* TODO(26.3): PrimitiveTopology mode = captured.params().mode(); */
+        PrimitiveTopology mode = captured.params().primitiveTopology();
         int count = captured.params().vertexCount();
 
         if (mode == PrimitiveTopology.QUADS)
@@ -149,45 +155,31 @@ public class PickingReplay
         int overlay = 0;
         int light = 0;
 
-        for (VertexFormatElement element : format.getElements())
-        {
-            /* TODO(26.3): int offset = base + format.getOffset(element); */
+        /* 26.3's VertexFormatElement is a (name, offset, GpuFormat) record with no usage() enum, so
+         * the old per-usage switch became a per-name lookup. MeshReplay owns that decode; reusing it
+         * keeps one element table in the project instead of two that can drift apart. */
+        float[] position = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "Position");
+        float[] lightmap = mchorse.bbs_mod.client.render.MeshReplay.element(format, data, base, "UV2");
 
-            switch (element.usage())
-            {
-                case POSITION ->
-                {
-                    /* TODO(26.3): x = data.getFloat(offset); */
-                    /* TODO(26.3): y = data.getFloat(offset + 4); */
-                    /* TODO(26.3): z = data.getFloat(offset + 8); */
-                }
-                case UV ->
-                {
-                    if (element.index() == 0)
-                    {
-                        /* TODO(26.3): u = data.getFloat(offset); */
-                        /* TODO(26.3): v = data.getFloat(offset + 4); */
-                    }
-                    else if (element.index() == 2)
-                    {
-                        /* The light channel, where a mob form's parts wrote their bone ids (see
-                         * MobRenderContext.partLight) — dropping it would flatten every bone back
-                         * onto the form's own id. */
-                        /* TODO(26.3): light = Short.toUnsignedInt(data.getShort(offset)) | Short.toUnsignedInt(data.getShort(offset + 2)) << 16; */
-                    }
-                }
-                default ->
-                {}
-            }
+        if (position != null && position.length >= 3)
+        {
+            x = position[0];
+            y = position[1];
+            z = position[2];
+        }
+
+        if (lightmap != null && lightmap.length >= 2)
+        {
+            light = mchorse.bbs_mod.client.render.MeshReplay.pack(lightmap[0], lightmap[1]);
         }
 
         /* Colour is replaced by the picker's Target index in the shader; light.x carries the
          * per-vertex bone sub-index, which stays 0 for everything without a rig. */
-        mchorse.bbs_mod.utils.VertexConsumerUtils.addVertex(consumer, x, y, z)
+        consumer.addVertex(x, y, z)
             .setColor(255, 255, 255, 255)
             .setUv(u, v)
-            .overlay(overlay)
-            .light(light)
+            .setOverlay(overlay)
+            .setLight(light)
             .setNormal(0F, 1F, 0F);
     }
 }

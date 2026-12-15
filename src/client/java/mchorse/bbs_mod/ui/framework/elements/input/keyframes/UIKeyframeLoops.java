@@ -357,7 +357,7 @@ public class UIKeyframeLoops
         double lastTick = Math.min(end, this.view.fromGraphX(this.view.graphArea.ex() + 6));
         double pixelPeriod = Math.abs(this.view.toGraphX(loop.sourceEnd()) - this.view.toGraphX(loop.start()));
         double stride = Math.max(1, Math.ceil(8 / Math.max(0.001, pixelPeriod)));
-        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = context.batcher.getContext().pose();
         GuiQuadMesh builder = new GuiQuadMesh();
         int drawn = 0;
         for (Object entry : sheet.channel.getKeyframes())

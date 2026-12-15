@@ -7,7 +7,7 @@ import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.utils.icons.Icons;
 import mchorse.bbs_mod.utils.colors.Colors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.particle.ParticleTextureData;
+import java.util.ArrayList;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -43,7 +43,19 @@ public class VanillaParticlePreview
 
         if (texture instanceof TextureAtlas atlas)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+            /* Current UVs every time: sprites do not survive an atlas reload. The sprite hands out
+             * normalised UVs while blit wants texels, so scale by the atlas texture's own size. */
+            TextureAtlasSprite sprite = atlas.getSprite(preview.sprite());
+            com.mojang.renderpearl.api.textures.GpuTexture atlasTexture = atlas.getTexture();
+            int atlasW = atlasTexture.getWidth(0);
+            int atlasH = atlasTexture.getHeight(0);
+
+            context.batcher.texturedBox(() -> net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                atlas.location(), preview.color(),
+                x, y, size, size,
+                sprite.getU0() * atlasW, sprite.getV0() * atlasH,
+                sprite.getU1() * atlasW, sprite.getV1() * atlasH,
+                atlasW, atlasH);
         }
         else
         {
@@ -86,19 +98,30 @@ public class VanillaParticlePreview
             }
         }
 
-        Identifier definition = Identifier.parse(particle.getNamespace(), "particles/" + particle.getPath() + ".json");
+        Identifier definition = Identifier.fromNamespaceAndPath(particle.getNamespace(), "particles/" + particle.getPath() + ".json");
         Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(definition);
 
         if (resource.isPresent())
         {
-            try (Reader reader = resource.get().getReader())
+            try (Reader reader = resource.get().openAsReader())
             {
-                /* TODO(26.3): List<Identifier> textures = ParticleTextureData.load(JsonParser.parseReader(reader).getAsJsonObject()).getTextureList(); */
+                /* 26.3: ParticleTextureData is gone; the "textures" array is the whole of what it
+                 * returned, so it is read straight off the definition JSON. */
+                com.google.gson.JsonObject definitionJson = JsonParser.parseReader(reader).getAsJsonObject();
+                List<Identifier> textures = new ArrayList<>();
+
+                if (definitionJson.has("textures"))
+                {
+                    for (com.google.gson.JsonElement entry : definitionJson.getAsJsonArray("textures"))
+                    {
+                        textures.add(Identifier.parse(entry.getAsString()));
+                    }
+                }
 
                 if (textures != null && !textures.isEmpty())
                 {
                     /* A middle frame is readable even for effects which start with an empty frame. */
-                    return Optional.of(new Preview(TextureAtlas.PARTICLE_ATLAS_TEXTURE, textures.get(textures.size() / 2), color));
+                    return Optional.of(new Preview(TextureAtlas.LOCATION_PARTICLES, textures.get(textures.size() / 2), color));
                 }
             }
             catch (IOException | RuntimeException e)

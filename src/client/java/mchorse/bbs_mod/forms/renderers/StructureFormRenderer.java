@@ -225,12 +225,12 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             {
                 try
                 {
-                    /* TODO(26.3): BlockEntity blockEntity = BlockEntity.createFromNbt(e.getKey(), this.data.getBlockState(e.getKey()), e.getValue(), client.getRegistryManager()); */
+                    BlockEntity blockEntity = BlockEntity.loadStatic(e.getKey(), this.data.getBlockState(e.getKey()), e.getValue(), client.registryAccess());
 
                     if (blockEntity != null)
                     {
-                        /* TODO(26.3): this.blockEntities.add(blockEntity); */
-                        /* TODO(26.3): byPos.put(e.getKey(), blockEntity); */
+                        this.blockEntities.add(blockEntity);
+                        byPos.put(e.getKey(), blockEntity);
                     }
                 }
                 catch (Exception ex)
@@ -250,11 +250,11 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
         }
 
         /* Renamed in 1.21.11: BlockEntityRenderDispatcher is BlockEntityRenderManager. */
-        BlockEntityRenderManager dispatcher = Minecraft.getInstance().getBlockEntityRenderDispatcher();
+        BlockEntityRenderDispatcher dispatcher = Minecraft.getInstance().getBlockEntityRenderDispatcher();
 
         for (BlockEntity blockEntity : this.blockEntities)
         {
-            /* TODO(26.3): BlockPos pos = blockEntity.position(); */
+            BlockPos pos = blockEntity.getBlockPos();
 
             if (this.erroredBlockEntities.contains(pos))
             {
@@ -264,15 +264,15 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             /* Renderers may query the world (light, double chest neighbors, BBS model blocks). The
              * structure-backed world resolves those against the structure itself; if it could not be
              * built (no client world to borrow registries from), fall back to the real client world */
-            /* TODO(26.3): blockEntity.setWorld(this.structureWorld != null ? this.structureWorld : Minecraft.getInstance().level); */
+            blockEntity.setLevel(this.structureWorld != null ? this.structureWorld : Minecraft.getInstance().level);
 
             /* Isolated stack: if the renderer throws mid-render, its unbalanced pushes must not
              * corrupt the shared pose stack ("Pose stack not empty" crash) */
             PoseStack local = new PoseStack();
 
-            /* TODO(26.3): local.last().pose().set(matrices.last().getPositionMatrix()); */
-            /* TODO(26.3): local.last().normal().set(matrices.last().getNormalMatrix()); */
-            /* TODO(26.3): local.translate(pos.getX(), pos.getY(), pos.getZ()); */
+            local.last().pose().set(matrices.last().pose());
+            local.last().normal().set(matrices.last().normal());
+            local.translate(pos.getX(), pos.getY(), pos.getZ());
 
             try
             {
@@ -282,26 +282,33 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
                  * refuses anything past the renderer's render distance from the camera: a structure
                  * sits wherever the form does, and its chests must not stop opening far from spawn.
                  * The form's own light replaces the light at that position. */
-                BlockEntityRenderer renderer = dispatcher.get(blockEntity);
+                BlockEntityRenderer renderer = dispatcher.getRenderer(blockEntity);
 
                 if (renderer == null)
                 {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+                    continue;
                 }
 
                 BlockEntityRenderState renderState = renderer.createRenderState();
 
-                // TODO(26.3): updateRenderState 语句已移除（26.3 渲染 API 不存在）
+                /* 26.3 renames updateRenderState -> extractRenderState and gives it the camera
+                 * position the renderer measures against; passing it explicitly keeps the
+                 * "no distance culling for structure contents" behaviour (that is what makes
+                 * tryExtractRenderState() unusable here). The state is raw-typed on purpose:
+                 * the renderer came back as BlockEntityRenderer<?, ?> from getRenderer(). */
+                renderer.extractRenderState(blockEntity, renderState,
+                    Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false),
+                    Minecraft.getInstance().gameRenderer.mainCamera().position(), null);
 
-                /* TODO(26.3): renderState.lightmapCoordinates = light; */
+                renderState.lightCoords = light;
 
-                // TODO(26.3): 语句已移除（26.3 渲染 API 不存在） dispatcher.render
-                /* TODO(26.3): QueueDispatch.flush(); */
+                dispatcher.submit(renderState, local, QueueDispatch.queue(), QueueDispatch.cameraState());
+                QueueDispatch.flush();
             }
             catch (Exception ex)
             {
                 /* Renderer incompatible with detached block entities — skip it from now on */
-                /* TODO(26.3): this.erroredBlockEntities.add(pos); */
+                this.erroredBlockEntities.add(pos);
                 ex.printStackTrace();
             }
         }
@@ -401,7 +408,10 @@ public class StructureFormRenderer extends FormRenderer<StructureForm>
             matrices.last().normal().scale(1F / Vectors.EMPTY_3F.x, -1F / Vectors.EMPTY_3F.y, 1F / Vectors.EMPTY_3F.z);
 
             consumers.setUI(true);
-            /* TODO(26.3): Minecraft.getInstance().getBlockRenderManager().renderBlockAsEntity(Blocks.STRUCTURE_BLOCK.defaultBlockState(), matrices, consumers, LightTexture.FULL_BLOCK, OverlayTexture.NO_OVERLAY); */
+            /* NOT PORTABLE: 26.3 has neither BlockRenderManager nor BlockRenderDispatcher (javap: both classes are
+             * absent from the client jar), so a BlockState can no longer be turned into entity-space quads on
+             * demand. The structure block's own cube is therefore not part of the preview; the structure
+             * contents above are baked through BakedStructure and are unaffected. */
             consumers.draw();
         }
         finally

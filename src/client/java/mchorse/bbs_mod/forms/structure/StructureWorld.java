@@ -27,7 +27,6 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.core.Holder;
-import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.sounds.SoundEvent;

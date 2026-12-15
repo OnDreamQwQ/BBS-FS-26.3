@@ -19,7 +19,7 @@ public abstract class mchorse.bbs_mod.api.client.editor.FilmEditorTool extends m
     public java.lang.Boolean startGizmo(mchorse.bbs_mod.ui.framework.UIContext, int);
     public mchorse.bbs_mod.api.client.editor.FilmEditorTool();
     public mchorse.bbs_mod.film.FilmTarget target(mchorse.bbs_mod.film.FilmTarget);
-    public void renderTool(net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext);
+    public void renderTool(net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext);
     public void stopTool();
     public void updateTool(mchorse.bbs_mod.ui.framework.UIContext);
 }
@@ -225,8 +225,8 @@ public final class mchorse.bbs_mod.api.FormPropertyAliases {
 }
 
 public final class mchorse.bbs_mod.api.client.compat.ClientVanillaAccess {
-    public static net.minecraft.client.gl.Framebuffer getFramebuffer(net.minecraft.client.MinecraftClient);
-    public static void setFramebuffer(net.minecraft.client.MinecraftClient, net.minecraft.client.gl.Framebuffer);
+    public static mchorse.bbs_mod.graphics.Framebuffer getFramebuffer(net.minecraft.client.Minecraft);
+    public static void setFramebuffer(net.minecraft.client.Minecraft, mchorse.bbs_mod.graphics.Framebuffer);
 }
 
 public final class mchorse.bbs_mod.api.client.editor.TrackCategories {
@@ -305,18 +305,18 @@ public final class mchorse.bbs_mod.api.client.render.RenderAttachment<T> {
 
 public final class mchorse.bbs_mod.api.client.render.StructureRenderPart {
     public mchorse.bbs_mod.api.client.render.StructureRenderPart(mchorse.bbs_mod.forms.forms.StructureForm, mchorse.bbs_mod.forms.structure.StructureRenderData, java.lang.String, org.joml.Vector3f);
-    public static mchorse.bbs_mod.forms.structure.StructureRenderData createData(java.lang.String, net.minecraft.util.math.Vec3i, java.util.Map<net.minecraft.util.math.BlockPos, net.minecraft.block.BlockState>, java.util.Map<net.minecraft.util.math.BlockPos, net.minecraft.nbt.NbtCompound>);
+    public static mchorse.bbs_mod.forms.structure.StructureRenderData createData(java.lang.String, net.minecraft.core.Vec3i, java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState>, java.util.Map<net.minecraft.core.BlockPos, net.minecraft.nbt.CompoundTag>);
     public void render(mchorse.bbs_mod.forms.renderers.FormRenderingContext, org.joml.Matrix4f);
 }
 
 public final class mchorse.bbs_mod.api.compat.VanillaAccess {
-    public static int getItemUseTimeLeft(net.minecraft.entity.LivingEntity);
-    public static int getRiptideTicks(net.minecraft.entity.LivingEntity);
-    public static net.minecraft.item.ItemStack getActiveItemStack(net.minecraft.entity.LivingEntity);
-    public static void setActiveItemStack(net.minecraft.entity.LivingEntity, net.minecraft.item.ItemStack);
-    public static void setItemUseTimeLeft(net.minecraft.entity.LivingEntity, int);
-    public static void setLivingFlag(net.minecraft.entity.LivingEntity, int, boolean);
-    public static void setRiptideTicks(net.minecraft.entity.LivingEntity, int);
+    public static int getItemUseTimeLeft(net.minecraft.world.entity.LivingEntity);
+    public static int getRiptideTicks(net.minecraft.world.entity.LivingEntity);
+    public static net.minecraft.world.item.ItemStack getActiveItemStack(net.minecraft.world.entity.LivingEntity);
+    public static void setActiveItemStack(net.minecraft.world.entity.LivingEntity, net.minecraft.world.item.ItemStack);
+    public static void setItemUseTimeLeft(net.minecraft.world.entity.LivingEntity, int);
+    public static void setLivingFlag(net.minecraft.world.entity.LivingEntity, int, boolean);
+    public static void setRiptideTicks(net.minecraft.world.entity.LivingEntity, int);
 }
 
 public interface mchorse.bbs_mod.api.BBSAddonMod {
@@ -342,7 +342,7 @@ public interface mchorse.bbs_mod.api.client.events.FilmEvents$Created {
 }
 
 public interface mchorse.bbs_mod.api.client.events.FilmEvents$Render {
-    public abstract void onFilmRender(mchorse.bbs_mod.film.BaseFilmController, net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext);
+    public abstract void onFilmRender(mchorse.bbs_mod.film.BaseFilmController, net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext);
 }
 
 public interface mchorse.bbs_mod.api.client.events.FilmEvents$Shutdown {
@@ -354,7 +354,7 @@ public interface mchorse.bbs_mod.api.client.events.FilmEvents$Tick {
 }
 
 public interface mchorse.bbs_mod.api.client.events.FilmGizmoEvents$Draw {
-    public abstract boolean draw(mchorse.bbs_mod.film.FilmControllerContext, mchorse.bbs_mod.ui.framework.elements.utils.StencilMap, net.minecraft.client.util.math.MatrixStack);
+    public abstract boolean draw(mchorse.bbs_mod.film.FilmControllerContext, mchorse.bbs_mod.ui.framework.elements.utils.StencilMap, com.mojang.blaze3d.vertex.PoseStack);
 }
 
 public interface mchorse.bbs_mod.api.client.events.FormPoseEvents$ActorPrepare {

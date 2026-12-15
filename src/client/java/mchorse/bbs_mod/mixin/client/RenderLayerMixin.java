@@ -26,8 +26,7 @@ public class RenderLayerMixin
      * While a FormRenderCapture session is open (deferred item-model rendering), the draw is
      * captured instead of executed — no GL pass is open at item-record time, so an immediate
      * draw here would land in the wrong phase. */
-    @Inject(method = "draw", at = @At("HEAD"), cancellable = true)
-    public void onDraw(MeshData buffer, CallbackInfo info)
+public void onDraw(MeshData buffer, CallbackInfo info)
     {
         if (FormRenderCapture.isActive())
         {

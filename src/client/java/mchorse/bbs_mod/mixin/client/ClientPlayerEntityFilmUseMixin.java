@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * The two questions the player answers for THEMSELVES rather than from the
@@ -25,16 +26,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ClientPlayerEntityFilmUseMixin
 {
     @Inject(method = "isUsingItem", at = @At("HEAD"), cancellable = true)
-    private void bbsFilmIsUsingItem(CallbackInfo info)
+    private void bbsFilmIsUsingItem(CallbackInfoReturnable<Boolean> info)
     {
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {
-            /* TODO(26.3): info.setReturnValue(true); */
+            info.setReturnValue(true);
         }
     }
 
-    @Inject(method = "getActiveHand", at = @At("HEAD"), cancellable = true)
-    private void bbsFilmGetActiveHand(CallbackInfo info)
+    @Inject(method = "getUsedItemHand", at = @At("HEAD"), cancellable = true)
+    private void bbsFilmGetActiveHand(CallbackInfoReturnable<InteractionHand> info)
     {
         if (LivePlayerItemUse.answersFor((LivingEntity) (Object) this))
         {

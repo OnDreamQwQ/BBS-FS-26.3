@@ -1,6 +1,5 @@
 package mchorse.bbs_mod.forms.renderers;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.world.level.pathfinder.Target;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.api.client.events.FormPoseEvents;
@@ -29,6 +28,7 @@ import mchorse.bbs_mod.utils.colors.Colors;
 import mchorse.bbs_mod.utils.interps.Lerps;
 import mchorse.bbs_mod.utils.profiler.BBSProfiler;
 import mchorse.bbs_mod.utils.pose.Transform;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -154,7 +154,7 @@ public abstract class FormRenderer <T extends Form>
      * {@link BbsFormGuiElementRenderer} then calls back into {@link #renderUIPreview} inside the FBO render pass.
      * Form-type-agnostic: every renderer passes {@code this}; the cursor-driven yaw, the live 2D GUI matrix
      * (carries the list's scroll translate) and the active scissor are captured here, exactly like the original
-     * which rendered onto {@code context.batcher.getContext().getMatrices()} bracketed by the GL scissor.
+     * which rendered onto {@code context.batcher.getContext().pose()} bracketed by the GL scissor.
      */
     protected final void submitUIPreview(UIContext context, int x1, int y1, int x2, int y2)
     {
@@ -168,7 +168,10 @@ public abstract class FormRenderer <T extends Form>
         }
 
         GuiGraphicsExtractor dc = context.batcher.getContext();
-        /* TODO(26.3): Matrix3x2f pose = new Matrix3x2f(dc.getMatrices()); */
+        /* Snapshot, not a live reference: the deferred GUI composites this quad after the frame's 2D
+         * matrix has moved on, and a live stack would drag every thumbnail to wherever the last
+         * widget left the matrix. */
+        Matrix3x2f pose = new Matrix3x2f(dc.pose());
 
         /* The live GUI scissor (set by the caller's batcher.clip — UIReplayList clips the preview to the
          * row's square) rides along as the composite quad's scissorArea; without it the model renders
@@ -176,9 +179,24 @@ public abstract class FormRenderer <T extends Form>
          * Batcher2D.clip neutralises the GUI matrix pose around DrawContext.enableScissor (which on
          * 1.21.11 transforms the rect by that pose, double-shifting it by the scroll), so the stored
          * scissor is shifted by the scroll exactly once — in lock-step with the geometry placed by pose. */
-        /* TODO(26.3): ScreenRectangle scissor = dc.scissorStack.peekLast(); */
+        ScreenRectangle scissor = dc.scissorStack.peek();
 
-        // TODO(26.3): addSpecialElement 调用已移除
+        /* 26.3 renamed the concept: "special GUI element" -> "picture in picture". The render state
+         * carries everything the off-screen pass needs (renderer, angle, live pose, cell rect, clip),
+         * and BbsFormGuiElementRenderer draws it into a per-cell texture that the deferred GUI
+         * composites here. Without this submit the list cell stays empty - that was the whole of the
+         * old stub. */
+        dc.guiRenderState.addPicturesInPictureState(new mchorse.bbs_mod.client.render.special.BbsFormGuiElementRenderState(
+            this,
+            angle,
+            /* A list cell previews a single form, not a morph between two: 1F is "fully this
+             * form", which is what the old renderUI drew. */
+            1F,
+            pose,
+            x1, y1, x2, y2,
+            Math.max(1F, (float) Minecraft.getInstance().getWindow().getGuiScale()),
+            scissor
+        ));
     }
 
     /**

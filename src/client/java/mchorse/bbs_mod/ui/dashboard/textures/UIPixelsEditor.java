@@ -4,8 +4,6 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.util.filefix.operations.Move;
 
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.OffscreenTarget;
 import mchorse.bbs_mod.client.render.ScreenQuadPass;
@@ -1401,7 +1399,7 @@ public class UIPixelsEditor extends UICanvasEditor
         boolean drawn = ScreenQuadPass.draw("bbs:selection_ants", new ScreenQuadPass.Quad(BBSShaders.getSelectionProgram(), target, aw, ah)
             .rect(0, 0, aw, ah)
             .uv(0F, 0F, 1F, 1F)
-            .texture(mask.getGlTextureView(), ScreenQuadPass.nearest())
+            .texture(mask.getTextureView(), ScreenQuadPass.nearest())
             .ubo("SelectionInfo", info)
             .clear());
 

@@ -147,16 +147,32 @@ public class UITextbox extends UIBaseTextbox implements ITextColoring
         }
     }
 
+    /* TEMP(diagnostic): a text box that neither focuses nor receives typing has three possible breaks -
+     * the click never lands in its area, the click lands but the inner Textbox refuses it, or focus flips
+     * and the character still never arrives. One line per click (capped) separates them without a debugger. */
+    private static int clickLogs;
+
     @Override
     public boolean subMouseClicked(UIContext context)
     {
         boolean wasFocused = this.textbox.isFocused();
+        boolean inside = context.mouseX >= this.area.x && context.mouseX < this.area.x + this.area.w
+            && context.mouseY >= this.area.y && context.mouseY < this.area.y + this.area.h;
 
         this.textbox.mouseClicked(context.mouseX, context.mouseY, context.mouseButton);
 
         if (wasFocused != this.textbox.isFocused())
         {
             context.focus(wasFocused ? null : this);
+        }
+
+        if (clickLogs < 8)
+        {
+            clickLogs++;
+            System.out.println("[BBS-TEXT] click mx=" + context.mouseX + " my=" + context.mouseY
+                + " btn=" + context.mouseButton + " area=" + this.area.x + "," + this.area.y + "," + this.area.w + "," + this.area.h
+                + " inside=" + inside + " focus " + wasFocused + "->" + this.textbox.isFocused()
+                + " ctxFocused=" + context.isFocused());
         }
 
         return context.mouseButton == 0 && this.area.isInside(context);

@@ -609,9 +609,10 @@ public class UIFilmPreview extends UIElement
 
         /* The 1.21.1 modelview: rotX(-pitch) * rotY(yaw) * scale(-1,-1,-1), GUI y-down. */
         Matrix4f m = new Matrix4f()
-            .rotateX(MathUtils.toRad(-mcCamera.getXRot()))
-            .rotateY(MathUtils.toRad(mcCamera.getYRot()))
-            .multiply(-1F, -1F, -1F);
+            .rotateX(MathUtils.toRad(-mcCamera.xRot()))
+            .rotateY(MathUtils.toRad(mcCamera.yRot()))
+            /* joml 1.10 removed Matrix4f.multiply(3 floats); the axis flip is scale(-1,-1,-1). */
+            .scale(-1F, -1F, -1F);
 
         float[][] axes = {{10F, 0F, 0F}, {0F, 10F, 0F}, {0F, 0F, 10F}};
         int[] colors = {0xFFFF3333, 0xFF33FF33, 0xFF3333FF};
@@ -626,7 +627,7 @@ public class UIFilmPreview extends UIElement
         /* Far-to-near, so the axis pointing at the viewer reads on top. */
         java.util.Arrays.sort(order, (a, b) -> Float.compare(ends[a].z, ends[b].z));
 
-        Matrix3x2fc matrix = context.batcher.getContext().getMatrices();
+        Matrix3x2fc matrix = context.batcher.getContext().pose();
         GuiQuadMesh builder = new GuiQuadMesh();
 
         for (int i : order)

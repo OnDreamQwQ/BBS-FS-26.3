@@ -21,7 +21,7 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.entity.LivingEntity;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -451,7 +451,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
             }
         }
 
-        if (format != DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT)
+        if (format != DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
         {
             this.n.set(0F, 0F, 1F);
 
@@ -528,23 +528,23 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
 
     private void writeVertex(BufferBuilder builder, VertexFormat format, Matrix4f matrix, Vector4f vertex, float u, float v, int overlay, Particle particle)
     {
-        if (format == DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT)
+        if (format == DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR)
         {
-            /* DefaultVertexFormat.POSITION_TEXTURE_COLOR_LIGHT */
+            /* DefaultVertexFormat.POSITION_TEX_LIGHTMAP_COLOR */
             builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
                 .setUv(u, v)
                 .setColor(particle.r, particle.g, particle.b, particle.a)
-                .light(this.light)
+                .setLight(this.light)
                 ;
         }
         else
         {
-            /* DefaultVertexFormat.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL */
+            /* DefaultVertexFormat.ENTITY */
             builder.addVertex(matrix, vertex.x, vertex.y, vertex.z)
                 .setColor(particle.r, particle.g, particle.b, particle.a)
                 .setUv(u, v)
-                .overlay(overlay)
-                .light(this.light)
+                .setOverlay(overlay)
+                .setLight(this.light)
                 .setNormal(this.n.x, this.n.y, this.n.z)
                 ;
         }
@@ -601,7 +601,7 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         builder.addVertex(matrix, vertex.x, vertex.y, 0F)
             .setUv(u, v)
             .setColor(particle.r, particle.g, particle.b, particle.a)
-            .light(LightmapTextureManager.MAX_LIGHT_COORDINATE)
+            .setLight(LightTexture.FULL_BRIGHT)
             ;
     }
 
@@ -655,9 +655,9 @@ public class ParticleComponentAppearanceBillboard extends ParticleComponentBase 
         {
             Vector3d pos = particle.getGlobalPosition(emitter);
             BlockPos blockPos = new BlockPos((int) pos.x, (int) pos.y, (int) pos.z);
-            /* TODO(26.3): int lightLevel = LevelRenderer.getLightmapCoordinates(emitter.world, blockPos); */
-
-            /* TODO(26.3): this.light = lightLevel; */
+            this.light = LightTexture.pack(
+                emitter.world.getBrightness(LightLayer.BLOCK, blockPos),
+                emitter.world.getBrightness(LightLayer.SKY, blockPos));
         }
     }
 

@@ -1,6 +1,13 @@
 package mchorse.bbs_mod.client.renderer;
+import java.util.ArrayList;
+import mchorse.bbs_mod.client.renderer.LightTexture;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import mchorse.bbs_mod.utils.GuiSubmitStub;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LightLayer;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import mchorse.bbs_mod.BBSSettings;
@@ -30,13 +37,13 @@ import mchorse.bbs_mod.utils.joml.Matrices;
 import mchorse.bbs_mod.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.world.entity.player.BlockDestructionProgress;
+import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.client.Camera;
-import com.mojang.blaze3d.vertex.OverlayVertexConsumer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -48,7 +55,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -79,8 +85,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             return;
         }
 
-        /* TODO(26.3): Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().getCameraPos(); */
-        /* TODO(26.3): List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.squaredDistanceTo(x, y, z)); */
+        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, radius, opacity, cameraPos.distanceToSqr(x, y, z));
 
         if (pieces.isEmpty())
         {
@@ -90,7 +96,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         matrices.pushPose();
         matrices.translate(tx, ty, tz);
 
-        /* TODO(26.3): FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F)); */
+        FormShadows.drawImmediate(matrices, pieces, Math.min(radius, 32F));
 
         matrices.popPose();
     }
@@ -112,7 +118,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
         return headYawBase * (1F - t);
     }
 
-    public ModelBlockEntityRenderer(BlockEntityRendererFactory.Context ctx)
+    public ModelBlockEntityRenderer(BlockEntityRendererProvider.Context ctx)
     {}
 
     @Override
@@ -122,9 +128,9 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void updateRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.render.command.ModelCommandRenderer.CrumblingOverlayCommand crumblingOverlay)
+    public void extractRenderState(ModelBlockEntity blockEntity, ModelBlockRenderState state, float tickDelta, Vec3 cameraPos, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumblingOverlay)
     {
-        BlockEntityRenderer.super.updateRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
+        BlockEntityRenderer.super.extractRenderState(blockEntity, state, tickDelta, cameraPos, crumblingOverlay);
 
         state.entity = blockEntity;
         state.tickDelta = tickDelta;
@@ -139,7 +145,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     }
 
     
-    public void render(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
+    public void submit(ModelBlockRenderState state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState cameraState)
     {
         ModelBlockEntity entity = state.entity;
 
@@ -168,14 +174,14 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
 
         float tickDelta = state.tickDelta;
-        int overlay = net.minecraft.client.renderer.OverlayTexture.NO_OVERLAY;
+        int overlay = OverlayTexture.NO_OVERLAY;
         Minecraft mc = Minecraft.getInstance();
         ModelProperties properties = entity.getProperties();
         Transform transform = properties.getTransform();
         BlockPos pos = entity.getBlockPos();
 
         /* While the matrices still sit at the cell's corner. */
-        this.renderBreakingOverlay(mc, entity, matrices);
+        this.renderBreakingOverlay(mc, entity, matrices, queue);
 
         matrices.pushPose();
         matrices.translate(0.5F, 0F, 0.5F);
@@ -203,7 +209,17 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             MatrixStackUtils.applyTransform(matrices, applied);
 
-            int lightAbove = 0;
+            /* The form is lit by the block ABOVE the model block, like the 1.21.1 code did with
+             * LevelRenderer#getLightColor. 26.3 has no such helper, so pack the two light layers
+             * ourselves (LightTexture delegates to vanilla LightCoordsUtil). This used to be a hard 0, which the
+             * model shader multiplies into the texel -> every model block in the world rendered
+             * pitch black regardless of the light around it. */
+            var level = entity.getLevel();
+            BlockPos lightPos = entity.getBlockPos().above();
+            int lightAbove = level == null
+                ? LightTexture.FULL_BRIGHT
+                : LightTexture.pack(level.getBrightness(LightLayer.BLOCK, lightPos),
+                                level.getBrightness(LightLayer.SKY, lightPos));
             Camera camera = mc.gameRenderer.mainCamera();
 
             /* TODO(1.21.11 render): depth state is now pipeline-encoded; RenderSystem.enableDepthTest was removed. */
@@ -228,7 +244,7 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
             modelBlockPanel.renderWorldGizmo(matrices, entity);
         }
 
-        if (mc.getDebugHud().shouldShowDebugHud())
+        if (mc.getDebugOverlay().showDebugScreen())
         {
             Draw.renderBox(matrices, -0.5D, 0, -0.5D, 1, 1, 1, 0, 0.5F, 1F, 0.5F);
         }
@@ -250,15 +266,15 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
 
             if (world != null)
             {
-                /* TODO(26.3): Vec3 cameraPos = mc.gameRenderer.mainCamera().getCameraPos(); */
-                /* TODO(26.3): List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.squaredDistanceTo(x, y, z)); */
+                Vec3 cameraPos = mc.gameRenderer.mainCamera().position();
+                List<EntityRenderState.ShadowPiece> pieces = FormShadows.buildPieces(world, x, y, z, 0.5F, 1F, cameraPos.distanceToSqr(x, y, z));
 
                 if (!pieces.isEmpty())
                 {
                     matrices.pushPose();
                     matrices.translate(tx, ty, tz);
 
-                    /* TODO(26.3): queue.submitShadowPieces(matrices, 0.5F, pieces); */
+                    queue.submitShadow(matrices, 0.5F, pieces);
 
                     matrices.popPose();
                 }
@@ -270,8 +286,8 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
     {
         Transform transform = properties.getTransform();
         Camera camera = mc.gameRenderer.mainCamera();
-        Vec3 position = !mc.options.getPerspective().isFirstPerson() && mc.player != null
-            ? mc.player.getCameraPosVec(tickDelta)
+        Vec3 position = !mc.options.getCameraType().isFirstPerson() && mc.player != null
+            ? mc.player.getEyePosition(tickDelta)
             : camera.position();
 
         BlockPos pos = entity.getBlockPos();
@@ -399,53 +415,58 @@ public class ModelBlockEntityRenderer implements BlockEntityRenderer<ModelBlockE
      * the block model) has nothing to draw on — instead the cracks go onto the
      * body's shape here, through the same decal machinery vanilla uses: the
      * per-stage block-breaking layers on the effect buffers, UVs projected
-     * from positions by {@link OverlayVertexConsumer}.
+     * from positions by {@code OverlayVertexConsumer} (blaze3d 里已无此类, 26.3 用 SheetedDecalTextureGenerator).
      */
-    private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices)
+    private void renderBreakingOverlay(Minecraft mc, ModelBlockEntity entity, PoseStack matrices, SubmitNodeCollector queue)
     {
-        /* TODO(26.3): SortedSet<BlockDestructionProgress> infos = ((WorldRendererAccessor) mc.worldRenderer).bbs$getBlockBreakingProgressions().get(entity.getBlockPos().asLong()); */
-
-        if (infos == null || infos.isEmpty())
+        /* 26.3 keeps the per-block break progress on ClientLevel#destructionProgress (a
+         * long-keyed map of SortedSet<BlockDestructionProgress>), NOT on LevelRenderer as it was
+         * in 1.20 (LevelRenderer#blockBreakingProgressions). The draw call equivalent is
+         * OrderedSubmitNodeCollector#submitBreakingBlockModel(pose, parts, progress, flag), which
+         * submits the destroy-stage decal for the given block model parts -- exactly what vanilla's
+         * LevelRenderer#submitBlockDestroyAnimation ends up doing. */
+        if (mc.level == null)
         {
             return;
         }
 
-        int stage = 0;
+        BlockPos pos = entity.getBlockPos();
+        java.util.SortedSet<BlockDestructionProgress> progression = mc.level.destructionProgress().get(pos.asLong());
 
-        if (stage < 0 || stage >= ModelBakery.DESTROY_TYPES.size())
+        if (progression == null || progression.isEmpty())
         {
             return;
         }
 
-        PoseStack.Pose entry = matrices.last();
-        VertexConsumer consumer = new OverlayVertexConsumer(
-            mc.getBufferBuilders().getEffectVertexConsumers().getBuffer(ModelBakery.DESTROY_TYPES.get(stage)),
-            entry, 1F
-        );
+        int progress = progression.last().getProgress();
 
-        /* TODO(26.3): AABB box = entity.getBoundingBox(); */
-        /* TODO(26.3): int light = LevelRenderer.getLightmapCoordinates(entity.level(), entity.getBlockPos()); */
-        /* TODO(26.3): float x1 = (float) box.minX, y1 = (float) box.minY, z1 = (float) box.minZ; */
-        /* TODO(26.3): float x2 = (float) box.maxX, y2 = (float) box.maxY, z2 = (float) box.maxZ; */
+        if (progress <= 0)
+        {
+            return;
+        }
 
-        /* Vertices wind counter-clockwise seen from outside each face. */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, -1F, 0F, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2); */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, 1F, 0F, x1, y2, z2, x2, y2, z2, x2, y2, z1, x1, y2, z1); */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, 0F, -1F, x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1); */
-        /* TODO(26.3): quad(consumer, entry, light, 0F, 0F, 1F, x2, y1, z2, x2, y2, z2, x1, y2, z2, x1, y1, z2); */
-        /* TODO(26.3): quad(consumer, entry, light, -1F, 0F, 0F, x1, y1, z2, x1, y2, z2, x1, y2, z1, x1, y1, z1); */
-        /* TODO(26.3): quad(consumer, entry, light, 1F, 0F, 0F, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2); */
+        BlockState state = mc.level.getBlockState(pos);
+        List<BlockStateModelPart> parts = new ArrayList<>();
+
+        mc.getModelManager().getBlockStateModelSet().get(state).collectParts(RandomSource.create(42L), parts);
+
+        if (parts.isEmpty())
+        {
+            return;
+        }
+
+        queue.submitBreakingBlockModel(matrices, parts, progress, false);
     }
 
     private static void quad(VertexConsumer consumer, PoseStack.Pose entry, int light, float nx, float ny, float nz, float... xyz)
     {
         for (int i = 0; i < 4; i++)
         {
-            consumer.vertex(entry.getPositionMatrix(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
-                .color(255, 255, 255, 255)
-                .withTexture(0F, 0F)
-                .overlay(OverlayTexture.NO_OVERLAY)
-                .light(light)
+            consumer.addVertex(entry.pose(), xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2])
+                .setColor(255, 255, 255, 255)
+                .setUv(0F, 0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(light)
                 .setNormal(entry, nx, ny, nz);
         }
     }

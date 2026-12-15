@@ -1,6 +1,11 @@
 package mchorse.bbs_mod.ui.framework.elements.utils;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.font.TextRenderable;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import mchorse.bbs_mod.forms.CustomVertexConsumerProvider;
+import org.joml.Matrix4f;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.Component;
 
@@ -13,6 +18,8 @@ public class FontRenderer
 {
     /** What the interface has always stepped lines by with the default font. */
     public static final int DEFAULT_LINE_HEIGHT = 12;
+    /** {@code Font#fontHeight} is a constant for every font in 26.3. */
+    private static final int VANILLA_FONT_HEIGHT = 9;
 
     private Font renderer;
 
@@ -26,10 +33,10 @@ public class FontRenderer
 
     public static List<String> wrap(Font renderer, String string, int width)
     {
-        return renderer.wrapLines(Component.literal(string), width).stream().map((ot) ->
+        return renderer.split(Component.literal(string), width).stream().map((ot) ->
         {
             StringBuilder builder = new StringBuilder();
-            /* TODO(26.3): StyleHolder holder = new StyleHolder(Style.DISCARDING); */
+            StyleHolder holder = new StyleHolder(Style.EMPTY);
 
             ot.accept((a, b, c) ->
             {
@@ -37,7 +44,7 @@ public class FontRenderer
                 {
                     styleToString(builder, b);
 
-                    /* TODO(26.3): holder.style = b; */
+                    holder.style = b;
                 }
 
                 builder.appendCodePoint(c);
@@ -59,7 +66,7 @@ public class FontRenderer
 
         if (style.getColor() != null)
         {
-            switch (style.getColor().getName())
+            switch (style.getColor().serialize())
             {
                 case "black": b.append("\u00A70"); break;
                 case "dark_blue": b.append("\u00A71"); break;
@@ -87,9 +94,40 @@ public class FontRenderer
         if (style.isItalic()) b.append("\u00A7o");
     }
 
+    /**
+     * BBS height/line height are BBS metrics, not Minecraft's: {@code Font} exposes no per-font
+     * height (26.3 keeps a constant 9 for every font), so the historical "font height - 2" of the
+     * vanilla metrics stays here. {@link mchorse.bbs_mod.fonts.FontManager} overrides both numbers
+     * for real custom fonts via the three-argument overload.
+     */
     public void setRenderer(Font renderer)
     {
-        /* TODO(26.3): this.setRenderer(renderer, renderer.fontHeight - 2, DEFAULT_LINE_HEIGHT); */
+        if (renderer == null)
+        {
+            return;
+        }
+
+        this.setRenderer(renderer, VANILLA_FONT_HEIGHT - 2, DEFAULT_LINE_HEIGHT);
+    }
+
+    /**
+     * The default UI renderer is asked for metrics before any resource reload has run
+     * ({@code DashboardWarmup} builds textboxes on the first tick), which is a null dereference if
+     * the field is read directly. Fall back to the client font so early UI gets sane metrics.
+     */
+    private Font renderer()
+    {
+        if (this.renderer == null)
+        {
+            Font fallback = Minecraft.getInstance().font;
+
+            if (fallback != null)
+            {
+                this.setRenderer(fallback);
+            }
+        }
+
+        return this.renderer;
     }
 
     public void setRenderer(Font renderer, int height, int lineHeight)
@@ -104,9 +142,46 @@ public class FontRenderer
         return this.renderer;
     }
 
+    /**
+     * 26.3 has no TextRenderer: text is prepared by Font.prepareText and the resulting
+     * PreparedText hands out TextRenderables, each rendering itself into the VertexConsumer of
+     * its own render type. This bridges that back to the old call shape the codebase uses.
+     */
+    public void draw(String text, float x, float y, int color, boolean shadow, Matrix4f pose,
+        CustomVertexConsumerProvider consumers, Font.DisplayMode mode, int backgroundColor, int packedLight)
+    {
+        Font.PreparedText prepared = this.renderer().prepareText(text, x, y, color, shadow, backgroundColor);
+
+        prepared.visit(new Font.GlyphVisitor()
+        {
+            public void acceptRenderable(TextRenderable renderable)
+            {
+                VertexConsumer buffer = consumers.getBuffer(renderable.renderType(mode));
+
+                renderable.render(pose, buffer, packedLight, false);
+            }
+
+            public void acceptGlyph(TextRenderable.Styled glyph)
+            {
+                this.acceptRenderable(glyph);
+            }
+
+            public void acceptEffect(TextRenderable effect)
+            {
+                this.acceptRenderable(effect);
+            }
+        });
+    }
+
+    public void draw(String text, int x, int y, int color, boolean shadow, Matrix4f pose,
+        CustomVertexConsumerProvider consumers, Font.DisplayMode mode, int backgroundColor, int packedLight)
+    {
+        this.draw(text, (float) x, (float) y, color, shadow, pose, consumers, mode, backgroundColor, packedLight);
+    }
+
     public int getWidth(String string)
     {
-        return this.renderer.width(string);
+        return this.renderer().width(string);
     }
 
     public int getHeight()
@@ -137,19 +212,19 @@ public class FontRenderer
             return str;
         }
 
-        int w = this.renderer.width(str);
+        int w = this.renderer().width(str);
 
         if (w < width)
         {
             return str;
         }
 
-        int sw = this.renderer.width(suffix);
+        int sw = this.renderer().width(suffix);
         int i = str.length() - 1;
 
         while (w + sw >= width && i > 0)
         {
-            w -= this.renderer.width(String.valueOf(str.charAt(i)));
+            w -= this.renderer().width(String.valueOf(str.charAt(i)));
             i -= 1;
         }
 

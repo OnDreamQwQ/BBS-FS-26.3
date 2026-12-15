@@ -20,18 +20,9 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.world.level.levelgen.structure.templatesystem.rule.blockentity.Clear;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.AddressMode;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
@@ -41,6 +32,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
@@ -74,8 +66,6 @@ public class ScreenQuadPass
      */
     public static GpuBufferSlice writeUbo(Consumer<Std140Builder> writer)
     {
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-
         if (uboRing == null)
         {
             uboRing = new MappableRingBuffer(() -> "bbs:screen_quad_ubo", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
@@ -83,9 +73,9 @@ public class ScreenQuadPass
 
         uboRing.rotate();
 
-        /* TODO(26.3): GpuBuffer ubo = uboRing.getBlocking(); */
+        GpuBuffer ubo = uboRing.currentBuffer();
 
-        try (GpuBuffer.MappedView view = encoder.mapBuffer(ubo, false, true))
+        try (GpuBufferSlice.MappedView view = ubo.slice().map(false, true))
         {
             writer.accept(Std140Builder.intoBuffer(view.data()));
         }
@@ -97,7 +87,7 @@ public class ScreenQuadPass
     {
         if (nearestSampler == null)
         {
-            nearestSampler = RenderSystem.getSamplerCache().get(
+            nearestSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, false);
         }
 
@@ -108,7 +98,7 @@ public class ScreenQuadPass
     {
         if (linearSampler == null)
         {
-            linearSampler = RenderSystem.getSamplerCache().get(
+            linearSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.LINEAR, false);
         }
 
@@ -200,6 +190,9 @@ public class ScreenQuadPass
         }
     }
 
+    /** Vertex/index buffers of the last few quads; the device copies on create, the GPU reads later. */
+    private static final java.util.ArrayDeque<GpuBuffer> scratch = new java.util.ArrayDeque<>();
+
     public static boolean draw(String name, Quad quad)
     {
         if (quad.target == null || quad.targetWidth <= 0 || quad.targetHeight <= 0)
@@ -210,9 +203,6 @@ public class ScreenQuadPass
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
 
-        /* Identity model-view, neutral ColorModulator; the vertex colour carries any tint. */
-        GpuBufferSlice dynamicTransforms = null;
-
         if (projectionRing == null)
         {
             projectionRing = new MappableRingBuffer(() -> "bbs:screen_quad_projection", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 64);
@@ -220,9 +210,11 @@ public class ScreenQuadPass
 
         projectionRing.rotate();
 
-        GpuBuffer projection = null;
+        /* The ring buffer used to be built from a null GpuBuffer ("projection.slice()" on null), so
+         * every screen effect NPE'd the first time it was used. */
+        GpuBuffer projection = projectionRing.currentBuffer();
 
-        try (GpuBuffer.MappedView view = encoder.mapBuffer(projection, false, true))
+        try (GpuBufferSlice.MappedView view = projection.slice().map(false, true))
         {
             Std140Builder.intoBuffer(view.data())
                 .putMat4f(new Matrix4f().ortho(0F, quad.targetWidth, quad.targetHeight, 0F, -1000F, 1000F));
@@ -242,19 +234,26 @@ public class ScreenQuadPass
             return false;
         }
 
-        /* TODO(26.3): VertexFormat format = quad.pipeline.getVertexFormat(); */
-        /* TODO(26.3): GpuBuffer vertexBuffer = format.uploadImmediateVertexBuffer(buffer.getBuffer()); */
-        /* TODO(26.3): RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(buffer.drawState().mode()); */
-        /* TODO(26.3): GpuBuffer indexBuffer = sequential.getIndexBuffer(buffer.drawState().indexCount()); */
-        /* TODO(26.3): VertexFormat.IndexType indexType = sequential.getIndexType(); */
+        MeshData.DrawState state = buffer.drawState();
+        /* createBuffer(ByteBuffer) copies immediately, so the mesh can be closed in finally(). */
+        GpuBuffer vertices = device.createBuffer(() -> "bbs:screen_quad_vertices", GpuBuffer.USAGE_VERTEX, buffer.vertexBuffer());
+        RenderSystem.AutoStorageIndexBuffer sequential = RenderSystem.getSequentialBuffer(state.primitiveTopology());
+        GpuBuffer indices = sequential.getBuffer(state.indexCount());
+        IndexType indexType = sequential.type();
+
+        scratch.addLast(vertices);
+
+        while (scratch.size() > 32)
+        {
+            scratch.removeFirst().close();
+        }
 
         try (RenderPass pass = encoder.createRenderPass(() -> name, quad.target,
-            quad.clear ? OptionalInt.of(0x00000000) : OptionalInt.empty()))
+            quad.clear ? Optional.<org.joml.Vector4fc>of(new Vector4f(0F, 0F, 0F, 0F)) : Optional.<org.joml.Vector4fc>empty()))
         {
-            pass.setPipeline(quad.pipeline);
+            pass.setPipeline(RenderSystem.getCompiledPipeline(quad.pipeline));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("Projection", projection.slice(0L, 64));
-            pass.setUniform("DynamicTransforms", dynamicTransforms);
 
             if (quad.ubo != null)
             {
@@ -263,17 +262,18 @@ public class ScreenQuadPass
 
             if (quad.sampler0 != null)
             {
-                /* TODO(26.3): pass.bindTexture("Sampler0", quad.sampler0, quad.sampler0Sampler == null ? nearest() : quad.sampler0Sampler); */
+                /* 26.3 binds samplers as a uniform pair instead of bindTexture(). */
+                pass.setUniform("Sampler0", quad.sampler0, quad.sampler0Sampler == null ? nearest() : quad.sampler0Sampler);
             }
 
             if (quad.sampler3 != null)
             {
-                /* TODO(26.3): pass.bindTexture(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler); */
+                pass.setUniform(quad.sampler3Name, quad.sampler3, quad.sampler3Sampler == null ? nearest() : quad.sampler3Sampler);
             }
 
-            /* TODO(26.3): pass.setVertexBuffer(0, vertexBuffer); */
-            /* TODO(26.3): pass.setIndexBuffer(indexBuffer, indexType); */
-            pass.drawIndexed(0, 0, buffer.drawState().indexCount(), 1);
+            pass.setVertexBuffer(0, vertices.slice());
+            pass.setIndexBuffer(indices, indexType);
+            pass.drawIndexed(state.indexCount(), 1, 0, 0, 0);
         }
         finally
         {

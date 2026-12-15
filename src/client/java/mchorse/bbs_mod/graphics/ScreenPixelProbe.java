@@ -3,7 +3,6 @@ import com.mojang.renderpearl.backend.opengl.GlTexture;
 import net.minecraft.util.ARGB;
 
 import net.minecraft.client.Minecraft;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
@@ -71,25 +70,33 @@ public class ScreenPixelProbe
         requestX = -1;
         requestY = -1;
 
-        /* TODO(26.3): com.mojang.blaze3d.pipeline.RenderTarget framebuffer = Minecraft.getInstance().getFramebuffer(); */
+        /* 26.3: the main framebuffer object is no longer exposed; bound-check with physical window size. */
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
 
-        if (framebuffer == null || framebuffer.getColorAttachment() == null
-            || x < 0 || y < 0 || x >= framebuffer.textureWidth || y >= framebuffer.textureHeight)
+        if (x < 0 || y < 0 || x >= window.getScreenWidth() || y >= window.getScreenHeight())
         {
             return;
         }
 
         if (fbo < 0)
         {
-        // TODO(26.3): 方法体已桩（原实现依赖 26.3 已移除的渲染 API）
+        if (fbo < 0)
+        {
+            fbo = GL30.glGenFramebuffers();
+        }
         }
 
         int previous = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
 
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fbo);
-        /* TODO(26.3): GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, */
-            // TODO(26.3): ((GlTexture) framebuffer.getColorAttachment()).getGlId(), 0);
-        /* TODO(26.3): 语句已移除（26.3 API 不存在） */
+        com.mojang.renderpearl.api.textures.GpuTexture color = Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture();
+
+        if (!(color instanceof GlTexture gl))
+        {
+            return;
+        }
+
+        GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.glId(), 0);
         GL30.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
 
         try (MemoryStack stack = MemoryStack.stackPush(); PixelPackState pack = PixelPackState.push())

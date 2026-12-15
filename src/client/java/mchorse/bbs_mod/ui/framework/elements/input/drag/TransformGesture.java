@@ -749,7 +749,11 @@ public class TransformGesture implements DragContext
          *
          * It gets updated outside the window only when one of mouse buttons is
          * being held! */
-        /* TODO(26.3): GLFW.glfwGetCursorPos(Window.getWindow(), CURSOR_X, CURSOR_Y); */
+        /* 26.3 ships no GLFW at runtime, so glfwGetCursorPos is gone. Minecraft.mouseHandler keeps
+         * the same numbers in window space (it is only *stale* while the cursor is outside the
+         * window and no button is held, which is exactly the case the wrap below already handles). */
+        CURSOR_X[0] = Minecraft.getInstance().mouseHandler.xpos();
+        CURSOR_Y[0] = Minecraft.getInstance().mouseHandler.ypos();
 
         Minecraft mc = Minecraft.getInstance();
         int w = mc.getWindow().getWidth();

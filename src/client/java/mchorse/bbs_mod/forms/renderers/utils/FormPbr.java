@@ -11,7 +11,6 @@ import mchorse.bbs_mod.resources.Link;
 
 import java.util.WeakHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * The PBR sliders' albedo redirection: a material with slider values set gets its own GL copy

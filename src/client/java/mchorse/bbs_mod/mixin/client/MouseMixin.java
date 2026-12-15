@@ -8,10 +8,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/**
+ * 26.3 renamed {@code MouseHandler.onMouseScroll} to {@code onScroll} with the same
+ * {@code (long window, double horizontal, double vertical)} shape.
+ */
 @Mixin(MouseHandler.class)
 public class MouseMixin
 {
-    @Inject(method = "onMouseScroll", at = @At("HEAD"))
+    @Inject(method = "onScroll", at = @At("HEAD"))
     public void mouseScroll(long window, double horizontal, double vertical, CallbackInfo ci)
     {
         if (window == Window.getWindow())
@@ -21,7 +25,7 @@ public class MouseMixin
     }
 
     /** A notch the structure wand spends on its box must not reach the hotbar. */
-    @Inject(method = "onMouseScroll", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     public void wandScroll(long window, double horizontal, double vertical, CallbackInfo ci)
     {
         if (window == Window.getWindow() && StructureWand.onScroll(vertical))
