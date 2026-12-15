@@ -5,6 +5,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import mchorse.bbs_mod.graphics.InverseView;
+import mchorse.bbs_mod.graphics.ViewMatrices;
 import mchorse.bbs_mod.BBSSettings;
 import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
@@ -20,6 +21,7 @@ import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.UIContext;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
+import mchorse.bbs_mod.ui.framework.elements.input.drag.TransformSpace;
 import mchorse.bbs_mod.ui.utils.StencilFormFramebuffer;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.ui.utils.Area;
@@ -70,6 +72,7 @@ public class FilmStencilPicker
     private int lastPickMouseX = Integer.MIN_VALUE;
     private int lastPickMouseY;
     private boolean lastPickAlt;
+    private boolean lastPickTargetPick;
     private int lastPickCursor;
     private int lastPickReplayIndex;
     private FilmTarget lastPickTarget;
@@ -180,7 +183,9 @@ public class FilmStencilPicker
      */
     public void renderPreview(UIContext context, Area area)
     {
-        if (this.controller.panel.isFlying() || this.controller.worldRenderContext() == null)
+        LevelRenderContext renderContext = this.controller.worldRenderContext();
+
+        if (this.controller.panel.isFlying() || renderContext == null)
         {
             return;
         }
@@ -193,18 +198,30 @@ public class FilmStencilPicker
         MatrixStackUtils.cacheMatrices();
 
         /* TODO(1.21.11 render): RenderSystem.setProjectionMatrix() was removed by the GPU-pipeline rewrite; this state is now encoded by the RenderType/RenderPipeline. */
-        InverseView.set(new Matrix3f(this.controller.panel.lastView).invert());
+
+        /* The pick buffer has to be drawn with the very view the world was drawn with this
+         * frame. panel.lastView is a copy stamped at the world render's HEAD; the render
+         * context carries the extracted state the level pass actually used. Mixing the two
+         * sources offsets outlines and picks while the camera moves (Pufferlage.java). */
+        Matrix4f view = renderContext.levelState().cameraRenderState.viewRotationMatrix;
+
+        if (view == null)
+        {
+            view = this.controller.panel.lastView;
+        }
+
+        InverseView.set(new Matrix3f(view).invert());
 
         /* Render the stencil */
         /* 26.3: LevelRenderContext exposes poseStack() (matrices() is gone); the stencil pass has to run
-         * with the panel's own view matrix on the stack, which is what panel.lastView carries. */
-        PoseStack worldStack = this.controller.worldRenderContext().poseStack();
+         * with the world's own view matrix on the stack. */
+        PoseStack worldStack = renderContext.poseStack();
 
         worldStack.pushPose();
         worldStack.last().pose().identity();
         worldStack.last().normal().identity();
-        MatrixStackUtils.scale(worldStack, this.controller.panel.lastView);
-        this.renderStencil(this.controller.worldRenderContext(), this.controller.getContext(), altPressed);
+        MatrixStackUtils.scale(worldStack, view);
+        this.renderStencil(renderContext, this.controller.getContext(), altPressed);
         worldStack.popPose();
 
         /* Return back to orthographic projection */
@@ -323,6 +340,8 @@ public class FilmStencilPicker
         this.stencilMap.setup();
         this.stencil.apply();
 
+        Matrix4f gizmoView = new Matrix4f(ViewMatrices.getModelViewMatrix()).mul(renderContext.poseStack().last().pose());
+
         if (this.isPickingTarget())
         {
             this.stencilMap.setIncrement(true);
@@ -374,9 +393,10 @@ public class FilmStencilPicker
 
                     filmContext
                         .gizmoTarget(target)
-                        .gizmoView(new Matrix4f(mchorse.bbs_mod.graphics.ViewMatrices.getModelViewMatrix()).mul(renderContext.poseStack().last().pose()));
+                        .gizmoView(gizmoView)
+                        .gizmoViewportHeight(viewport.h);
                 }
-                if (true)
+                else
                 {
                     this.stencilMap.objectIndex = i + REPLAY_STENCIL_OFFSET;
                     this.stencilMap.setIncrement(false);
@@ -385,16 +405,33 @@ public class FilmStencilPicker
                 FilmEntityRenderer.renderEntity(filmContext);
             }
         }
-        if (true)
+        else
         {
-            Replay replay = this.controller.panel.replayEditor.getReplay();
+            /* The normal pass: the actor being edited, its bone handles and the gizmo
+             * handles have to land in the pick buffer or hovering/dragging a handle reports
+             * no hit. Mirrors FilmEditorController#getFilmControllerContext for the selected
+             * replay, so the pick buffer sees the same placement the visual pass captured. */
+            Replay replay = this.controller.getReplay();
+            IEntity replayEntity = this.controller.getCurrentEntity();
 
-            this.stencilMap.setIncrement(true);
+            if (replay != null && replayEntity != null)
+            {
+                boolean recording = this.controller.panel.recorder.isRecording();
+                FilmTarget target = recording ? FilmTarget.NONE : this.controller.getEditTarget();
+                String previewBone = replay.axesPreview.get() && !recording ? replay.axesPreviewBone.get() : null;
 
-            /* NOT PORTED: the extra non-Alt gizmo stencil pass that used to sit here was dropped during the
-             * port and is not reconstructed, because the Alt pass above already reads the gizmo handles for
-             * the selected replay and a second pass would write the same object indices twice. Consequence:
-             * hovering a transform handle without holding Alt reports no hit; dragging after an Alt-pick works. */
+                this.stencilMap.setIncrement(true);
+
+                FilmEntityRenderer.renderEntity(FilmControllerContext.instance
+                    .setup(this.controller.getEntities(), replayEntity, replay, renderContext)
+                    .transition(this.gizmoTransition())
+                    .stencil(this.stencilMap)
+                    .relative(replay.relative.get())
+                    .gizmoTarget(target)
+                    .gizmoView(gizmoView)
+                    .gizmoViewportHeight(viewport.h)
+                    .bone2(previewBone, TransformSpace.LOCAL));
+            }
         }
 
         int x = (int) ((context.mouseX - viewport.x) / (float) viewport.w * mainTexture.width);
@@ -410,17 +447,53 @@ public class FilmStencilPicker
     }
 
     /**
+     * The interpolation the visible pass uses for the edited actor — same rule as
+     * FilmEditorController#getTransition, so the pick buffer lines up with what is drawn.
+     */
+    private float gizmoTransition()
+    {
+        float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+
+        if (this.controller.isControlling() || this.controller.isPlaying())
+        {
+            return this.controller.panel.isRunning() ? this.controller.panel.getRunner().getTransition(partialTick) : partialTick;
+        }
+
+        return this.controller.panel.getRunner().getTransition(0F);
+    }
+
+    /**
      * True when any input the pick depends on changed since the buffer was last drawn — or when
      * the heartbeat expires. Doubt resolves toward repicking: a spare pass costs what every
      * frame used to cost, a missed one costs a stale highlight.
      */
     private boolean needsRepick(UIContext context, boolean altPressed)
     {
+        LevelRenderContext renderContext = this.controller.worldRenderContext();
+        Matrix4f view = renderContext == null ? null : renderContext.levelState().cameraRenderState.viewRotationMatrix;
+
+        if (view == null)
+        {
+            view = this.controller.panel.lastView;
+        }
+
+        Matrix4f projection = this.controller.panel.lastProjection;
+        int cursor = this.controller.panel.getCursor();
+        int replayIndex = this.controller.getCurrentReplayIndex();
+        FilmTarget target = this.controller.getEditTarget();
+        int replayCount = this.controller.panel.getData() == null ? -1 : this.controller.panel.getData().replays.getList().size();
+        boolean pickingTarget = this.isPickingTarget();
+
         boolean moved = context.mouseX != this.lastPickMouseX || context.mouseY != this.lastPickMouseY;
-        boolean altChanged = altPressed != this.lastPickAlt;
+        boolean altChanged = altPressed != this.lastPickAlt || pickingTarget != this.lastPickTargetPick;
+        boolean viewChanged = !this.lastPickView.equals(view) || !this.lastPickProjection.equals(projection);
+        boolean stateChanged = cursor != this.lastPickCursor
+            || replayIndex != this.lastPickReplayIndex
+            || !target.equals(this.lastPickTarget)
+            || replayCount != this.lastPickReplayCount;
         boolean stale = this.framesSincePick >= PICK_HEARTBEAT;
 
-        if (!moved && !altChanged && !stale)
+        if (!moved && !altChanged && !viewChanged && !stateChanged && !stale)
         {
             this.framesSincePick += 1;
 
@@ -436,6 +509,13 @@ public class FilmStencilPicker
         this.lastPickMouseX = context.mouseX;
         this.lastPickMouseY = context.mouseY;
         this.lastPickAlt = altPressed;
+        this.lastPickTargetPick = pickingTarget;
+        this.lastPickCursor = cursor;
+        this.lastPickReplayIndex = replayIndex;
+        this.lastPickTarget = target;
+        this.lastPickReplayCount = replayCount;
+        this.lastPickView.set(view);
+        this.lastPickProjection.set(projection);
         this.framesSincePick = 0;
 
         return true;
@@ -451,7 +531,8 @@ public class FilmStencilPicker
 
         if (mainTexture.width != w || mainTexture.height != h)
         {
-            this.stencil.resizeGUI(w, h);
+            /* Pick pixels are natural texels of the video-sized target: no GUI scale here. */
+            this.stencil.resize(w, h);
         }
     }
 }
