@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.bobj;
+import java.util.HashMap;
 
 import org.joml.Matrix4f;
 
@@ -19,7 +20,7 @@ public class BOBJArmature
     /**
      * Map of all bones in this armature 
      */
-    public Map<String, BOBJBone> bones = new WeakHashMap<String, BOBJBone>();
+    public Map<String, BOBJBone> bones = new HashMap<String, BOBJBone>();
 
     /**
      * List of all bones stored in {@link #bones}, but ordered by index 

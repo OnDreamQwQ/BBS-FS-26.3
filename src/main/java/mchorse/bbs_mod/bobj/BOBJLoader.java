@@ -53,8 +53,8 @@ public class BOBJLoader
         List<Vector3f> normals = new ArrayList<Vector3f>();
         List<BOBJMesh> objects = new ArrayList<BOBJMesh>();
 
-        Map<String, BOBJAction> actions = new WeakHashMap<String, BOBJAction>();
-        Map<String, BOBJArmature> armatures = new WeakHashMap<String, BOBJArmature>();
+        Map<String, BOBJAction> actions = new HashMap<String, BOBJAction>();
+        Map<String, BOBJArmature> armatures = new HashMap<String, BOBJArmature>();
 
         BOBJMesh mesh = null;
         BOBJAction action = null;
@@ -175,7 +175,7 @@ public class BOBJLoader
      */
     public static Map<String, CompiledData> loadMeshes(BOBJData data)
     {
-        Map<String, CompiledData> meshes = new WeakHashMap<String, CompiledData>();
+        Map<String, CompiledData> meshes = new HashMap<String, CompiledData>();
 
         for (BOBJMesh mesh : data.meshes)
         {

@@ -143,6 +143,13 @@ public class Animator implements IAnimator
         /* If given action is missing, then omit creation of ActionPlayback */
         if (action == null)
         {
+            if (old != null)
+            {
+                if (this.active == old) this.setActiveAction(null);
+                if (this.lastActive == old) this.lastActive = null;
+                this.actions.remove(old);
+            }
+
             return null;
         }
 

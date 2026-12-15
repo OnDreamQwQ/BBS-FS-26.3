@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.obj;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.IOUtils;
@@ -26,7 +27,7 @@ public class OBJParser
     public List<Vector2f> textures = new ArrayList<Vector2f>();
     public List<Vector3f> normals = new ArrayList<Vector3f>();
     public List<OBJDataMesh> objects = new ArrayList<OBJDataMesh>();
-    public Map<String, OBJMaterial> materials = new WeakHashMap<String, OBJMaterial>();
+    public Map<String, OBJMaterial> materials = new HashMap<String, OBJMaterial>();
 
     /**
      * Drop only the first argument

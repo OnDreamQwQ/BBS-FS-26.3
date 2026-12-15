@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.constraints;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.RigBone;
@@ -85,7 +86,7 @@ public final class ModelConstraintsRuntime
                 {
                     if (bones == null)
                     {
-                        bones = new WeakHashMap<>();
+                        bones = new HashMap<>();
                     }
 
                     bones.put(bone.getId(), constraint);

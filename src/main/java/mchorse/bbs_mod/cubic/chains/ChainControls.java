@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.chains;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.MapType;
@@ -18,7 +19,7 @@ public abstract class ChainControls <C extends ChainControl<C>, S extends ChainC
 {
     private static Set<String> keys = new HashSet<>();
 
-    public final Map<String, C> controls = new WeakHashMap<>();
+    public final Map<String, C> controls = new HashMap<>();
 
     /** An empty container of this kind. */
     protected abstract S createControls();

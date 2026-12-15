@@ -91,8 +91,8 @@ final class ModelIKApplier
     /** Solves that repeated the same frame's input and still moved — see {@link #logSolve}. */
     private static int logRepeats;
 
-    private static final Map<String, float[]> LOG_ORIENTS = new WeakHashMap<>();
-    private static final Map<String, Vector3f> LOG_GOALS = new WeakHashMap<>();
+    private static final Map<String, float[]> LOG_ORIENTS = new HashMap<>();
+    private static final Map<String, Vector3f> LOG_GOALS = new HashMap<>();
 
     /** Whether a gesture is currently being logged; see {@link #setLogging}. */
     private static boolean logging;
@@ -461,7 +461,7 @@ final class ModelIKApplier
         nodes.sort(Comparator.comparingInt((String bone) -> depthOf(model, bone)));
 
         IKTree tree = new IKTree(nodes.size(), resolved.size());
-        Map<String, Integer> nodeIndex = new WeakHashMap<>(nodes.size() * 2);
+        Map<String, Integer> nodeIndex = new HashMap<>(nodes.size() * 2);
 
         for (int i = 0; i < nodes.size(); i++)
         {

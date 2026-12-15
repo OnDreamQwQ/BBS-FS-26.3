@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.jem;
+import java.util.HashMap;
 
 import java.util.WeakHashMap;
 import java.util.Map;
@@ -35,7 +36,7 @@ public class CemVanillaSeed
         public boolean visible;
     }
 
-    private final Map<String, Part> parts = new WeakHashMap<>();
+    private final Map<String, Part> parts = new HashMap<>();
 
     /** The slot for a part, made on first use and kept. */
     public Part part(String name)

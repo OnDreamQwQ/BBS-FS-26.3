@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.model.loaders;
+import java.util.HashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 
@@ -274,7 +275,7 @@ public class JemModelLoader implements IModelLoader
      */
     private Map<String, JsonObject> loadJpms(Collection<Link> links)
     {
-        Map<String, JsonObject> jpms = new WeakHashMap<>();
+        Map<String, JsonObject> jpms = new HashMap<>();
 
         for (Link link : IModelLoader.getLinks(links, ".jpm"))
         {

@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.utils.GuiSubmitStub;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -144,7 +145,7 @@ public class ModelInstance implements IModelInstance
      * name; the empty key is the model's default texture. Used as the static fallback for a
      * material when no animation track overrides it - see {@link #getMaterialTexture}.
      */
-    public Map<String, Link> materialTextures = new WeakHashMap<>();
+    public Map<String, Link> materialTextures = new HashMap<>();
 
     /** Ordered, distinct list of material names present on the model (for the editor and resolution). */
     public List<String> materials = new ArrayList<>();

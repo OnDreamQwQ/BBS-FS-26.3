@@ -41,7 +41,7 @@ public class Model implements IMapSerializable, IModel
      */
     public List<ModelGroup> topGroups = new ArrayList<>();
 
-    private Map<String, ModelGroup> namedGroups = new WeakHashMap<>();
+    private Map<String, ModelGroup> namedGroups = new HashMap<>();
     private List<ModelGroup> orderedGroups = new ArrayList<>();
     private Set<String> shapeKeys = new HashSet<>();
     private int nextIndex;

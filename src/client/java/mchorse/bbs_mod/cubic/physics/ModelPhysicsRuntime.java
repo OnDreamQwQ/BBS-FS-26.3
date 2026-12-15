@@ -35,7 +35,7 @@ public final class ModelPhysicsRuntime
 {
     static final class InstanceState
     {
-        public final Map<String, ChainState> chains = new WeakHashMap<>();
+        public final Map<String, ChainState> chains = new HashMap<>();
 
         /**
          * The model the chains were last simulated against. States are keyed by form, not by model, so a
@@ -254,7 +254,7 @@ public final class ModelPhysicsRuntime
             }
         }
 
-        Map<String, PivotFrame> frames = new WeakHashMap<>(wanted.size() * 2);
+        Map<String, PivotFrame> frames = new HashMap<>(wanted.size() * 2);
         ModelPivotFrames.collect(model, wanted, frames, baseTransform);
 
         for (ModelPhysicsCache.CompiledChain chain : compiledChains)

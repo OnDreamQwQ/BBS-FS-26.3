@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.physics;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -64,7 +65,7 @@ public final class ModelPhysicsIO
         }
 
         MapType bones = map.getMap(KEY_BONES);
-        Map<String, ModelPhysicsConfig.Bone> out = new WeakHashMap<>();
+        Map<String, ModelPhysicsConfig.Bone> out = new HashMap<>();
 
         for (String root : bones.keys())
         {

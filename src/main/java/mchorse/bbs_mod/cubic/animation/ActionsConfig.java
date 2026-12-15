@@ -4,16 +4,16 @@ import mchorse.bbs_mod.data.IMapSerializable;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
 public class ActionsConfig implements IMapSerializable
 {
-    private static Map<String, ActionConfig> a = new WeakHashMap<>();
-    private static Map<String, ActionConfig> b = new WeakHashMap<>();
+    private static Map<String, ActionConfig> a = new HashMap<>();
+    private static Map<String, ActionConfig> b = new HashMap<>();
 
-    public Map<String, ActionConfig> actions = new WeakHashMap<>();
+    public Map<String, ActionConfig> actions = new HashMap<>();
 
     public static void removeDefaultActions(Map<String, ActionConfig> map)
     {

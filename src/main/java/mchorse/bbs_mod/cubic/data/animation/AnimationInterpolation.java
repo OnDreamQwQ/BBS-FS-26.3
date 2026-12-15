@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.data.animation;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.utils.CollectionUtils;
 import mchorse.bbs_mod.utils.interps.IInterp;
@@ -9,7 +10,7 @@ import java.util.Map;
 
 public class AnimationInterpolation
 {
-    public static final Map<String, IInterp> GECKO_LIB_NAMES = new WeakHashMap<>();
+    public static final Map<String, IInterp> GECKO_LIB_NAMES = new HashMap<>();
 
     static
     {

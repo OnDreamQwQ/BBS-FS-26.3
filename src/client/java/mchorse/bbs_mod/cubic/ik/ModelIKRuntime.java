@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.ik;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.cubic.IModel;
 import mchorse.bbs_mod.cubic.ModelInstance;
@@ -46,7 +47,7 @@ public final class ModelIKRuntime
         /* The chains' animatable scalars, read live from the bone properties: the form's static
          * setting, or the film's `ik` track when one is driving the bone (the property's runtime
          * value). One read per chain per solve — no override map and nothing to clear. */
-        Map<String, IKControl> controls = new WeakHashMap<>();
+        Map<String, IKControl> controls = new HashMap<>();
 
         for (ModelIKCache.CompiledChain chain : chains)
         {

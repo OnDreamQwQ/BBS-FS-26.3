@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.geo;
+import java.util.HashMap;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -54,8 +55,8 @@ public class GeoModelParser
 
     private static void parseBones(Model model, JsonArray bones)
     {
-        Map<String, List<String>> hierarchy = new WeakHashMap<String, List<String>>();
-        Map<String, ModelGroup> flatBones = new WeakHashMap<>();
+        Map<String, List<String>> hierarchy = new HashMap<String, List<String>>();
+        Map<String, ModelGroup> flatBones = new HashMap<>();
 
         for (JsonElement element : bones)
         {

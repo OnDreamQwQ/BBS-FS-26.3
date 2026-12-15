@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.model.loaders;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.cubic.CubicLoader;
 import mchorse.bbs_mod.cubic.ModelInstance;
@@ -194,7 +195,7 @@ public class CubicModelLoader implements IModelLoader
      */
     private Map<String, MeshesOBJ> tryLoadingOBJMeshes(ModelManager models, Link model, List<Link> modelsOBJ)
     {
-        Map<String, MeshesOBJ> compile = new WeakHashMap<>();
+        Map<String, MeshesOBJ> compile = new HashMap<>();
 
         /* Load the base OBJ file */
         for (Link link : modelsOBJ)

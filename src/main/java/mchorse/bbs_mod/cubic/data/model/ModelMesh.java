@@ -1,4 +1,5 @@
 package mchorse.bbs_mod.cubic.data.model;
+import java.util.HashMap;
 
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.IMapSerializable;
@@ -15,7 +16,7 @@ public class ModelMesh implements IMapSerializable
     public Vector3f origin = new Vector3f();
     public Vector3f rotate = new Vector3f();
     public ModelData baseData = new ModelData();
-    public Map<String, ModelData> data = new WeakHashMap<>();
+    public Map<String, ModelData> data = new HashMap<>();
 
     /**
      * Name of the material this mesh belongs to (OBJ material name, BOBJ mesh name).
