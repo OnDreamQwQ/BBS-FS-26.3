@@ -859,7 +859,21 @@ public class BBSModClient implements ClientModInitializer
 
             try
             {
-                BBSRendering.renderCoolStuff(context);
+                /* 26.3: forms submitted here need the engine's collector, exactly like the reference
+                 * (BBS2 BBSModClient registers FormSammler around AFTER_SOLID_FEATURES as well).
+                 * Without it MobFormRenderer/BlockFormRenderer fall back to QueueDispatch and call
+                 * FeatureRenderDispatcher.prepareFrame() inside the still-open solid pass, which
+                 * rejects texture/vertex uploads ("Close the existing render pass..."). */
+                mchorse.bbs_mod.forms.FormSammler.anmelden(context.submitNodeCollector());
+
+                try
+                {
+                    BBSRendering.renderCoolStuff(context);
+                }
+                finally
+                {
+                    mchorse.bbs_mod.forms.FormSammler.abmelden();
+                }
             }
             finally
             {
