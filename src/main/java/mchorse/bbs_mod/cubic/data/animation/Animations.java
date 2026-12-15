@@ -5,13 +5,15 @@ import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.molang.MolangParser;
 
 import java.util.Collection;
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.Map;
 
 public class Animations implements IMapSerializable
 {
     public MolangParser parser;
-    public Map<String, Animation> animations = new WeakHashMap<>();
+    /* BBS2 ref uses HashMap; keep loaded animations strongly reachable (WeakHashMap here let
+     * entries disappear whenever the animation id string was not otherwise referenced). */
+    public Map<String, Animation> animations = new HashMap<>();
 
     public Animations(MolangParser parser)
     {

@@ -733,20 +733,17 @@ public class ModelInstance implements IModelInstance
                             net.minecraft.client.renderer.SubmitNodeCollector aktivSammler =
                                 mchorse.bbs_mod.forms.FormSammler.aktiv();
 
-                            /* The pose handed to the collector must be IDENTITY in a UI preview: the
-                             * camera is already baked into these vertices (the context stack of a
-                             * picture-in-picture render is the preview camera, see UIModelRenderer),
-                             * while the world path builds view-independent geometry and is replayed
-                             * by the level's own camera. Passing the baked stack along transformed
-                             * every vertex a second time - the preview drew one huge, wrong slab
-                             * instead of the model. FormTranslucentQueue does the same (IDENTITY). */
+                            /* CubicRenderer already BAKED `stack` into every vertex position
+                             * (CubicCubeRenderer.writeVertex -> stack.last().pose().transform(...)),
+                             * while SubmitNodeCollector.submitCustomGeometry snapshots the pose it is
+                             * handed and re-applies it at replay time. So the collector must get an
+                             * IDENTITY pose in the world phase too: passing `stack` again applies the
+                             * camera-relative entity translation, body/form rotation and scale a second
+                             * time (S*S*v instead of S*v) - the world morph sits at a wrong spot that
+                             * swings with the camera angle. UI previews already used IDENTITY for the
+                             * same reason; FormTranslucentQueue and the other MeshReplay callers do too. */
                             boolean vorschau = !mchorse.bbs_mod.client.BBSRendering.isRenderingWorld();
-                            PoseStack sammelStapel = stack;
-
-                            if (vorschau)
-                            {
-                                sammelStapel = new PoseStack();
-                            }
+                            PoseStack sammelStapel = new PoseStack();
 
                             MeshReplay.submit(
                                 vorschau && aktivSammler != null

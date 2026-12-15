@@ -5,7 +5,7 @@ import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
 import mchorse.bbs_mod.math.molang.MolangParser;
 
-import java.util.WeakHashMap;
+import java.util.HashMap;
 import java.util.Map;
 
 public class Animation implements IMapSerializable
@@ -18,7 +18,10 @@ public class Animation implements IMapSerializable
      */
     private double length;
 
-    public Map<String, AnimationPart> parts = new WeakHashMap<>();
+    /* Strong keys, as in BBS2 ref (HashMap): the group-name strings are the only owners of these
+     * keys, and AnimationPart does not keep its name, so a WeakHashMap loses every part at the
+     * next GC and all keyframe actions (running/idle/emotes) silently stop animating. */
+    public Map<String, AnimationPart> parts = new HashMap<>();
 
     public Animation(String id, MolangParser parser)
     {
