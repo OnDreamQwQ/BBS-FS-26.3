@@ -59,6 +59,12 @@ public class UIModelForm extends UIForm<ModelForm>
     }
 
     @Override
+    public UIPropTransform getEditableTransform()
+    {
+        return this.modelPanel.poseEditor.transform;
+    }
+
+    @Override
     public UIPoseEditor getPoseEditor()
     {
         return this.modelPanel.poseEditor;

@@ -67,13 +67,6 @@ public abstract class UIForm <T extends Form> extends UIPanelBase<UIFormPanel<T>
             return tool.getGizmoTransform();
         }
 
-        UIPoseEditor poseEditor = this.getPoseEditor();
-
-        if (poseEditor != null)
-        {
-            return poseEditor.transform;
-        }
-
         this.setPanel(this.generalPanel);
 
         return this.general;
