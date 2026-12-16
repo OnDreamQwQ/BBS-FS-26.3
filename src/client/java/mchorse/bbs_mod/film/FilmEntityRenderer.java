@@ -39,6 +39,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.Camera;
 import mchorse.bbs_mod.client.renderer.LightTexture;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import mchorse.bbs_mod.forms.QueueDispatch;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -146,7 +147,7 @@ public class FilmEntityRenderer
         int sky = entity.level().getBrightness(LightLayer.SKY, pos);
         int torch = entity.level().getBrightness(LightLayer.BLOCK, pos);
         int light = LightTexture.pack(torch, sky);
-        int overlay = 0;
+        int overlay = OverlayTexture.pack(0F, entity.getHurtTimer() > 0);
 
         FormRenderingContext formContext = new FormRenderingContext()
             .set(FormRenderType.ENTITY, entity, stack, light, overlay, transition)
