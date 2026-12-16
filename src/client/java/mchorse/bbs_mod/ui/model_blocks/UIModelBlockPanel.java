@@ -1135,15 +1135,15 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
 
                 /* The frame shows the block's actual hitbox (its body shape),
                  * so shaping the body gives immediate feedback in the world. */
-                AABB box = entity.getBoundingBox();
+                net.minecraft.world.phys.AABB shape = entity.getShape().bounds();
 
                 if (this.hovered == entity || entity == this.modelBlock)
                 {
-                    Draw.renderBox(matrices, box.x, box.y, box.z, box.w, box.h, box.d, 0, 0.5F, 1F);
+                    Draw.renderBox(matrices, shape.minX, shape.minY, shape.minZ, shape.getXsize(), shape.getYsize(), shape.getZsize(), 0, 0.5F, 1F);
                 }
                 else
                 {
-                    Draw.renderBox(matrices, box.x, box.y, box.z, box.w, box.h, box.d);
+                    Draw.renderBox(matrices, shape.minX, shape.minY, shape.minZ, shape.getXsize(), shape.getYsize(), shape.getZsize());
                 }
 
                 matrices.popPose();
@@ -1177,18 +1177,18 @@ public class UIModelBlockPanel extends UIDashboardPanel implements GizmoViewport
             }
 
             BlockPos blockPos = entity.getBlockPos();
-            AABB box = entity.getBoundingBox();
+            net.minecraft.world.phys.AABB shape = entity.getShape().bounds();
 
             stack.pushPose();
             stack.translate(blockPos.getX() - this.overlayPos.x, blockPos.getY() - this.overlayPos.y, blockPos.getZ() - this.overlayPos.z);
 
             if (this.hovered == entity || entity == this.modelBlock)
             {
-                Draw.renderBox(builder, stack, (float) box.x, (float) box.y, (float) box.z, (float) box.w, (float) box.h, (float) box.d, 0F, 0.5F, 1F, 1F);
+                Draw.renderBox(builder, stack, (float) shape.minX, (float) shape.minY, (float) shape.minZ, (float) shape.getXsize(), (float) shape.getYsize(), (float) shape.getZsize(), 0F, 0.5F, 1F, 1F);
             }
             else
             {
-                Draw.renderBox(builder, stack, (float) box.x, (float) box.y, (float) box.z, (float) box.w, (float) box.h, (float) box.d, 1F, 1F, 1F, 1F);
+                Draw.renderBox(builder, stack, (float) shape.minX, (float) shape.minY, (float) shape.minZ, (float) shape.getXsize(), (float) shape.getYsize(), (float) shape.getZsize(), 1F, 1F, 1F, 1F);
             }
 
             if (!(entity == this.modelBlock && this.canShowGizmo()))

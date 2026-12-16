@@ -141,7 +141,7 @@ public class ModelBlock extends Block implements EntityBlock, SimpleWaterloggedB
          * fullCube() singleton, so the reference check skips a wasteful union. */
         if (shape != Shapes.block() && editingCheck.getAsBoolean())
         {
-            return Shapes.block();
+            return Shapes.or(shape, Shapes.block());
         }
 
         return shape;
