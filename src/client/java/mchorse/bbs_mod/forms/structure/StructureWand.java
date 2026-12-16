@@ -239,8 +239,10 @@ public class StructureWand
         float tickDelta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         Vec3 eye = mc.player.getEyePosition(tickDelta);
         Vec3 look = mc.player.getViewVector(tickDelta);
-        /* Since 1.21.1 the reach is an attribute of the player, not the interaction manager */
-        double reach = 0D;
+        /* Since 1.21.1 the reach is an attribute of the player, not the interaction manager.
+         * A zero reach collapses every air click onto the player's eye block, which makes the
+         * wand appear dead whenever the crosshair is not already on a block. */
+        double reach = mc.player.blockInteractionRange();
 
         return BlockPos.containing(eye.add(look.scale(reach)));
     }
