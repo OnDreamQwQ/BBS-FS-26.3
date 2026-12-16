@@ -22,6 +22,7 @@ import mchorse.bbs_mod.api.client.events.RegisterReplayActionsEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import mchorse.bbs_mod.audio.MinecraftSoundCapture;
 import mchorse.bbs_mod.audio.SoundManager;
+import mchorse.bbs_mod.actions.types.PlayerActionState;
 import mchorse.bbs_mod.blocks.ModelBlock;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.camera.clips.ClipFactoryData;
@@ -551,6 +552,10 @@ public class BBSModClient implements ClientModInitializer
          * the shader-manager reload compiles them. See BBSShaders.setup() - a pipeline built lazily
          * on first draw is never in the cache and blows up in PreparedRenderType.draw. */
         BBSShaders.setup();
+
+        /* Film replays record the actor's swing progress; the client resolves it in
+         * PlayerActionState while MCEntity lives in the main source set. */
+        mchorse.bbs_mod.forms.entities.MCEntity.setSwingProgressResolver(PlayerActionState::swingProgress);
 
         /* The client's own registries, for the vanilla codecs BBS serializes data with (see
          * GameRegistries). Taken from the play connection, and NOT interchangeable with an

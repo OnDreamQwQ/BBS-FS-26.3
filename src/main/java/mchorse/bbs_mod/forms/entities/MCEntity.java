@@ -25,6 +25,24 @@ import net.minecraft.world.level.Level;
 
 public class MCEntity implements IEntity
 {
+    /**
+     * Client-installed resolver for the swing progress of a live entity. Client-side code
+     * (see PlayerActionState) overrides vanilla's progress with recorded swing data from
+     * film replays. The main source set cannot depend on client classes, so the client
+     * registers the resolver during initialization.
+     */
+    public interface SwingProgressResolver
+    {
+        float resolve(MCEntity entity, float tickDelta, float fallback);
+    }
+
+    private static SwingProgressResolver swingProgressResolver;
+
+    public static void setSwingProgressResolver(SwingProgressResolver resolver)
+    {
+        swingProgressResolver = resolver;
+    }
+
     private Entity mcEntity;
 
     private float prevPrevBodyYaw;
@@ -239,7 +257,9 @@ public class MCEntity implements IEntity
     {
         if (this.mcEntity instanceof LivingEntity living)
         {
-            return living.getUseItemRemainingTicks();
+            float fallback = living.getSwingAnimation(tickDelta);
+
+            return swingProgressResolver == null ? fallback : swingProgressResolver.resolve(this, tickDelta, fallback);
         }
 
         return 0F;
