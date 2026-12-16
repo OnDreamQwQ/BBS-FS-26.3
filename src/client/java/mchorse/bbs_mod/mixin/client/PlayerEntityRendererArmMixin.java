@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.mixin.client;
 
 import mchorse.bbs_mod.client.BBSRendering;
+import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.FormSammler;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.morphing.Morph;
@@ -41,7 +43,7 @@ public class PlayerEntityRendererArmMixin
     @Inject(method = "renderRightHand", at = @At("HEAD"), cancellable = true)
     private void bbs$onRenderRightArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
     {
-        if (bbs$renderMorphArm(matrices, light, InteractionHand.MAIN_HAND))
+        if (bbs$renderMorphArm(matrices, queue, light, InteractionHand.MAIN_HAND))
         {
             info.cancel();
         }
@@ -50,14 +52,14 @@ public class PlayerEntityRendererArmMixin
     @Inject(method = "renderLeftHand", at = @At("HEAD"), cancellable = true)
     private void bbs$onRenderLeftArm(PoseStack matrices, SubmitNodeCollector queue, int light, Identifier skinTexture, boolean sleeveVisible, CallbackInfo info)
     {
-        if (bbs$renderMorphArm(matrices, light, InteractionHand.OFF_HAND))
+        if (bbs$renderMorphArm(matrices, queue, light, InteractionHand.OFF_HAND))
         {
             info.cancel();
         }
     }
 
     @Unique
-    private static boolean bbs$renderMorphArm(PoseStack matrices, int light, InteractionHand hand)
+    private static boolean bbs$renderMorphArm(PoseStack matrices, SubmitNodeCollector queue, int light, InteractionHand hand)
     {
         AbstractClientPlayer player = Minecraft.getInstance().player;
 
@@ -74,6 +76,11 @@ public class PlayerEntityRendererArmMixin
         }
 
         Form form = morph.getForm();
+
+        if (TrackerClientClip.shouldRenderHand() && TrackerClientClip.currentEntity != null)
+        {
+            form = TrackerClientClip.currentEntity.getForm();
+        }
 
         if (form == null)
         {
@@ -99,7 +106,15 @@ public class PlayerEntityRendererArmMixin
 
         try
         {
-            return renderer.renderArm(matrices, light, player, hand);
+            /* The hand has its own native collector, outside the level's registered pass.
+             * The 26.3 arm is submitted in the collect window; drawing it immediately
+             * leaves it on the previous camera frame and makes the hand lag the view. */
+            boolean[] drawn = {false};
+
+            FormSammler.mitSammler(queue, () ->
+                drawn[0] = renderer.renderArm(matrices, light, player, hand));
+
+            return drawn[0];
         }
         finally
         {
