@@ -25,6 +25,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import mchorse.bbs_mod.graphics.Framebuffer;
 import mchorse.bbs_mod.forms.QueueDispatch;
+import mchorse.bbs_mod.ui.utils.Gizmo;
 
 @Mixin(LevelRenderer.class)
 public class WorldRendererMixin
@@ -43,6 +44,12 @@ public class WorldRendererMixin
     {
         FormTranslucentQueue.begin();
         FramebufferDebug.newFrame();
+
+        /* Gizmo is a singleton and its lastRenderMatrix is consumed later in this frame's GUI
+         * pass. Clearing at the frame boundary keeps a placement from an editor that is no
+         * longer on screen (or a frame where nothing placed the gizmo) from being drawn again
+         * at its stale world position/orientation. */
+        Gizmo.INSTANCE.forgetPlacement();
 
         /* A panel rect left in Zeichenbereich by the last frame's GUI phase would be applied as a
          * scissor to the borrowed level pass (DrawPassLease.open -> PassScissorState), cropping
