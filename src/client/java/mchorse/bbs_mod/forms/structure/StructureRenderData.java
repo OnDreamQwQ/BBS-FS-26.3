@@ -115,8 +115,23 @@ public class StructureRenderData
 
         for (int i = 0; i < palette.length; i++)
         {
+            CompoundTag entry = paletteNbt.getCompoundOrEmpty(i);
+
+            /* 1.21-era structure files use Name/Properties (with capitalised keys); the
+             * current vanilla format is id/properties. Normalise the old form before
+             * handing it to the current reader, otherwise every old palette slot
+             * decodes as air and the whole structure renders empty. */
+            if (!entry.contains("id") && entry.contains("Name"))
+            {
+                CompoundTag converted = new CompoundTag();
+
+                converted.putString("id", entry.getStringOr("Name", "minecraft:air"));
+                entry.getCompound("Properties").ifPresent((properties) -> converted.put("properties", properties));
+                entry = converted;
+            }
+
             /* Registry is its own HolderGetter now — asLookup() is gone. */
-            palette[i] = NbtUtils.readBlockState(BuiltInRegistries.BLOCK, paletteNbt.getCompoundOrEmpty(i));
+            palette[i] = NbtUtils.readBlockState(BuiltInRegistries.BLOCK, entry);
         }
 
         Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();

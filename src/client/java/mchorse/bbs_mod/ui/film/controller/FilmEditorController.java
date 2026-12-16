@@ -83,8 +83,11 @@ public class FilmEditorController extends BaseFilmController
         List<String> groups = this.controller.getRecordingGroups();
         boolean isPlaying = this.controller.isPlaying();
         boolean isActor = !(entity instanceof MCEntity);
+        int globalTicks = this.getTick() + (this.controller.panel.getRunner().isRunning() ? 1 : 0);
+        boolean applyKeyframes = entity != this.controller.getControlled() || (this.controller.isRecording() && this.controller.getRecordingCountdown() <= 0 && groups != null);
+        boolean catchUp = !isPlaying && isActor && globalTicks > this.lastTick;
 
-        if (entity != this.controller.getControlled() || (this.controller.isRecording() && this.controller.getRecordingCountdown() <= 0 && groups != null))
+        if (applyKeyframes && !catchUp)
         {
             replay.keyframes.apply(ticks, entity, entity == this.controller.getControlled() ? groups : null);
             replay.applyClientActions(ticks, entity, this.film);
@@ -95,7 +98,7 @@ public class FilmEditorController extends BaseFilmController
             replay.keyframes.record(this.controller.panel.getCursor(), entity, groups);
         }
 
-        ticks = this.getTick() + (this.controller.panel.getRunner().isRunning() ? 1 : 0);
+        ticks = globalTicks;
 
         /* Special pausing logic */
         if (!isPlaying && isActor)
@@ -116,6 +119,19 @@ public class FilmEditorController extends BaseFilmController
 
             while (diff > 0)
             {
+                if (catchUp && applyKeyframes)
+                {
+                    /* Scrubbing over several ticks in one GUI update must replay each
+                     * intermediate keyframe before ticking the entity. Applying only
+                     * the final keyframe before the loop leaves the entity motionless
+                     * for the first update and makes walk animations collapse into
+                     * idle (or, when the final tick is applied after the loop, jump
+                     * too far). */
+                    int globalTick = ticks - diff + 1;
+
+                    replay.keyframes.apply(replay.getTick(globalTick), entity, entity == this.controller.getControlled() ? groups : null);
+                }
+
                 entity.update();
 
                 if (entity.getForm() != null)
@@ -124,6 +140,11 @@ public class FilmEditorController extends BaseFilmController
                 }
 
                 diff -= 1;
+            }
+
+            if (catchUp && applyKeyframes)
+            {
+                replay.applyClientActions(replay.getTick(ticks), entity, this.film);
             }
         }
     }

@@ -206,7 +206,7 @@ public class StructureManager
         {
             namespaces.filter(Files::isDirectory).forEach((namespace) ->
             {
-                Path structures = namespace.resolve("structures");
+                Path structures = namespace.resolve("structure");
 
                 if (!Files.isDirectory(structures))
                 {
@@ -330,7 +330,7 @@ public class StructureManager
         String namespace = colon < 0 ? "minecraft" : id.substring(0, colon);
         String path = colon < 0 ? id : id.substring(colon + 1);
 
-        Path file = generated.resolve(namespace).resolve("structures").resolve(path + EXTENSION).normalize();
+        Path file = generated.resolve(namespace).resolve("structure").resolve(path + EXTENSION).normalize();
 
         /* No escaping the generated folder via weird ids */
         if (!file.startsWith(generated.normalize()) || !Files.isRegularFile(file))

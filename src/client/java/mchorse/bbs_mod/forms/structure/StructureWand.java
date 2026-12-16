@@ -26,8 +26,10 @@ import mchorse.bbs_mod.utils.colors.Color;
 import mchorse.bbs_mod.utils.colors.Colors;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import mchorse.bbs_mod.client.renderer.Tesselator;
@@ -134,6 +136,11 @@ public class StructureWand
                 }
             }
         });
+
+        HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath(BBSMod.MOD_ID, "structure_wand"),
+            (graphics, delta) -> renderHud(new Batcher2D(graphics))
+        );
     }
 
     /* Input */
@@ -405,10 +412,10 @@ public class StructureWand
 
         for (Direction.Axis axis : Direction.Axis.values())
         {
-            double o = 0D;
-            double d = 0D;
-            double lo = 0D;
-            double hi = 0D;
+            double o = axis == Direction.Axis.X ? origin.x : axis == Direction.Axis.Y ? origin.y : origin.z;
+            double d = axis == Direction.Axis.X ? direction.x : axis == Direction.Axis.Y ? direction.y : direction.z;
+            double lo = axis == Direction.Axis.X ? box.minX : axis == Direction.Axis.Y ? box.minY : box.minZ;
+            double hi = axis == Direction.Axis.X ? box.maxX : axis == Direction.Axis.Y ? box.maxY : box.maxZ;
 
             if (Math.abs(d) < 1E-9)
             {
@@ -420,8 +427,8 @@ public class StructureWand
                 continue;
             }
 
-            double tLo = 0D;
-            double tHi = 0D;
+            double tLo = (lo - o) / d;
+            double tHi = (hi - o) / d;
             Direction loFace = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.NEGATIVE);
             Direction hiFace = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
             double tEnter = Math.min(tLo, tHi);
