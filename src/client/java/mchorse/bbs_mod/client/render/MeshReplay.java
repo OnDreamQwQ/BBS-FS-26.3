@@ -434,6 +434,37 @@ public final class MeshReplay
 
             return out;
         }
+
+        /** Normals are signed bytes/shorts (RGBA8_SNORM, BYTE, SHORT) in 26.3, not unsigned. */
+        public float[] readNormal(ByteBuffer buffer, int base)
+        {
+            float[] out = this.read(buffer, base);
+
+            if (this.floating)
+            {
+                return out;
+            }
+
+            float max = this.bytesPerChannel == 1 ? 127F : (this.bytesPerChannel == 2 ? 32767F : 1F);
+
+            for (int i = 0; i < out.length; i++)
+            {
+                int raw = (int) out[i];
+
+                if (this.bytesPerChannel == 1 && raw > 127)
+                {
+                    raw -= 256;
+                }
+                else if (this.bytesPerChannel == 2 && raw > 32767)
+                {
+                    raw -= 65536;
+                }
+
+                out[i] = Math.max(-1F, Math.min(1F, raw / max));
+            }
+
+            return out;
+        }
     }
     /** Distinct-layer census: which pipeline actually receives model geometry ("drawn but black" starts here). */
     private static final Map<String, Integer> LAYERS = new HashMap<>();
@@ -594,7 +625,7 @@ public final class MeshReplay
                 case "UV0" -> uv0 = slot.read(vertexBuffer, base);
                 case "UV1" -> uv1 = slot.read(vertexBuffer, base);
                 case "UV2" -> uv2 = slot.read(vertexBuffer, base);
-                case "Normal" -> normal = slot.read(vertexBuffer, base);
+                case "Normal" -> normal = slot.readNormal(vertexBuffer, base);
                 default -> {}
             }
         }
