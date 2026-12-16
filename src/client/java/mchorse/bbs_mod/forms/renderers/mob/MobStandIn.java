@@ -198,9 +198,10 @@ public class MobStandIn
                 this.prevHandSwing = 0;
             }
 
-            if (handSwingProgress > 0 && this.prevHandSwing == 0)
+            if (handSwingProgress > 0 && this.prevHandSwing == 0
+                && mchorse.bbs_mod.actions.types.PlayerActionState.swing(source, 0F) == null)
             {
-                livingEntity.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+                livingEntity.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
             }
 
             this.prevHandSwing = handSwingProgress;
@@ -212,12 +213,18 @@ public class MobStandIn
         this.entity.setYBodyRot(0F);
 
         this.entity.setPos(source.getX(), source.getY(), source.getZ());
+        this.entity.setDeltaMovement(source.getVelocity());
         this.entity.setOnGround(source.isOnGround());
         this.entity.setShiftKeyDown(source.isSneaking());
         this.entity.setSprinting(source.isSprinting());
         this.entity.setSwimming(source.isSwimming());
         ((EntityInvoker) this.entity).bbs$setFlag(EntityState.FALL_FLYING_FLAG, source.isFallFlying());
         this.entity.setPose(EntityState.pose(source));
+
+        if (this.entity instanceof LivingEntity body)
+        {
+            mchorse.bbs_mod.film.replays.ReplayZustaende.koerper(body, source.getLeaningPitch(1F), source.getRoll());
+        }
 
         /* Since 1.21.1 equipStack belongs to LivingEntity, not Entity */
         if (this.entity instanceof LivingEntity living)
