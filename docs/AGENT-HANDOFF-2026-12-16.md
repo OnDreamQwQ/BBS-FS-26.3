@@ -4,11 +4,11 @@
 
 ## 0. 仓库与你的 Git 身份
 
-- 上游仓库：`https://github.com/OnDreamQwQ/BBS-FS-26.3.git`
-- Ryan 的 fork：`https://github.com/RyanLuoJiayuan1120/BBS-FS-26.3.git`
+- **主仓库（直接在它上面工作）**：`https://github.com/OnDreamQwQ/BBS-FS-26.3.git`
+- **不要 fork，不要另建仓库，也不要绕到 Ryan 的 fork 工作**；直接在主仓库的 `fix/round3` 分支工作。
 - 开发分支：`fix/round3`
 - 触发 CI 的分支：`port/round3`（提交后把同一提交也推到这个分支）
-- 当前 HEAD：`d55f1f1`（文档提交；对应代码提交 `1f4c533`）
+- 接手时 HEAD 以 `git log -1` / `git status` 为准；本文记录的代码基线是 `1f4c533`
 
 **提交身份必须用 Ryan，不能用 Agent 默认身份。**
 
@@ -52,11 +52,13 @@ cd BBS-FS-26.3
 git checkout fix/round3
 ```
 
-如果只拿到 fork 的写权限，就在 `RyanLuoJiayuan1120/BBS-FS-26.3` 的 topic 分支提交并向 `OnDreamQwQ/BBS-FS-26.3:fix/round3` 提 PR；如果有上游写权限，按项目惯例同步推送：
+直接在主仓库推送（同时更新开发分支和触发 CI 的分支）：
 
 ```bash
 git push origin HEAD:refs/heads/fix/round3 HEAD:refs/heads/port/round3
 ```
+
+如果 push 返回 403，请让主人把 Ryan 的 GitHub 账号加为 `OnDreamQwQ/BBS-FS-26.3` 的 collaborator；不要自行改去 fork。
 
 ## 2. BBS2 参考源码
 
