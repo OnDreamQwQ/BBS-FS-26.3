@@ -4,6 +4,7 @@ import mchorse.bbs_mod.client.BBSRendering;
 import mchorse.bbs_mod.camera.clips.misc.TrackerClientClip;
 import mchorse.bbs_mod.forms.FormUtilsClient;
 import mchorse.bbs_mod.forms.FormSammler;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.forms.Form;
 import mchorse.bbs_mod.forms.renderers.FormRenderer;
 import mchorse.bbs_mod.morphing.Morph;
@@ -107,12 +108,23 @@ public class PlayerEntityRendererArmMixin
         try
         {
             /* The hand has its own native collector, outside the level's registered pass.
-             * The 26.3 arm is submitted in the collect window; drawing it immediately
-             * leaves it on the previous camera frame and makes the hand lag the view. */
+             * Both routes cubic geometry can take must target that collector: otherwise
+             * QueueDispatch parks the hand until next frame's world drain. */
             boolean[] drawn = {false};
+            SubmitNodeCollector previousQueue = queue == null ? null : QueueDispatch.pushQueue(queue);
 
-            FormSammler.mitSammler(queue, () ->
-                drawn[0] = renderer.renderArm(matrices, light, player, hand));
+            try
+            {
+                FormSammler.mitSammler(queue, () ->
+                    drawn[0] = renderer.renderArm(matrices, light, player, hand));
+            }
+            finally
+            {
+                if (queue != null)
+                {
+                    QueueDispatch.popQueue(previousQueue);
+                }
+            }
 
             return drawn[0];
         }

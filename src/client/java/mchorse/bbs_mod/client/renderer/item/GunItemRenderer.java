@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -144,9 +145,18 @@ public class GunItemRenderer
 
             if (sammler != null && mchorse.bbs_mod.forms.FormSammler.darfZeichnen(sammler, einzureichende, matrices.last().pose()))
             {
-                mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () -> FormUtilsClient.render(einzureichende, new FormRenderingContext()
-                    .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
-                    .camera(Minecraft.getInstance().gameRenderer.mainCamera())));
+                SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(sammler);
+
+                try
+                {
+                    mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () -> FormUtilsClient.render(einzureichende, new FormRenderingContext()
+                        .set(FormRenderType.fromModelMode(mode), item.formEntity, matrices, light, overlay, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false))
+                        .camera(Minecraft.getInstance().gameRenderer.mainCamera())));
+                }
+                finally
+                {
+                    QueueDispatch.popQueue(previousQueue);
+                }
             }
             else
             {

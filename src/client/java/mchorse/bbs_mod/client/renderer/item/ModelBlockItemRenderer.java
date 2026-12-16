@@ -5,6 +5,7 @@ import mchorse.bbs_mod.BBSMod;
 import mchorse.bbs_mod.blocks.entities.ModelBlockEntity;
 import mchorse.bbs_mod.blocks.entities.ModelProperties;
 import mchorse.bbs_mod.forms.FormUtilsClient;
+import mchorse.bbs_mod.forms.QueueDispatch;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.forms.entities.StubEntity;
 import mchorse.bbs_mod.forms.forms.Form;
@@ -180,11 +181,20 @@ public class ModelBlockItemRenderer
              * Weltspeicher (QueueDispatch), den die GUI nie leert. */
             if (sammler != null)
             {
-                mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () ->
+                SubmitNodeCollector previousQueue = QueueDispatch.pushQueue(sammler);
+
+                try
                 {
-                    GehaltenerBlockBild.erfassen(item, mode, form, context);
-                    FormUtilsClient.render(form, context);
-                });
+                    mchorse.bbs_mod.forms.FormSammler.mitSammler(sammler, () ->
+                    {
+                        GehaltenerBlockBild.erfassen(item, mode, form, context);
+                        FormUtilsClient.render(form, context);
+                    });
+                }
+                finally
+                {
+                    QueueDispatch.popQueue(previousQueue);
+                }
             }
             else
             {
