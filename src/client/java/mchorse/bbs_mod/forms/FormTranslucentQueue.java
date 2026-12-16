@@ -218,7 +218,11 @@ public class FormTranslucentQueue
      */
     private static net.minecraft.client.renderer.SubmitNodeCollector sammlung()
     {
-        if (FormSammler.spaet() && isActive())
+        /* The late-collector reroute must not depend on the translucency queue switch: with
+         * translucency_queue off (the default) isActive() is false, and falling through to
+         * FormSammler.aktiv() hands the mesh to the already-prepared engine collector — the
+         * one-frame lag returns. Only the Iris shadow pass still draws immediately. */
+        if (FormSammler.spaet() && !BBSRendering.isIrisShadowPass())
         {
             return QueueDispatch.queue();
         }
